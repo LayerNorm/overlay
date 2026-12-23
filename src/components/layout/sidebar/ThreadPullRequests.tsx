@@ -20,11 +20,11 @@ export function ThreadPullRequests({ pullRequests }: { pullRequests?: readonly W
   })
   const label = `Pull requests: ${groups.map(group => `${group.count} ${group.label.toLowerCase()}`).join(', ')}`
   return <Popover>
-    <DelayedTooltip label={label} side="right" className="mr-1 shrink-0">
+    <DelayedTooltip label={label} side="right" className="shrink-0">
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-1" aria-label={label}>
+        <Button variant="ghost" size="sm" className="h-auto shrink-0 gap-1 rounded-md p-0 hover:bg-transparent" aria-label={label}>
           {groups.map(({ state, icon: Icon, color, count }) => <span key={state} className={`inline-flex items-center gap-0.5 ${color}`}>
-            <Icon size={13} aria-hidden />{count > 1 ? <span className="text-[10px]">{count}</span> : null}
+            <Icon size={14} aria-hidden />{count > 1 ? <span className="text-[10px]">{count}</span> : null}
           </span>)}
         </Button>
       </PopoverTrigger>

@@ -45,6 +45,7 @@ const FOOTER_COLUMNS: Array<{ title: string; links: FootLink[] }> = [
     links: [
       { label: "Manifesto", href: "/manifesto" },
       { label: "Source code", href: MARKETING_GITHUB_URL, external: true },
+      { label: "Support", href: "/support" },
       { label: "Contact", href: MARKETING_SALES_URL, external: true },
     ],
   },

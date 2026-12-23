@@ -19,7 +19,7 @@ test('stable row actions forward arguments and results to the latest committed h
   const actions: ChatMessageListActions = {
     onJumpToReply: noop, onDeleteTurn: noop, onReplyToMediaPrompt: noop,
     onReplyToAssistantText: text => { called.push(`old:${text}`) }, onBranch: noop,
-    onOpenDraft: noop, onCreateAutomationDraft: noop, onOpenSources: noop, onRetry: noop,
+    onOpenSources: noop, onRetry: noop,
     onOpenFilePreview: noop, onOpenAttachmentPreview: noop, onContinue: noop, onGeneratedUiChange: noop,
   }
   let observed!: ChatMessageListActions

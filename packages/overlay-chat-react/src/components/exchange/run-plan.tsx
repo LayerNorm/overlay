@@ -3,14 +3,10 @@
 import { useState } from 'react'
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
-import {
-  Trace,
-  TraceDescription,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from '@overlay/ui/ai'
-import { ChevronRight, Circle, CircleCheck, CircleDot, CircleHelp, CircleMinus, CircleSlash, Route, type LucideIcon } from 'lucide-react'
+import { TraceIcon } from '@overlay/ui/ai'
+import { ChevronRight } from 'lucide-react'
+import { Fold } from './fold'
+import { StepLabel } from './step-line'
 
 export type RunPlanStep = {
   id: string
@@ -20,24 +16,31 @@ export type RunPlanStep = {
 
 export type RunPlanPhase = 'active' | 'waiting' | 'ended'
 
-type StepView = {
-  Icon: LucideIcon
-  line?: 'running' | 'pending'
-  iconClassName?: string
-  note?: string
-}
-
 function isSettled(step: RunPlanStep): boolean {
   return step.status === 'done' || step.status === 'skipped'
 }
 
+type StepView = { state: 'done' | 'now' | 'waiting' | 'off' | 'todo'; note?: string }
+
 function stepView(step: RunPlanStep, current: boolean, phase: RunPlanPhase): StepView {
-  if (step.status === 'done') return { Icon: CircleCheck, iconClassName: 'text-(--success)' }
-  if (step.status === 'skipped') return { Icon: CircleMinus, note: 'skipped' }
-  if (current && phase === 'waiting') return { Icon: CircleHelp, line: 'running', note: 'waiting for your answer' }
-  if (current && phase === 'ended') return { Icon: CircleSlash, note: 'stopped' }
-  if (current) return { Icon: CircleDot, line: 'running' }
-  return { Icon: Circle, line: 'pending' }
+  if (step.status === 'done') return { state: 'done' }
+  if (step.status === 'skipped') return { state: 'off', note: 'skipped' }
+  if (current && phase === 'waiting') return { state: 'waiting', note: 'waiting for your answer' }
+  if (current && phase === 'ended') return { state: 'off', note: 'stopped' }
+  return { state: current ? 'now' : 'todo' }
+}
+
+/** A ring that turns while its step runs, then fills and draws its check. */
+function PlanMark() {
+  return (
+    <svg className="plan-mark" viewBox="0 0 20 20" aria-hidden>
+      <circle className="plan-ring" cx="10" cy="10" r="7.6" />
+      <circle className="plan-arc" cx="10" cy="10" r="7.6" />
+      <circle className="plan-disc" cx="10" cy="10" r="8.4" />
+      <path className="plan-check" pathLength={1} d="M6.4 10.4l2.5 2.4 4.7-5.1" />
+      <path className="plan-dash" d="M7 10h6" />
+    </svg>
+  )
 }
 
 function currentStepId(steps: readonly RunPlanStep[]): string | undefined {
@@ -58,48 +61,44 @@ export function RunPlan({ steps, phase }: { steps: readonly RunPlanStep[]; phase
   const current = currentStepId(steps)
   const collapsible = phase === 'ended'
   const open = !collapsible || expanded
+  const count = `${steps.filter(isSettled).length} of ${steps.length} done`
   const header = (
-    <TraceLine>
-      <TraceIcon><Route /></TraceIcon>
-      <TraceTitle className="text-foreground">Plan</TraceTitle>
-      <TraceDescription>{`${steps.filter(isSettled).length} of ${steps.length} done`}</TraceDescription>
+    <span className="flex min-h-7 items-center gap-[7px] text-[13px] leading-5 text-(--muted)">
+      <span className="font-medium text-(--foreground)">Plan</span>
+      <StepLabel id={count} className="tabular-nums">{count}</StepLabel>
       {collapsible ? (
-        <TraceIcon className={`transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}>
+        <TraceIcon className={`-ml-1 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`}>
           <ChevronRight />
         </TraceIcon>
       ) : null}
-    </TraceLine>
+    </span>
   )
   return (
-    <Trace className="max-w-[min(100%,36rem)] gap-1.5 py-2">
+    <div className="min-w-0 py-1">
       {collapsible ? (
         <Button
           variant="ghost"
           onClick={() => setExpanded(value => !value)}
           aria-expanded={expanded}
-          className={unstyledButton('h-auto w-fit max-w-full rounded-lg p-0 text-[13px] leading-snug hover:bg-transparent')}
+          className={unstyledButton('h-auto w-fit max-w-full rounded-lg p-0 font-normal hover:bg-transparent')}
         >
           {header}
         </Button>
       ) : header}
-      {open ? (
-        <ol className="flex flex-col gap-1.5" aria-label="Plan steps">
+      <Fold open={open}>
+        <ol className="plan-steps" aria-label="Plan steps">
           {steps.map((step) => {
-            const { Icon, line, iconClassName, note } = stepView(step, step.id === current, phase)
+            const { state, note } = stepView(step, step.id === current, phase)
             return (
-              <li key={step.id}>
-                <TraceLine status={line} className={line === 'running' ? 'text-foreground' : undefined}>
-                  <TraceIcon className={iconClassName}><Icon /></TraceIcon>
-                  <TraceTitle className="whitespace-normal">
-                    {step.title}
-                    {note ? <span className="text-(--muted)"> · {note}</span> : null}
-                  </TraceTitle>
-                </TraceLine>
+              <li key={step.id} className="plan-step" data-state={state}>
+                <PlanMark />
+                {step.title}
+                {note ? <span className="text-(--muted)"> · {note}</span> : null}
               </li>
             )
           })}
         </ol>
-      ) : null}
-    </Trace>
+      </Fold>
+    </div>
   )
 }

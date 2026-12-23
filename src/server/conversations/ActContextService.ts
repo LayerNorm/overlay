@@ -156,42 +156,38 @@ export class ActContextService {
 
   /**
    * The messages a personal turn sends: what is saved of older ones, the newest that fit the model's window, then this
-   * message. With a Convex backend that cannot page the thread yet, it loads the whole chat, as before.
+   * message. Replies from every model are included, so switching models mid-chat keeps the context. With a Convex
+   * backend that cannot page the thread yet, it loads the whole chat, as before.
    */
   async buildMessagesForModel(params: {
     conversationId?: ConversationId
-    historyBaseModelId?: string
     latestTurnId?: string
     latestUserMessage?: UIMessage
     /** The saved copy of this message, so an agent can look up the rest of one too long to fit. */
     latestUserMessageId?: string
     requestMessages: UIMessage[]
-    targetModelId?: string
     userId: string
     workspaceId?: string
     /** Unset while the Convex backend cannot page the thread. */
     budgetTokens?: number
-  }): Promise<{ messages: UIMessage[]; summarizeUntil: ThreadPosition | null; replyModelId?: string }> {
+  }): Promise<{ messages: UIMessage[]; summarizeUntil: ThreadPosition | null }> {
     const { conversationId, latestUserMessage: latest } = params
     if (!conversationId) return { messages: params.requestMessages, summarizeUntil: null }
-    const replyModelId = params.historyBaseModelId?.trim() || params.targetModelId?.trim() || undefined
 
-    // Read newest first across page boundaries. Regenerations are alternatives
-    // to the previous answer, not consecutive assistant messages.
+    // Read newest first across page boundaries. Regenerations, by any model, are
+    // alternatives to the previous answer, not consecutive assistant messages.
     const answered = new Set<string>()
-    const keepLatestReply = (row: { role: string; turnId: string; modelId?: string; status?: string }) => {
+    const keepLatestReply = (row: { role: string; turnId: string; status?: string }) => {
       if (row.role !== 'assistant' || !row.turnId) return true
       if (row.status === 'generating' || row.status === 'error') return false
-      const key = JSON.stringify([row.turnId, row.modelId])
-      if (answered.has(key)) return false
-      answered.add(key)
+      if (answered.has(row.turnId)) return false
+      answered.add(row.turnId)
       return true
     }
 
     if (params.budgetTokens === undefined || !params.workspaceId) {
       const history = (await this.deps.repository.getMessages({ conversationId, userId: params.userId }))
         .filter((message) => !params.latestTurnId || message.turnId !== params.latestTurnId)
-        .filter((message) => !replyModelId || message.role === 'user' || message.modelId === replyModelId)
         .reverse()
         .filter(keepLatestReply)
         .reverse()
@@ -205,10 +201,7 @@ export class ActContextService {
     const request = latest ? fitLatestMessage(latest, params.latestUserMessageId, params.budgetTokens) : null
     const history = await fillThreadHistory({
       readPage: async (before) => {
-        const page = await this.threadMemory.readHistory(scope, {
-          ...(replyModelId ? { replyModelId } : {}),
-          ...(before ? { before } : {}),
-        })
+        const page = await this.threadMemory.readHistory(scope, before ? { before } : {})
         return { ...page, rows: page.rows.filter(keepLatestReply) }
       },
       converter: personalHistoryConverter({
@@ -230,7 +223,6 @@ export class ActContextService {
     return {
       messages: messages.length > 0 ? messages : params.requestMessages,
       summarizeUntil: history.summarizeUntil,
-      ...(replyModelId ? { replyModelId } : {}),
     }
   }
 

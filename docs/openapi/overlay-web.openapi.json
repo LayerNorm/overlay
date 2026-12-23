@@ -3003,9 +3003,6 @@
                   "currentTab": {
                     "description": "The browser tab the person shared with this message, as `{ title, url }`. Web pages only. The agent gets it as untrusted data, and it is not saved with the message."
                   },
-                  "historyBaseModelId": {
-                    "type": "string"
-                  },
                   "mode": {
                     "type": "string",
                     "enum": [

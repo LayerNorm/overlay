@@ -3,7 +3,7 @@ import { DelayedTooltip } from '@overlay/ui/overlays'
 import { Button } from '@overlay/ui/primitives'
 import { BookOpen, GitBranch, Reply, RotateCw, Trash2 } from 'lucide-react'
 import type { WebSourceItem } from '../../lib/web-sources'
-import { FlashCopyIconButton } from '../DraftReviewModal'
+import { FlashCopyIconButton } from '../FlashCopyIconButton'
 import { messageActionVisibilityClass } from './message-action-visibility'
 
 export interface ExchangeActionsProps {

@@ -23,23 +23,18 @@ you still need to clear before you can hit "Submit for Review."
 
 | Field | URL |
 |---|---|
-| Marketing URL | `https://www.getoverlay.io` |
-| Support URL | `https://www.getoverlay.io/support` |
-| Privacy Policy URL | `https://www.getoverlay.io/privacy` |
+| Marketing URL | `https://overlay.works` |
+| Support URL | `https://overlay.works/support` |
+| Privacy Policy URL | `https://overlay.works/privacy` |
 
 ---
 
 ## 2. Pricing & Availability
 
 - **Price tier:** Free
-- **In-App Purchases:** None for v1.0.0
-- **Availability:** All territories (recommended) — restrict only if you don't want to translate the description.
+- **In-App Purchases:** two auto-renewing monthly subscriptions in the group "Overlay Workspace": Personal ($9.99) and Teams ($59.99). The first ones must be submitted together with an app version, each with a review screenshot of the plans screen.
+- **Availability:** All territories (recommended). China mainland also needs the security assessment and AI content filing shown in App Compliance.
 - **Pre-order:** No
-
-> ⚠️ Because the app is free and contains zero purchases or paywalls in-app
-> (see §10 below), Apple's reviewer should not ask for IAP wiring. Premium
-> models are silently locked with a generic "available on a paid plan" notice
-> — no prices, no buttons that route to Stripe.
 
 ---
 
@@ -78,7 +73,7 @@ DESIGNED FOR THINKING
 Overlay is built around how you actually use AI: short bursts of
 chat, longer-form notes, and a quiet pile of context that keeps
 growing. Everything syncs to your account so you can pick up where
-you left off on the web at getoverlay.io.
+you left off on the web at overlay.works.
 
 PRIVACY FIRST
 
@@ -86,11 +81,13 @@ Your chats and notes are yours. We don't train models on your data.
 You can delete your account and all associated content directly
 from the Settings screen at any time.
 
-Read our privacy policy: https://www.getoverlay.io/privacy
-Read our terms of service: https://www.getoverlay.io/terms
+Read our privacy policy: https://overlay.works/privacy
+Read our terms of service: https://overlay.works/terms
 
-Sign in with Apple, Google, Microsoft, or email. Free to use. Premium
-models available on paid plans managed at getoverlay.io.
+Sign in with Apple, Google, Microsoft, or email. Free to download.
+Hosted models and cloud computers need a Personal or Teams plan, a
+monthly subscription you can buy in the app. It renews automatically
+until you cancel it in your Apple Account's Subscriptions.
 ```
 
 ### Keywords (100 char max, comma-separated)
@@ -152,6 +149,8 @@ this against your privacy policy, so be honest and consistent.
 
 ### Notes for the reviewer (paste into "Notes")
 
+> **Before pasting:** two lines below are not true yet. Create both demo workspaces, and finish the iPad chat retest on the build you submit.
+
 ```
 Thank you for reviewing Overlay.
 
@@ -159,33 +158,36 @@ DEMO ACCOUNT
 Email:    [fill in]
 Password: [fill in]
 
-The demo account is pre-populated with one chat thread, two notes, one
-saved memory, and one knowledge file so reviewers can see core
-functionality without waiting on data.
+The demo account has two workspaces:
+- "Overlay Demo" has an active plan, so chat works with every model.
+- "Plan test" has no plan, so you can try the purchase flow.
+Switch between them from the account button at the top of any tab.
+
+CHANGES SINCE BUILD 20
+- Guideline 3.1.1: Personal and Teams are now sold in the app with
+  In-App Purchase. Open Settings > Billing > Choose a plan. The screen
+  has Subscribe, Restore purchases and Manage subscription.
+- Guideline 2.1(a): we retested chat with different models on an
+  iPad Air 11-inch (M3).
+
+AI DATA SHARING
+After sign-in, the app says what is sent to outside AI providers and
+which companies get it, and asks for permission. Nothing in the app
+opens until the user allows it.
 
 WHAT OVERLAY DOES
 Overlay is an AI workspace. Sign-in is required because every chat,
-note, and piece of knowledge is tied to a user account and synced to
-the user's web workspace at https://www.getoverlay.io.
-
-PURCHASES
-The app is free. There are no in-app purchases. Premium AI models
-(e.g. GPT-4 class, Claude Opus class) are gated to paid Overlay
-accounts; the demo account is on the free tier and can use all
-free models. The free tier is fully functional.
+note and file belongs to an account and syncs with
+https://overlay.works.
 
 ACCOUNT DELETION
-Settings → Legal & privacy → "Delete account" initiates account
-deletion within the app, opening a confirmation flow that finishes
-on our website (this is the same path used by signed-in users).
+Settings > Account > Delete account. It is completed in the app after
+the user confirms and signs in again.
 
 PERMISSIONS
 - Camera & Photo Library: only requested when a user taps the
   attach button in chat and chooses Camera or Photos.
-- Microphone: only requested if the user taps the (currently
-  hidden) voice feature. The voice surface is not exposed in this
-  build's sidebar; the permission string remains in case a future
-  background-recording flow is re-enabled.
+- Microphone: only requested when a user records a voice message.
 
 DEEP LINK SCHEME
 overlay://
@@ -266,13 +268,19 @@ risks. Each one maps to a specific guideline.
 | # | Guideline | Risk before | Fix |
 |---|---|---|---|
 | 1 | **5.1.1(v) — Account deletion** | No in-app way to delete account. Automatic rejection since 2022-06-30. | Settings → Legal & privacy → **Delete account** opens an in-app confirmation, then routes to the web flow. |
-| 2 | **3.1.1 / 3.1.3 — Out-of-app purchase** | `UpgradePrompt` showed monthly prices ($8/$24/$96) and a "See all plans" button that opened Stripe Checkout. Classic anti-steering rejection. | Modal now shows no prices and no external link. Just a generic "available on a paid plan" notice with a single "Got it" button. Auto-popup for free-tier users on chat load was also removed. |
+| 2 | **3.1.1 / 3.1.3 — Out-of-app purchase** (replaced on 2026-12-18: plans are now sold with In-App Purchase) | `UpgradePrompt` showed monthly prices ($8/$24/$96) and a "See all plans" button that opened Stripe Checkout. Classic anti-steering rejection. | Modal now shows no prices and no external link. Just a generic "available on a paid plan" notice with a single "Got it" button. Auto-popup for free-tier users on chat load was also removed. |
 | 3 | **5.1.1 — Privacy policy in app** | Privacy/Terms only reachable from the auth screen. | Added Privacy policy + Terms of service rows in Settings. |
 | 4 | **5.1.1(i) — Specific purpose strings** | `Info.plist` had generic "Allow Overlay to access your camera." | Rewrote `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryUsageDescription` to describe the exact in-app feature that triggers the prompt. |
 | 5 | **2.5.4 — Background modes misuse** | `UIBackgroundModes` declared `fetch` and `remote-notification` but the app uses neither. | Removed both from `app.json` and `Info.plist`. |
 | 6 | **2.3 — Misleading metadata / dev artifacts** | `NSBonjourServices: _expo._tcp` and an `NSLocalNetworkUsageDescription` mentioning "Expo Dev Launcher" were shipping in production. | Removed both. |
 | 7 | **5.1.1(i) — Permission match** | `NSFaceIDUsageDescription` declared without any `LocalAuthentication` usage. Reviewer often asks "where is this used?" | Removed the key. |
 | 8 | **2.1 — App completeness** | The Voice tab depends on the `OverlayKeyboard` extension that was removed in the last commit. Shipping a tab that no-ops or crashes triggers 2.1. | Voice removed from sidebar `NAV_ITEMS` (route file kept so deep links don't crash; UI entry point hidden). |
+
+### Review history
+
+- **2026-05-11, build 20, iPad Air 11-inch (M3):** rejected under 2.1(a) (an error message when chatting with different models) and 3.1.1 (plans bought on the web weren't sold in the app).
+- **2026-12-18:** Apple rejected the enterprise argument for 3.1.1 and asked for In-App Purchase again.
+- **5.1.2(i), found in our own audit:** the app didn't ask before sharing data with AI providers. `AiConsentScreen` now asks once per account on each device; raise the version in `aiConsentService.ts` when the data or the companies change.
 
 ### ⚠️ Still requires action from you
 

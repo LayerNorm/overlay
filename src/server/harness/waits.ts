@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { HarnessExecutionPorts } from './ports'
 import { applyHarnessOperation, readHarnessState, type HarnessExecutionReference } from './state-steps'
 import { sameHarnessApprovalRequests } from './tool-approvals'
+import { recordHarnessRunAnswer } from './harness-transcript'
 import {
   listHarnessWaits, notifyHarnessAncestors,
   publishHarnessWait, readHarnessChild, resolveHarnessWait,
@@ -129,6 +130,7 @@ export function createHarnessWaitPorts(input: {
         id: `input:${token}`, kind: 'user_input', verdict: 'observed', source: `workflow-hook:${token}`,
         summary: parsed.data.text.slice(0, 2_000), createdAt: Date.now(),
       } })
+      await recordHarnessRunAnswer(access, parsed.data.text)
       return [{ role: 'user', content: parsed.data.text }]
     },
     waitForApproval: async requests => {

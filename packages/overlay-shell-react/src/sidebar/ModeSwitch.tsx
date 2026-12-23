@@ -1,6 +1,7 @@
 'use client'
 
-import { Building2, User, type LucideIcon } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { Building2, User } from '@overlay/ui/icons'
 import { cn } from '@overlay/ui'
 import { Button } from '@overlay/ui/primitives'
 import { DelayedTooltip } from '@overlay/ui/overlays'
@@ -41,7 +42,7 @@ export function ModeSwitch({ scope, onChange, orientation = 'column' }: { scope:
                     : 'text-(--muted-light) hover:bg-transparent hover:text-(--foreground)',
                 )}
               >
-                <Icon size={16} strokeWidth={1.75} aria-hidden />
+                <Icon size={row ? 17 : 19} aria-hidden />
               </Button>
             </DelayedTooltip>
           )

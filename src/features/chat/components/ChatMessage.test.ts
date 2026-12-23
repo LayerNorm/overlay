@@ -29,8 +29,6 @@ function earlierTurnProps(): Props {
     onDeleteTurn: () => {},
     onReplyToAssistantText: () => {},
     onBranch: () => {},
-    onOpenDraft: () => {},
-    onCreateAutomationDraft: () => {},
     onOpenSources: () => {},
     onRetry: () => {},
     onOpenFilePreview: () => {},

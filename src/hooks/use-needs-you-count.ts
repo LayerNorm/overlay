@@ -2,13 +2,22 @@
 
 import { useSyncExternalStore } from 'react'
 
-// Published by NeedsYouHost, which already watches what waits on the person, so the sidebar needs no second query.
-let count = 0
+export type NeedsYouStatus = {
+  /** How many things wait for the signed-in person's answer in the active workspace. */
+  count: number
+  /** None of them is on screen, so Work offers them instead. */
+  away: boolean
+  /** Brings the card back. */
+  reopen(): void
+}
+
+// Published by NeedsYouHost, which already watches what waits on the person, so the sidebar and Work need no second query.
+const NONE: NeedsYouStatus = { count: 0, away: false, reopen: () => {} }
+let status = NONE
 const listeners = new Set<() => void>()
 
-export function publishNeedsYouCount(next: number): void {
-  if (next === count) return
-  count = next
+export function publishNeedsYou(next: NeedsYouStatus | null): void {
+  status = next ?? NONE
   listeners.forEach((listener) => listener())
 }
 
@@ -17,7 +26,6 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** How many things wait for the signed-in person's answer in the active workspace. */
-export function useNeedsYouCount(): number {
-  return useSyncExternalStore(subscribe, () => count, () => 0)
+export function useNeedsYouStatus(): NeedsYouStatus {
+  return useSyncExternalStore(subscribe, () => status, () => NONE)
 }

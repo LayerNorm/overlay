@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { StepResult, ToolSet } from 'ai'
 import { buildAssistantPersistenceFromSteps } from './persist-assistant-turn'
-import { joinStepTranscripts, stepsEndMidOutput } from './step-text-join'
+import { joinStepTranscripts, markCorrectedAnswer, stepsEndMidOutput, withoutReplacedAnswers } from './step-text-join'
 
 // Observed in production: model:0 reached its 8,000-token output cap mid-list.
 const CUT = '21. The Delta Works.\n22. The Thames Barrier.\n23'
@@ -73,4 +73,34 @@ test('raw model steps that finished normally keep their blank line', () => {
   assert.equal(persisted.content, 'Checking the note.\n\nThe note says hello.')
   assert.deepEqual(persisted.parts.filter(part => part.type === 'text').map(part => part.text),
     ['Checking the note.', 'The note says hello.'])
+})
+
+const text = (value: string, id: string) => ({ content: value, parts: [{ type: 'text', text: value, id }] })
+const work = (id: string) => ({ content: '', parts: [{ type: 'tool-invocation', toolInvocation: { toolCallId: id, toolName: 'read_note' } }] })
+
+test('a corrected answer replaces the answer before it and keeps earlier updates and all the work', () => {
+  const steps = [text('Opening your notes.', 'a'), work('one'), text('You have 52 notes.', 'b'), work('recheck'),
+    markCorrectedAnswer(text('You have 51 notes.', 'c'), 'fixed')]
+  const joined = joinStepTranscripts(steps)
+  assert.equal(joined.content, 'Opening your notes.\n\nYou have 51 notes.')
+  assert.deepEqual(joined.parts.map(part => part.text ?? 'work'), ['Opening your notes.', 'work', 'work', 'You have 51 notes.'])
+  assert.equal(joined.parts.at(-1)?.id, 'fixed')
+  // Joining the result again, or reading the full trace, never drops anything else.
+  assert.deepEqual(joinStepTranscripts([joined]).parts, joined.parts)
+  assert.deepEqual(withoutReplacedAnswers(steps.flatMap(step => step.parts as Array<Record<string, unknown>>)), joined.parts)
+})
+
+test('a corrected answer replaces a whole answer that was cut off and continued', () => {
+  const joined = joinStepTranscripts([
+    text('Working on it.', 'a'), { ...text(CUT, 'b'), outputLimitReached: true }, text(CONTINUED, 'c'),
+    markCorrectedAnswer(text('Corrected list.', 'd'), 'fixed'),
+  ])
+  assert.equal(joined.content, 'Working on it.\n\nCorrected list.')
+  assert.deepEqual(joined.parts.map(part => part.text), ['Working on it.', 'Corrected list.'])
+})
+
+test('a corrected answer never removes the mark for steps left out of storage', () => {
+  const omitted = { type: 'text', text: '[3 additional assistant parts omitted for storage]', storageOmittedParts: 3 }
+  const [fixed] = markCorrectedAnswer({ parts: [{ type: 'text', text: 'Corrected.' }] }, 'fixed').parts
+  assert.deepEqual(withoutReplacedAnswers([omitted, fixed]), [omitted, { type: 'text', text: 'Corrected.', id: 'fixed' }])
 })

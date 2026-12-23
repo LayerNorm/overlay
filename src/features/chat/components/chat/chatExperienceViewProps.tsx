@@ -199,8 +199,6 @@ export function buildChatExperienceViewProps(
               onReplyToMediaPrompt: c.beginReplyToMediaPrompt,
               onReplyToAssistantText: c.beginReplyToAssistantText,
               onBranch: c.handleBranchConversationAtTurn,
-              onOpenDraft: c.setDraftModalState,
-              onCreateAutomationDraft: c.handleCreateAutomationDraftViaChat,
               onOpenSources: c.openSourcesPanel,
               onRetry: c.handleRetryExchange,
               onOpenFilePreview: c.openFilePreview,
@@ -300,15 +298,6 @@ export function buildChatExperienceViewProps(
             },
           }
         : null,
-    draftReviewProps: {
-      state: c.draftModalState,
-      saving: c.isDraftSaving,
-      onClose: () => {
-        if (!c.isDraftSaving) c.setDraftModalState(null)
-      },
-      onSaveSkill: c.saveSkillDraft,
-      onSaveAutomation: c.handleCreateAutomationDraftViaChat,
-    },
     attachmentPreviewProps: {
       open: Boolean(c.attachmentPreview && c.attachmentPreviewMode === 'dialog'),
       preview: c.attachmentPreview,

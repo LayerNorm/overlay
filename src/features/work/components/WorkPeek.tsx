@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { CalendarCheck2, CalendarDays, Check, Clock, CornerDownRight, LoaderCircle, Mail, MessageSquare, SignalHigh, TriangleAlert, Undo2, User, UserCheck } from 'lucide-react'
 import { Button, Input, Textarea, toast } from '@overlay/ui/primitives'
 import { type UpdateWorkItemRequest, type WorkItem, type WorkPerson } from '@overlay/app-core'
-import { GroupedPanel } from '@/components/layout/GroupedPanel'
+import { GroupedPanel, PANEL_TITLE, PANEL_TITLE_LEAVES_AT, PANEL_TITLE_PAGE } from '@/components/layout/GroupedPanel'
 import { ScopeItemActions } from '@/components/layout/ScopeItemActions'
 import { SettingsChoice, SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
@@ -23,6 +23,7 @@ import { useWorkData } from './WorkDataProvider'
 import { ActivitySection, ContextSection, DoneWhenSection, ObjectiveSection, Section, WaitingOnSection } from './WorkPeekSections'
 import { PanelRowsSkeleton } from './WorkSkeletons'
 import { Avatar, PriorityBars, StatusIcon } from './work-ui'
+import { WorkMarkdown } from './WorkMarkdown'
 
 function DateField({ label, value, disabled, onChange }: { label: string; value: string | null; disabled: boolean; onChange: (value: string | null) => void }) {
   return (
@@ -82,7 +83,7 @@ function ProposalCard({ item, agent, onApprove, onDismiss }: {
         {name} proposed this
         <span className="font-normal text-(--muted-light)">· {formatAgo(item.createdAt, now)}</span>
       </div>
-      {item.proposal?.reason ? <p className="mb-3 text-[13.5px] leading-relaxed text-(--foreground)">{item.proposal.reason}</p> : null}
+      {item.proposal?.reason ? <WorkMarkdown text={item.proposal.reason} className="mb-3" /> : null}
       {dismissing ? (
         <>
           <Textarea
@@ -134,7 +135,7 @@ function PeekTitle({ item, editable, onSave }: { item: WorkItem; editable: boole
         if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() }
         if (event.key === 'Escape') { event.stopPropagation(); setDraft(null); event.currentTarget.blur() }
       }}
-      className={unstyledTextarea('block w-full shrink-0 resize-none bg-transparent px-1 text-xl leading-[26px] font-semibold tracking-[-0.01em] text-(--foreground) outline-none [field-sizing:content] disabled:opacity-100')}
+      className={unstyledTextarea(`block w-full shrink-0 resize-none bg-transparent outline-none [field-sizing:content] disabled:opacity-100 ${PANEL_TITLE}`)}
     />
   )
 }
@@ -325,7 +326,7 @@ function PendingAnswer({ item, editable, onClose }: { item: WorkItem; editable: 
 /** The panel before there is a task to show, or when there is none. */
 function PanelMessage({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   return (
-    <GroupedPanel label="Task" pageKey="message" depth={0} title="" onBack={onClose} onClose={onClose} closeLabel="Close task" className="pt-16" data-testid="work-peek">
+    <GroupedPanel label="Task" pageKey="message" depth={0} title="" onBack={onClose} onClose={onClose} closeLabel="Close task" className={PANEL_TITLE_PAGE} data-testid="work-peek">
       {children}
     </GroupedPanel>
   )
@@ -348,7 +349,7 @@ export function WorkPeek({ taskId, onClose }: { taskId: string; onClose: () => v
   if (!item || !scopeMatches) {
     return (
       <PanelMessage onClose={onClose}>
-        <div className="flex h-[26px] items-center px-1" role="status" aria-label="Loading task"><div className="ui-skeleton-line h-4 w-2/3 rounded-md" aria-hidden /></div>
+        <div className="flex h-[26px] items-center pl-1 pr-12" role="status" aria-label="Loading task"><div className="ui-skeleton-line h-4 w-2/3 rounded-md" aria-hidden /></div>
         <PanelRowsSkeleton rows={5} />
       </PanelMessage>
     )
@@ -380,8 +381,8 @@ function TaskPanel({ item, page, onOpenPage, onClose }: { item: WorkItem; page: 
   const showing = editable ? page : null
 
   return (
-    <GroupedPanel label="Task" pageKey={showing ?? 'task'} depth={showing ? 1 : 0} title={showing ? PAGE_TITLES[showing] : item.title} titleAt={64}
-      onBack={goBack} onClose={onClose} closeLabel="Close task" className="pt-16" data-testid="work-peek">
+    <GroupedPanel label="Task" pageKey={showing ?? 'task'} depth={showing ? 1 : 0} title={showing ? PAGE_TITLES[showing] : item.title} titleAt={PANEL_TITLE_LEAVES_AT}
+      onBack={goBack} onClose={onClose} closeLabel="Close task" className={PANEL_TITLE_PAGE} data-testid="work-peek">
       {showing ? <PeekPageBody page={showing} item={item} onPick={(patch) => { if (patch) save(patch); goBack() }} /> : (
         <>
           <PeekTitle item={item} editable={editable} onSave={(title) => save({ title })} />

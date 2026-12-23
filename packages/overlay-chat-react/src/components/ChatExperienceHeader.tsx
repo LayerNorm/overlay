@@ -9,6 +9,7 @@ import {
   FolderOpen,
   Pencil,
 } from 'lucide-react'
+import { Ghost } from '@overlay/ui/icons'
 import type {
   ChatModel,
   GenerationMode,
@@ -29,8 +30,6 @@ import { ModelQualitiesPanel } from './ModelQualitiesPanel'
 import { ModelProviderLogo, ModelSelector } from './ModelSelector'
 import { modelReasoningLabel, type ModelReasoningProps } from './ModelReasoningControl'
 import { useFavoriteModelIds } from './useFavoriteModelIds'
-
-const TEMPORARY_CHAT_ICON_SRC = '/assets/icons/dashed-chat.png'
 
 export type ModelQualitiesPosition = { x: number; y: number }
 
@@ -55,16 +54,8 @@ function TemporaryChatButton({
         aria-label={active ? 'Disable temporary chat' : 'Enable temporary chat'}
         disabled={disabled}
         onClick={onClick}
-        className={active ? 'temporary-chat-inverse-surface border-dashed border-(--temporary-chat-border)' : undefined}
       >
-        <span
-          aria-hidden
-          className="size-4 bg-current"
-          style={{
-            WebkitMask: `url(${TEMPORARY_CHAT_ICON_SRC}) center / contain no-repeat`,
-            mask: `url(${TEMPORARY_CHAT_ICON_SRC}) center / contain no-repeat`,
-          }}
-        />
+        <Ghost size={18} />
       </Button>
     </DelayedTooltip>
   )

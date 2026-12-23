@@ -73,7 +73,7 @@ function memoryOwnerBody(options: OverlayToolsOptions): { memoryOwnerId?: string
 function roomSearchBody(options: OverlayToolsOptions): { workspaceOnly?: true } {
   return options.sharedRoom ? { workspaceOnly: true } : {}
 }
-import { buildAutomationDraftFromTurn } from '@/features/automations/lib/automation-drafts'
+import { buildAutomationDraft, type AutomationDraftInput } from '@/features/automations/lib/automation-drafts'
 import type { AutomationSchedule } from '@overlay/app-core'
 import { buildSkillDraftFromTurn } from '@/features/automations/lib/skill-drafts'
 import { unwrapPaginatedData } from '@/shared/api/pagination'
@@ -573,20 +573,9 @@ export async function executeListAutomations(
   }
 }
 
-export async function executeDraftAutomationFromChat(
-  _options: OverlayToolsOptions,
-  input: {
-    userText: string
-    assistantText?: string
-    reason?: string
-    timezone?: string
-  },
-) {
+export async function executeDraftAutomationFromChat(_options: OverlayToolsOptions, input: AutomationDraftInput) {
   try {
-    return {
-      success: true,
-      draft: buildAutomationDraftFromTurn(input),
-    }
+    return { success: true, ...buildAutomationDraft(input, Date.now()) }
   } catch (err) {
     return {
       success: false,

@@ -97,7 +97,7 @@ function TitlePill({ title, breadcrumbs, icon, metadata, views }: Pick<AppScreen
 function Extras({ children }: { children: ReactNode }) {
   return (
     <>
-      <div className="hidden items-center gap-2 md:flex">{children}</div>
+      <div className="screen-bar-group max-md:hidden">{children}</div>
       <Popover>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" type="button" aria-label="More options" className="md:hidden"><Ellipsis size={16} aria-hidden /></Button>
@@ -129,7 +129,7 @@ export function AppScreenHeader({
         <div className="screen-bar-side justify-end">
           {search}
           {extras ? <Extras>{extras}</Extras> : null}
-          {actions}
+          {actions ? <div className="screen-bar-group">{actions}</div> : null}
         </div>
       </div>
       {children}

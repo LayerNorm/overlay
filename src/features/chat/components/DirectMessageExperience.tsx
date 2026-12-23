@@ -409,6 +409,7 @@ export function DirectMessageExperience({
             slackOrigin={slackOrigin}
             online={vm.online}
             working={Boolean(room.agentResponding)}
+            syncing={transcript.loading}
             actions={(
               <RoomHeaderActions
                 vm={vm}

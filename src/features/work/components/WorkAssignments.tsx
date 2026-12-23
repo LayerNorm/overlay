@@ -5,7 +5,7 @@ import { useState, type ReactNode, useEffect } from 'react'
 import { Bot, CircleAlert, CornerDownRight, MessageSquare, RotateCcw } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { Fold } from '@/components/layout/Fold'
-import { GroupedPanel } from '@/components/layout/GroupedPanel'
+import { GroupedPanel, PANEL_TITLE, PANEL_TITLE_LEAVES_AT, PANEL_TITLE_PAGE } from '@/components/layout/GroupedPanel'
 import { SettingsGroup, SettingsRow } from '@/components/layout/SettingsList'
 import { assignmentThreadHref } from '@/components/layout/sidebar-nav'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
@@ -14,6 +14,7 @@ import { assignmentWorkState, type AssignmentGlyph } from '@/shared/work/assignm
 import { useEscapeToClose } from '../lib/use-work-task'
 import { WorkGroupRows, WorkGroupTitle } from './WorkList'
 import { Avatar, StatusIcon, Tag } from './work-ui'
+import { WorkMarkdown } from './WorkMarkdown'
 import { PanelRowsSkeleton } from './WorkSkeletons'
 
 /** The task status glyph, or an alert for a run that failed. */
@@ -94,18 +95,18 @@ export function WorkAssignmentGroup({ items, selectedId, onOpen, canLoadMore, on
   )
 }
 
-/** A part of the record, as text on the gray surface. */
-function RecordText({ title, children }: { title: string; children: ReactNode }) {
+/** A part of the record, formatted, on the gray surface. */
+function RecordText({ title, children }: { title: string; children: string }) {
   return (
     <SettingsGroup title={title}>
-      <p className="px-4 py-3 text-sm leading-[21px] whitespace-pre-wrap text-(--foreground)">{children}</p>
+      <WorkMarkdown text={children} className="px-4 py-3" />
     </SettingsGroup>
   )
 }
 
 function RecordPanel({ title = '', onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
   return (
-    <GroupedPanel label="Agent assignment" pageKey="assignment" depth={0} title={title} titleAt={64} onBack={onClose} onClose={onClose} closeLabel="Close assignment" className="pt-16" data-testid="work-assignment-peek">
+    <GroupedPanel label="Agent assignment" pageKey="assignment" depth={0} title={title} titleAt={PANEL_TITLE_LEAVES_AT} onBack={onClose} onClose={onClose} closeLabel="Close assignment" className={PANEL_TITLE_PAGE} data-testid="work-assignment-peek">
       {children}
     </GroupedPanel>
   )
@@ -128,7 +129,7 @@ export function WorkAssignmentPeek({ assignmentId, items, loading, onClose }: {
   if (!item && loading) {
     return (
       <RecordPanel onClose={onClose}>
-        <div className="flex h-[26px] items-center px-1" role="status" aria-label="Loading assignment"><div className="ui-skeleton-line h-4 w-2/3 rounded-md" aria-hidden /></div>
+        <div className="flex h-[26px] items-center pl-1 pr-12" role="status" aria-label="Loading assignment"><div className="ui-skeleton-line h-4 w-2/3 rounded-md" aria-hidden /></div>
         <PanelRowsSkeleton rows={4} />
       </RecordPanel>
     )
@@ -141,7 +142,7 @@ export function WorkAssignmentPeek({ assignmentId, items, loading, onClose }: {
   const attempt = item.attemptOrdinal ?? 1
   return (
     <RecordPanel title={item.title} onClose={onClose}>
-      <h2 className="px-1 text-xl leading-[26px] font-semibold tracking-[-0.01em] text-(--foreground)">{item.title}</h2>
+      <h2 className={PANEL_TITLE}>{item.title}</h2>
       {state.group === 'review' ? (
         <div className="rounded-[18px] bg-(--settings-group) p-4" data-testid="work-assignment-waiting">
           <div className="mb-1 flex items-center gap-2 text-[13px] font-medium text-(--foreground)">

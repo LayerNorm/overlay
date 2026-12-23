@@ -28,14 +28,13 @@ export type ThreadLookupMessage = {
 }
 
 export interface ThreadMemoryRepository {
-  readHistory(scope: ThreadScope, args: { replyModelId?: string; before?: ThreadPosition }): Promise<ThreadHistoryPage>
+  readHistory(scope: ThreadScope, args: { before?: ThreadPosition }): Promise<ThreadHistoryPage>
   claimSummaryBatch(scope: ThreadScope, args: {
-    replyModelId?: string
     claimId: string
     until: ThreadPosition
     maxTokens: number
   }): Promise<ThreadSummaryBatch | null>
-  saveSummary(scope: ThreadScope, args: { replyModelId?: string; claimId: string; summary: string }): Promise<boolean>
+  saveSummary(scope: ThreadScope, args: { claimId: string; summary: string }): Promise<boolean>
   search(scope: ThreadScope, args: { query: string; cursor?: string }): Promise<{
     matches: Array<{ messageId: string; at: number; from: string; excerpt: string }>
     nextCursor: string | null

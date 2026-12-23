@@ -51,9 +51,10 @@ const askKey = (item: NeedsYouItem) => `${needsYouKey(item)}:${item.requestedAt}
  * One thing waiting on the person, with the answer right here: an agent's questions, a tool approval, or a finished
  * task to approve or send back. Several stack as "1 of N"; closing the card keeps them all in the count for later.
  */
-export function NeedsYouCard({ items, workspaceId, onClose, onOpen, onSettling, floating = false }: {
+export function NeedsYouCard({ items, workspaceId, closeLabel = 'Answer later', onClose, onOpen, onSettling, floating = false }: {
   items: NeedsYouItem[]
   workspaceId: string
+  closeLabel?: string
   onClose(): void
   onOpen(route: string): void
   /** While an answer is on its way and then shown as given, the card stays, though the item may already be gone. */
@@ -91,7 +92,7 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, onSettling, 
     >
       <div key={askKey(current)} className="needs-you-item">
         <header className="flex items-start gap-3">
-          {agent ? <AgentCreature agent={agent} isDefault={agent.isDefault} size={34} /> : <CheckCircle2 size={24} className="mt-1 shrink-0 text-(--muted)" />}
+          {agent ? <AgentCreature agent={agent} isDefault={agent.isDefault} size={34} /> : <span className="grid size-[34px] shrink-0 place-items-center text-(--muted)"><CheckCircle2 size={24} /></span>}
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs leading-4 text-(--muted)">{name} {headline(current, agent)}</p>
             <Button variant="ghost" title={title} onClick={open}
@@ -99,9 +100,10 @@ export function NeedsYouCard({ items, workspaceId, onClose, onOpen, onSettling, 
               <span className="line-clamp-2">{title}</span>
             </Button>
           </div>
-          <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0 rounded-full" aria-label="Answer later" title="Answer later" onClick={onClose}><X size={15} /></Button>
+          <Button variant="ghost" size="icon-sm" className="-mt-1 -mr-1 shrink-0 rounded-full" aria-label={closeLabel} title={closeLabel} onClick={onClose}><X size={15} /></Button>
         </header>
-        <div className="mt-3">
+        {/* Everything asked lines up with the title, past the avatar and its gap. */}
+        <div className="mt-2.5 pl-[46px]">
           <NeedsYouBody item={current} name={name} workspaceId={workspaceId} pager={pager} onHold={(on) => hold(on ? current : null)} onDone={() => done(current)} />
         </div>
       </div>
@@ -141,7 +143,7 @@ function NeedsYouBody({ item, name, workspaceId, pager, onHold, onDone }: {
 
   if (item.kind === 'question') {
     return (
-      <div className="[&_form]:border-0 [&_form]:bg-transparent [&_form]:px-0.5 [&_form]:pt-1 [&_form]:pb-0">
+      <div className="[&_form]:bg-transparent [&_form]:p-0 [&_[data-slot=question-title]]:text-sm">
         <RunQuestions questions={decodeRunQuestions(item.question)} disabled={busy} submitLabel={`Send to ${name}`}
           onAnswer={(text) => void run(async () => {
             const result = await overlayAppClient.conversations.submitRunInput({
@@ -155,8 +157,8 @@ function NeedsYouBody({ item, name, workspaceId, pager, onHold, onDone }: {
   }
   if (item.kind === 'approval') {
     return (
-      <>
       <ToolApproval
+        footer={pager}
         requests={item.requests.map(request => ({ id: request.approvalId, toolName: request.toolName, input: request.input }))}
         disabled={busy}
         onDecideAll={(approved) => void run(async () => {
@@ -166,8 +168,6 @@ function NeedsYouBody({ item, name, workspaceId, pager, onHold, onDone }: {
           if (!result.success) throw new Error('Could not send your decision.')
         }, 'Could not send your decision.')}
       />
-      {pager ? <div className="mt-2 flex">{pager}</div> : null}
-      </>
     )
   }
   return <ReviewActions item={item} name={name} workspaceId={workspaceId} busy={busy} settled={settled} run={run} pager={pager} />
@@ -199,7 +199,7 @@ function ReviewActions({ item, name, workspaceId, busy, settled, run, pager }: {
 
   if (changing) {
     return (
-      <div className="px-0.5">
+      <div>
         <Textarea autoFocus rows={2} value={reply} placeholder={`What should ${name === 'A task' ? 'change' : `${name} change`}?`}
           aria-label="Changes to request" className="mb-2 min-h-15 w-full text-[13px]"
           onChange={(event) => setReply(event.target.value)}

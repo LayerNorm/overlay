@@ -259,6 +259,13 @@ test('failure summaries win over success-specific web prose', () => {
   )
 })
 
+test('an answered question is remembered as what was asked and answered', () => {
+  assert.equal(summarizeToolResultForTranscript({
+    toolName: 'harness_report_blocker', state: 'output-available',
+    toolInput: { questions: [{ prompt: 'Which currency?' }] }, toolOutput: { answer: 'Euros' },
+  }), 'I asked: Which currency?\nThey answered: Euros')
+})
+
 test('pending web requests do not claim search completion and denied calls stay denied', () => {
   assert.equal(
     summarizeToolResultForTranscript({

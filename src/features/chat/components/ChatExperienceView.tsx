@@ -24,10 +24,6 @@ const ChatMessageList = dynamic(
 )
 preloadWhenIdle(() => import('./ChatMessageList'))
 
-const DraftReviewModal = dynamic(
-  () => import('./chat-interface/Modals').then((mod) => ({ default: mod.DraftReviewModal })),
-  { loading: () => null },
-)
 
 /** Header functions the model controls call while rendering; the rest are event handlers. */
 const MODEL_CONTROL_RENDER_FUNCTIONS = new Set(['renderExportMenu', 'resolveModel', 'getChatModelDisplayName', 'isTextModelLocked'])
@@ -64,7 +60,6 @@ export type ChatExperienceViewProps = {
   }
   messageListProps: React.ComponentProps<typeof ChatMessageList> | null
   composerProps: React.ComponentProps<typeof ChatComposer> | null
-  draftReviewProps: React.ComponentProps<typeof DraftReviewModal>
   attachmentPreviewProps: React.ComponentProps<typeof AttachmentPreviewDialog>
   upgradeModelDialogProps: React.ComponentProps<typeof UpgradeModelDialog>
   /** Shown instead of the composer; archived chats use it in place of the thread-safety notice. */
@@ -80,7 +75,6 @@ export function ChatExperienceView({
   body,
   messageListProps,
   composerProps,
-  draftReviewProps,
   attachmentPreviewProps,
   upgradeModelDialogProps,
   readOnlyFooter,
@@ -141,7 +135,6 @@ export function ChatExperienceView({
             ))}
           </AppScreenBody>
 
-          <DraftReviewModal {...draftReviewProps} />
         </div>
       </AppScreenShell>
 

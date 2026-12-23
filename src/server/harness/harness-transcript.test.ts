@@ -23,9 +23,10 @@ vi.mock('./ConvexHarnessRepository', () => ({
 }))
 vi.mock('./public-transcript', () => ({ readPublicTranscriptStep: transcriptMocks.readPublicTranscriptStep }))
 import {
-  publicHarnessStepPersistence, readSettledHarnessTranscript, readHarnessTranscriptForDelivery,
+  publicHarnessStepPersistence, recordHarnessRunAnswer, readSettledHarnessTranscript, readHarnessTranscriptForDelivery,
   reconcileSettledHarnessTranscriptForDelivery, reconcileSettledHarnessTranscriptOutcomes,
 } from './harness-transcript'
+import { logger } from '@/server/observability/logger'
 import { buildPersonalHarnessDelivery } from './personal-delivery'
 
 type TestPersistence = { content: string; parts: Array<Record<string, unknown>> }
@@ -715,4 +716,51 @@ test('a step whose calls all finished is unchanged', () => {
   const invocation = persistence.parts.find(part => part.type === 'tool-invocation')?.toolInvocation as Record<string, unknown>
   expect(invocation.state).toBe('output-available')
   expect(invocation.approvalStatus).toBeUndefined()
+})
+
+const askedQuestion = { questions: [{ prompt: 'Which currency should I use?' }] }
+function questionStep(output: unknown, text = 'I need one thing.') {
+  const call = { type: 'tool-call', toolCallId: 'ask', toolName: 'harness_report_blocker', input: askedQuestion }
+  const result = { ...call, type: 'tool-result', output }
+  return { stepNumber: 0, text, reasoning: [], content: [...(text ? [{ type: 'text', text }] : []), call, result],
+    toolCalls: [call], toolResults: [result] } as never
+}
+const invocations = (parts: Array<Record<string, unknown>>) => parts.flatMap(part => part.toolInvocation ? [part.toolInvocation] : [])
+
+test('a question to the person is journaled as waiting, but a refused one is not', () => {
+  const saved = publicHarnessStepPersistence(questionStep({ success: true }), new Set())
+  expect(saved.content).toBe('I need one thing.')
+  expect(invocations(saved.parts)).toEqual([{ toolCallId: 'ask', toolName: 'harness_report_blocker', state: 'input-available', toolInput: askedQuestion }])
+  expect(invocations(publicHarnessStepPersistence(questionStep({ success: true }, ''), new Set()).parts)).toHaveLength(1)
+  expect(invocations(publicHarnessStepPersistence(questionStep({ success: false }), new Set()).parts)).toEqual([])
+  expect(invocations(publicHarnessStepPersistence(questionStep({ success: true }), new Set(), { textOnly: true }).parts)).toEqual([])
+})
+
+test('an answer is saved with the newest waiting question and survives final delivery', async () => {
+  const waiting = publicHarnessStepPersistence(questionStep({ success: true }), new Set()) as TestPersistence
+  const answered = structuredClone(waiting)
+  Object.assign(answered.parts.at(-1)!.toolInvocation as object, { state: 'output-available', toolOutput: { answer: 'Dollars' } })
+  const store = installTranscriptStore([transcriptStep('model:0', 0, 0, answered), transcriptStep('model:1', 1, 1, waiting),
+    transcriptStep('model:2', 2, 2, { content: 'Later work', parts: [{ type: 'text', text: 'Later work' }] })])
+  const reference = { actorUserId: 'user', runId: 'run', workflowRunId: 'workflow' }
+  await recordHarnessRunAnswer(reference, 'Euros')
+  expect(store.writes.map(write => write.receiptId)).toEqual(['model:1'])
+  // A replayed step finds nothing waiting.
+  await recordHarnessRunAnswer(reference, 'Yen')
+  expect(store.writes).toHaveLength(1)
+
+  const settled = await readSettledHarnessTranscript(reference)
+  const result = resultWithToolCalls([{ receiptId: 'model:1', stepNumber: 1, toolCallId: 'ask', toolName: 'harness_report_blocker', output: { success: true } }])
+  const delivered = await reconcileSettledHarnessTranscriptForDelivery(reference, result, new Set(), settled)
+  expect(invocations(delivered.persistence.parts as never).map(part => (part as { toolOutput?: unknown }).toolOutput))
+    .toEqual([{ answer: 'Dollars' }, { answer: 'Euros' }])
+})
+
+test('failing to save an answer never stops the run', async () => {
+  installTranscriptStore([])
+  transcriptMocks.listTranscriptSteps.mockRejectedValue(new Error('offline'))
+  const log = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  await expect(recordHarnessRunAnswer({ actorUserId: 'user', runId: 'run', workflowRunId: 'workflow' }, 'Euros')).resolves.toBeUndefined()
+  expect(log).toHaveBeenCalledOnce()
+  log.mockRestore()
 })

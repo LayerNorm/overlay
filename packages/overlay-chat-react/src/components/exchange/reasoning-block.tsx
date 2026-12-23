@@ -5,12 +5,11 @@ import {
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
   TraceLine,
-  TraceTitle,
 } from '@overlay/ui/ai'
 import { useEffect, useRef, useState } from 'react'
 import { MarkdownMessage } from '../MarkdownMessage'
 
-import { TraceMark } from './tool-rail'
+import { StepLabel, StepMark } from './step-line'
 
 /**
  * Reasoning as a Trace step: open while the reasoning streams (rendered through
@@ -22,8 +21,6 @@ export function ReasoningBlock({
 }: {
   text: string
   streaming: boolean
-  connectTop?: boolean
-  connectBottom?: boolean
 }) {
   const [userExpanded, setUserExpanded] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -34,18 +31,18 @@ export function ReasoningBlock({
   }, [text, streaming])
   const hasContent = text.trim().length > 0
   const line = (
-    <TraceLine status={streaming ? 'running' : undefined}>
-      <TraceMark running={streaming} />
-      <TraceTitle>{streaming ? 'Thinking' : 'Thought'}</TraceTitle>
+    <TraceLine status={streaming ? 'running' : undefined} className="step-line">
+      <StepMark running={streaming} />
+      <StepLabel id={streaming ? 'thinking' : 'thought'} running={streaming}>{streaming ? 'Thinking' : 'Thought'}</StepLabel>
     </TraceLine>
   )
 
   if (!hasContent) {
-    return <Trace className="pr-1 py-1 text-[13px] leading-snug">{line}</Trace>
+    return line
   }
 
   return (
-    <Trace className="pr-1 py-0.5">
+    <Trace>
       <TraceCollapsible
         open={streaming || userExpanded}
         onOpenChange={(open) => {
@@ -53,12 +50,11 @@ export function ReasoningBlock({
         }}
       >
         <TraceCollapsibleTrigger
-          className="py-1 text-[13px] leading-snug"
           aria-label={streaming ? undefined : userExpanded ? 'Collapse reasoning' : 'Expand reasoning'}
         >
           {line}
         </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="max-w-[min(100%,36rem)]">
+        <TraceCollapsibleContent>
           <div
             ref={scrollRef}
             className={`reasoning-markdown max-h-[min(42vh,304px)] overflow-y-auto text-[12px] leading-relaxed text-(--muted) ${ASSISTANT_COLLAPSIBLE_BODY_CLASS} ${streaming ? 'scrollbar-none' : 'scrollbar-thin'}`}

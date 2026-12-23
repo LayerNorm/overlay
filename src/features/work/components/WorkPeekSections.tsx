@@ -4,7 +4,6 @@ import { unstyledButton, unstyledInput, unstyledTextarea } from '@overlay/ui/con
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileText, Link as LinkIcon, MessageSquare, NotebookText, Plus, X } from 'lucide-react'
 import { FloatingMenu, MenuItem, Button, Input, Textarea } from '@overlay/ui/primitives'
-import { MarkdownMessage } from '@overlay/chat-react'
 import type { WorkContextRef, WorkContextType, WorkDoneWhen, WorkItem } from '@overlay/app-core'
 import { useConvex, type ConvexReactClient } from 'convex/react'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
@@ -18,6 +17,7 @@ import { useWorkData } from './WorkDataProvider'
 import { useLiveWorkEvents, useWorkCommands } from '../lib/use-live-work'
 import { parseWorkErrorReason, workErrorMessage } from '@/shared/work/errors'
 import { Avatar, StatusIcon } from './work-ui'
+import { WorkMarkdown } from './WorkMarkdown'
 
 /** A titled part of the task panel on the same gray surface as its rows. */
 export function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
@@ -74,7 +74,7 @@ export function ObjectiveSection({ value, editable, onSave }: { value: string | 
     >
       {empty
         ? <p className="text-(--muted-light)">{editable ? 'Describe what a good result looks like. Markdown works.' : 'No objective yet.'}</p>
-        : <div className="overlay-chat-surface"><MarkdownMessage text={value} isStreaming={false} /></div>}
+        : <WorkMarkdown text={value} />}
     </div>
   )
 }
@@ -318,7 +318,7 @@ export function ActivitySection({ taskId, canComment }: { taskId: string; canCom
               <span className="font-medium text-(--foreground)">{actorName(event, lookup)}</span>{' '}
               {body === null ? describeEvent(event, lookup) : 'commented'}
               <time className="ml-1.5 text-xs text-(--muted-light)" dateTime={new Date(event.createdAt).toISOString()}>{formatAgo(event.createdAt, now)}</time>
-              {body !== null ? <p className="mt-1 whitespace-pre-wrap rounded-xl bg-(--settings-press) px-3 py-2 text-[13.5px] text-(--foreground)">{body}</p> : null}
+              {body !== null ? <WorkMarkdown text={body} className="mt-1 rounded-xl bg-(--settings-press) px-3 py-2" /> : null}
             </li>
           )
         })}

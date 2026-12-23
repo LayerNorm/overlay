@@ -14,7 +14,7 @@ export function Confirmation({ className, ...props }: ComponentProps<'div'>) {
     <div
       data-slot="confirmation"
       role="group"
-      className={join('flex items-start gap-2.5 rounded-2xl bg-(--surface-subtle) px-4 py-3', className)}
+      className={join('flex items-start gap-2.5 rounded-[22px] bg-(--soft-group) px-4 py-3', className)}
       {...props}
     />
   )
@@ -50,7 +50,7 @@ export function ConfirmationAction({
       variant={tone === 'primary' ? 'primary' : 'ghost'}
       type="button"
       className={join(
-        'h-7 rounded-lg px-3 text-xs font-medium disabled:opacity-50',
+        'h-7 rounded-full px-3 text-xs font-medium disabled:opacity-50',
         tone === 'secondary' && 'text-(--foreground) hover:bg-(--foreground)/8',
         className,
       )}

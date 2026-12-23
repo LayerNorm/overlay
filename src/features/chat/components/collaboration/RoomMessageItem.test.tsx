@@ -352,8 +352,6 @@ function renderChatReply(responseText: string) {
       actionsLocked={false}
       replyThreadMeta={null}
       onJumpToReply={() => {}}
-      onOpenDraft={() => {}}
-      onCreateAutomationDraft={() => {}}
       isSourcesOpenForThis={false}
     />,
   )

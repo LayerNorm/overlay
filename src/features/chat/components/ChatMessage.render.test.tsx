@@ -65,8 +65,8 @@ test('stream and live-plan updates skip completed rows while real changes remain
     })
     const actions = useChatRowCallbacks({
       onJumpToReply: noop, onDeleteTurn: () => {}, onReplyToMediaPrompt: noop,
-      onReplyToAssistantText: noop, onBranch: () => {}, onOpenDraft: noop,
-      onCreateAutomationDraft: noop, onOpenSources: noop, onRetry: noop,
+      onReplyToAssistantText: noop, onBranch: () => {},
+      onOpenSources: noop, onRetry: noop,
       onOpenFilePreview: noop, onOpenAttachmentPreview: noop, onContinue: () => {}, onGeneratedUiChange: noop,
     } satisfies ChatMessageListActions)
     const view = buildNativeTranscriptView(projection, [])

@@ -29,8 +29,8 @@ if (mobilePlaywrightPath !== importedPlaywrightPath || playwrightPackage.version
 }
 const { chromium } = require('playwright') as typeof import('playwright')
 const esbuildApi = require('../../../node_modules/esbuild') as { build: (options: Record<string, unknown>) => Promise<{ outputFiles: Array<{ text: string }> }> }
-const { buildAutomationDraftFromTurn } = require('../../../src/features/automations/lib/automation-drafts.ts') as {
-  buildAutomationDraftFromTurn: (input: { userText: string }) => { graphSource: string; [key: string]: unknown }
+const { savedAutomationDraft } = require('./automation-draft-fixture.cjs') as {
+  savedAutomationDraft: () => { graphSource: string; [key: string]: unknown }
 }
 
 class DomTestElement {
@@ -536,7 +536,7 @@ test('media result overflow is bounded and honestly shown while retaining one pr
 
 test('real Draft CTAs dispatch native-derived skill and full automation graph targets', async () => {
   installDomShims()
-  const automationDraft = buildAutomationDraftFromTurn({ userText: 'Create a daily tech news digest email using Gmail' })
+  const automationDraft = savedAutomationDraft()
   assert.ok(automationDraft.graphSource.length > 256)
   assert.equal((automationDraft.graphSource.match(/step\d+\[/g) ?? []).length, 11)
   const skillDraft = { name: 'Skill draft', description: 'Description', instructions: 'Run the trusted skill', confidence: 'high', detectedIntegrations: ['Gmail'], reason: 'Requested skill' }
@@ -687,7 +687,7 @@ test('user Copy remains bound to the prompt when assistant selection changes dur
 
 test('focus epochs cancel captured Copy, Download, and Draft callbacks while preserving response selection', async () => {
   installDomShims()
-  const automationDraft = buildAutomationDraftFromTurn({ userText: 'Create a daily tech news digest email using Gmail' })
+  const automationDraft = savedAutomationDraft()
   const skillDraft = { name: 'Skill draft', description: 'Description', instructions: 'Run the trusted skill', confidence: 'high', detectedIntegrations: ['Gmail'], reason: 'Requested skill' }
   const generatedView = makeView()
   for (const response of generatedView.exchanges[0]!.responses) response.blocks = [generatedUiBlock({ version: 1, kind: 'draft.text', body: 'Focus epoch text' })]
@@ -2429,9 +2429,10 @@ test('mounted short text taps restore follow and interactive links do not start 
     await page.evaluate((value) => {
       (window as unknown as { __updateNativeTranscript: (snapshot: unknown) => void }).__updateNativeTranscript(value)
     }, snapshot(view))
+    // New lines open gradually, so wait for a whole one.
     await page.waitForFunction((height) => {
       const viewport = document.querySelector<HTMLElement>('[aria-label="Conversation"]')
-      return Boolean(viewport && viewport.scrollHeight > height)
+      return Boolean(viewport && viewport.scrollHeight > height + 30)
     }, beforeHeight)
     const held = await page.locator('[aria-label="Conversation"]').evaluate((element) => {
       const viewport = element as HTMLElement
@@ -2575,9 +2576,10 @@ test('mounted duplicate pointer and touch delivery keeps the hold until both cha
     await page.evaluate((value) => {
       (window as unknown as { __updateNativeTranscript: (snapshot: unknown) => void }).__updateNativeTranscript(value)
     }, snapshot(view))
+    // New lines open gradually, so wait for a whole one.
     await page.waitForFunction((height) => {
       const viewport = document.querySelector<HTMLElement>('[aria-label="Conversation"]')
-      return Boolean(viewport && viewport.scrollHeight > height)
+      return Boolean(viewport && viewport.scrollHeight > height + 30)
     }, beforeHeight)
     const held = await page.locator('[aria-label="Conversation"]').evaluate((element) => {
       const viewport = element as HTMLElement
@@ -2947,7 +2949,7 @@ test('mounted trusted primary pointer drag alone dispatches keyboard dismissal',
 
 test('mounted Draft controls are absent without native capability and dispatch when enabled', async () => {
   const skillDraft = { name: 'Search skill', description: 'Find useful sources', instructions: 'Search safely', confidence: 'high', detectedIntegrations: ['Gmail'], reason: 'Requested by the user' }
-  const automationDraft = buildAutomationDraftFromTurn({ userText: 'Create a daily tech news digest email using Gmail' })
+  const automationDraft = savedAutomationDraft()
   const view = makeRealDraftView(skillDraft, automationDraft)
   const browser = await chromium.launch({ headless: true })
   try {

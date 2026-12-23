@@ -361,7 +361,7 @@ function SettingsScope() {
                 kind === 'docs'
                   ? `${AUTH_BASE_URL}/docs`
                   : kind === 'email'
-                    ? 'mailto:support@overlay.works'
+                    ? `${AUTH_BASE_URL}/support`
                     : `${AUTH_BASE_URL}/home`,
               ),
             ),

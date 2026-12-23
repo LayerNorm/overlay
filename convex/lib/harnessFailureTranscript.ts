@@ -5,6 +5,8 @@ const controlTools = new Set<string>(HARNESS_CONTROL_TOOLS)
 function isPublicPart(part: TranscriptPart): boolean {
   const invocation = part.toolInvocation as Record<string, unknown> | undefined
   const name = typeof part.toolName === 'string' ? part.toolName : invocation?.toolName
+  // An answered question is part of the conversation, so it stays in a reply that failed later.
+  if (name === 'harness_report_blocker') return invocation?.state === 'output-available'
   return typeof name !== 'string' || !controlTools.has(name)
 }
 

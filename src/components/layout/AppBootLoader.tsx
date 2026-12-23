@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BrandLockup } from '@/components/brand/BrandLockup'
 
 const LEAVE_MS = 360
@@ -31,4 +31,12 @@ export function AppBootLoader({ leaving = false, onLeft }: { leaving?: boolean; 
       <p className="app-boot-slow mt-[30px] min-h-[21px] text-sm text-muted">Opening your workspace&hellip;</p>
     </div>
   )
+}
+
+/** The boot screen while `active`, then the same screen fading away over what it covered. */
+export function BootCover({ active }: { active: boolean }) {
+  const [covered, setCovered] = useState(active)
+  if (active && !covered) setCovered(true)
+  const uncover = useCallback(() => setCovered(false), [])
+  return active || covered ? <AppBootLoader leaving={!active} onLeft={uncover} /> : null
 }

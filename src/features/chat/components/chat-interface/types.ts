@@ -3,8 +3,6 @@ import type { Chat } from '@/components/providers/ai-chat-client'
 import type { SourceCitationMap } from '@/shared/knowledge/ask-knowledge-types'
 import type { OutputType } from '@/shared/tools/output-types'
 import type { GeneratedUiPart } from '@overlay/chat-core/generated-ui'
-import type { AutomationDraftSummary } from '@/features/automations/lib/automation-drafts'
-import type { SkillDraftSummary } from '@/features/automations/lib/skill-drafts'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import type { PersonalPendingTurn } from '../chat/personal-transcript'
 
@@ -120,14 +118,6 @@ export interface ChatMessageMetadata {
   mentions?: ChatMessageMention[]
   usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number }
   contextWindow?: number
-}
-
-export type DraftModalState = {
-  kind: 'skill'
-  draft: SkillDraftSummary
-} | {
-  kind: 'automation'
-  draft: AutomationDraftSummary
 }
 
 export type ServerConversationMessage = {

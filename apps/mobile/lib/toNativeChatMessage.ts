@@ -56,7 +56,8 @@ function mapNativePersonalMessage(message: NativePersonalMessage): Message {
     .filter((part) => part.type === 'tool-invocation' && 'toolInvocation' in part)
     .map((part) => {
       const invocation = part.type === 'tool-invocation' ? part.toolInvocation : undefined
-      return invocation ? {
+      // Plans and questions have their own UI, so they are never tool rows.
+      return invocation && (!invocation.toolName.startsWith('harness_') || invocation.toolName === 'harness_wait') ? {
         toolCallId: invocation.toolCallId,
         toolName: invocation.toolName,
         state: invocation.state,

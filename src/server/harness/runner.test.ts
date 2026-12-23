@@ -2148,6 +2148,25 @@ test('a completion check that changes nothing keeps the checked answer as the re
   expect(publicHarnessStepPersistence(result.steps.at(-1)!, new Set()).parts).toEqual([])
 })
 
+test.each([
+  ['replaces the first answer', 'Corrected answer.', 'Corrected answer.', true],
+  ['that is only a short note keeps the first answer', 'Ok.', 'First answer.\n\nOk.', false],
+])('a completion check reply %s', async (_name, reply, content, replaces) => {
+  const f = fixture(false)
+  const recordModelStep = vi.spyOn(f.ports, 'recordModelStep')
+  const provider = model(index => index < 3 ? [call('read', `read-${index}`)] : index === 3 ? 'First answer.' : reply)
+  const result = await runOverlayHarness({
+    ...input,
+    completionCheck: true,
+    tools: { read: tool({ inputSchema: z.object({}), execute: async () => ({ record: 'found' }) }) },
+  }, f.ports)
+
+  expect(provider.doStreamCalls).toHaveLength(5)
+  expect(buildNativeHarnessDelivery(result).content.trim()).toBe(content)
+  expect(recordModelStep.mock.calls.map(([, , options]) => options?.replacesAnswer === true))
+    .toEqual([false, false, false, false, replaces])
+})
+
 test('work tools stay available during the completion check after the plan is done', async () => {
   const f = fixture(true)
   const read = vi.fn(async () => ({ record: 'found' }))

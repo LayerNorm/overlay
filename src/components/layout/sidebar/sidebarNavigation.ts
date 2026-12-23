@@ -2,30 +2,21 @@ import type { LucideIcon } from 'lucide-react'
 import {
   ArrowUp,
   BookOpen,
-  Bot,
   Chrome,
-  FileText,
-  FolderOpen,
   Import,
-  ListChecks,
-  Mail,
-  MessageSquare,
-  Laptop,
   Monitor,
   Package,
   Palette,
   PanelsLeftRight,
   Play,
   Plug,
-  Puzzle,
   Server,
   Settings,
   ShieldCheck,
   Smartphone,
   Sparkles,
-  User,
-  Workflow,
 } from 'lucide-react'
+import { Bot, FileText, FolderOpen, Laptop, ListChecks, Mail, MessageSquare, Puzzle, User, Workflow } from '@overlay/ui/icons'
 import type { OverlayIconName, OverlaySidebarSearchCategory } from '@overlay/app-core'
 import type { MentionType } from '@/shared/knowledge/mention-types'
 

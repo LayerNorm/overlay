@@ -17,7 +17,7 @@ import {
   SidebarBrandLink,
 } from './sidebar/AppSidebarChrome'
 import { signOutToHome } from './sidebar/appSidebarNav'
-import { useNeedsYouCount } from '@/hooks/use-needs-you-count'
+import { useNeedsYouStatus } from '@/hooks/use-needs-you-count'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
@@ -114,9 +114,10 @@ export default function AppSidebar({
   const [bugReportOpen, setBugReportOpen] = useState(false)
   const classicLayout = appSettings?.settings.useSecondarySidebar !== false
   const railExpanded = !classicLayout && !s.sidebarCollapsed
-  // Agents says when something waits for an answer, even while another page is open.
-  const needsYou = useNeedsYouCount() > 0
-  const railItems = needsYou ? s.railItems.map((item) => (item.id === 'agents' ? { ...item, attention: true } : item)) : s.railItems
+  // Agents says when something waits for an answer, even while another page is open. Once its card is put away, Work does.
+  const needsYou = useNeedsYouStatus()
+  const askedOn = needsYou.away && s.railItems.some((item) => item.id === 'work') ? 'work' : 'agents'
+  const railItems = needsYou.count > 0 ? s.railItems.map((item) => (item.id === askedOn ? { ...item, attention: true } : item)) : s.railItems
   const { sidebarCustomization, brandHomeHref } = useSidebarCustomization(railItems, classicLayout, s.brandConfig.homeHref)
   const brandLabel = s.brandConfig.shortName ?? s.brandConfig.name
 

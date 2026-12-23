@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import type { AssistantVisualBlock } from '@overlay/chat-core'
 import { usePublicTrace } from '../chat/usePublicTrace'
-import { FlashCopyIconButton } from '@overlay/chat-react/draft-review-modal'
+import { FlashCopyIconButton } from '@overlay/chat-react/flash-copy-icon-button'
 import { UserMessageBubble } from '@overlay/chat-react/user-message-bubble'
 import { AssistantVisualBlocks, ExchangeActions, ExchangeErrorDisclosure, ExchangeLoadingState, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
 import type { AttachmentPreview, ChatMessageMention } from '@overlay/chat-react'
@@ -169,7 +169,6 @@ export type RoomChatActions = {
 }
 
 /** Rooms do not surface draft review; agent drafts are handled in personal chat. */
-const NOOP_DRAFT = () => {}
 
 function authorInitial(name: string): string {
   return name.trim().slice(0, 1).toUpperCase() || '?'
@@ -762,14 +761,12 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
         isStreaming={Boolean(message.streaming)}
         isTextStreaming={Boolean(message.streaming)}
         suppressTypingIndicator
-        onOpenDraft={NOOP_DRAFT}
-        onCreateAutomationDraft={NOOP_DRAFT}
         onOpenAttachmentPreview={onOpenAttachmentPreview}
         generatedUiReadOnly={readOnly}
+        workingLine={showsResponseMark(message)
+          ? (onScreen) => <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, Boolean(message.streaming), message.blocks).loadingPresentation} {...onScreen} />
+          : undefined}
       />
-      {showsResponseMark(message)
-        ? <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, Boolean(message.streaming), message.blocks).loadingPresentation} blocks={message.blocks} />
-        : null}
       {message.nativeApproval ? <NativeAgentApprovalCard key={message.nativeApproval.token} approval={message.nativeApproval} /> : null}
       {message.nativeInput ? <NativeAgentInputCard key={message.nativeInput.token} request={message.nativeInput} /> : null}
       {message.folderSaves ? <FolderSavesCard data={message.folderSaves} /> : null}
@@ -873,7 +870,7 @@ function ReceivedRoomMessage({ rootProps, highlightClass, toolbar, content, isAg
       className={`group/exchange relative -mx-1 flex scroll-mt-6 gap-2.5 rounded-lg px-1 py-1 ${entranceClass} transition-colors ${personalChatStyle ? '' : 'hover:bg-(--surface-subtle)'} ${highlightClass}`}
     >
       <RoomMessageAvatar message={message} />
-      <div className="relative min-w-0 flex-1">
+      <div className={`${isAgent ? 'reply-column ' : ''}relative min-w-0 flex-1`}>
         {!personalChatStyle && toolbar}
         <RoomMessageMetaRow message={message} timeLabel={timeLabel} grouped={grouped} pinned={pinned} />
         <RoomMessageAttachments message={message} onOpenAttachmentPreview={content.onOpenAttachmentPreview} />

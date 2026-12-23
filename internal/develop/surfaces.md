@@ -254,7 +254,9 @@ open in a new tab there.
 | Create a workspace | Yes | Yes | Yes |
 | First-run setup conversation, plans and checkout | Yes | Yes, native; plans through Apple In-App Purchase | Yes (checkout in a new tab) |
 
-The iPhone app sells the Personal and Teams plans through Apple In-App Purchase (Settings → Billing, Workspace → Billing, and the premium-model prompt), never web checkout or a link to it (App Review guideline 3.1.1). A workspace billed on the web shows its plan with no purchase or link; one billed by Apple hides web checkout, the portal and top-ups on the web.
+The iPhone app asks each account for permission before anything can reach an outside AI provider (App Review guideline 5.1.2(i)): `SessionGate` shows `AiConsentScreen` after sign-in, and the answer is saved on the device (`services/aiConsentService.ts`). Raise its version when the data sent or the companies named change.
+
+The iPhone app sells the Personal and Teams plans through Apple In-App Purchase (Settings → Billing, Workspace → Billing, and the premium-model prompt), never web checkout or a link to it (App Review guideline 3.1.1). A workspace billed on the web shows its plan with no purchase or link; one billed by Apple hides web checkout, the portal and top-ups on the web. Without Teams the iPhone app hides the Workspace | Personal switch and works in Personal mode, as on the web.
 
 Web and all three desktop shells share note rehydration, PDF rendering and the Archived panel. Reopening a note prefers its current editor draft or saved snapshot. PDF rendering uses an isolated print document so theme colors cannot break canvas conversion. The host document keeps the html2canvas font measurement image inline during export so the final line fits.
 

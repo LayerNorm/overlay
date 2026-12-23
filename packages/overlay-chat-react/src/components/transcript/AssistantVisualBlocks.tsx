@@ -6,10 +6,10 @@ import {
   buildAssistantVisualSegments,
   summarizeTurnDiff,
   collectWebSourcesFromBlocks,
-  computeToolChainFlags,
   planAssistantWorkCollapse,
 } from '@overlay/chat-core'
 import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
+import { useReplyPace } from '../../lib/reply-pace'
 import type { SourceCitationMap } from '../../lib/source-citations'
 import { collectCreatedFileIds, collectToolResourceHrefs } from '../markdown/tool-resource-links'
 import { ChatFileCardStrip } from '../files/ChatFileCards'
@@ -18,12 +18,15 @@ import type {
   AttachmentPreviewOpenOptions,
 } from '../AttachmentPreviewShell'
 import type { GeneratedUiConnectorActions } from '../GeneratedUiCard'
-import { isRunPlanSettled, RunPlan, WorkedForGroup, type RunPlanPhase, type RunPlanStep } from '../exchange'
+import { Fold, isRunPlanSettled, RunPlan, WorkedForGroup, type RunPlanPhase, type RunPlanStep } from '../exchange'
 import {
   AssistantSegmentItem,
   assistantSegmentKey,
   type AssistantSegmentRenderContext,
 } from './AssistantSegmentItem'
+
+/** A live reply whose text has grown this long is its answer, so the work before it folds away. */
+const ANSWER_LENGTH = 240
 
 type AutomationDraftModalState = Extract<DraftModalState, { kind: 'automation' }>
 
@@ -54,8 +57,14 @@ export interface AssistantVisualBlocksProps {
   /** The steps the agent is working through, shown after the message body. */
   plan?: readonly RunPlanStep[]
   planPhase?: RunPlanPhase
-  onOpenDraft: (state: DraftModalState) => void
-  onCreateAutomationDraft: (state: AutomationDraftModalState) => void | Promise<void>
+  /**
+   * Draws what the agent is doing between steps (`ExchangeLoadingState`), shown where its next step will be. It gets what
+   * is on screen, which can be a moment behind `blocks`.
+   */
+  workingLine?: (onScreen: { blocks: readonly AssistantVisualBlock[]; writing: boolean; arriving: boolean }) => import('react').ReactNode
+  /** Only where no `DraftCardProvider` draws the draft (the iPhone app). */
+  onOpenDraft?: (state: DraftModalState) => void
+  onCreateAutomationDraft?: (state: AutomationDraftModalState) => void | Promise<void>
   onOpenAttachmentPreview?: (
     preview: AttachmentPreview,
     options?: AttachmentPreviewOpenOptions,
@@ -70,18 +79,18 @@ export interface AssistantVisualBlocksProps {
  * text, generated files, and generated UI. Shared by the single-model chat
  * transcript and multi-participant rooms so both surfaces read identically.
  *
- * Live turns show every segment in original order. Once a turn settles, all work
- * — tool calls, reasoning, browser sessions — folds behind a single expandable
- * "Worked for N" row at the top so the reply reads as plain text; expanding the
+ * Live turns show every segment in original order. Once a turn settles, or its answer
+ * is clearly being written, all work — tool calls, reasoning, browser sessions — folds behind a single
+ * expandable "Worked for N" row at the top so the reply reads as plain text; expanding the
  * row shows the plan and the raw timeline with every work segment back at its true
  * position. Deliverables (draft cards, gated callouts, generated files/UI) stay
  * inline in both modes.
  */
 export function AssistantVisualBlocks({
-  blocks,
+  blocks: receivedBlocks,
   blockKeyPrefix,
   markdownKeyPrefix,
-  isStreaming,
+  isStreaming: isReceiving,
   isTextStreaming,
   sourceCitations,
   suppressTypingIndicator = false,
@@ -91,6 +100,7 @@ export function AssistantVisualBlocks({
   collapseWork = true,
   plan,
   planPhase = 'ended',
+  workingLine,
   onOpenDraft,
   onCreateAutomationDraft,
   onOpenAttachmentPreview,
@@ -102,8 +112,11 @@ export function AssistantVisualBlocks({
   workDetails,
   replyDetails,
 }: AssistantVisualBlocksProps) {
+  const pace = useReplyPace(receivedBlocks, isReceiving)
+  const { blocks, waiting, writing, onWriting } = pace
+  // The reply is live until everything in it has been shown.
+  const isStreaming = isReceiving || pace.unfinished
   const segments = useMemo(() => buildAssistantVisualSegments(blocks), [blocks])
-  const toolChainFlags = useMemo(() => computeToolChainFlags(segments), [segments])
   const webSources = useMemo(() => collectWebSourcesFromBlocks(blocks), [blocks])
   const toolResourceHrefs = useMemo(() => collectToolResourceHrefs(blocks), [blocks])
   const createdFileIds = useMemo(() => collectCreatedFileIds(blocks), [blocks])
@@ -131,18 +144,33 @@ export function AssistantVisualBlocks({
   }, [isStreaming, measuredWorkMs])
   const workedMs = workedDurationMs ?? measuredWorkMs
 
-  const collapsePlan = useMemo(
-    () => isStreaming || !collapseWork || planPhase !== 'ended'
-      ? { collapsedIndexes: [] as number[], collapsedToolCallCount: 0 }
-      : planAssistantWorkCollapse(segments, { foldTextBeforeLastWork: foldWorkIntoSummary }),
-    [segments, isStreaming, collapseWork, planPhase, foldWorkIntoSummary],
-  )
+  // While live, only what comes before the answer folds. It stays folded if the agent then goes back to work.
+  const [answerIndex, setAnswerIndex] = useState(0)
+  const lastSegment = segments.at(-1)
+  const answering = isStreaming && foldWorkIntoSummary && (!plan?.length || plan.every((step) => step.status === 'done' || step.status === 'skipped'))
+    && lastSegment?.kind === 'text' && lastSegment.block.text.length >= ANSWER_LENGTH
+  if (answering && answerIndex !== segments.length - 1) setAnswerIndex(segments.length - 1)
+  const collapsePlan = useMemo(() => {
+    const settled = !isStreaming && collapseWork && planPhase === 'ended'
+    if (!settled && !(isStreaming && answerIndex)) return { collapsedIndexes: [] as number[], collapsedToolCallCount: 0 }
+    if (settled) return planAssistantWorkCollapse(segments, { foldTextBeforeLastWork: foldWorkIntoSummary })
+    const before = planAssistantWorkCollapse([...segments.slice(0, answerIndex), segments[answerIndex]!].filter(Boolean), { foldTextBeforeLastWork: true })
+    return { ...before, collapsedIndexes: before.collapsedIndexes.filter((index) => index < answerIndex) }
+  }, [segments, isStreaming, collapseWork, planPhase, foldWorkIntoSummary, answerIndex])
   const collapsedSet = useMemo(
     () => new Set(collapsePlan.collapsedIndexes),
     [collapsePlan],
   )
   const [workExpanded, setWorkExpanded] = useState(false)
   useEffect(() => { onWorkExpandedChange?.(workExpanded) }, [workExpanded, onWorkExpandedChange])
+  // Steps grow in only while the reply is arriving on screen, not when a live thread is opened.
+  const [wasLive] = useState(isStreaming)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 0)
+    return () => clearTimeout(timer)
+  }, [])
+  const animateNew = pace.arriving && shown
   const planSettled = Boolean(plan && isRunPlanSettled(plan, planPhase))
 
   const segmentCtx = useMemo<AssistantSegmentRenderContext>(() => ({
@@ -152,6 +180,9 @@ export function AssistantVisualBlocks({
     lastTextBlockIndex,
     isStreaming,
     isTextStreaming,
+    animateNew,
+    closing: waiting,
+    onWriting,
     sourceCitations,
     webSources,
     suppressTypingIndicator,
@@ -165,7 +196,7 @@ export function AssistantVisualBlocks({
     onGeneratedUiChange,
   }), [
     blockKeyPrefix, markdownKeyPrefix, blocks.length, lastTextBlockIndex,
-    isStreaming, isTextStreaming, sourceCitations, webSources,
+    isStreaming, isTextStreaming, animateNew, waiting, onWriting, sourceCitations, webSources,
     suppressTypingIndicator, resolveFileHref, toolResourceHrefs, onOpenDraft, onCreateAutomationDraft,
     onOpenAttachmentPreview, generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange,
   ])
@@ -179,6 +210,7 @@ export function AssistantVisualBlocks({
           expanded={workExpanded}
           onToggle={() => setWorkExpanded((v) => !v)}
           diff={diff}
+          enter={wasLive}
         />
       ) : hasEarlierTrace ? (
         <Button variant="ghost" size="sm" aria-expanded={workExpanded}
@@ -188,24 +220,22 @@ export function AssistantVisualBlocks({
           {workExpanded ? 'Hide earlier trace' : 'Show earlier trace'}
         </Button>
       ) : null}
-      {plan && planSettled && workExpanded ? <RunPlan steps={plan} phase={planPhase} /> : null}
+      {plan?.length ? <Fold open={planSettled && workExpanded}><RunPlan steps={plan} phase={planPhase} /></Fold> : null}
       {workExpanded ? workDetails : null}
       {replyDetails}
       {segments.map((seg, segIdx) => {
-        if (!workExpanded && collapsedSet.has(segIdx)) return null
-        const chain = toolChainFlags[segIdx]!
         return (
-          <AssistantSegmentItem
-            key={assistantSegmentKey(blockKeyPrefix, seg, isStreaming)}
-            seg={seg}
-            chainTop={chain.chainTop}
-            chainBottom={chain.chainBottom}
-            ctx={segmentCtx}
-          />
+          <Fold key={assistantSegmentKey(blockKeyPrefix, seg, isStreaming)} open={workExpanded || !collapsedSet.has(segIdx)}
+            enter={animateNew && seg.kind !== 'tools' && seg.kind !== 'reasoning'}>
+            <AssistantSegmentItem seg={seg} ctx={segmentCtx} />
+          </Fold>
         )
       })}
+      {!isReceiving && animateNew && blocks.at(-1)?.kind === 'text'
+        ? <div className="working-line-leave" aria-hidden />
+        : workingLine?.({ blocks, writing, arriving: animateNew })}
       {createdFileIds.length ? <ChatFileCardStrip fileIds={createdFileIds} /> : null}
-      {plan?.length && !planSettled ? <RunPlan steps={plan} phase={planPhase} /> : null}
+      {plan?.length ? <Fold open={!planSettled}><RunPlan steps={plan} phase={planPhase} /></Fold> : null}
     </>
   )
 }

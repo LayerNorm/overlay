@@ -132,28 +132,47 @@
   --surface-subtle: var(--shell-fill);
 }
 
-.double-sidebar-rail [data-slot='sidebar-menu-button'] {
-  height: 40px;
+.double-sidebar-rail [data-sidebar='menu-button'] {
+  height: 36px;
   width: 40px;
   border-radius: 10px;
   color: var(--muted);
 }
 
-.double-sidebar-rail [data-slot='sidebar-menu-button'] > svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.6;
+.double-sidebar-rail [data-sidebar='menu-button'] > svg {
+  width: 21px;
+  height: 21px;
 }
 
-.double-sidebar [data-slot='sidebar-menu-button'][data-active='true'],
-.double-sidebar [data-slot='sidebar-menu-sub-button'][data-active='true'] {
+.double-sidebar [data-sidebar='menu-button'][data-active='true'] {
   background: var(--shell-selected);
   color: var(--foreground);
 }
 
-.double-sidebar-panel [data-slot='sidebar-menu-button'],
-.double-sidebar-panel [data-slot='sidebar-menu-sub-button'] {
-  border-radius: 8px;
+.double-sidebar-panel [data-sidebar='menu-button'] > .ov-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* The panel's list scrolls under its header, which sits on the same line as the page's. */
+.context-panel {
+  --panel-top: 68px;
+  --veil: var(--sidebar-surface);
+
+  > .floating-veil { height: 76px; }
+  [data-slot='sidebar-content'] { scroll-padding-top: var(--panel-top); }
+}
+
+/* Section titles pin under the header here, so the list disappears behind it instead of blurring. */
+.context-panel[data-grouped] {
+  > .floating-veil { height: 68px; }
+  > .floating-veil::before { display: none; }
+
+  > .floating-veil::after {
+    background: var(--veil);
+    backdrop-filter: none;
+    mask-image: linear-gradient(#000 88%, transparent);
+  }
 }
 
 .agent-thread-tree {
@@ -162,15 +181,74 @@
   padding-left: 0;
 }
 
-.agent-thread-tree [data-slot='sidebar-menu-sub-button'] {
-  height: 30px;
-  font-size: 13px;
+/* The highlight starts at the title, in line with the agent's name, and holds every symbol on the right. */
+.agent-thread-row {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 2px 0 43px;
+  padding: 0 9px;
+  border-radius: 9px;
   color: var(--muted);
-  padding-left: 52px;
+  font-size: 13px;
+
+  &:is([data-active='true'], [data-status], :hover) { color: var(--foreground); }
+  &:hover { background: var(--surface-subtle); }
+  &[data-active='true'] { background: var(--shell-selected); }
+  &:has(.agent-thread-button:focus-visible) { box-shadow: 0 0 0 1px var(--muted-light); }
 }
 
-.agent-thread-tree [data-slot='sidebar-menu-sub-button']:is([data-active='true'], [data-status]) {
-  color: var(--foreground);
+[data-thread-skeleton].agent-thread-row:hover { background: none; }
+
+.agent-thread-row .agent-thread-button {
+  position: static;
+  height: auto;
+  min-height: 30px;
+  flex: 1;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 400;
+
+  &::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+}
+
+.agent-thread-symbols {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted-light);
+
+  &:empty { display: none; }
+  button { position: relative; z-index: 1; }
+}
+
+.agent-thread-archive[data-slot='button'] {
+  display: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted-light);
+
+  &:hover, &:focus-visible { color: var(--foreground); }
+  &::after { content: ''; position: absolute; inset: -8px -4px; }
+}
+
+.agent-thread-row:is(:hover, :focus-within) .agent-thread-archive { display: flex; }
+
+@media (hover: none) {
+  .agent-thread-row[data-active='true'] .agent-thread-archive { display: flex; }
+}
+
+@media (max-width: 767px) {
+  .agent-thread-row, .agent-thread-row .agent-thread-button { min-height: 38px; }
 }
 
 .agent-thread-status, .agent-activity-count {
@@ -285,12 +363,12 @@
 
 .page-dot {
   position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 7px;
-  height: 7px;
+  top: 3px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--status-ask);
   box-shadow: 0 0 0 2px var(--shell-chrome, var(--sidebar-surface, var(--background)));
 }
 
@@ -300,7 +378,12 @@
   box-shadow: none;
 }
 
-.page-dot[data-tone='ask'] { background: var(--status-ask); }
+/* On a tab the dot sits off the icon's corner, clear of the drawing. */
+[data-tabbed-sidebar] nav .page-dot:not([data-inline]) {
+  top: -3px;
+  right: -7px;
+  box-shadow: none;
+}
 
 /* One highlight that slides between the rows of a list (SelectionGlide). */
 .selection-glide { position: relative; }
@@ -323,7 +406,8 @@
 
 [data-theme='dark'] .selection-glide-highlight.tabbed-sidebar-highlight { background: var(--shell-selected); }
 
-.selection-glide [data-glide-row][data-glide-row] { background: transparent; }
+.selection-glide [data-glide-row][data-glide-row],
+.selection-glide .fold[data-open='false'] [data-active='true'][data-active='true'] { background: transparent; transition: none; }
 
 /* Content that grows open and shrinks closed (Fold). */
 .fold {

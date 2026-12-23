@@ -36,7 +36,7 @@ type Deps = {
   billingProvider: () => BillingProvider
   repository: BillingRepository
   usage: UsageRepository
-  workspaces: Pick<WorkspaceService, 'resolveActiveWorkspace' | 'getSharingPolicy'>
+  workspaces: Pick<WorkspaceService, 'resolveActiveWorkspace' | 'getSharingPolicy' | 'listForUser'>
 }
 
 export class WorkspaceBillingService {
@@ -452,13 +452,13 @@ export class WorkspaceBillingService {
       this.fail('This App Store purchase couldn’t be verified.', 400)
     }
     if (!sameAccountToken(transaction.appAccountToken, appAccountTokenFor(account.billingAccountId))) {
-      this.fail('This App Store purchase belongs to another workspace.', 409)
+      await this.failAppleElsewhere(args.actorUserId, transaction.appAccountToken)
     }
     const owner = await this.deps.repository.resolveBillingAccountIdByProviderReference({
       provider: APPLE_BILLING_PROVIDER,
       providerSubscriptionId: appleSubscriptionId(transaction.originalTransactionId),
     })
-    if (owner && owner !== account.billingAccountId) this.fail('This App Store purchase belongs to another workspace.', 409)
+    if (owner && owner !== account.billingAccountId) await this.failAppleElsewhere(args.actorUserId, appAccountTokenFor(owner))
     const plan = await this.deps.repository.getBillingAccountSubscriptionByServer({ billingAccountId: account.billingAccountId })
     if (livePlan(plan) && plan?.provider !== APPLE_BILLING_PROVIDER) {
       this.fail('This workspace’s plan is billed on the web. Change it there.', 409)
@@ -470,6 +470,24 @@ export class WorkspaceBillingService {
       now: Date.now(),
     })
     return { active: result.active, summary: await this.summary(args) }
+  }
+
+  /**
+   * Apple allows one Overlay subscription per Apple Account, so a plan bought for one workspace can't also fund this
+   * one. The workspace is named only when the person is in it, so the app can explain before they pay.
+   */
+  private async failAppleElsewhere(actorUserId: string, token: string | undefined): Promise<never> {
+    const workspaces = await this.deps.workspaces.listForUser(actorUserId).catch((_error) => [])
+    const owners = await Promise.all(workspaces.map(async ({ workspace }) => {
+      const account = await this.deps.repository
+        .getWorkspaceBillingAccountByWorkspaceIdByServer({ workspaceId: workspace.id }).catch((_error) => null)
+      return account && sameAccountToken(token, appAccountTokenFor(account.billingAccountId)) ? workspace.name : null
+    }))
+    const name = owners.find(Boolean)
+    throw new BillingServiceError({
+      code: 'apple_plan_elsewhere',
+      error: `Your Apple Account already pays for ${name ? `“${name}”` : 'another Overlay workspace'}.`,
+    }, 409)
   }
 
   private requireWebBilled(plan: BillingSubscriptionRecord | null | undefined) {

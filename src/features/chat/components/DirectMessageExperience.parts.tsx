@@ -1,7 +1,7 @@
 'use client'
 
 
-import { Fragment, memo, useCallback, useEffect, useMemo, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useSearchParams, type useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import {
@@ -595,6 +595,8 @@ export function RoomTranscript({
   const { jumpToLatest: onJumpToLatest } = navigation
   const { mainMessages, unreadBoundaryMessageId } = vm
   const { gapAfterId, loadingGap, loadNewer } = transcript.paging.main
+  const [waited, setWaited] = useState(loading)
+  if (loading && !waited) setWaited(true)
   return (
     <div className="overlay-chat-surface relative min-h-0 flex-1">
       {hasContentBelow ? (
@@ -614,7 +616,7 @@ export function RoomTranscript({
         className={`h-full min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3 sm:px-4 sm:py-4 ${FLOATING_BAR_INSET} ${hideScrollbar ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden' : ''}`}
       >
         <NearbyRows scrollerRef={listRef}>
-        <div data-chat-transcript data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 && !earlier ? 'justify-center' : 'justify-end'}`}>
+        <div data-chat-transcript data-arrived={waited && !loading ? '' : undefined} data-loaded-message-count={mainMessages.length} className={`mx-auto flex min-h-full w-full min-w-0 max-w-4xl flex-col gap-1 sm:gap-1.5 ${!loading && mainMessages.length === 0 && !earlier ? 'justify-center' : 'justify-end'}`}>
           {hasMoreMessages ? (
             <TimelineLoader label="Load older messages" loadingLabel="Loading older messages…"
               loading={loadingOlderMessages} onLoad={loadOlderMessages} />

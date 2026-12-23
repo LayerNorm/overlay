@@ -7,13 +7,14 @@ import { ListChecks } from 'lucide-react'
 import type { WorkItem } from '@overlay/app-core'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
-import { HeaderSearch } from '@overlay/ui/primitives'
+import { Button, HeaderSearch } from '@overlay/ui/primitives'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { requireShortcutHotkey } from '@/shared/shortcuts/shortcut-registry'
 import { toWorkDate } from '@/shared/work/dates'
 import { countOpen, filterWork } from '@/shared/work/query'
 import { WORK_LIMITS } from '@/shared/work/status'
 import { WORK_VIEW_LABELS, type WorkView } from '@/shared/work/views'
+import { useNeedsYouStatus } from '@/hooks/use-needs-you-count'
 import { useWorkRoute } from '../lib/use-work-route'
 import { useWorkUrlState } from '../lib/use-work-url-state'
 import { useWorkData, WorkDataProvider, type WorkData } from './WorkDataProvider'
@@ -119,6 +120,17 @@ export function WorkBody({
   )
 }
 
+/** Brings back the card of what waits for an answer, once it was closed. */
+function WaitingButton() {
+  const { count, away, reopen } = useNeedsYouStatus()
+  if (!away || count === 0) return null
+  return (
+    <Button variant="ghost" type="button" aria-label={`Show ${count} waiting`} onClick={reopen} className="floating-glass h-[38px] gap-2 rounded-full px-3.5 text-[13px] font-medium">
+      <span aria-hidden className="size-1.5 rounded-full bg-amber-500" />{count}<span className="-ml-1 max-md:hidden">waiting</span>
+    </Button>
+  )
+}
+
 function WorkScreen() {
   const { scope, view, solo, listView } = useWorkRoute()
   const { taskId, assignmentId, openTask, closeTask, openAssignment, closeAssignment } = useWorkUrlState()
@@ -158,6 +170,7 @@ function WorkScreen() {
           views
           float
           metadata={loaded ? `${countOpen(items)} open` : undefined}
+          actions={<WaitingButton />}
           search={<HeaderSearch value={query} onChange={setQuery} label="Search tasks" placeholder="Search tasks" />}
         />
       )}

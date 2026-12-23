@@ -33,6 +33,7 @@ function hooks() {
     useRef(initial) { const i = index++; return slots[i] ??= { current: initial } },
     useMemo(fn, deps) { const i = index++; if (changed(slots[i]?.deps, deps)) slots[i] = { deps, value: fn() }; return slots[i].value },
     useCallback(fn, deps) { return react.useMemo(() => fn, deps) },
+    useSyncExternalStore: (_subscribe, read) => read(),
     useEffect(fn, deps) {
       const i = index++
       if (changed(slots[i]?.deps, deps)) effects.push(() => {
@@ -156,10 +157,12 @@ test('session gate hides query children while bootstrapping and retains Retry an
   let initialized = false, error = null
   const api = load('components/shell/SessionGate.tsx', {
     react: hook.react, 'react-native': { View: 'View', ActivityIndicator: 'ActivityIndicator' },
-    '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, signOut: async () => calls.push('sign-out') }) },
+    '../../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: true, user: { id: 'native-user' }, signOut: async () => calls.push('sign-out') }) },
     '../../contexts/AppSessionContext': { useAppSession: () => ({ isInitialized: initialized, error, refresh: async options => calls.push(options.forceRefresh) }) },
     '../../hooks/useTheme': { useTheme: () => ({ theme: {} }) },
     '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
+    '../../services/aiConsentService': { getAiConsent: () => 'given', subscribeAiConsent: () => () => {}, loadAiConsent: async () => {}, giveAiConsent: async () => {} },
+    './AiConsentScreen': { AiConsentScreen: 'AiConsentScreen' },
     './primitives': { Button: 'Button', T: 'Text' },
     './EntryScreens': { WorkspaceGate: 'WorkspaceGate' },
   })

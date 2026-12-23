@@ -13,7 +13,6 @@ import { isTextModelLocked as isWorkspaceTextModelLocked } from '@/components/pr
 import type { ChatModel } from '@/shared/ai/gateway/model-types'
 import { useChatAttachments } from '../useChatAttachments'
 import { useChatBillingControls } from './useChatBillingControls'
-import { useDraftReviewActions } from './useDraftReviewActions'
 import { useChatPreferences } from './useChatPreferences'
 import { useChatPanels } from './useChatPanels'
 import { useChatConversationLoader } from './useChatConversationLoader'
@@ -383,12 +382,6 @@ export function useChatExperienceController({
   const [activeChatDeleting, setActiveChatDeleting] = useState(false)
   const [selectedAutomation, setSelectedAutomation] = useState<AutomationDetail | null>(null)
   const [selectedAutomationLoading, setSelectedAutomationLoading] = useState(false)
-  const {
-    draftModalState,
-    isDraftSaving,
-    saveSkillDraft,
-    setDraftModalState,
-  } = useDraftReviewActions()
 
   useEffect(() => {
     setExitingTurnIds([])
@@ -1084,14 +1077,12 @@ export function useChatExperienceController({
     handleGenerationModeChange,
     handleGenerationChipChange,
     handleEmptySuggestion,
-    handleCreateAutomationDraftViaChat,
   } = useComposerActions({
 
     requireAuth,
     personMentions,
     setPersonalMentionConfirmationOpen,
     handleSend,
-    setDraftModalState,
     setGenerationMode,
     setGenerationChip,
     setInput,
@@ -1347,15 +1338,10 @@ export function useChatExperienceController({
     connectionUnavailable,
     premiumModelBlocked,
     workApprovalContent,
-    draftModalState,
-    isDraftSaving,
-    setDraftModalState,
-    saveSkillDraft,
     effectiveHandleSend,
     handleGenerationModeChange,
     handleGenerationChipChange,
     handleEmptySuggestion,
-    handleCreateAutomationDraftViaChat,
     getResponseForExchange: effectiveGetResponseForExchange,
     getResponsesForExchange,
     jumpToReplyTarget,

@@ -9,8 +9,9 @@ description: "Product UI decisions every surface follows: toggles-only controls,
 - Agent identity uses creature avatars (`AgentCreature` / `Creature` in `src/components/orb/Creature.tsx`: `avatarShape` body and `avatarColor`). Eyes follow the theme, never the body: on web they are an SVG mask cut out of the body so the surface behind shows through; mobile paints them white in light mode and dark in dark mode (`creatureEyeColor(dark)` in `src/shared/agents/agent-creature.ts`), except the default Overlay agent. Pass the agent record's `isDefault` to `AgentCreature` so that default renders the foreground O-with-eyes `OverlayMark` with `motion="blink"` in the same avatar box. Never infer default identity from a name or color; preserve legacy creature color normalization.
 - The app's primary navigation defaults to Agents, Chats, Work, Files, Extensions (feature-flagged) and Automations (`DEFAULT_OVERLAY_NAVIGATION` in `@overlay/app-core/app-shell`); members can reorder it, and `/app` opens the first item. Projects and Knowledge were removed on 2026-09-17; never show them as sidebar sections in UI, mockups or marketing app shots (memories live under Settings → Memories).
 - Model dropdowns use the shared `ModelSelector` (`@overlay/chat-react`): paid models grouped by provider with logos, providers ordered by their best model and models within a provider by intelligence/quality (`CHAT_MODEL_QUALITY_PRIORITY`), never alphabetical; a Favorites section and provider rail sit beside the list, and the favorite star and selected check come before capability chips. Capability badges are small chips (`inline-flex w-4 h-4 rounded bg-[#f0f0f0]`) with thin Lucide icons (`ScanEye` vision, `Sparkles` reasoning)—only when the model supports the capability. Reveal secondary info (e.g. cost) on row hover via `group/row` + `group-hover/row:hidden` / `hidden group-hover/row:flex`. On iPhone the model picker (`apps/mobile/components/chat/ModelPicker.tsx`) follows the same layout in plain React Native: Text, Image and Video tabs, a search field, a rail of Recommended, Favorites and provider logos beside one group at a time, Auto pinned in Recommended, and a star and checkmark on each row (no chips). Provider logos come from the shared marks in `@overlay/ui`'s `provider-marks.ts`, so both apps draw the same ones. Loading states on iPhone draw the real headers and controls with skeleton rows the size of loaded rows, so nothing moves when data arrives.
+- Never offer a model that can't answer in a chat: Batch versions, Grok Multi-Agent and models without tool support are left out by `gatewayCatalogModelCanChat`.
 - Tool, reasoning, worked-for, trace, confirmation and approval rows are logo-free; the only mark on them is the working orb of a running tool. Keep compatibility exports such as `TraceMark`, `ToolLineLogo` and `ToolLogoColumn` empty and wrapper-free.
-- Live responses show a working orb (AICSS dot-lattice, `WorkingOrb` in `@overlay/chat-react`, styles `.working-orb` in `chat-surface.css`) instead of an Overlay mark. While a tool runs, its own row carries a small orb whose motion follows the kind of step (asking an agent, searching or reading, other tools); an agent tool's row says who is asked and what ("Asking Quill: …"). Between tools, one line below the output shows the orb with "Thinking" or "Writing the reply" and the seconds it has run (`ExchangeLoadingState` with the response's blocks). Nothing shows twice, and everything disappears when the response settles (`responseLoadingPresentation`). A working thread in the sidebar shows the same small Thinking orb (`ThreadActivityIndicator`), never a spinner. Agent-thread and room replies use the same renderer, alongside the avatar's moving eyes (`AgentCreature working`). Streamed text is paced word by word on the client (`useSmoothStreamText`) so server bursts read as a steady flow. Keep generic `MarkdownMessage` inline-marker behavior for other consumers; `ChatExchange` suppresses it. Never opacity-pulse or size-pulse a mark. Reduced motion stops the orb and eye animations. Preserve the boot loader's once-per-boot 40px wordmark fade-in, followed by "Your AI Chief of Staff." and then the spinner with "Opening Workspace…" below it.
+- Live responses show a working orb (AICSS dot-lattice, `WorkingOrb` in `@overlay/chat-react`, styles `.working-orb` in `chat-surface.css`) instead of an Overlay mark. While a tool runs, its own row carries a small orb whose motion follows the kind of step (asking an agent, searching or reading, other tools); an agent tool's row says who is asked and what ("Asking Quill: …"). Between tools, one line below the output shows the orb with "Thinking" or "Writing the reply" and the seconds it has run (`ExchangeLoadingState` with the response's blocks). Nothing shows twice, and everything disappears when the response settles (`responseLoadingPresentation`). A working thread in the sidebar shows the same small Thinking orb (`ThreadActivityIndicator`), never a spinner. Agent-thread and room replies use the same renderer, alongside the avatar's moving eyes (`AgentCreature working`). Streamed text is paced word by word on the client (`useSmoothStreamText`) so server bursts read as a steady flow. Keep generic `MarkdownMessage` inline-marker behavior for other consumers; `ChatExchange` suppresses it. Never opacity-pulse or size-pulse a mark. Reduced motion stops the orb and eye animations. The boot screen is described under "One boot loader".
 - Streaming text must render in complete, markdown-formatted chunks without per-character diffs that cause visible flickering. Assistant loading uses the single bottom mark, not parallel "Thinking..." text. Tool-call/action UIs should be minimal, collapsed, and sequential by default.
 - Interactive controls in production web and package UI must use @overlay/ui primitives rather than raw button, input, textarea, or select elements. Annotate native browser-semantics exceptions with an `overlay:raw-control` comment that gives the reason and an adjacent ESLint suppression.
 
@@ -53,6 +54,13 @@ rises from the composer (`just-sent.ts` in `@overlay/chat-react`), the words of 
 The word fade colors text ranges with the CSS Custom Highlight API. Never wrap streaming words in elements (Streamdown's
 `animated` does): text can't be selected while the reply streams, and the selection is lost when it ends.
 
+A live reply shows one thing at a time (`useReplyPace` in `@overlay/chat-react`). Text finishes before the step after it
+appears, steps that arrive together take turns, and a step reads as working for a moment even if it was instant. Text
+runs about a second behind the server (`useSmoothStreamText`), because a shorter buffer shows every pause between
+bursts, and finishes quickly once the reply ends. A new line moves what is below it on a spring (`useGlideHeight`).
+What was already there when a reply opens never animates. The same lookup several times in a row (notes, tasks, chats,
+files) is one line with a count that opens to each one; commands always keep their own line.
+
 ## Page headers and gray groups
 
 Every page has the same header (`AppScreenHeader`): the sidebar button on the left, the page's name in a glass pill in
@@ -63,7 +71,19 @@ secondary buttons fold into a ⋯ menu, and account, workspace and pages are in 
 Lists sit in soft gray groups with an 18px radius and no outline (`.soft-group`, `.soft-row` in `src/app/work.css`;
 `SettingsGroup` in panels and settings). `--soft-group`, `--soft-press` and `--soft-line` are mixed from the page color,
 so they are declared again wherever `--background` changes. Right panels use `GroupedPanel` with a hero or title,
-`SettingsList` rows, and a page of their own for each choice.
+`SettingsList` rows, and a page of their own for each choice. A panel that opens with a title puts its
+first line level with the floating buttons (`PANEL_TITLE_PAGE`, `PANEL_TITLE`), never on a row of its own below them.
+
+## Shell icons, dots and bubbles
+
+- The sidebar and page headers draw icons from `@overlay/ui/icons`: rounded outlines, one weight, solid when selected (`src/app/shell-icons.css`). Everything else stays on Lucide. The robot stands for Agents, so it can't be mistaken for the `OverlayMark` above it.
+- Header actions that belong together share one glass bubble, level with the panel's title. A lone action is a round glass button.
+- A thread row's highlight starts at its title and holds the pull request, archive and status symbols, all 14px. Collapsing an agent moves the highlight to the agent in the same frame.
+- Unread dots are one color for agents and chats.
+
+## Cards inside a reply
+
+Email drafts, connection requests, question cards and approvals are soft groups: `--soft-group` fill, 22px radius, no border, pill buttons. The draft's subject is its title and is never repeated below. Expand shows only when the draft is taller than the card. In the question popup (`NeedsYouCard`), everything under the agent's name starts at the name, never at the card's edge.
 
 ## Double-sidebar shell
 
@@ -436,7 +456,8 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
   text field has it first. The title is edited in place; everything else is a row. Status, Owner, Reviewer, Priority and
   Inside open a page of choices, and picking one saves it and goes back. A Thread row under Owner links to the agent
   thread doing the task, with its live state (Working, Finished, Stopped). Only the member who assigned the task owns
-  that thread, so others see no link. Move and archive are rows at the end.
+  that thread, so others see no link. Move and archive are rows at the end. Anything a person or an agent wrote
+  (objective, brief, result, reason, comment) is Markdown and is shown formatted with `WorkMarkdown`.
 - **Scope is settled before anything acts on it.** The remembered Personal/Workspace choice is shared by every caller in
   the tab. Until it is read (only the hydration render of a URL without a scope), the content boundary waits instead of
   redirecting and Work queries stay skipped, so a default guess never flashes, redirects or opens the wrong list.
@@ -683,8 +704,8 @@ The agent settings (`AgentEditorPage`) have several independent loaders (the age
 Starting the app passes through several gates (the layout, the shell, the workspace). Each renders the same
 `AppBootLoader`, and it holds still: no entrance, no tagline, no spinner. Its animations follow the page's clock, so one
 gate's copy replacing another's can't be seen. "Opening your workspace…" fades in only when starting takes over 2.5
-seconds. The last gate (`WorkspaceHydrationBoundary`) keeps its copy over the app and fades it out, so the app never
-appears with a hard cut. The eyes look around (`motion="look"`), never an opacity or size pulse; reduced motion stops
+seconds. The last gate keeps its copy over the app (`BootCover`) and fades it out once the app is ready, so no
+loading dots, skeleton or hard cut shows between the wordmark and the app. The eyes look around (`motion="look"`), never an opacity or size pulse; reduced motion stops
 them and the fade.
 
 `WorkspaceHydrationBoundary` only treats 'idle' as decided once the auth check has resolved, so the app never paints
@@ -831,7 +852,7 @@ Keep horizontal scrolling for genuinely wide tables with many columns; a single
 unbroken value must not force an otherwise narrow table beyond the chat pane.
 
 Render streamed text as complete formatted chunks. Markdown defaults to paragraph
-blocks plus a shimmed in-flight tail, with no per-character pacing or character
+blocks plus a shimmed in-flight tail, paced by whole words, never by character, with no
 spans. Room/agent transcripts suppress inline markers. A live response shows one working orb: on the
 running tool's row while a tool works, otherwise on one line at the bottom ("Thinking", "Writing the
 reply") with the seconds it has run.
@@ -855,6 +876,18 @@ A link opened "in Overlay" from an agent thread becomes a page of that panel (`L
 open-in-new-tab, never a second right panel. Taking control of a computer happens on the Cloud computer page: the
 stream turns interactive in place with Release control below it, and the panel expands for it
 (`showComputerExpanded`). Releasing returns the panel to its earlier width. Nothing covers the conversation.
+
+A reply's text, steps, plan and cards share one right edge, `.reply-column`: at most 46rem, and a little short of the
+column's own edge above 900px. Steps are `StepMark` + `StepLabel`: the working orb becomes a drawn check in the same place,
+and the label changes from what it is doing to what it did (`getDescriptiveToolLabel` with phase `complete`). Marks start on
+the text's left edge. Past six steps the earlier ones fold into one row. Once an answer reaches 240 characters its steps fold
+into "Worked for" while it is still being written. Everything that opens or closes uses `Fold`. Styles are in `reply-steps.css`.
+
+Drafted automations and skills are cards in the thread (`DraftCards.tsx`), never a dialog. The card edits in place, and once
+created it is the live automation: its switch, Run now, Open and Edit act on the saved record.
+
+`Swap` (`@overlay/ui`) replaces one view with another in place: `axis="y"` between sidebar pages, `axis="x"` between
+Workspace and Personal. All motion uses the tokens in `src/app/motion.css`, which drop to nothing under reduced motion.
 
 The working orb's line has no left padding and pulls the orb back by its 5.5px inset, so its first
 dots line up with the agent's name.
@@ -925,9 +958,11 @@ Deny for tools, and Approve, Request changes (an inline reply left as a task
 comment, then the task goes back to In progress) for tasks. Several stack
 as "1 of N": questions and approvals first, since they hold an agent up, then the
 newest reviews. The list holds 20, so a review backlog must never push a question
-out. Closing the card (Answer later) sets everything in it aside in this browser,
-only something newer opens it again, and all of it stays in the count: the menu bar on desktop, and an "N waiting" button in the
-card's corner on the web once the card is closed. The thread or task link opens it without losing the card.
+out. Typing elsewhere or a narrow window folds the card into an "N
+waiting" pill in its corner. Closing the card or the pill puts both away in this browser: it flies to Work in the sidebar, whose
+count keeps showing, and nothing new opens it until the waiting button in the Work page's header brings it back
+(`fly-to-work.ts`, `use-needs-you.ts`). Without a Work page there is nowhere to bring it back from, so closing only folds it. On
+desktop, closing sets aside what is there and something newer opens it again. The thread or task link opens it without losing the card.
 
 The list is the live `collaboration/needsYou:list` query for the active
 workspace. In a browser the card docks 12px from the bottom-right corner of every app page and folds into the count
@@ -961,7 +996,7 @@ Agent questions use `QuestionnairePanel`, and agent plans use `RunPlan` on the
 `Trace` primitives. A plan shows at the end of a response in normal flow, not pinned
 to the screen. Once the response has ended with every step finished or skipped, it
 moves into the "Worked for" dropdown above the work timeline; an unfinished plan
-stays visible. Don't use `Questionnaire.Input` in
+stays visible. A step's ring turns while it runs and becomes a green check when done. Don't use `Questionnaire.Input` in
 an item that also has choices: `@shadcn/react` 0.3.1 hits React's update limit and
 crashes in the browser, though not in server-rendered tests. `QuestionnairePanel`
 works around this with a hidden choice beside a normal input.

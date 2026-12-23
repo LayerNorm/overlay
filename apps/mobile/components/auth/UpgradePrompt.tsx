@@ -42,8 +42,7 @@ export function UpgradePrompt({
           </View>
 
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            This model is available on a paid Overlay plan. The free models
-            in the picker are unlocked for everyone.
+            Choose a plan for this workspace to use this model.
           </Text>
 
           <Pressable

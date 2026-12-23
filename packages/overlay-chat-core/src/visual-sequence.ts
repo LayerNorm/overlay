@@ -10,16 +10,23 @@ import {
   isGeneratedUiPart,
 } from './generated-ui'
 import { TOOL_UI_DONE_STATES } from './constants'
+import { readAnsweredQuestions, RUN_QUESTION_TOOL_NAME } from './run-answers'
 import type { AssistantVisualBlock, ToolVisualBlock } from './types'
 import { getToolName, isReasoningUIPart, isToolUIPart } from './ui-parts'
 
 /** Preserve message `parts` order so tools and text interleave (matches stream / persisted transcript). */
 export type TerminalAssistantState = 'completed' | 'error' | 'cancelled' | 'interrupted'
 
-/** Plans and questions have their own UI, so their tool calls aren't work to show. */
+/** Plans and questions have their own UI, so their tool calls aren't work to show. An answered question is a block of its own. */
 function isHarnessControlTool(toolName: string | undefined): boolean {
   // A wait can last an hour, so it shows as a row. Cloud transcripts never include it.
   return Boolean(toolName?.startsWith('harness_')) && toolName !== 'harness_wait'
+}
+
+function answeredQuestionBlock(toolName: string | undefined, key: string | undefined, input: unknown, output: unknown): AssistantVisualBlock | null {
+  if (toolName !== RUN_QUESTION_TOOL_NAME) return null
+  const items = readAnsweredQuestions(input, output)
+  return items && { kind: 'question', key: key?.trim() || 'question', items }
 }
 
 export function isStorageOmissionMarker(part: unknown): boolean {
@@ -62,7 +69,11 @@ export function buildAssistantVisualSequence(
     }
     if (legacy?.type === 'tool-invocation' && legacy.toolInvocation?.toolName) {
       const inv = legacy.toolInvocation
-      if (isHarnessControlTool(inv.toolName)) continue
+      if (isHarnessControlTool(inv.toolName)) {
+        const question = answeredQuestionBlock(inv.toolName, inv.toolCallId, inv.toolInput, inv.toolOutput)
+        if (question) out.push(question)
+        continue
+      }
       if (inv.toolName === 'present_generated_ui') {
         const output = inv.toolOutput && typeof inv.toolOutput === 'object'
           ? inv.toolOutput as Record<string, unknown>
@@ -109,7 +120,11 @@ export function buildAssistantVisualSequence(
         output?: unknown
       }
       const toolName = getToolName(p)
-      if (isHarnessControlTool(toolName)) continue
+      if (isHarnessControlTool(toolName)) {
+        const question = answeredQuestionBlock(toolName, part.toolCallId, part.input, part.output)
+        if (question) out.push(question)
+        continue
+      }
       if (toolName === 'present_generated_ui') {
         const output = part.output && typeof part.output === 'object'
           ? part.output as Record<string, unknown>
@@ -204,6 +219,8 @@ export function buildAssistantVisualSequence(
     }
   }
 
+  settleSkippedCalls(out)
+
   const remoteActionStates = new Map<string, ToolVisualBlock['state']>()
   for (const block of out) {
     if (block.kind === 'tool' && block.name === 'remote_action') remoteActionStates.set(block.key, block.state)
@@ -233,6 +250,18 @@ export function buildAssistantVisualSequence(
   }
 
   return out
+}
+
+/**
+ * A reply only writes on once every call before the text has settled, so a call still open by then never ran: the person
+ * declined it. Left open, its row would say "Running" for good and hide the "Thinking" line.
+ */
+function settleSkippedCalls(blocks: AssistantVisualBlock[]) {
+  const lastText = blocks.findLastIndex((block) => block.kind === 'text')
+  for (const block of blocks.slice(0, Math.max(0, lastText))) {
+    if (block.kind !== 'tool' || block.name.startsWith('remote_') || TOOL_UI_DONE_STATES.has(block.state)) continue
+    if (block.state !== 'output-error' && block.state !== 'input-error') block.state = 'output-denied'
+  }
 }
 
 type RemoteRunOutcome = 'completed' | 'failed' | 'cancelled' | 'recoverable'

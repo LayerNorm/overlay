@@ -92,8 +92,6 @@ function EmbeddedExchange({ entry, presentation }: {
         actionsLocked
         replyThreadMeta={null}
         onJumpToReply={ignore}
-        onOpenDraft={ignore}
-        onCreateAutomationDraft={ignore}
         isSourcesOpenForThis={false}
         generatedUiReadOnly
         presentation={presentation}

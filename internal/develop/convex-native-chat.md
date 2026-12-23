@@ -295,6 +295,12 @@ model ports pass `continuesPrevious` into native preparation, which sets
 paragraph break. Work (a tool call) between the calls still starts a new block. Steps saved before the
 flag existed keep the blank-line join.
 
+A run that used three or more tools gets one completion check before it finishes. The check's calls are saved without
+text, so it stays silent. If it rewrites the answer, that step's text part gets an id starting with `corrected-answer:`,
+and `joinStepTranscripts` drops the answer it replaces from the live reply, the saved reply and the opened steps
+(`withoutReplacedAnswers`). A note under a quarter of the answer's length isn't treated as a rewrite, so the answer is
+never lost to a remark about it. The mark is an id prefix because saved parts have a strict schema.
+
 The continuation call must see what the cut-off call wrote. `@ai-sdk/workflow`
 ends its loop on `finishReason: 'length'` without adding that response to its
 message history, so the harness runner (`withCutOffResponse` in

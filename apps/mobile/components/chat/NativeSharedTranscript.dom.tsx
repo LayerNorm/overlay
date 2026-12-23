@@ -359,6 +359,7 @@ function textForSearch(exchange: ChatTranscriptExchangeView): string {
   const responseText = exchange.responses.flatMap((response) => response.blocks.flatMap((block) => {
     if (block.kind === 'text' || block.kind === 'reasoning') return [block.text]
     if (block.kind === 'tool') return [block.name]
+    if (block.kind === 'question') return block.items.flatMap(({ prompt, answer }) => [prompt, answer])
     if (block.kind === 'source') return [block.title ?? '', block.filename ?? '']
     if (block.kind === 'file') return [block.mediaType ?? '']
     return [block.part.dataType]

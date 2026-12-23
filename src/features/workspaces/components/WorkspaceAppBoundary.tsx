@@ -2,7 +2,7 @@
 
 import { Button } from '@overlay/ui/primitives'
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 import { CircleAlert } from 'lucide-react'
 import type { WorkspaceLifecycleStatus } from '@/shared/workspaces/types'
@@ -10,7 +10,7 @@ import { workspaceClient } from '../lib/workspace-client'
 import { useAuth } from '@/contexts/AuthContext'
 import { WorkspaceProvider, useWorkspace } from '@/contexts/WorkspaceContext'
 import { ChromeBrowserLink } from '@/components/chrome/ChromeBrowserLink'
-import { AppBootLoader } from '@/components/layout/AppBootLoader'
+import { BootCover } from '@/components/layout/AppBootLoader'
 import { bootAppShown } from '@/components/layout/boot-loader-state'
 import { WorkspaceDirectory } from './WorkspaceDirectory'
 import { AcceptWorkspaceInvitation } from './invitations/AcceptWorkspaceInvitation'
@@ -48,14 +48,11 @@ function WorkspaceHydrationBoundary({ children }: { children: ReactNode }) {
       bootAppShown.markShown()
     }
   })
-  // The boot screen stays over the app for a moment and fades, so the app never appears with a hard cut.
-  const [covered, setCovered] = useState(gating)
-  if (gating && !covered) setCovered(true)
-  const uncover = useCallback(() => setCovered(false), [])
   return (
     <>
       {gating ? null : <WorkspaceContent onDirectoryClose={() => setDirectoryOpen(false)} directoryOpen={emptyAccount || directoryOpen}>{children}</WorkspaceContent>}
-      {gating || covered ? <AppBootLoader leaving={!gating} onLeft={uncover} /> : null}
+      {/* It fades over the app, so the app never appears with a hard cut. */}
+      <BootCover active={gating} />
     </>
   )
 }

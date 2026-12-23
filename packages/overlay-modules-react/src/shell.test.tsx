@@ -34,7 +34,7 @@ test('the pill opens a page\'s views only when there is more than one', () => {
 
 test('extra controls move behind three dots on a narrow window', () => {
   const html = renderToStaticMarkup(<AppScreenHeader title="Chat" extras={<span>Model</span>} />)
-  assert.match(html, /hidden[^"]*md:flex[^>]*>[\s\S]*Model/)
+  assert.match(html, /class="[^"]*max-md:hidden[^"]*"><span>Model/)
   assert.match(html, /aria-label="More options"/)
 })
 

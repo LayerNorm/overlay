@@ -25,7 +25,7 @@ export const HARNESS_COMPLETION_CHECK_MESSAGE = `[Overlay harness completion che
 ${HARNESS_COMPLETION_VERIFICATION}
 Verify silently. Do not send progress updates or describe the check.
 If nothing needed changing, reply with exactly this line and nothing else: ${HARNESS_COMPLETION_CHECK_UNCHANGED}
-If you changed anything, give the complete corrected result, including any unresolved limitations.`
+If you changed anything, give the complete corrected result, including any unresolved limitations. It replaces the answer you already gave, so the person sees only the new one.`
 
 export function buildHarnessInstructions(surfaceInstructions: string): string {
   return [

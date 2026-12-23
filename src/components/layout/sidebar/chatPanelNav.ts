@@ -1,4 +1,4 @@
-import { Hash, MessageSquare } from 'lucide-react'
+import { Hash, MessageSquare } from '@overlay/ui/icons'
 import { getLastChatForView } from '@/shared/chat/last-chat-by-view'
 import { selectConversationForView } from '@/shared/chat/chat-view-navigation'
 import type { ChatListConversation } from '@/shared/chat/chat-list-conversation'

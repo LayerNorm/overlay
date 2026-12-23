@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  AVAILABLE_MODELS,
+  getChatModelDisplayName,
   getEnabledChatModels,
   getModelsByIntelligence,
   getModel,
@@ -40,7 +42,7 @@ test('new gateway models appear and retired hosted models are filtered', () => {
     name: 'Not Yet In Static Catalog',
     type: 'language',
     provider: 'vendor',
-    tags: ['vision', 'reasoning'],
+    tags: ['vision', 'reasoning', 'tool-use'],
     pricing: { input: '0', output: '0' },
     inputPricePerMillion: 0,
     outputPricePerMillion: 0,
@@ -54,6 +56,23 @@ test('new gateway models appear and retired hosted models are filtered', () => {
   ])
 
   assert.deepEqual(models.map((model) => model.id), [DYNAMIC_MODEL_ID])
+})
+
+test('models that cannot answer in a chat are never offered but keep their name', () => {
+  const row = (id: string, tags: string[]) => ({
+    id, gatewayId: id, name: id, type: 'language' as const, provider: 'example', tags,
+    pricing: { input: '0', output: '0' }, inputPricePerMillion: 0, outputPricePerMillion: 0,
+  })
+  registerGatewayCatalogModels([
+    row('example/chat', ['tool-use']),
+    row('example/untagged', []),
+    row('example/chat-batch', ['tool-use']),
+    row('example/guard', ['vision']),
+    row('example/chat-multi-agent-beta', ['tool-use']),
+  ])
+  const offered = AVAILABLE_MODELS.map((model) => model.id).filter((id) => id.startsWith('example/'))
+  assert.deepEqual(offered, ['example/chat', 'example/untagged'])
+  assert.equal(getChatModelDisplayName('example/chat-batch'), 'example/chat-batch')
 })
 
 test('shows unpriced models without making them selectable', () => {
@@ -108,7 +127,7 @@ test('enabled ids registered from the gateway remain visible outside the static 
     name: 'Not Yet In Static Catalog',
     type: 'language',
     provider: 'vendor',
-    tags: ['vision', 'reasoning'],
+    tags: ['vision', 'reasoning', 'tool-use'],
     pricing: { input: '0', output: '0' },
     inputPricePerMillion: 0,
     outputPricePerMillion: 0,

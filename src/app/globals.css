@@ -7,6 +7,7 @@
 @import './motion.css';
 @import './double-sidebar.css';
 @import './floating-panel.css';
+@import './shell-icons.css';
 @import './needs-you.css';
 @import './work.css';
 
@@ -213,34 +214,6 @@ body {
 .desktop-home-crew > :nth-child(5) svg > g:last-child { animation-delay: -0.4s; }
 .desktop-home-crew > :nth-child(6) svg > g:last-child { animation-delay: -4.6s; }
 .desktop-home-crew > :nth-child(7) svg > g:last-child { animation-delay: -1.9s; }
-.temporary-chat-inverse-surface {
-  --temporary-chat-bg: #111111;
-  --temporary-chat-fg: #ffffff;
-  --temporary-chat-muted: #d4d4d4;
-  --temporary-chat-border: rgba(255, 255, 255, 0.42);
-  --foreground: var(--temporary-chat-fg);
-  --muted: var(--temporary-chat-muted);
-  --muted-light: #a3a3a3;
-  --border: rgba(255, 255, 255, 0.22);
-  --surface-muted: rgba(255, 255, 255, 0.12);
-  --surface-subtle: rgba(255, 255, 255, 0.09);
-  --surface-elevated: #111111;
-  background-color: var(--temporary-chat-bg);
-  color: var(--temporary-chat-fg);
-}
-
-[data-theme='dark'] .temporary-chat-inverse-surface {
-  --temporary-chat-bg: #ffffff;
-  --temporary-chat-fg: #111111;
-  --temporary-chat-muted: #525252;
-  --temporary-chat-border: rgba(17, 17, 17, 0.32);
-  --muted-light: #737373;
-  --border: rgba(17, 17, 17, 0.18);
-  --surface-muted: rgba(17, 17, 17, 0.08);
-  --surface-subtle: rgba(17, 17, 17, 0.06);
-  --surface-elevated: #ffffff;
-}
-
 .temporary-chat-body-pattern {
   background-image: radial-gradient(
     circle,

@@ -7,7 +7,9 @@ import { useAppSession } from '../../contexts/AppSessionContext'
 import { AUTH_BASE_URL } from '../../services/appConfig'
 import {
   buyAppStorePlan,
-  loadAppStorePlans,
+  claimAppStorePlan,
+  loadAppStorePlanState,
+  loadAppStoreProducts,
   manageAppStoreSubscription,
   PurchaseCancelled,
   restoreAppStorePlans,
@@ -64,24 +66,32 @@ export function AppStorePlans({
   const [products, setProducts] = useState<AppStorePlanProduct[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<'buy' | 'restore' | null>(null)
+  const [busy, setBusy] = useState<'buy' | 'activate' | 'restore' | null>(null)
+  // Null until this Apple Account's existing plan has been checked; nobody can pay before then.
+  const [claim, setClaim] = useState<{ elsewhere?: string } | null>(null)
 
   const load = useCallback(async () => {
     if (!workspaceId) return
     setError(null)
     try {
-      const result = await loadAppStorePlans(workspaceId)
-      // A purchase Overlay hasn't applied yet (for example the app closed mid-purchase) is applied now.
-      const restored = result.state.canPurchase ? await restoreAppStorePlans(workspaceId, { quiet: true }).catch(() => false) : false
-      if (restored) void refreshSession({ forceRefresh: true })
-      const refreshed = result.state.canPurchase ? await loadAppStorePlans(workspaceId) : result
-      setState(refreshed.state)
-      setProducts(refreshed.products)
+      const next = await loadAppStorePlanState(workspaceId)
+      setState(next)
+      if (!next.canPurchase) return
+      const checked = claimAppStorePlan(workspaceId).then(async (claimed) => {
+        if (claimed.active) {
+          void refreshSession({ forceRefresh: true })
+          setState(await loadAppStorePlanState(workspaceId))
+        }
+        setClaim({ elsewhere: claimed.elsewhere })
+      })
+      const found = await loadAppStoreProducts(next.productIds)
+      setProducts(found)
       setSelected((current) => current
-        ?? refreshed.products.find((product) => product.tier !== refreshed.state.currentTier)?.id
-        ?? refreshed.products[0]?.id
+        ?? found.find((product) => product.tier !== next.currentTier)?.id
+        ?? found[0]?.id
         ?? null)
-      if (refreshed.state.canPurchase && !refreshed.products.length) setError('Plans couldn’t be loaded from the App Store. Try again in a moment.')
+      await checked
+      if (!found.length) setError('Plans couldn’t be loaded from the App Store. Try again in a moment.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Plans couldn’t be loaded.')
     }
@@ -99,10 +109,12 @@ export function AppStorePlans({
     setBusy('buy')
     setError(null)
     try {
-      await buyAppStorePlan(workspaceId, product.id, state.appAccountToken)
+      const { startsAt } = await buyAppStorePlan(workspaceId, product.id, state.appAccountToken, () => setBusy('activate'))
       void refreshSession({ forceRefresh: true })
       onClose()
-      Alert.alert(`${TIER_COPY[product.tier].name} is active`, 'This workspace’s monthly credit is ready to use.')
+      const name = TIER_COPY[product.tier].name
+      if (startsAt) Alert.alert(`${name} starts ${new Date(startsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`, 'Your current plan stays on until then.')
+      else Alert.alert(`${name} is active`, 'This workspace’s monthly credit is ready to use.')
     } catch (reason) {
       if (!(reason instanceof PurchaseCancelled)) setError(reason instanceof Error ? reason.message : 'The purchase didn’t go through.')
     } finally {
@@ -162,7 +174,17 @@ export function AppStorePlans({
             <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.foreground }}>{REASON_COPY[state.reason]}</Text>
           ) : null}
 
-          {products.length ? (
+          {claim?.elsewhere ? (
+            <View style={{ borderRadius: 18, borderCurve: 'continuous', padding: 16, gap: 6, backgroundColor: theme.surfaceSubtle }}>
+              <Text style={{ fontFamily: 'GeistSemibold', fontSize: 17, lineHeight: 23, color: theme.foreground }}>{claim.elsewhere}</Text>
+              <Text style={{ fontFamily: 'Geist', fontSize: 15, lineHeight: 21, color: theme.muted }}>
+                Apple allows one Overlay plan per Apple Account. To use it for {workspaceName ?? 'this workspace'}, cancel it, then
+                subscribe here once it ends.
+              </Text>
+            </View>
+          ) : null}
+
+          {products.length && !claim?.elsewhere ? (
             <View style={{ gap: 12 }}>
               {products.map((item) => {
                 const active = item.id === selected
@@ -202,18 +224,36 @@ export function AppStorePlans({
 
           {error ? <Text style={{ fontFamily: 'Geist', fontSize: 14, lineHeight: 20, color: '#dc2626' }}>{error}</Text> : null}
 
-          {state?.canPurchase && product ? (
+          {state?.canPurchase && claim?.elsewhere ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void manageAppStoreSubscription().then(load).catch(() => undefined)}
+              style={({ pressed }) => ({
+                height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center',
+                backgroundColor: buttonBackground, opacity: pressed ? 0.8 : 1,
+              })}
+            >
+              <Text style={{ fontFamily: 'GeistSemibold', fontSize: 16, color: buttonText }}>Manage subscription</Text>
+            </Pressable>
+          ) : null}
+
+          {state?.canPurchase && product && !claim?.elsewhere ? (
             <View style={{ gap: 12 }}>
               <Pressable
                 accessibilityRole="button"
-                disabled={busy !== null || isCurrent}
+                disabled={busy !== null || isCurrent || !claim}
                 onPress={() => void buy()}
                 style={({ pressed }) => ({
                   height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center',
                   backgroundColor: buttonBackground, opacity: isCurrent ? 0.4 : pressed || busy ? 0.8 : 1,
                 })}
               >
-                {busy === 'buy' ? <ActivityIndicator color={buttonText as string} /> : (
+                {busy === 'activate' ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <ActivityIndicator color={buttonText as string} />
+                    <Text style={{ fontFamily: 'GeistSemibold', fontSize: 16, color: buttonText }}>Turning on {TIER_COPY[product.tier].name}…</Text>
+                  </View>
+                ) : busy === 'buy' || !claim ? <ActivityIndicator color={buttonText as string} /> : (
                   <Text style={{ fontFamily: 'GeistSemibold', fontSize: 16, color: buttonText }}>
                     {isCurrent ? 'Current plan' : state.currentTier ? `Switch to ${TIER_COPY[product.tier].name}` : `Subscribe for ${product.displayPrice}/month`}
                   </Text>
@@ -226,7 +266,7 @@ export function AppStorePlans({
             </View>
           ) : null}
 
-          {state?.canPurchase ? (
+          {state?.canPurchase && !claim?.elsewhere ? (
             <Text style={{ fontFamily: 'Geist', fontSize: 12, lineHeight: 17, color: theme.mutedLight }}>
               Payment is charged to your Apple Account when you confirm. The subscription renews automatically each month
               at the same price unless it’s canceled at least 24 hours before the period ends. Manage or cancel it in

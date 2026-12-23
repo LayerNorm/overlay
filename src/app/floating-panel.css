@@ -42,6 +42,47 @@
   }
 }
 
+/* Neighbouring icon buttons share one bubble: the sidebar's title row, and any header whose actions are all icons. */
+.screen-bar-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.glass-group,
+.screen-bar-group:has([data-icon]):not(:has([data-segment], [data-variant]:not([data-icon], .overlay-pop-in *))) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  height: 38px;
+  padding: 0 1px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
+  border-radius: 19px;
+  background: color-mix(in srgb, var(--surface-elevated) 72%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 6px 18px rgb(0 0 0 / 7%);
+  backdrop-filter: blur(20px) saturate(1.5);
+
+  &:hover { background: color-mix(in srgb, var(--surface-elevated) 72%, transparent); }
+
+  & [data-slot][data-icon]:not(.overlay-pop-in *) {
+    width: 34px;
+    height: 32px;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--foreground);
+    backdrop-filter: none;
+    transition: background var(--motion-press), transform var(--motion-press) var(--motion-ease);
+
+    &:is(:hover, [data-state='open']) { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+    &:active { transform: scale(0.9); }
+    &[aria-pressed='true'] { background: var(--shell-selected, var(--surface-subtle)); }
+  }
+}
+
 /* Every page's header (AppScreenHeader): glass controls either side of a title pill. */
 .screen-bar {
   position: relative;
@@ -84,13 +125,13 @@
 
 .screen-bar-pill {
   display: flex;
-  height: 40px;
+  height: 38px;
   min-width: 0;
   max-width: 440px;
   align-items: center;
   gap: 8px;
   padding: 0 16px;
-  border-radius: 20px;
+  border-radius: 19px;
   color: var(--foreground);
   font-size: 14px;
   font-weight: 500;
@@ -105,8 +146,8 @@
 }
 
 .screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant]):not([data-segment], .overlay-pop-in *) {
-  height: 36px;
-  border-radius: 18px;
+  height: 38px;
+  border-radius: 19px;
 }
 
 .screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant]):is([data-variant='ghost'], [data-variant='outline'], [data-variant='secondary']):not([data-segment], .overlay-pop-in *) {
@@ -121,13 +162,13 @@
   }
 }
 
-.screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant])[data-icon]:not([data-segment]) { width: 36px; }
+.screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant])[data-icon]:not([data-segment]) { width: 38px; }
 
 /* A segmented control among the glass buttons. */
 .screen-bar-segments {
-  height: 36px;
+  height: 38px;
   padding: 3px;
-  border-radius: 18px;
+  border-radius: 19px;
 
   button { height: 100%; border-radius: 15px; }
 }
@@ -137,7 +178,7 @@
   .header-search { animation: header-search-open var(--motion-move) var(--motion-ease); }
 }
 
-@keyframes header-search-open { from { width: 36px; opacity: 0.4; } }
+@keyframes header-search-open { from { width: 38px; opacity: 0.4; } }
 
 @media (max-width: 767px) {
   .screen-bar-row { gap: 8px; padding: 10px; }
@@ -154,6 +195,11 @@ body:has([data-open-navigation]:not(.navigation-fallback)) .navigation-fallback 
   &:is(:hover, [data-state='open'], [aria-pressed='true']) {
     background: color-mix(in srgb, var(--foreground) 15%, var(--background));
   }
+}
+
+[data-theme='dark'] :is(.glass-group, .screen-bar-group:has([data-icon]):not(:has([data-segment], [data-variant]:not([data-icon], .overlay-pop-in *)))) {
+  &, &:hover { background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent); }
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 32%);
 }
 
 [data-theme='dark'] .floating-glass {

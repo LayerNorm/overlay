@@ -62,6 +62,8 @@ interface ComposerProps {
   pendingDocuments: PendingDocument[]
   onRemoveDocument: (clientId: string) => void
   attachmentError: string | null
+  /** A button beside the error, such as See plans. */
+  attachmentErrorAction?: { label: string; onPress: () => void } | null
   onPickImage: () => void
   onPickCamera: () => void
   onPickFile: () => void
@@ -135,6 +137,7 @@ export function Composer(props: ComposerProps): React.ReactElement {
     pendingDocuments,
     onRemoveDocument,
     attachmentError,
+    attachmentErrorAction,
     onPickImage,
     onPickCamera,
     onPickFile,
@@ -329,9 +332,14 @@ export function Composer(props: ComposerProps): React.ReactElement {
       ) : null}
 
       {attachmentError ? (
-        <View style={[styles.attachmentErrorBar, { backgroundColor: '#fee2e2', borderColor: '#fca5a5' }]}>
+        <View style={[styles.attachmentErrorBar, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}>
           <Feather name="alert-circle" size={14} color="#EF4444" />
-          <Text style={[styles.attachmentErrorText, { color: '#991b1b' }]}>{attachmentError}</Text>
+          <Text style={[styles.attachmentErrorText, { color: theme.text }]}>{attachmentError}</Text>
+          {attachmentErrorAction ? (
+            <TouchableOpacity accessibilityRole="button" hitSlop={12} onPress={attachmentErrorAction.onPress}>
+              <Text style={{ fontFamily: 'GeistSemibold', fontSize: 14, color: theme.text }}>{attachmentErrorAction.label}</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
 
@@ -595,8 +603,9 @@ const styles = StyleSheet.create({
   },
   attachmentErrorText: {
     flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Geist',
+    fontSize: 14,
+    lineHeight: 19,
   },
 
   mentionChipsRow: {

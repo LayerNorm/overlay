@@ -1,9 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Bell, Loader2, Plus, Search } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { Bell, Plus, Search } from '@overlay/ui/icons'
 import { cn } from '@overlay/ui'
-import { Button, PanelResizeHandle, Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@overlay/ui/primitives'
+import { Button, PanelResizeHandle, Sidebar, SidebarContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem, Swap } from '@overlay/ui/primitives'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { useShellAdapter } from '../adapter'
 import type { PrimaryRailItem, SecondaryPanelNav } from '../types'
@@ -61,14 +62,31 @@ export interface DoubleSidebarProps extends UnifiedSidebarProps {
 
 const ignoreResizing = () => {}
 
-/** The panel's title row: activity, search and the section's New button. */
+/** One button of the header's bubble. */
+function HeaderButton({ label, name = label, pressed, onClick, children }: { label: string; name?: string; pressed?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <DelayedTooltip label={label} side="bottom">
+      <Button variant="ghost" size="icon" type="button" aria-label={name} aria-pressed={pressed} onClick={onClick}>{children}</Button>
+    </DelayedTooltip>
+  )
+}
+
+/** The panel's title, with activity, search and the section's New button together in one bubble. */
 export function PanelHeader({ title, activityOnly, onToggleActivity, onSearch, panelAction, className }: Pick<DoubleSidebarProps, 'title' | 'activityOnly' | 'onToggleActivity' | 'onSearch' | 'panelAction' | 'className'>) {
   return (
-    <div className={cn('flex h-12 min-h-12 items-center gap-0.5 pl-4 pr-2', className)}>
-      <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold capitalize tracking-tight">{title}</h2>
-      {onToggleActivity ? <DelayedTooltip label="Show activity only" side="bottom"><Button variant="ghost" size="icon" aria-label="Show activity only" aria-pressed={Boolean(activityOnly)} onClick={onToggleActivity} className="size-8 text-(--muted) aria-pressed:bg-(--surface-subtle) aria-pressed:text-(--foreground)"><Bell size={16} aria-hidden /></Button></DelayedTooltip> : null}
-      {onSearch ? <DelayedTooltip label="Search" side="bottom"><Button variant="ghost" size="icon" aria-label={`Search ${title.toLowerCase()}`} onClick={onSearch} className="size-8 text-(--muted)"><Search size={16} aria-hidden /></Button></DelayedTooltip> : null}
-      {panelAction ? <DelayedTooltip label={panelAction.label} side="bottom"><Button variant="ghost" size="icon" aria-label={panelAction.label} onClick={panelAction.onClick} className="size-8 text-(--muted)"><Plus size={16} aria-hidden /></Button></DelayedTooltip> : null}
+    <div className={cn('flex h-16 min-h-16 items-center gap-2 pl-4 pr-3', className)}>
+      <div className="relative min-w-0 flex-1">
+        <Swap id={title} axis="y" position={0} distance={8}>
+          <h2 className="truncate text-base font-semibold capitalize tracking-[-0.01em]">{title}</h2>
+        </Swap>
+      </div>
+      {onToggleActivity || onSearch || panelAction ? (
+        <div className="glass-group floating-glass" role="group" aria-label={`${title} actions`}>
+          {onToggleActivity ? <HeaderButton label="Show activity only" pressed={Boolean(activityOnly)} onClick={onToggleActivity}><Bell size={18} aria-hidden /></HeaderButton> : null}
+          {onSearch ? <HeaderButton label="Search" name={`Search ${title.toLowerCase()}`} onClick={onSearch}><Search size={18} aria-hidden /></HeaderButton> : null}
+          {panelAction ? <HeaderButton label={panelAction.label} onClick={panelAction.onClick}><Plus size={18} aria-hidden /></HeaderButton> : null}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -78,7 +96,10 @@ export function PanelBody({ title, items, panelKind, panelNav, scope, sectionAct
   const settingsNav = panelKind === 'settings' ? panelNav : undefined
   const scopedNav = settingsNav ? undefined : panelNav
   const grouped = panelKind === 'chat' || panelKind === 'work'
+  const place = items.findIndex((item) => item.active)
   return (
+    <Swap id={`scope:${scope}`} axis="x" position={scope === 'personal' ? 1 : 0}>
+    <Swap id={`page:${title}`} axis="y" position={place}>
     <SelectionGlide>
       {settingsNav ? <SettingsSidebarNav nav={settingsNav} collapsed={false} onBack={items.find((item) => item.id === 'settings-close')?.onSelect} settingsGroups={settingsGroups} /> : (
         <>
@@ -91,6 +112,8 @@ export function PanelBody({ title, items, panelKind, panelNav, scope, sectionAct
         </>
       )}
     </SelectionGlide>
+    </Swap>
+    </Swap>
   )
 }
 
@@ -145,16 +168,18 @@ export function DoubleSidebar({
 
   return (
     <div data-double-sidebar data-shell-preset={themePreset} className={cn('double-sidebar flex h-full shrink-0', className)}>
-      <Sidebar ref={railRef} aria-label="Primary navigation" className="double-sidebar-rail w-[60px] overflow-visible border-0 bg-transparent px-2.5 py-1.5">
-        <div className="-mb-px flex size-10 shrink-0 items-center justify-center">{railBrand}</div>
+      <Sidebar ref={railRef} aria-label="Primary navigation" className="double-sidebar-rail w-[60px] overflow-visible border-0 bg-transparent px-2.5 pb-1.5 pt-[13px]">
+        <div className="mb-1 flex size-10 shrink-0 items-center justify-center">{railBrand}</div>
         <SidebarContent className="overflow-visible">
           <nav aria-label="Primary">
-            <SidebarMenu className="gap-1">
-              {railDestinations.map((item) => (
-                <NavRow key={item.id} item={item} collapsed />
-              ))}
-              <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
-            </SidebarMenu>
+            <SelectionGlide>
+              <SidebarMenu className="gap-1">
+                {railDestinations.map((item) => (
+                  <NavRow key={item.id} item={item} collapsed />
+                ))}
+                <MoreMenu groups={moreGroups} collapsed items={destinations} customization={customization} />
+              </SidebarMenu>
+            </SelectionGlide>
           </nav>
           {modeSwitch ? <ModeSwitch scope={scope} onChange={changeScope} /> : null}
         </SidebarContent>
@@ -174,9 +199,12 @@ export function DoubleSidebar({
         style={{ '--context-sidebar-width': `${width}px` } as CSSProperties}
         className={cn('double-sidebar-panel overflow-visible border-0 bg-transparent', collapsed ? 'invisible w-0 opacity-0' : 'w-(--context-sidebar-width) opacity-100')}
       >
-        <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[inherit]">
-          <PanelHeader title={title} activityOnly={activityOnly} onToggleActivity={onToggleActivity} onSearch={onSearch} panelAction={panelAction} />
+        <div className="context-panel relative flex h-full min-h-0 flex-col overflow-hidden rounded-[inherit]" data-grouped={panelKind === 'chat' || panelKind === 'work' || undefined}>
+          <div aria-hidden className="floating-veil z-20" />
+          <PanelHeader className="absolute inset-x-0 top-0 z-20" title={title} activityOnly={activityOnly} onToggleActivity={onToggleActivity} onSearch={onSearch} panelAction={panelAction} />
           <SidebarContent className="pb-3">
+            {/* The list starts below the header and scrolls under it. */}
+            <div aria-hidden className="h-(--panel-top) shrink-0" />
             <PanelBody title={title} items={items} panelKind={panelKind} panelNav={panelNav} scope={scope} sectionActions={sectionActions} renderSection={renderSection} sectionRows={sectionRows} settingsGroups={settingsGroups}>
               {children}
             </PanelBody>

@@ -77,9 +77,9 @@ function automationDraftNote(params: {
     return '\nYou are executing an existing saved automation. Follow the stored automation instructions now. Do not design, draft, create, update, pause, delete, or ask approval for any automation. Automation-management tools are intentionally unavailable during execution.'
   }
   if (params.automationMode === true || params.mode === 'automate') {
-    return '\nYou are in Automate mode. Help the user design scheduled workflows. Use draft_automation_from_chat to propose a reviewable draft, and only call create_automation after the user explicitly confirms the draft should be created. Use list_automations, update_automation, pause_automation, and delete_automation for management requests.'
+    return '\nYou are in Automate mode. Help the user design scheduled workflows. Use draft_automation_from_chat to propose a draft. It appears as a card the user can edit and create themselves, so do not repeat its details or ask them to confirm. Only call create_automation when the user tells you in words to create it. Use list_automations, update_automation, pause_automation, and delete_automation for management requests.'
   }
-  return '\nYou also have draft_automation_from_chat and draft_skill_from_chat when exposed. Use them only when the user is clearly asking for a repeatable workflow, recurring task, or reusable procedure. Draft tools only draft suggestions and never create live automations or skills.'
+  return '\nYou also have draft_automation_from_chat and draft_skill_from_chat when exposed. Use them only when the user is clearly asking for a repeatable workflow, recurring task, or reusable procedure. Draft tools never create live automations or skills: each draft appears as a card the user can edit and create themselves, so do not repeat its details.'
 }
 
 function generationNote(exposedMediaTools: string[]): string {

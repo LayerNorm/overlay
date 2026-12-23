@@ -102,7 +102,10 @@ export interface HarnessExecutionPorts {
     instructions?: string
     settings?: HarnessModelSettings
   }>
-  recordModelStep(step: Parameters<WorkflowAgentOnStepEndCallback<ToolSet>>[0], receiptId: string): Promise<void>
+  recordModelStep(step: Parameters<WorkflowAgentOnStepEndCallback<ToolSet>>[0], receiptId: string, options?: {
+    /** The completion check rewrote the answer, so this step's text replaces the one already saved. */
+    replacesAnswer?: boolean
+  }): Promise<void>
   /** The error is present when the call threw rather than settling with a failed response. */
   recoverModelFailure?(receiptId: string, error?: unknown, options?: { internalFault?: boolean }): Promise<boolean>
   /** Checks a terminal session with the same authorization as the tool. Never wakes a stopped computer. */

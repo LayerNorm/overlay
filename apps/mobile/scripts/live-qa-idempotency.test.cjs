@@ -25,6 +25,7 @@ function transport() {
   return {
     calls, fail: value => { failure = value },
     api: {
+      OverlayApiError: class OverlayApiError extends Error {},
       getRequestWorkspaceId: () => 'workspace',
       async appRequest(url, options) {
         calls.push([url, clean(options)])

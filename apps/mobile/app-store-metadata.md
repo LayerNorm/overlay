@@ -19,13 +19,13 @@ ai workspace, chatgpt, claude, notes, knowledge base, ai assistant, productivity
 ## URLs
 | Type | URL |
 |------|-----|
-| Support | https://getoverlay.io/support |
-| Marketing | https://getoverlay.io |
-| Privacy Policy | https://getoverlay.io/privacy |
+| Support | https://overlay.works/support |
+| Marketing | https://overlay.works |
+| Privacy Policy | https://overlay.works/privacy |
 
 ## Pricing
 - **Price**: Free
-- **In-App Purchases**: No (billing handled on web)
+- **In-App Purchases**: Personal ($9.99/month) and Teams ($59.99/month)
 
 ## Content & Ratings
 - **Content Rights**: No third-party content

@@ -17,6 +17,7 @@ import { Feather } from '@expo/vector-icons'
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
 import type { MarkdownStyle } from 'react-native-enriched-markdown'
 import { buildAssistantVisualSegments, type AssistantVisualSegment } from '@overlay/chat-core'
+import { AnsweredQuestions } from './AnsweredQuestions'
 import type { Theme } from '../../constants/theme'
 import { borderRadius, spacing } from '../../constants/theme'
 import type { RoomMessageAttachment, RoomMessageView } from '../../lib/roomMessages'
@@ -180,6 +181,8 @@ function AgentBlocks({ view, theme, markdownStyles }: {
                 />
               </View>
             )
+          case 'question':
+            return <AnsweredQuestions key={`question-${segment.originIndex}`} items={segment.block.items} theme={theme} />
           case 'generated-ui':
             return (
               <View key={`gui-${segment.originIndex}`} style={{ marginTop: 6 }}>

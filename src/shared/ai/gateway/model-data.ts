@@ -1,6 +1,7 @@
 import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubMode } from '@/shared/ai/gateway/model-types'
 import { DEFAULT_MODEL_ID, isRetiredHostedModelId } from '@/shared/ai/gateway/model-types'
 import {
+  gatewayCatalogModelCanChat,
   gatewayCatalogModelToChatModel,
   gatewayCatalogModelToImageModel,
   gatewayCatalogModelToVideoModel,
@@ -200,6 +201,8 @@ export function registerGatewayCatalogModels(models: readonly GatewayCatalogMode
     chatModel.supportsZeroDataRetention = ZDR_MODEL_IDS.has(chatModel.id) || Boolean(curated?.supportsZeroDataRetention)
     chatModel.intelligence = Math.max(0, 100 - (CHAT_MODEL_QUALITY_PRIORITY.indexOf(chatModel.id) + 1))
     gatewayCatalogModels.set(model.id, chatModel)
+    // Older messages still need its name, but it is never offered.
+    if (!gatewayCatalogModelCanChat(model)) continue
     registeredIds.add(chatModel.id)
     registered.push(chatModel)
   }

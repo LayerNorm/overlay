@@ -386,6 +386,15 @@ function projectBlock(
     }
     return safe
   }
+  if (source.kind === 'question') {
+    const items = (Array.isArray(source.items) ? source.items.slice(0, 4) : []).flatMap((item: unknown) => {
+      const { prompt, answer } = plainRecord(item) ?? {}
+      const asked = boundedText(prompt, 2_000)
+      const answered = boundedText(answer, 32_000)
+      return asked && answered ? [{ prompt: asked, answer: answered }] : []
+    })
+    return items.length ? { kind: 'question', key: boundedText(source.key, 512) || 'question', items } : null
+  }
   if (source.kind !== 'generated-ui') return null
   const part = plainRecord(source.part)
   if (!part || part.type !== 'data' || part.dataType !== 'overlay.generated_ui') return null

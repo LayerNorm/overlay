@@ -97,6 +97,14 @@ export function timeZoneLabel(timeZone: string): string {
   return timeZone.replaceAll('_', ' ')
 }
 
+/** " New York time" for a schedule kept on another clock than the reader's, otherwise nothing. */
+export function otherClockLabel(draft: ScheduleDraft, timeZone: string, readerTimeZone = browserTimeZone(), nowMs = Date.now()): string {
+  if (draft.frequency === 'interval' || timeZone === readerTimeZone) return ''
+  const wallClock = (zone: string) => new Date(nowMs).toLocaleString('en-US', { timeZone: zone })
+  if (wallClock(timeZone) === wallClock(readerTimeZone)) return ''
+  return ` ${timeZoneLabel(timeZone).split('/').at(-1)} time`
+}
+
 /** "Today 9:00 AM", "Tomorrow 9:00 AM", "Mon 9:00 AM" within a week, otherwise "Dec 1, 9:00 AM". */
 export function formatRunTime(at: number, nowMs = Date.now()): string {
   const date = new Date(at)

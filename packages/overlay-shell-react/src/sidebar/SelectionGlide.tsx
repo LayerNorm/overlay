@@ -5,6 +5,13 @@ import { cn } from '@overlay/ui'
 
 const MARK = 'data-glide-row'
 
+/** The fold a row is in, while that fold is still opening. */
+function openingFold(row: HTMLElement): HTMLElement | null {
+  const fold = row.closest<HTMLElement>('.fold')
+  const content = fold?.firstElementChild
+  return fold && content && fold.offsetHeight < content.scrollHeight - 1 ? fold : null
+}
+
 /** Where a row sits in the list, ignoring transforms so a row that is still travelling is measured where it lands. */
 function placeOf(row: HTMLElement, root: HTMLElement) {
   let top = 0
@@ -39,8 +46,16 @@ export function SelectionGlide({ children, className, selector = '[data-active="
 
     const place = () => {
       // The deepest selected row wins: a section can be selected along with the item open inside it.
-      const rows = Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((row) => row.offsetHeight > 0)
+      const rows = Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((row) => row.offsetHeight > 0 && !row.closest(".fold[data-open='false']"))
       const next = rows.at(-1) ?? null
+      // Rows in a fold that is still opening show their own background, which the fold clips; this would cover the rows below.
+      if (next && openingFold(next)) {
+        current?.removeAttribute(MARK)
+        highlight.style.transition = 'none'
+        highlight.style.opacity = '0'
+        current = null
+        return
+      }
       const spot = next ? placeOf(next, root) : null
       if (next !== current) {
         current?.removeAttribute(MARK)
@@ -52,8 +67,9 @@ export function SelectionGlide({ children, className, selector = '[data-active="
         return
       }
       // It slides between rows, but follows a row that only moved because the list around it changed.
-      const slides = current !== null && current !== next
-      highlight.style.transition = slides ? '' : 'opacity var(--motion-press)'
+      // Closing a fold hands its selection to the row that closed it at once.
+      const slides = current !== null && current !== next && !current.closest(".fold[data-open='false']")
+      highlight.style.transition = slides ? '' : 'none'
       highlight.style.transform = `translate(${spot.left}px, ${spot.top}px)`
       highlight.style.width = `${spot.width}px`
       highlight.style.height = `${spot.height}px`

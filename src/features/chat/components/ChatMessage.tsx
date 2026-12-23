@@ -35,7 +35,6 @@ import {
   normalizeTranscriptAssistantParts,
 } from '@overlay/chat-core'
 import { assistantSnapshotKey } from './chat/chat-runtime-helpers'
-import type { DraftModalState } from './chat-interface/types'
 import { isPerfDebugEnabled, recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { ChatToolSurface } from './ChatToolSurface'
 import { ChatMediaMessage } from './ChatMediaMessage'
@@ -73,8 +72,6 @@ type TextChatMessageProps = CommonMessageProps & {
   responseIdentity?: string
   onReplyToAssistantText: (assistantText: string, turnId: string | null) => void
   onBranch: (turnId: string | null) => void | Promise<void>
-  onOpenDraft: (state: DraftModalState) => void
-  onCreateAutomationDraft: (state: Extract<DraftModalState, { kind: 'automation' }>) => void | Promise<void>
   onOpenSources: Parameters<typeof ChatToolSurface>[0]['onOpenSources']
   onRetry: (message: UIMessage, exchangeIndex: number, isActExchange: boolean, modelId: string) => void | Promise<void>
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
@@ -106,8 +103,8 @@ function PlannedTextChatMessage(props: TextChatMessageProps) {
 }
 
 const actionProps = [
-  'onJumpToReply', 'onDeleteTurn', 'onReplyToAssistantText', 'onBranch', 'onOpenDraft',
-  'onCreateAutomationDraft', 'onOpenSources', 'onRetry', 'onOpenFilePreview',
+  'onJumpToReply', 'onDeleteTurn', 'onReplyToAssistantText', 'onBranch',
+  'onOpenSources', 'onRetry', 'onOpenFilePreview',
   'onOpenAttachmentPreview', 'onContinue', 'onGeneratedUiChange',
 ] as const satisfies readonly (keyof TextChatMessageProps)[]
 
@@ -455,8 +452,6 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       isExiting={turn.isExiting}
       replyThreadMeta={userDisplay.replyThreadMeta}
       onJumpToReply={props.onJumpToReply}
-      onOpenDraft={props.onOpenDraft}
-      onCreateAutomationDraft={props.onCreateAutomationDraft}
       onOpenSources={props.onOpenSources}
       isSourcesOpenForThis={computeSourcesOpen(props.sourcesPanel, turn.turnId, message.id)}
       onRetry={props.readOnly || persistedError?.retryable === false ? undefined : () => props.onRetry(message, exchangeIndex, selection.isActExchange, selection.selectedModelId)}

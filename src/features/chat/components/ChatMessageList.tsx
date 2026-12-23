@@ -33,7 +33,7 @@ import {
 } from '@overlay/chat-react/transcript'
 import type { ChatTranscriptExchangeView } from '@overlay/chat-core'
 import { getUserTurnId } from '@overlay/chat-core'
-import type { DraftModalState, GenerationResult } from './chat-interface/types'
+import type { GenerationResult } from './chat-interface/types'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { ChatMessage } from './ChatMessage'
 import { ChatMessageListSkeleton } from './ChatMessageListSkeleton'
@@ -81,8 +81,6 @@ export type ChatMessageListActions = {
   onReplyToMediaPrompt: (prompt: string, kind: 'image' | 'video', turnId: string | null) => void
   onReplyToAssistantText: (assistantText: string, turnId: string | null) => void
   onBranch: (turnId: string | null) => void | Promise<void>
-  onOpenDraft: (state: DraftModalState) => void
-  onCreateAutomationDraft: (state: Extract<DraftModalState, { kind: 'automation' }>) => void | Promise<void>
   onOpenSources: (turnId: string, sources: WebSourceItem[]) => void
   onRetry: (message: UIMessage, exchangeIndex: number, isActExchange: boolean, modelId: string) => void | Promise<void>
   onOpenFilePreview: (name: string, fileIds: string[]) => void | Promise<void>
@@ -366,8 +364,6 @@ function ChatMessages({
           onDeleteTurn={actions.onDeleteTurn}
           onReplyToAssistantText={actions.onReplyToAssistantText}
           onBranch={readOnly ? readOnlyAction : actions.onBranch}
-          onOpenDraft={actions.onOpenDraft}
-          onCreateAutomationDraft={actions.onCreateAutomationDraft}
           onOpenSources={actions.onOpenSources}
           onRetry={readOnly ? readOnlyAction : actions.onRetry}
           onOpenFilePreview={actions.onOpenFilePreview}

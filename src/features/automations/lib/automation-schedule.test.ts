@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  DEFAULT_SCHEDULE_DRAFT, formatRunTime, scheduleDraftFromSchedule, scheduleFromDraft, scheduleLabel,
+  DEFAULT_SCHEDULE_DRAFT, formatRunTime, otherClockLabel, scheduleDraftFromSchedule, scheduleFromDraft, scheduleLabel,
 } from './automation-schedule'
 
 test('local schedule fields round-trip without UTC fields', () => {
@@ -35,4 +35,12 @@ test('run times read relative to today', () => {
   assert.equal(formatRunTime(new Date(2026, 10, 18, 9, 0).getTime(), now), 'Today 9:00 AM')
   assert.equal(formatRunTime(new Date(2026, 10, 19, 14, 5).getTime(), now), 'Tomorrow 2:05 PM')
   assert.equal(formatRunTime(new Date(2026, 11, 1, 9, 0).getTime(), now), 'Dec 1, 9:00 AM')
+})
+
+test('a schedule on another clock names it, and one on the reader\'s clock does not', () => {
+  const now = Date.UTC(2026, 11, 22, 12)
+  const daily = scheduleDraftFromSchedule({ kind: 'daily', hour: 9, minute: 0 }, 'America/New_York')
+  assert.equal(otherClockLabel(daily, 'America/New_York', 'America/Los_Angeles', now), ' New York time')
+  assert.equal(otherClockLabel(daily, 'America/New_York', 'America/Toronto', now), '')
+  assert.equal(otherClockLabel({ ...daily, frequency: 'interval' }, 'America/New_York', 'America/Los_Angeles', now), '')
 })

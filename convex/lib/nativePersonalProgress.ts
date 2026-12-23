@@ -72,9 +72,12 @@ export async function projectNativePersonalProgress(
   run: Doc<'harnessRuns'>,
   metadata: Metadata,
   sequence: number,
+  /** The newest step was rewritten, such as with the answer to its question, so it is shown again. */
+  rewritten = false,
 ) {
   const target = await nativeDelivery(ctx, run, metadata)
-  if (!target || (target.message.nativeProgressSequence ?? -1) >= sequence) return
+  const shown = target?.message.nativeProgressSequence ?? -1
+  if (!target || shown > sequence || shown === sequence && !rewritten) return
   const rows = await ctx.db.query('harnessTranscriptSteps')
     .withIndex('by_runId_sequence', q => q.eq('runId', run.runId)).order('desc').take(26)
   const steps = rows.slice(0, 25).reverse().map(row => withTranscriptPartIds(

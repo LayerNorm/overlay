@@ -8,7 +8,7 @@ import type {
   AttachmentPreview,
   AttachmentPreviewOpenOptions,
 } from '../AttachmentPreviewShell'
-import { FlashCopyIconButton } from '../DraftReviewModal'
+import { FlashCopyIconButton } from '../FlashCopyIconButton'
 import { MediaSlotOutput } from '../MediaSlotOutput'
 import { UserMessageActions } from './UserMessageActions'
 import { UserMessageBubble } from '../UserMessageBubble'

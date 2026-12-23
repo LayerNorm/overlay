@@ -1,4 +1,4 @@
-import { ChartGantt, List, Network, SquareKanban } from 'lucide-react'
+import { ChartGantt, List, Network, SquareKanban } from '@overlay/ui/icons'
 import type { InlineNavItem } from '@/components/layout/AppSidebarInlinePanels'
 import { type PanelScope } from '@/shared/workspaces/panel-scope'
 import { WORK_VIEWS, WORK_VIEW_LABELS, WORK_VIEW_PARAM, parseWorkView, type WorkView } from '@/shared/work/views'

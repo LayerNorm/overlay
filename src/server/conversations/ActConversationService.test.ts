@@ -259,7 +259,7 @@ test('policy-only authorization enforces ZDR settings for all models', async () 
     (error: unknown) => error instanceof ActConversationServiceError && error.payload.error === 'zdr_model_required')
 })
 
-test('act context service builds model history without current turn or other assistant model variants', async () => {
+test('act context service sends one reply per question, the newest from any model, without the current turn', async () => {
   const service = new ActContextService({
     repository: repository({
       getMessages: async () => [
@@ -309,19 +309,42 @@ test('act context service builds model history without current turn or other ass
 
   const { messages } = await service.buildMessagesForModel({
     conversationId: 'conversation_1' as Id<'conversations'>,
-    historyBaseModelId: 'claude-sonnet-4-6',
     latestTurnId: 'turn_current',
     latestUserMessage,
     requestMessages: [latestUserMessage],
-    targetModelId: 'claude-sonnet-4-6',
     userId: 'user_1',
   })
 
   assert.deepEqual(messages.map((message) => message.id), [
     'old_user',
-    'old_assistant_same_model',
+    'old_assistant_other_model',
     'latest',
   ])
+})
+
+test('switching models mid-chat keeps every earlier reply, with either backend', async () => {
+  const saved = [
+    { id: 'q1', turnId: 't1', role: 'user' as const, content: '2 + 2?' },
+    { id: 'a1', turnId: 't1', role: 'assistant' as const, content: '4', modelId: 'model-a' },
+    { id: 'q2', turnId: 't2', role: 'user' as const, content: '3 + 3?' },
+    { id: 'a2', turnId: 't2', role: 'assistant' as const, content: '6', modelId: 'model-b' },
+  ]
+  const service = new ActContextService({
+    repository: repository({ getMessages: async () => saved.map(({ id, ...row }) => ({ _id: id, ...row })) }),
+    threadMemory: { readHistory: async () => ({
+      rows: saved.map((row, index) => ({ ...row, position: { createdAt: index, creationTime: index } })).reverse(),
+      next: null, rowsRead: saved.length, summary: null, summaryClaimed: false,
+    }) },
+  })
+  const latest: UIMessage = { id: 'q3', role: 'user', parts: [{ type: 'text', text: '4 + 4?' }] }
+  const turn = {
+    conversationId: 'conversation_1' as Id<'conversations'>, latestTurnId: 't3', latestUserMessage: latest,
+    requestMessages: [latest], userId: 'user_1', workspaceId: 'ws',
+  }
+  for (const budget of [{}, { budgetTokens: 10_000 }]) {
+    const { messages } = await service.buildMessagesForModel({ ...turn, ...budget })
+    assert.deepEqual(messages.map((message) => message.id), ['q1', 'a1', 'q2', 'a2', 'q3'])
+  }
 })
 
 test('act context service pages the thread instead of loading the whole chat, and always sends the new message', async () => {
@@ -333,7 +356,7 @@ test('act context service pages the thread instead of loading the whole chat, an
       const position = (createdAt: number) => ({ createdAt, creationTime: createdAt })
       if (args.before) return {
         rows: [
-          { id: 'original', position: position(1), role: 'assistant', turnId: 'turn_old', content: 'original answer', modelId: 'model-a' },
+          { id: 'original', position: position(1), role: 'assistant', turnId: 'turn_old', content: 'original answer', modelId: 'model-b' },
         ],
         next: null, rowsRead: 1, summary: null, summaryClaimed: false,
       }
@@ -348,18 +371,17 @@ test('act context service pages the thread instead of loading the whole chat, an
     } },
   })
   const latest: UIMessage = { id: 'latest', role: 'user', parts: [{ type: 'text', text: 'current prompt' }] }
-  const { messages, summarizeUntil, replyModelId } = await service.buildMessagesForModel({
+  const { messages, summarizeUntil } = await service.buildMessagesForModel({
     conversationId: 'conversation_1' as Id<'conversations'>, latestTurnId: 'turn_current', latestUserMessage: latest,
-    requestMessages: [latest], targetModelId: 'model-a', userId: 'user_1', workspaceId: 'ws', budgetTokens: 10_000,
+    requestMessages: [latest], userId: 'user_1', workspaceId: 'ws', budgetTokens: 10_000,
   })
   assert.deepEqual(messages.map((message) => message.id), ['answer', 'latest'])
   assert.equal(summarizeUntil, null)
-  assert.equal(replyModelId, 'model-a')
   assert.deepEqual(reads, [{
-    scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' }, args: { replyModelId: 'model-a' },
+    scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' }, args: {},
   }, {
     scope: { actorUserId: 'user_1', workspaceId: 'ws', conversationId: 'conversation_1' },
-    args: { replyModelId: 'model-a', before: { createdAt: 2, creationTime: 2 } },
+    args: { before: { createdAt: 2, creationTime: 2 } },
   }])
 })
 

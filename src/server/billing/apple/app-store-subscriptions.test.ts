@@ -82,12 +82,14 @@ test('a refund or expiry of the latest period ends the plan; an old period never
   assert.equal(restoredOld.upserts.length, 0)
 })
 
-function service(args: { role?: 'owner' | 'member'; plan?: BillingSubscriptionRecord | null; owner?: string | null; tx?: AppleTransaction } = {}) {
+function service(args: { role?: 'owner' | 'member'; plan?: BillingSubscriptionRecord | null; owner?: string | null; tx?: AppleTransaction; workspaces?: never } = {}) {
   const recorded = recordingRepository(args.plan ?? null)
   const repository = {
     ...recorded.repository,
     async ensureWorkspaceBillingAccount() { return account() },
-    async getWorkspaceBillingAccountByWorkspaceIdByServer() { return account() },
+    async getWorkspaceBillingAccountByWorkspaceIdByServer({ workspaceId }: { workspaceId: string }) {
+      return workspaceId === 'workspace_2' ? { ...(account() as object), billingAccountId: 'ba_other' } : account()
+    },
     async getBillingAccountEntitlementsByServer() { return null },
     async getEntitlementsByServer() { return null },
     async resolveBillingAccountIdByProviderReference() { return args.owner ?? null },
@@ -113,6 +115,7 @@ function service(args: { role?: 'owner' | 'member'; plan?: BillingSubscriptionRe
         membership: { role: args.role ?? 'owner' },
       }) as never,
       getSharingPolicy: async () => ({ usageTopUpBy: 'admins' }) as never,
+      listForUser: async () => args.workspaces ?? [] as never,
     },
   })
   return { billing, ...recorded }
@@ -148,6 +151,21 @@ test('a purchase applies only with a valid signature and this workspace’s toke
   assert.equal(await status(service({ owner: 'ba_other' }).billing.applyApplePurchase({ ...ACTOR, signedTransaction: 'signed-ok' })), 409)
   assert.equal(await status(service({ plan: { provider: 'stripe', planKind: 'paid', status: 'active' } }).billing.applyApplePurchase({ ...ACTOR, signedTransaction: 'signed-ok' })), 409)
   assert.equal(await status(service({ role: 'member' }).billing.applyApplePurchase({ ...ACTOR, signedTransaction: 'signed-ok' })), 403)
+})
+
+test('a plan bought for another workspace is refused by name, but only a workspace the person is in is named', async () => {
+  const refusal = async (workspaces: never) => {
+    try {
+      await service({ tx: transaction({ expiresDate: Date.now() + DAY }), owner: 'ba_other', workspaces }).billing
+        .applyApplePurchase({ ...ACTOR, signedTransaction: 'signed-ok' })
+    } catch (error) { return (error as BillingServiceError).payload }
+    return null
+  }
+  assert.deepEqual(await refusal([] as never), { code: 'apple_plan_elsewhere', error: 'Your Apple Account already pays for another Overlay workspace.' })
+  const mine = service({ tx: transaction({ expiresDate: Date.now() + DAY, appAccountToken: appAccountTokenFor('ba_other') }),
+    workspaces: [{ workspace: { id: 'workspace_1', name: 'Acme' } }, { workspace: { id: 'workspace_2', name: 'Trest' } }] as never })
+  await assert.rejects(mine.billing.applyApplePurchase({ ...ACTOR, signedTransaction: 'signed-ok' }), (error) =>
+    error instanceof BillingServiceError && error.payload.error === 'Your Apple Account already pays for “Trest”.')
 })
 
 test('web plan controls refuse a plan billed by the App Store', async () => {

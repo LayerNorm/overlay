@@ -5,9 +5,10 @@ import { createHarnessWaitPorts, HarnessWaitRollover } from './waits'
 
 const mocks = vi.hoisted(() => ({ sleep: vi.fn(), read: vi.fn(), apply: vi.fn(),
   publish: vi.fn(), resolve: vi.fn(), list: vi.fn(), readReply: vi.fn(), notify: vi.fn(), project: vi.fn(),
-  child: vi.fn() }))
+  child: vi.fn(), recordAnswer: vi.fn() }))
 vi.mock('workflow', () => ({ sleep: mocks.sleep, FatalError: class extends Error {} }))
 vi.mock('./state-steps', () => ({ readHarnessState: mocks.read, applyHarnessOperation: mocks.apply }))
+vi.mock('./harness-transcript', () => ({ recordHarnessRunAnswer: mocks.recordAnswer }))
 vi.mock('./personal-wait-steps', () => ({ publishHarnessWait: mocks.publish, resolveHarnessWait: mocks.resolve,
   listHarnessWaits: mocks.list, readHarnessWaitReply: mocks.readReply,
   notifyHarnessAncestors: mocks.notify, projectPersonalHarnessWait: mocks.project,
@@ -40,6 +41,8 @@ test('an input wait is published before its reply is read, and returns only a us
   expect(mocks.publish).toHaveBeenCalledWith(access, { kind: 'input', token: 'harness:wait:workflow:0' })
   expect(mocks.publish.mock.invocationCallOrder[0]).toBeLessThan(mocks.readReply.mock.invocationCallOrder[0]!)
   expect(mocks.resolve).toHaveBeenCalledWith(access, 'harness:wait:workflow:0')
+  // The thread keeps what was answered beside what was asked.
+  expect(mocks.recordAnswer).toHaveBeenCalledWith(access, 'The quarterly report.')
   expect(mocks.apply).toHaveBeenCalledWith(access, 'input-evidence:harness:wait:workflow:0', expect.objectContaining({
     type: 'record_evidence', evidence: expect.objectContaining({ kind: 'user_input', verdict: 'observed', summary: 'The quarterly report.' }),
   }))

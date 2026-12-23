@@ -20,6 +20,7 @@ test('the sitemap publishes canonical marketing, comparison, docs and legal URLs
     '/manifesto',
     '/download',
     '/compare',
+    '/support',
     '/compare/devin-alternatives',
     '/compare/devin',
     '/compare/openhands',

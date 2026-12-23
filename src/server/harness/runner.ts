@@ -364,6 +364,17 @@ export function cutOffResponseNarrative(text: string): string {
     + `It ends exactly with: ${JSON.stringify(tail)}`
 }
 
+/** Clears the text of the newest answer, and of the cut-off calls it continued, once a corrected answer replaces it. */
+function dropLastAnswer(steps: StepResult<ToolSet>[]): void {
+  let index = steps.findLastIndex(step => step.text?.trim())
+  while (index >= 0) {
+    const step = steps[index]!
+    steps[index] = { ...step, text: '', content: step.content.filter(part => part.type !== 'text') }
+    index--
+    if (steps[index]?.finishReason !== 'length' || !steps[index]?.text?.trim()) return
+  }
+}
+
 function latestFinalAnswerText(
   steps: StepResult<ToolSet>[],
   toolNames: ReadonlySet<string>,
@@ -555,13 +566,26 @@ export async function executeHarness(
         content: step.content.filter(part => part.type !== 'text' && part.type !== 'reasoning'),
       }
     }
+    // The check rewrote the answer. A note much shorter than the answer is not a rewrite, so both stay.
+    const replacesAnswer = (step: StepResult<ToolSet>): boolean => {
+      const text = checking ? stripTextualToolCalls(forDelivery(step).text ?? '', toolNames).trim() : ''
+      const continuesCorrection = truncatedResponse && Boolean(deliverySteps.at(-1)?.text?.trim())
+      return Boolean(text) && !continuesCorrection && text.length * 4 >= preCheckAnswer!.length
+    }
+    const deliver = (steps: StepResult<ToolSet>[]) => {
+      for (const step of steps) {
+        if (replacesAnswer(step)) dropLastAnswer(deliverySteps)
+        deliverySteps.push(forDelivery(step))
+      }
+    }
     const recordModelStep = async (step: Parameters<HarnessExecutionPorts['recordModelStep']>[0]) => {
       const receiptId = receiptByStepNumber.get(step.stepNumber) ?? `model:${modelCall++}`
       receiptByStepNumber.set(step.stepNumber, receiptId)
       receiptIdsByStep.set(step as StepResult<ToolSet>, receiptId)
       if (recordedSteps.has(step.stepNumber)) return
       unsavedSteps.set(step.stepNumber, step)
-      await ports.recordModelStep(forDelivery(step), receiptId)
+      if (replacesAnswer(step)) await ports.recordModelStep(forDelivery(step), receiptId, { replacesAnswer: true })
+      else await ports.recordModelStep(forDelivery(step), receiptId)
       unsavedSteps.delete(step.stepNumber)
       recordedSteps.add(step.stepNumber)
       settledSteps.push(step)
@@ -740,14 +764,14 @@ export async function executeHarness(
       messages = withRecoveryNotes(recoveryMessages, interruptionNote, (await ports.read()).modelRecovery?.attempt ?? 0)
       interruptionNote = undefined
       stepReceiptIds.push(...recoverySteps.map(step => receiptIdsByStep.get(step)))
-      deliverySteps.push(...recoverySteps.map(forDelivery))
+      deliver(recoverySteps)
       continue
     }
     // WorkflowAgent returns its system prompt in history. Rebuild it exclusively
     // from trusted instructions and current durable state on every invocation.
     messages = withCutOffResponse(withoutHarnessStateMessages(invocationMessages.filter(message => message.role !== 'system')), invocationSteps.at(-1))
     stepReceiptIds.push(...invocationSteps.map(step => receiptByStepNumber.get(step.stepNumber)))
-    deliverySteps.push(...invocationSteps.map(forDelivery))
+    deliver(invocationSteps)
     const updatedState = await ports.read()
     const finishReason = invocationSteps.at(-1)?.finishReason
     if (await terminateOnProviderFailure(updatedState, finishReason, ports, segment)) {

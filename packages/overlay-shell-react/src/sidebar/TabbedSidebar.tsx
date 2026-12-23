@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { Ellipsis, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { Ellipsis } from '@overlay/ui/icons'
 import { cn } from '@overlay/ui'
 import { Button, Popover, PopoverContent, PopoverTrigger, SidebarContent, SidebarMenu } from '@overlay/ui/primitives'
 import { useShellAdapter } from '../adapter'
@@ -13,7 +14,7 @@ import { SelectionGlide } from './SelectionGlide'
 import { NavRow, PageDot } from './UnifiedSidebar'
 
 const TAB_COUNT = 3
-const TAB = 'relative h-[50px] min-w-0 flex-1 flex-col gap-1 rounded-xl p-0 text-[11px] font-medium leading-none text-(--muted) hover:bg-transparent hover:text-(--foreground) data-[active=true]:text-(--foreground)'
+const TAB = 'relative h-[50px] min-w-0 flex-1 flex-col gap-[3px] rounded-xl p-0 text-[11px] font-medium leading-none text-(--muted) hover:bg-transparent hover:text-(--foreground) data-[active=true]:text-(--foreground)'
 
 /** The first pages are tabs; the rest open from More. A person's own order decides which. */
 export function splitTabs(items: readonly PrimaryRailItem[], customization: DoubleSidebarProps['customization']) {
@@ -29,10 +30,10 @@ function TabContent({ item, label = item.label }: { item: Pick<PrimaryRailItem, 
   return (
     <>
       <span className="relative flex">
-        <Icon size={19} strokeWidth={1.7} aria-hidden className={item.pending ? 'animate-spin' : undefined} />
+        <Icon size={20} aria-hidden className={item.pending ? 'animate-spin' : undefined} />
         <PageDot item={item} />
       </span>
-      <span className="max-w-full truncate">{label}</span>
+      <span className="max-w-full truncate leading-[14px]">{label}</span>
     </>
   )
 }

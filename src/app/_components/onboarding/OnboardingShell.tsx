@@ -20,7 +20,7 @@ import { useLeaveToAgents } from "@/hooks/use-leave-to-agents";
 import { useWorkspaceHref } from "@/hooks/use-workspace-href";
 import { OnboardingHandoff } from "@/components/providers/OnboardingHandoff";
 import { agentThreadHref } from "@/components/layout/sidebar-nav";
-import { OnboardingDots } from "./OnboardingDots";
+import { AppBootLoader, BootCover } from "@/components/layout/AppBootLoader";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { resumesDesktopTeam } from "./desktop/desktop-setup-state";
 import { DesktopOnboarding } from "./desktop/DesktopOnboarding";
@@ -28,14 +28,15 @@ import { requestOnboarding, skipOnboarding } from "./onboarding-client";
 import styles from "./onboarding.module.css";
 import { trackOnboarding } from "./onboarding-analytics";
 import { enableChecklist } from "./onboarding-checklist-state";
+import { rememberSetupDone, setupKnownDone } from "./setup-done";
 
 const OnboardingConversation = dynamic(
   () => import("./OnboardingConversation").then((mod) => ({ default: mod.OnboardingConversation })),
-  { loading: () => <OnboardingDots /> },
+  { loading: () => <AppBootLoader /> },
 );
 const OnboardingStory = dynamic(
   () => import("./story/OnboardingStory").then((mod) => ({ default: mod.OnboardingStory })),
-  { loading: () => <OnboardingDots /> },
+  { loading: () => <AppBootLoader /> },
 );
 
 type ShellProps = { sidebar: ReactNode; children: ReactNode };
@@ -92,7 +93,10 @@ function AuthenticatedOnboardingShell({
   const [desktopSetup, setDesktopSetup] = useState(false);
   const conversation = useRef<HTMLDivElement>(null);
   const dismissIntro = useCallback(() => setIntro(false), []);
-  const revealed = !bypass && (!result || desktopSetup || (active && !result.completed)) ? 'hidden' : handoff ? 'handoff' : 'open';
+  // Setup finished on an earlier visit, so the app opens at once while the server confirms it.
+  const [knownDone] = useState(() => setupKnownDone(userId, workspaceId));
+  const undecided = !result && !knownDone;
+  const revealed = !bypass && (undecided || desktopSetup || (active && !result?.completed)) ? 'hidden' : handoff ? 'handoff' : 'open';
   const leave = useLeaveToAgents(router, pathname, revealed);
   const skip = useCallback(() => {
     enableChecklist(workspaceId, false);
@@ -145,6 +149,10 @@ function AuthenticatedOnboardingShell({
     if (replace) router.replace(href);
     else leave(href);
   }, [buildWorkspaceHref, leave, router, workspaceId]);
+  const setupDone = result?.completed;
+  useEffect(() => {
+    if (setupDone !== undefined) rememberSetupDone(userId, workspaceId, setupDone);
+  }, [setupDone, userId, workspaceId]);
   // Both ways out of setup lead here, as does a task that started before the last page could finish.
   const finishedFlow = result?.completed ? result.session?.flowVersion : undefined;
   useEffect(() => {
@@ -170,8 +178,11 @@ function AuthenticatedOnboardingShell({
     setResult(next);
   };
   const billingRecovery = pathname?.endsWith('/settings') && result?.session?.step === 'task';
-  const locked = !bypass && !billingRecovery && (!result || desktopSetup || (active && !result.completed) || Boolean(handoff));
+  const locked = !bypass && !billingRecovery && (undecided || desktopSetup || (active && !result?.completed) || Boolean(handoff));
   const visibleSession = handoff?.view ?? result?.session;
+  const failed = Boolean(error) || billingSummary === null;
+  // The boot screen stays until it is known whether to show setup or the app.
+  const preparing = !bypass && !desktopSetup && (undecided || (active && !result?.completed && !billingSummary));
   const showConversation =
     !bypass && !billingRecovery && billingSummary && visibleSession && (active || Boolean(handoff));
   return (
@@ -194,29 +205,23 @@ function AuthenticatedOnboardingShell({
             userName={[user.firstName, user.lastName].filter(Boolean).join(" ")}
             personalWorkspaceId={personalId}
           />
-        ) : !bypass && (!result || (active && !result.completed && !billingSummary)) ? (
+        ) : preparing && failed ? (
           <div className="flex h-full items-center justify-center px-6">
             <div className="max-w-sm space-y-4 text-center">
-              {error || billingSummary === null ? (
-                <>
-                  <p role="alert" className="text-sm text-muted-foreground">
-                    {error ?? 'Workspace billing is unavailable. Please reload and try again.'}
-                  </p>
-                  <div className="flex justify-center gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => setRetry((value) => value + 1)}
-                    >
-                      Retry
-                    </Button>
-                    <Button variant="ghost" onClick={() => setBypass(true)}>
-                      Open workspace
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <OnboardingDots />
-              )}
+              <p role="alert" className="text-sm text-muted-foreground">
+                {error ?? 'Workspace billing is unavailable. Please reload and try again.'}
+              </p>
+              <div className="flex justify-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setRetry((value) => value + 1)}
+                >
+                  Retry
+                </Button>
+                <Button variant="ghost" onClick={() => setBypass(true)}>
+                  Open workspace
+                </Button>
+              </div>
             </div>
           </div>
         ) : showConversation && visibleSession ? (
@@ -243,9 +248,10 @@ function AuthenticatedOnboardingShell({
             />}
           </div>
         ) : null}
-        {(!locked && (bypass || result)) || handoff ? <OnboardingHandoff pending={handoff ? { conversationId: onboardingThread(handoff.finished).conversationId, onReady: finishHandoff, onConversationMissing: () => openChat(handoff.finished, true) } : null}>
+        {(!locked && (bypass || !undecided)) || handoff ? <OnboardingHandoff pending={handoff ? { conversationId: onboardingThread(handoff.finished).conversationId, onReady: finishHandoff, onConversationMissing: () => openChat(handoff.finished, true) } : null}>
           {children}
         </OnboardingHandoff> : null}
+        <BootCover active={preparing && !failed} />
         {intro && !billingRecovery && billingSummary ? <OnboardingIntro onDone={dismissIntro} /> : null}
       </main>
     </>

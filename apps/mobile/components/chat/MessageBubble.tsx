@@ -21,6 +21,7 @@ import {
   type ChatTranscriptSourceView,
   type DraftModalState,
 } from '@overlay/chat-core'
+import { AnsweredQuestions } from './AnsweredQuestions'
 import type { Message, ToolInvocationSummary } from '../../services/chatTypes'
 import type { Theme } from '../../constants/theme'
 import { spacing, fontSize, borderRadius } from '../../constants/theme'
@@ -509,6 +510,8 @@ function AssistantSegmentView({
           />
         </View>
       )
+    case 'question':
+      return <AnsweredQuestions items={segment.block.items} theme={theme} />
     case 'generated-ui':
       return <GeneratedUiCard part={segment.block.part} theme={theme} />
     default:

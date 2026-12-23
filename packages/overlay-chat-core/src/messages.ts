@@ -99,6 +99,13 @@ function buildAssistantVisualSegmentsRaw(blocks: AssistantVisualBlock[]): Assist
       const group: ToolGroupItem[] = []
       while (i < blocks.length) {
         const item = blocks[i]!
+        if (item.kind === 'tool' && getDraftFromToolBlock(item)) {
+          // A draft is a card to act on. Grouped with the calls around it, it would fold away with them.
+          if (group.length > 0) break
+          group.push(item)
+          i++
+          break
+        }
         if (item.kind === 'tool') {
           group.push(item)
           i++
@@ -124,6 +131,11 @@ function buildAssistantVisualSegmentsRaw(blocks: AssistantVisualBlock[]): Assist
       i++
       continue
     }
+    if (block.kind === 'question') {
+      out.push({ kind: 'question', block, originIndex: i })
+      i++
+      continue
+    }
     if (block.kind === 'text') {
       out.push({ kind: 'text', block, originIndex: i })
       i++
@@ -146,7 +158,7 @@ export function buildAssistantVisualSegments(blocks: AssistantVisualBlock[]): As
  * the message to the raw timeline, with each work segment back at its true
  * position between the texts. Text never collapses, and segments that are
  * themselves the deliverable — draft cards, gated-plan callouts, generated
- * files, generated UI — stay inline so the transcript keeps every artifact
+ * files, generated UI, answered questions — stay inline so the transcript keeps every artifact
  * visible in both modes.
  */
 export function planAssistantWorkCollapse(
@@ -202,18 +214,6 @@ export function planAssistantWorkCollapse(
     }
   }
   return { collapsedIndexes, collapsedToolCallCount: collapsedToolCallKeys.size }
-}
-
-function isToolChainSegment(segment: AssistantVisualSegment): boolean {
-  return segment.kind === 'tools'
-}
-
-export function computeToolChainFlags(segments: AssistantVisualSegment[]): Array<{ chainTop: boolean; chainBottom: boolean }> {
-  return segments.map((segment, index) => ({
-    chainTop: index > 0 && isToolChainSegment(segments[index - 1]!) && isToolChainSegment(segment),
-    chainBottom:
-      index < segments.length - 1 && isToolChainSegment(segment) && isToolChainSegment(segments[index + 1]!),
-  }))
 }
 
 function extensionFromMediaType(mediaType?: string): string {

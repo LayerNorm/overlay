@@ -71,7 +71,7 @@ import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
 import { personalChatSearch } from '../../services/threadSearch'
 import { createSkill } from '../../services/integrationsService'
-import type { AssistantVisualBlock, DraftModalState } from '@overlay/chat-core'
+import { RUN_QUESTION_TOOL_NAME, type AssistantVisualBlock, type DraftModalState } from '@overlay/chat-core'
 import { ScreenWithDrawer } from '../ui/ScreenWithDrawer'
 import { FeatureGate } from '../ui/FeatureGate'
 import { useDrawer } from '../../contexts/DrawerContext'
@@ -100,6 +100,11 @@ function partialPartsFromBlocks(blocks: readonly AssistantVisualBlock[] | undefi
         ...(block.filename ? { fileName: block.filename } : {}),
       }]
       case 'generated-ui': return [{ ...block.part }]
+      case 'question': return [{ type: 'tool-invocation', id: block.key, toolInvocation: {
+        toolCallId: block.key, toolName: RUN_QUESTION_TOOL_NAME, state: 'output-available',
+        toolInput: { questions: block.items.map(({ prompt }) => ({ prompt })) },
+        toolOutput: { answer: block.items.length === 1 ? block.items[0]!.answer : block.items.map(({ prompt, answer }) => `${prompt}\n${answer}`).join('\n\n') },
+      } }]
     }
   })
   if (content && !parts.some(part => part.type === 'text')) parts.unshift({ type: 'text', text: content, storageOmittedParts: 0 })
@@ -373,7 +378,7 @@ function ChatScreenOwner({
   /** A native alert, never a custom modal: it always shows, and See plans opens the plans sheet on the first tap. */
   const askForPlan = useCallback((what: 'model' | 'image' | 'video', fromPicker = false) => {
     const copy = what === 'model'
-      ? { title: 'This model needs a plan', message: 'Free models are always available. Choose a plan to use every model.' }
+      ? { title: 'This model needs a plan', message: 'Choose a plan for this workspace to use it.' }
       : { title: `${what === 'image' ? 'Images' : 'Videos'} need a plan`, message: `Choose a plan for this workspace to create ${what === 'image' ? 'images' : 'videos'}.` }
     Alert.alert(copy.title, copy.message, [
       { text: 'Not now', style: 'cancel' },
@@ -387,6 +392,8 @@ function ChatScreenOwner({
   }, [activeWorkspace?.name, activeWorkspaceId, openPlans])
   const [pendingDocuments, setPendingDocuments] = useState<PendingDocument[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  /** The error a plan would fix, shown with a See plans button. */
+  const [planError, setPlanError] = useState<string | null>(null)
 
   // ── Phase 2 composer state ────────────────────────────────────────────────
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
@@ -1925,6 +1932,7 @@ function ChatScreenOwner({
     // POST /conversations with the draft id as clientId; on failure the act
     // body still carries `conversationClientId` so the turn creates it lazily.
     let failed = false
+    let refusal: { reason?: string; needsPlan?: boolean } = {}
     scrollToBottom()
 
     try {
@@ -1978,7 +1986,7 @@ function ChatScreenOwner({
         const scopedChunk = chunk.type === 'error'
           ? { ...chunk, content: userSafeTransportError(new Error(chunk.content), 'Could not send. Please try again.') }
           : chunk
-        if (scopedChunk.type === 'error') failed = true
+        if (chunk.type === 'error') { failed = true; refusal = chunk }
         setMessages((current) => applyStreamChunk(current, assistantId, sentModel, scopedChunk))
       }
       if (!operation.isCurrent() || pendingTurn.current?.turnId !== assistantId) return
@@ -1991,7 +1999,11 @@ function ChatScreenOwner({
           setMentions(sentMentions)
           setReplyContext(sentReply)
         }
-        setAttachmentError('Could not send. Your draft is ready to retry.')
+        const reason = refusal.needsPlan && needsPlan
+          ? `${activeWorkspace?.name ?? 'This workspace'} needs a plan to chat. Your draft is saved.`
+          : refusal.reason
+        setAttachmentError(reason ?? 'Could not send. Your draft is ready to retry.')
+        setPlanError(refusal.needsPlan ? reason ?? null : null)
         return
       }
       pendingTurn.current = null
@@ -2439,6 +2451,9 @@ function ChatScreenOwner({
               pendingDocuments={pendingDocuments}
               onRemoveDocument={(clientId) => { composerRevisionRef.current += 1; setPendingDocuments((prev) => prev.filter((d) => d.clientId !== clientId)) }}
               attachmentError={attachmentError}
+              attachmentErrorAction={attachmentError && attachmentError === planError
+                ? { label: 'See plans', onPress: () => openPlans(activeWorkspaceId, activeWorkspace?.name) }
+                : null}
               mentions={mentions}
               onAddMention={(item) => { composerRevisionRef.current += 1; setMentions((current) => [...current, item]) }}
               onRemoveMention={(item) =>

@@ -34,7 +34,7 @@ const MODE_BUTTON = { size: 62, right: 21, aboveHomeIndicator: 19 }
 export default function TabLayout(): React.ReactElement {
   const { theme, isDark } = useTheme()
   const { isFeatureEnabled, capabilities } = useAppSession()
-  const { mode, setMode } = useMode()
+  const { mode, setMode, canSwitch } = useMode()
   const { bottom } = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const label = MODE_OPTIONS.find((option) => option.value === mode)?.label ?? 'Workspace'
@@ -64,12 +64,12 @@ export default function TabLayout(): React.ReactElement {
           <NativeTabs.Trigger.Icon sf={{ default: 'folder', selected: 'folder.fill' }} md="folder" />
           <NativeTabs.Trigger.Label>Files</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="mode" role="search">
+        <NativeTabs.Trigger name="mode" role="search" hidden={!canSwitch}>
           <NativeTabs.Trigger.Icon sf={modeIcon(mode)} md={mode === 'personal' ? 'person' : 'business'} />
           <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
-      {compact ? (
+      {compact && canSwitch ? (
         <Host
           style={{
             position: 'absolute',

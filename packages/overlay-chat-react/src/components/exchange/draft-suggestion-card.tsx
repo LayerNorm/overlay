@@ -21,7 +21,7 @@ export function DraftSuggestionCard({
 }) {
   return (
     <div className="w-full pr-1 py-1.5">
-      <div className="max-w-[min(100%,36rem)] rounded-2xl border border-(--border) bg-(--surface-elevated) p-4 shadow-xs">
+      <div className="rounded-2xl border border-(--border) bg-(--surface-elevated) p-4 shadow-xs">
         <div className="flex items-start justify-between gap-3">
           <div>
             <span className="inline-flex rounded-full border border-(--border) bg-(--surface-subtle) px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] text-(--muted)">

@@ -124,7 +124,7 @@ test('personal Convex submit preserves exact typed payload, nonce, scope and bac
 test('personal submit precedes HTTP act orchestration; temporary mode skips durable writes', async () => {
   const calls = []
   let failure
-  const ai = load('services/aiService.ts', { '@react-native-async-storage/async-storage': {}, './appConfig': { AUTH_BASE_URL: 'https://isolated.invalid' }, './bootstrapService': { getAppBootstrap: async () => ({ chatModels: [] }) }, './convexClient': { convexWorkspaceId: () => 'ws' }, './personalChatService': { submitPersonalTurn: async (args, ws, signal) => { calls.push(['submit', clean(args), ws, signal]); if (failure) throw failure; return { conversationId: 'canonical' } } }, './appApi': { getRequestWorkspaceId: () => 'ws', appXhrStreamSse: async function* (url, options) { calls.push(['http', url, clean(options)]); yield { type: 'text-delta', delta: 'Hello' } } } })
+  const ai = load('services/aiService.ts', { '@react-native-async-storage/async-storage': {}, './appConfig': { AUTH_BASE_URL: 'https://isolated.invalid' }, './bootstrapService': { getAppBootstrap: async () => ({ chatModels: [] }) }, './convexClient': { convexWorkspaceId: () => 'ws' }, './personalChatService': { submitPersonalTurn: async (args, ws, signal) => { calls.push(['submit', clean(args), ws, signal]); if (failure) throw failure; return { conversationId: 'canonical' } } }, './appApi': { OverlayApiError: class OverlayApiError extends Error {}, getRequestWorkspaceId: () => 'ws', appXhrStreamSse: async function* (url, options) { calls.push(['http', url, clean(options)]); yield { type: 'text-delta', delta: 'Hello' } } } })
   const collect = async options => { const chunks = []; for await (const chunk of ai.chatStream('model', [{ role: 'user', content: 'Prompt', replyToTurnId: 'prior' }], options)) chunks.push(chunk); return chunks }
   const owner = new AbortController()
   const chunks = await collect({ turnId: 'nonce', conversationClientId: 'draft', indexedFileNames: ['file'], signal: owner.signal })
@@ -163,6 +163,32 @@ test('stop request forwards the scoped partial assistant response', async () => 
   })
 })
 
+test('a new chat before the plan has loaded is personal without Teams, and stays a workspace chat with it', async () => {
+  for (const [tier, scope] of [['free', 'personal'], ['personal', 'personal'], ['teams', 'workspace'], [null, 'workspace']]) {
+    const calls = []
+    const service = load('services/personalChatService.ts', {
+      './modeState': { getCurrentMode: () => 'workspace', getWorkspaceModeAvailable: () => null },
+      './appApi': { getRequestWorkspaceId: () => 'ws' },
+      '../../../src/shared/billing/billing-pricing': { tierHasWorkspaceScope: value => value === 'teams' || value === 'unlimited' },
+      './convexClient': { api: { billing: { planTier: { forWorkspace: 'tier' } }, chat: { personal: { submit: 'submit' } } }, convexWorkspaceId: () => 'ws', queryConvex: async () => tier, mutateConvex: async (_ref, args) => { calls.push(args); return {} } },
+    })
+    await service.submitPersonalTurn({ turnId: 't' })
+    assert.equal(calls[0].scope, scope)
+  }
+})
+
+test('a chat the workspace cannot pay for says why and asks for a plan', async () => {
+  class OverlayApiError extends Error { constructor(message, status) { super(message); this.status = status } get isBudgetExceeded() { return this.status === 402 } }
+  const service = load('services/aiService.ts', {
+    '@react-native-async-storage/async-storage': {}, './appConfig': {}, './bootstrapService': {}, '../lib/chatModels': {},
+    './convexClient': { convexWorkspaceId: () => 'ws' }, './personalChatService': {},
+    './appApi': { OverlayApiError, getRequestWorkspaceId: () => 'ws', appXhrStreamSse: async function* () { throw new OverlayApiError('Out of credit.', 402) } },
+  })
+  const chunks = []
+  for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'Hello' }], { temporaryChat: true, turnId: 'turn' })) chunks.push(chunk)
+  assert.deepEqual(clean(chunks.at(-1)), { type: 'error', content: 'Out of credit.', reason: 'Out of credit.', needsPlan: true })
+})
+
 test('chatStream logs only a fixed diagnostic for transport failures', async () => {
   const logs = []
   const sentinel = 'Bearer secret-sentinel backend-body-sentinel'
@@ -174,6 +200,7 @@ test('chatStream logs only a fixed diagnostic for transport failures', async () 
     './convexClient': { convexWorkspaceId: () => 'ws' },
     './personalChatService': { submitPersonalTurn: async () => ({ conversationId: 'unused' }) },
     './appApi': {
+      OverlayApiError: class OverlayApiError extends Error {},
       getRequestWorkspaceId: () => 'ws',
       appXhrStreamSse: async function* () { throw new Error(sentinel) },
     },
@@ -181,6 +208,7 @@ test('chatStream logs only a fixed diagnostic for transport failures', async () 
   const chunks = []
   for await (const chunk of service.chatStream('model', [{ role: 'user', content: 'Hello' }], { temporaryChat: true })) chunks.push(chunk)
   assert.equal(chunks.at(-1).type, 'error')
+  assert.equal(chunks.at(-1).reason, undefined)
   assert.deepEqual(logs, [['[aiService] act failed']])
   assert.equal(JSON.stringify(logs).includes(sentinel), false)
 })
