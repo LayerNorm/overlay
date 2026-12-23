@@ -5,8 +5,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 ## Unreleased
 
 - Added a Microsoft Teams pilot for configured workspaces. Linked members can ask Overlay in Teams, respond to approvals and continue conversations on the web.
-
+- The sign-in buttons on iPad keep a comfortable width instead of stretching across the screen. From the next build.
 - The pricing page now says Free includes 50 web searches a month. It used to show web search as paid only, which undersold Free.
+- Deleting your account from the iPhone app works; the server used to refuse it. The app asks you to sign in again first, and only that new sign-in can delete the account. From the next build.
 - In a short conversation on iPhone, the "1 reply" line no longer slides behind the message bar when it loads a moment late. From the next build.
 - The check that runs before a push no longer fails on leftover build output on a developer's own computer.
 - An agent no longer answers twice in one reply. After using several tools it checks its work, and if that changes the answer, the corrected one now replaces the first instead of appearing below it.

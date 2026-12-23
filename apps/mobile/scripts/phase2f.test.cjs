@@ -80,10 +80,13 @@ function deletion(options = {}) {
             codeVerifier: 'verifier',
           }
         },
-        exchangeNativeAuthCode: async (args) => {
+        exchangeAccountDeletionCode: async (args) => {
           calls.push(['exchange', args])
           if (options.changed) stored = 'other'
-          return { user: { id: options.freshUser ?? 'viewer' }, accessToken: 'fresh-token' }
+          return {
+            session: { user: { id: options.freshUser ?? 'viewer' }, accessToken: 'fresh-token' },
+            deletionProof: 'deletion-proof',
+          }
         },
         clearPkceVerifier: async () => calls.push(['clear']),
       },
@@ -127,6 +130,7 @@ test('deletion forces hosted WorkOS PKCE, sends only fresh credentials without c
     confirmation: 'DELETE',
     userId: 'viewer',
     accessToken: 'fresh-token',
+    deletionProof: 'deletion-proof',
   })
   assert.ok(
     calls.findIndex((row) => row[0] === 'delete') < calls.findIndex((row) => row[0] === 'signout'),
