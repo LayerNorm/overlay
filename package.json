@@ -198,6 +198,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1019.0",
     "@better-auth/sso": "1.7.16",
     "@chat-adapter/slack": "^4.45.0",
+    "@chat-adapter/teams": "4.45.0",
     "@composio/core": "^0.11.0",
     "@composio/vercel": "^0.11.1",
     "@convex-dev/stripe": "^0.1.3",

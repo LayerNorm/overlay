@@ -42,17 +42,22 @@ export async function mirrorWebMessageToSlack(args: {
   // Delivery waits for the turn's run, so only turns Overlay runs itself are followed into Slack.
   const turnIds = args.agentTurns.filter((turn) => turn.harness !== 'mcp').map((turn) => turn.turnId)
   if (turnIds.length === 0) return false
+  let provider = 'slack'
   const serverQuery = <T,>(name: string, input: Record<string, unknown>) =>
-    convex.query<T>('integrations/slack:' + name, { serverSecret: getInternalApiSecret(), ...input }, call)
+    convex.query<T>('integrations/' + provider + ':' + name, { serverSecret: getInternalApiSecret(), ...input }, call)
   const found = await (dependencies.origin ?? ((conversationId) => serverQuery<Origin | null>('originByServer', { conversationId })))(args.conversationId)
   if (!found || found.workspaceId !== args.workspaceId || found.userId !== args.userId) return false
+  if (found.origin.teamId.startsWith('teams:')) provider = 'teams'
   const link = await (dependencies.link ?? ((input) => serverQuery<{ teamId: string; slackUserId: string } | null>('linkForUserByServer', input)))({
     workspaceId: args.workspaceId, userId: args.userId,
   })
   if (!link || link.teamId !== found.origin.teamId) return false
   const threadUrl = slackThreadUrl(args.workspaceId, args.conversationId, found.agentId)
   const { teamId, channelId, threadTs, kind } = found.origin
-  await (dependencies.post ?? postToSlackThread)({
+  if (provider === 'teams') {
+    const { postTeams } = await import(/* workflow-vm-exclusion */ '../teams/bot')
+    await postTeams({ ...found.origin, workspaceId: args.workspaceId }, `**${args.authorName} replied in Overlay**\n\n${args.content}`)
+  } else await (dependencies.post ?? postToSlackThread)({
     teamId, channelId, threadTs,
     messages: renderSlackReply('**' + args.authorName.replace(/[*_~]/g, '') + ' replied in Overlay**\n\n' + args.content, { threadUrl }),
   })

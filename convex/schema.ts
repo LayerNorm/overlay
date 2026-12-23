@@ -3479,4 +3479,8 @@ export default defineSchema({
     .index('by_runId_generation', ['runId', 'generation']),
 
   ...slackTables,
+  teamsLinks: defineTable({
+    workspaceId: v.string(), teamId: v.string(), userId: v.string(), aadId: v.string(),
+    blocked: v.boolean(), createdAt: v.number(),
+  }).index('by_identity', ['teamId', 'aadId']).index('by_member', ['workspaceId', 'userId']),
 })

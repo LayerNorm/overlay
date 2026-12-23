@@ -43,7 +43,7 @@ export const SLACK_MARKER_TTL_MS = 30 * 24 * 60 * 60_000
 async function readSlackReplyStep(input: SlackReplyInput): Promise<ReplyState> {
   'use step'
   const requester = await convex.query<{ workspaceId: string; userId: string | null; allowed: boolean } | null>(
-    'integrations/slack:resolveRequesterByServer',
+    input.teamId.startsWith('teams:') ? 'integrations/teams:resolveRequesterByServer' : 'integrations/slack:resolveRequesterByServer',
     { serverSecret: getInternalApiSecret(), teamId: input.teamId, slackUserId: input.slackUserId },
     { throwOnError: true },
   )
@@ -82,11 +82,16 @@ export function slackTurnText(messages: ReadonlyArray<{ role: string; turnId?: s
 
 async function renderSlackReplyStep(input: SlackReplyInput, markdown: string): Promise<string[]> {
   'use step'
+  if (input.teamId.startsWith('teams:')) return markdown.match(/[\s\S]{1,4000}/gu) ?? []
   return renderSlackReply(markdown, { threadUrl: input.threadUrl }).map((message) => message.markdown)
 }
 
 async function postSlackMessageStep(input: SlackReplyInput, markdown: string): Promise<void> {
   'use step'
+  if (input.teamId.startsWith('teams:')) {
+    const { postTeams } = await import(/* workflow-vm-exclusion */ '@/server/integrations/teams/bot')
+    return postTeams(input, markdown)
+  }
   const { postToSlackThread } = await import(/* workflow-vm-exclusion */ '@/server/integrations/slack/slack-bot')
   await postToSlackThread({ teamId: input.teamId, channelId: input.channelId, threadTs: input.threadTs, messages: [{ markdown }] })
 }
@@ -104,6 +109,12 @@ async function postSlackApprovalStep(input: SlackReplyInput, approval: { agentRu
   'use step'
   const { postSlackApprovalCard } = await import(/* workflow-vm-exclusion */ '@/server/integrations/slack/slack-bot')
   const { slackApprovalDetail } = await import(/* workflow-vm-exclusion */ '@/server/integrations/slack/slack-outbound')
+  if (input.teamId.startsWith('teams:')) {
+    const { postTeams } = await import(/* workflow-vm-exclusion */ '@/server/integrations/teams/bot')
+    return postTeams(input, slackApprovalDetail(approval.tools), {
+      value: JSON.stringify({ c: input.conversationId, r: approval.agentRunId }), title: approval.title, url: input.threadUrl,
+    })
+  }
   await postSlackApprovalCard({
     teamId: input.teamId, channelId: input.channelId, threadTs: input.threadTs,
     title: approval.title,

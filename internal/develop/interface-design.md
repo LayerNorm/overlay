@@ -1056,3 +1056,5 @@ Keep the current platform's installer first on `/download` and all desktop optio
 for people downloading on another device. Label preview builds and show the Windows signing
 warning, Linux distribution requirements and verification link before download. Only the
 stable Mac download supports automatic start.
+
+Connected apps → Microsoft Teams accepts a private one-time linking code. Teams-origin threads show a chat icon and a Teams link instead of Slack branding.

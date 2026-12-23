@@ -23,7 +23,7 @@ const threadView = v.object({
   archivedAt: v.optional(v.number()),
   pullRequests: v.optional(v.array(threadPullRequestValidator)),
   isMain: v.boolean(),
-  origin: v.optional(v.object({ platform: v.literal('slack'), kind: v.union(v.literal('channel'), v.literal('dm')) })),
+  origin: v.optional(v.object({ platform: v.union(v.literal('slack'), v.literal('teams')), kind: v.union(v.literal('channel'), v.literal('dm')) })),
   startedBy: v.optional(v.union(v.null(), v.object({ principalId: v.string(), displayName: v.string(), photoUrl: v.optional(v.string()) }))),
   joined: v.optional(v.boolean()),
 })

@@ -3,7 +3,7 @@ import { v } from 'convex/values'
 
 /** Where an agent thread's requests come from (internal/develop/slack-integration.md). */
 export const conversationOriginValidator = v.object({
-  platform: v.literal('slack'),
+  platform: v.union(v.literal('slack'), v.literal('teams')),
   teamId: v.string(),
   channelId: v.string(),
   threadTs: v.string(),

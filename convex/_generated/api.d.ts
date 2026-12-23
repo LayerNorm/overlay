@@ -139,6 +139,7 @@ import type * as integrations_mcpBrowse from "../integrations/mcpBrowse.js";
 import type * as integrations_mcpServers from "../integrations/mcpServers.js";
 import type * as integrations_skills from "../integrations/skills.js";
 import type * as integrations_skillsBrowse from "../integrations/skillsBrowse.js";
+import type * as integrations_teams from "../integrations/teams.js";
 import type * as integrations_slack from "../integrations/slack.js";
 import type * as integrations_workspaceConnectors from "../integrations/workspaceConnectors.js";
 import type * as knowledge_knowledge from "../knowledge/knowledge.js";
@@ -384,6 +385,7 @@ declare const fullApi: ApiFromModules<{
   "integrations/mcpServers": typeof integrations_mcpServers;
   "integrations/skills": typeof integrations_skills;
   "integrations/skillsBrowse": typeof integrations_skillsBrowse;
+  "integrations/teams": typeof integrations_teams;
   "integrations/slack": typeof integrations_slack;
   "integrations/workspaceConnectors": typeof integrations_workspaceConnectors;
   "knowledge/knowledge": typeof knowledge_knowledge;

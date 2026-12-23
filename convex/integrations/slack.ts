@@ -49,7 +49,7 @@ async function settingsFor(ctx: Ctx, workspaceId: string) {
 }
 
 /** An active human member of the workspace, or null. */
-async function activeMember(ctx: Ctx, workspaceId: string, userId: string) {
+export async function activeMember(ctx: Ctx, workspaceId: string, userId: string) {
   const principal = await ctx.db.query('workspacePrincipals')
     .withIndex('by_workspaceId_userId', q => q.eq('workspaceId', workspaceId).eq('userId', userId)).unique()
   if (!principal || principal.type !== 'human' || principal.archivedAt) return null
@@ -233,9 +233,14 @@ export const threadOrigin = query({
       .withIndex('by_conversationId_principalId', q => q.eq('conversationId', conversation._id).eq('principalId', viewer.principal.principalId))
       .unique()
     if (!participant || participant.status !== 'active') return null
+    if (conversation.origin.platform === 'teams') return {
+      platform: 'teams' as const, kind: conversation.origin.kind, channelName: null,
+      openUrl: conversation.origin.permalink ?? 'https://teams.microsoft.com/',
+    }
     const { teamId, channelId, kind, channelName } = conversation.origin
     return {
       kind,
+      platform: 'slack' as const,
       channelName: channelName ?? null,
       openUrl: conversation.origin.permalink
         ?? 'https://slack.com/app_redirect?team=' + encodeURIComponent(teamId) + '&channel=' + encodeURIComponent(channelId),

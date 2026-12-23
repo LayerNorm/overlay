@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Added a Microsoft Teams pilot for configured workspaces. Linked members can ask Overlay in Teams, respond to approvals and continue conversations on the web.
+
 - The pricing page now says Free includes 50 web searches a month. It used to show web search as paid only, which undersold Free.
 - In a short conversation on iPhone, the "1 reply" line no longer slides behind the message bar when it loads a moment late. From the next build.
 - The check that runs before a push no longer fails on leftover build output on a developer's own computer.
