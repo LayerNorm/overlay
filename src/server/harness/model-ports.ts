@@ -20,6 +20,8 @@ import { canCloseInterruptedCall, closeInterruptedCall } from './interrupted-cal
 export type { HarnessModelPurpose, PreparedHarnessModel } from './model-port-types'
 import { waitForHarnessModelRecovery } from './model-recovery'
 import { reportHarnessRetrying } from './harness-alerts'
+import { markCorrectedAnswer } from '@/shared/chat/step-text-join'
+import { transcriptPartIdentity } from '@/shared/chat/transcript-part-identity'
 
 type ModelStep = Parameters<HarnessExecutionPorts['recordModelStep']>[0]
 
@@ -228,14 +230,17 @@ export function createHarnessModelPorts(input: {
         },
       }
     },
-    recordModelStep: async (step, receiptId) => {
+    recordModelStep: async (step, receiptId, options) => {
       const prepared = preparedCalls.get(receiptId)
       if (!prepared) {
         if ((await readHarnessState(reference)).latestReceipt?.id === receiptId) return
         throw new FatalError('Model usage has no corresponding prepared dispatch.')
       }
       await settle(step, receiptId, prepared)
-      const persistence = publicHarnessStepPersistence(step, activeToolNames, { textOnly: publicProgressReceipts.get(receiptId) === true })
+      const written = publicHarnessStepPersistence(step, activeToolNames, { textOnly: publicProgressReceipts.get(receiptId) === true })
+      const persistence = options?.replacesAnswer
+        ? markCorrectedAnswer(written, transcriptPartIdentity(reference.runId, receiptId, 'answer', reference.executionGeneration ?? 0))
+        : written
       await writeSettledHarnessTranscriptStep(reference, receiptId, step.stepNumber, persistence)
       if (persistence.content || persistence.parts.length) lastOutputCutOff = persistence.outputLimitReached === true
       preparedCalls.delete(receiptId)

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { withoutLegacyCompletionCheck, normalizeTranscriptAssistantParts, type AssistantVisualBlock } from '@overlay/chat-core'
 import { Button } from '@overlay/ui/primitives'
 import { assistantAnswerCut, assistantPartsIncomplete } from '@/shared/chat/persist-assistant-turn'
+import { withoutReplacedAnswers } from '@/shared/chat/step-text-join'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { isOmission, mergeLiveTrace, mergeTrace, readPublicTrace } from './public-trace'
 
@@ -107,7 +108,7 @@ export function usePublicTrace({ messageId, enabled, live = false, parts, blocks
   const workDetails = showing && incomplete ? traceDetails({
     failed: current?.status === 'error', loading, full, trace,
     missing: current?.status === 'ready' && (!trace?.parts.length || !full) && omitted,
-    onRetry: () => setState(trace ? { key, status: 'ready', trace } : null),
+    onRetry: () => setState(current?.trace ? { key, status: 'ready', trace: current.trace } : null),
   }) : null
   const cut = useMemo(() => incomplete && assistantAnswerCut(merged.parts), [incomplete, merged.parts])
   return {
@@ -136,7 +137,8 @@ function useMergedTrace({ state, key, live, saved, open, messageId, setState }: 
   setState: SetTrace
 }) {
   const current = state?.key === key ? state : null
-  const trace = current?.trace ?? null
+  const loaded = current?.trace ?? null
+  const trace = useMemo(() => loaded && { ...loaded, parts: withoutReplacedAnswers(loaded.parts) }, [loaded])
   const merged = useMemo(() => !trace ? { parts: saved, reachedSaved: false, stale: false }
     : live ? mergeLiveTrace(saved, trace.parts, trace.earlier === null)
       : { ...mergeTrace(saved, trace.parts, trace.earlier === null), stale: false }, [live, saved, trace])

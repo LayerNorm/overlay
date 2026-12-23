@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- An agent no longer answers twice in one reply. After using several tools it checks its work, and if that changes the answer, the corrected one now replaces the first instead of appearing below it.
 - Replies write at one steady pace instead of in bursts, on web, desktop and phone. New lines and steps open smoothly, one at a time, several opened notes become one "Opened 3 notes" line, and text and steps are evenly spaced.
 - A drafted automation's card appears as soon as the draft is ready, and names the time zone when it isn't yours. Declining a step marks it Declined instead of leaving it "Running".
 - The card for things waiting on you can be closed. It flies to Work in the sidebar, and a "waiting" button on the Work page brings it back.
