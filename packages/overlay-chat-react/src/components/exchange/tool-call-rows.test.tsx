@@ -76,3 +76,15 @@ test('a running step shows moving dots and a finished one only its check', () =>
   assert.match(row('input-available'), /step-shimmer/)
   assert.doesNotMatch(row('output-available'), /data-working-orb|step-shimmer/)
 })
+
+test('the same step taken several times in a row is one line with a count, and failures keep their own', () => {
+  const step = (key: string, name: string, state = 'output-available'): ToolGroupItem => ({kind: 'tool', key, name, state})
+  const rows = (items: ToolGroupItem[]) => renderToStaticMarkup(<ToolSteps items={items} isStreaming={false} animateNew={false} />)
+  const three = rows([step('a', 'get_note'), step('b', 'get_note'), step('c', 'get_note')])
+  assert.match(three, /Opened 3 notes/)
+  assert.match(three, /aria-expanded="false"/)
+  assert.match(rows([step('a', 'get_note'), step('b', 'get_note', 'input-available')]), /Opening 2 notes/)
+  assert.match(rows([step('a', 'get_note')]), /Opened a note/)
+  assert.doesNotMatch(rows([step('a', 'get_note'), step('b', 'get_note', 'output-error')]), /2 notes/)
+  assert.doesNotMatch(rows([step('a', 'computer_exec'), step('b', 'computer_exec')]), /2 /)
+})

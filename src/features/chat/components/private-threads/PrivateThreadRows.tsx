@@ -135,8 +135,8 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
           planPhase={waiting ? 'waiting' : streaming ? 'active' : 'ended'}
           suppressTypingIndicator
           workingLine={working
-            ? <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, true, blocks).loadingPresentation} blocks={blocks} />
-            : null}
+            ? (onScreen) => <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, true, blocks).loadingPresentation} {...onScreen} />
+            : undefined}
         />
         {errors.map(error => (
           <p key={error} role="alert" className="mt-2 wrap-anywhere text-sm text-destructive">{error}</p>

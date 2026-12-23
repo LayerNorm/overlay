@@ -9,13 +9,20 @@ import {
 import type { ToolGroupItem, ToolVisualBlock } from '@overlay/chat-core'
 import {
 TOOL_UI_DONE_STATES,
+countedStepLabel,
 describeToolCall,
+isCountedStep,
 isOverlayGatedToolOutput,
 summarizeToolGroup,
 } from '@overlay/chat-core'
 import { useState } from 'react'
 import { getDescriptiveToolLabel } from '../../lib/tool-labels'
 
+import { unstyledButton } from '@overlay/ui/control-reset'
+import { Button } from '@overlay/ui/primitives'
+import { cn } from '@overlay/ui'
+import { ChevronRight } from 'lucide-react'
+import { Fold } from './fold'
 import { ReasoningBlock } from './reasoning-block'
 import { ToolCallDescriptionLine } from './tool-call-description-line'
 import { MemoryToolBlock } from './memory-tool-block'
@@ -134,11 +141,64 @@ const MEMORY_TOOL_NAMES = new Set(['save_memory', 'save_memory_batch', 'update_m
 const MAX_STEPS = 6
 const LATEST_STEPS = 5
 
-function ToolStep({ block, enter }: { block: ToolVisualBlock; enter: boolean }) {
-  const [entering] = useState(enter)
+const isRunning = (block: ToolVisualBlock) => !TOOL_UI_DONE_STATES.has(block.state)
+const hasFailed = (block: ToolVisualBlock) => block.state === 'input-error' || block.state === 'output-error' || block.state === 'output-denied'
+const canCount = (item: ToolGroupItem): boolean =>
+  item.kind === 'tool' && isCountedStep(item.name) && !hasFailed(item) && !isOverlayGatedToolOutput(item.toolOutput)
+
+/** The same step taken several times in a row is one line: "Opened 3 notes". */
+function stepRows(items: readonly ToolGroupItem[]): ToolGroupItem[][] {
+  const rows: ToolGroupItem[][] = []
+  for (const item of items) {
+    const row = rows.at(-1)
+    const first = row?.[0]
+    if (row && first?.kind === 'tool' && item.kind === 'tool' && first.name === item.name && canCount(first) && canCount(item)) row.push(item)
+    else rows.push([item])
+  }
+  return rows
+}
+
+/** One or more of the same step. The line stays the same element as more join it, so only its words change. */
+function CountedStep({ blocks }: { blocks: ToolVisualBlock[] }) {
+  const [open, setOpen] = useState(false)
+  const first = blocks[0]!
+  const running = blocks.some(isRunning)
+  const label = blocks.length > 1
+    ? countedStepLabel(first.name, blocks.length, running)
+    : getDescriptiveToolLabel(first.name, first.toolInput, running ? 'running' : 'complete')
   return (
-    <div className={entering ? 'step-enter' : undefined}>
-      {isOverlayGatedToolOutput(block.toolOutput) ? <GatedPaidFeatureCallout block={block} />
+    <>
+      <div className="relative w-fit max-w-full">
+        <TraceLine status={running ? 'running' : undefined} className="step-line">
+          <StepMark running={running} kind={orbForTool(first.name)} />
+          <StepLabel id={label} running={running}>{label}</StepLabel>
+          {blocks.length > 1
+            ? <ChevronRight size={14} aria-hidden className={cn('shrink-0 text-(--muted-light) transition-transform duration-200', open && 'rotate-90')} />
+            : null}
+        </TraceLine>
+        {blocks.length > 1 ? (
+          <Button variant="ghost" aria-expanded={open} aria-label={`${label}, ${open ? 'hide' : 'show'} each one`}
+            className={unstyledButton('absolute inset-0 h-full w-full rounded-lg bg-transparent p-0 hover:bg-transparent')}
+            onClick={() => setOpen((value) => !value)} />
+        ) : null}
+      </div>
+      <Fold open={open && blocks.length > 1}>
+        <div className="pl-[22px]">
+          {blocks.map((block, index) => <ToolCallRowWithReasoning key={`${block.key}:${index}`} block={block} />)}
+        </div>
+      </Fold>
+    </>
+  )
+}
+
+function ToolStep({ row, enter, animateNew }: { row: ToolVisualBlock[]; enter: boolean; animateNew: boolean }) {
+  // The only running step takes the working line's place, which is as tall, so it does not grow.
+  const [entrance] = useState(enter ? 'step-enter' : animateNew ? 'step-take' : undefined)
+  const block = row[0]!
+  return (
+    <div className={entrance}>
+      {canCount(block) ? <CountedStep blocks={row} />
+        : isOverlayGatedToolOutput(block.toolOutput) ? <GatedPaidFeatureCallout block={block} />
         : WEB_SEARCH_TOOL_NAMES.has(block.name) ? <WebSearchToolBlock block={block} />
           : MEMORY_TOOL_NAMES.has(block.name) ? <MemoryToolBlock block={block} />
             : <ToolCallRowWithReasoning block={block} />}
@@ -153,18 +213,21 @@ export function ToolSteps({ items, isStreaming, animateNew }: {
   /** The reply is arriving on screen, so a step that starts now makes its own room. */
   animateNew: boolean
 }) {
-  const earlier = items.length > MAX_STEPS ? items.slice(0, -LATEST_STEPS) : []
-  const running = items.filter((item) => item.kind === 'tool' && !TOOL_UI_DONE_STATES.has(item.state)).length
+  const rows = stepRows(items)
+  const earlier = rows.length > MAX_STEPS ? rows.slice(0, -LATEST_STEPS) : []
+  const running = rows.filter((row) => row.some((item) => item.kind === 'tool' && isRunning(item))).length
   return (
     <div className="flex min-w-0 flex-col">
-      {earlier.length ? <ToolCallsCollapsedGroup items={earlier} /> : null}
-      {items.slice(earlier.length).map((item) => item.kind === 'reasoning' ? (
-        <ReasoningBlock key={`r-${item.key}`} text={item.text} streaming={isStreaming && item.state === 'streaming'} />
-      ) : (
-        // The only running step takes the working line's place, which is as tall, so it does not grow.
-        <ToolStep key={`${item.name}:${item.key}`} block={item}
-          enter={animateNew && (running > 1 || TOOL_UI_DONE_STATES.has(item.state))} />
-      ))}
+      {earlier.length ? <ToolCallsCollapsedGroup items={earlier.flat()} /> : null}
+      {rows.slice(earlier.length).map((row) => {
+        const item = row[0]!
+        return item.kind === 'reasoning' ? (
+          <ReasoningBlock key={`r-${item.key}`} text={item.text} streaming={isStreaming && item.state === 'streaming'} />
+        ) : (
+          <ToolStep key={`${item.name}:${item.key}`} row={row as ToolVisualBlock[]} animateNew={animateNew}
+            enter={animateNew && (running > 1 || !isRunning(item))} />
+        )
+      })}
     </div>
   )
 }

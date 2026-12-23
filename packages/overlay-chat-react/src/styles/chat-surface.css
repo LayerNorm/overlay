@@ -517,8 +517,13 @@
 }
 
 /* The words of a reply as they arrive (`lib/word-fade.ts`). */
-::highlight(reply-fade-1) { color: color-mix(in srgb, currentColor 8%, transparent); }
-::highlight(reply-fade-2) { color: color-mix(in srgb, currentColor 28%, transparent); }
-::highlight(reply-fade-3) { color: color-mix(in srgb, currentColor 50%, transparent); }
-::highlight(reply-fade-4) { color: color-mix(in srgb, currentColor 70%, transparent); }
-::highlight(reply-fade-5) { color: color-mix(in srgb, currentColor 88%, transparent); }
+::highlight(reply-fade-1) { color: color-mix(in srgb, currentColor 5%, transparent); }
+::highlight(reply-fade-2) { color: color-mix(in srgb, currentColor 15%, transparent); }
+::highlight(reply-fade-3) { color: color-mix(in srgb, currentColor 25%, transparent); }
+::highlight(reply-fade-4) { color: color-mix(in srgb, currentColor 35%, transparent); }
+::highlight(reply-fade-5) { color: color-mix(in srgb, currentColor 45%, transparent); }
+::highlight(reply-fade-6) { color: color-mix(in srgb, currentColor 55%, transparent); }
+::highlight(reply-fade-7) { color: color-mix(in srgb, currentColor 65%, transparent); }
+::highlight(reply-fade-8) { color: color-mix(in srgb, currentColor 75%, transparent); }
+::highlight(reply-fade-9) { color: color-mix(in srgb, currentColor 85%, transparent); }
+::highlight(reply-fade-10) { color: color-mix(in srgb, currentColor 95%, transparent); }

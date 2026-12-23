@@ -2429,9 +2429,10 @@ test('mounted short text taps restore follow and interactive links do not start 
     await page.evaluate((value) => {
       (window as unknown as { __updateNativeTranscript: (snapshot: unknown) => void }).__updateNativeTranscript(value)
     }, snapshot(view))
+    // New lines open gradually, so wait for a whole one.
     await page.waitForFunction((height) => {
       const viewport = document.querySelector<HTMLElement>('[aria-label="Conversation"]')
-      return Boolean(viewport && viewport.scrollHeight > height)
+      return Boolean(viewport && viewport.scrollHeight > height + 30)
     }, beforeHeight)
     const held = await page.locator('[aria-label="Conversation"]').evaluate((element) => {
       const viewport = element as HTMLElement
@@ -2575,9 +2576,10 @@ test('mounted duplicate pointer and touch delivery keeps the hold until both cha
     await page.evaluate((value) => {
       (window as unknown as { __updateNativeTranscript: (snapshot: unknown) => void }).__updateNativeTranscript(value)
     }, snapshot(view))
+    // New lines open gradually, so wait for a whole one.
     await page.waitForFunction((height) => {
       const viewport = document.querySelector<HTMLElement>('[aria-label="Conversation"]')
-      return Boolean(viewport && viewport.scrollHeight > height)
+      return Boolean(viewport && viewport.scrollHeight > height + 30)
     }, beforeHeight)
     const held = await page.locator('[aria-label="Conversation"]').evaluate((element) => {
       const viewport = element as HTMLElement

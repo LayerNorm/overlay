@@ -36,12 +36,20 @@ function useTextArriving(length: number): boolean {
  * The line at the bottom of a live reply between tool calls: "Thinking" or "Writing the reply". It is as tall as a step, so
  * the step that starts next takes its place, and it steps back while words arrive, which show the progress themselves.
  */
-export function WorkingLine({ blocks }: { blocks: readonly AssistantVisualBlock[] }) {
+export function WorkingLine({ blocks, writing = false, enter = false }: {
+  blocks: readonly AssistantVisualBlock[]
+  /** Words are being revealed. */
+  writing?: boolean
+  /** The step above just ended on screen, so this opens below it. Read when it mounts. */
+  enter?: boolean
+}) {
   const step = currentWorkingStep(blocks)
   const last = blocks.at(-1)
   const arriving = useTextArriving(last?.kind === 'text' ? last.text.length : 0)
+  const [entering] = useState(enter)
   return (
-    <div className="working-line" data-quiet={arriving || undefined} aria-busy="true" data-loading-presentation="standalone" data-working-line>
+    <div className={entering ? 'working-line working-line-enter' : 'working-line'} data-quiet={arriving || writing || undefined}
+      data-after-step={last && last.kind !== 'text' ? '' : undefined} aria-busy="true" data-loading-presentation="standalone" data-working-line>
       <TraceLine status="running" className="step-line" role="status" aria-live="polite">
         <StepMark running kind={step.orb} />
         <StepLabel id={step.lead} running>{step.lead}{step.rest ? `: ${step.rest}` : null}</StepLabel>

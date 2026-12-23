@@ -348,3 +348,19 @@ function webSearchToolLabel(
   }
   return null
 }
+
+/** Steps that only say "a note" or "a file", so several in a row say more as one line with a count. */
+const COUNTED_STEPS: Record<string, readonly [running: string, done: string, many: string]> = {
+  get_note: ['Opening', 'Opened', 'notes'],
+  get_task: ['Opening', 'Opened', 'tasks'],
+  read_chat: ['Reading', 'Read', 'chats'],
+  read_file: ['Reading', 'Read', 'files'],
+}
+
+export const isCountedStep = (toolName: string): boolean => Object.hasOwn(COUNTED_STEPS, toolName)
+
+/** "Opened 3 notes": one line for the same step taken several times in a row. */
+export function countedStepLabel(toolName: string, count: number, running: boolean): string {
+  const [now, done, many] = COUNTED_STEPS[toolName]!
+  return `${running ? now : done} ${count} ${many}`
+}

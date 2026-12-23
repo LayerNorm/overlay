@@ -45,14 +45,31 @@
 .step-shimmer * { color: transparent; }
 @keyframes step-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
+/* A reply's text has the same space above and below it, whatever follows. `--reply-gap` is part of that space. */
+.reply-text { padding-block: calc(12px - var(--reply-gap, 0px)); }
+.reply-fold:first-child .reply-text { padding-top: 4px; }
+.reply-text .markdown-content > :last-child,
+.reply-text .markdown-content > :last-child > :last-child { margin-bottom: 0; }
+
+/* A step that takes the working line's place: the mark is already there, so only its words come in. */
+.step-take .step-label { animation: step-words var(--motion-move, 280ms) var(--motion-ease, ease); }
+@keyframes step-words { from { opacity: 0; transform: translateY(5px); } }
 .step-enter { animation: step-enter var(--motion-move, 280ms) var(--motion-ease, ease); }
 @keyframes step-enter {
   from { height: 0; min-height: 0; overflow: hidden; opacity: 0; }
   to { height: 28px; overflow: hidden; }
 }
 
-.working-line { display: flex; min-width: 0; align-items: center; gap: 8px; transition: opacity var(--motion-move, 280ms); }
-.working-line[data-quiet] { opacity: 0; transition-delay: 500ms; }
+.working-line { display: flex; min-width: 0; align-items: center; gap: 8px; transition: opacity var(--motion-move, 280ms), margin var(--motion-move, 280ms) var(--motion-ease, ease); }
+.working-line[data-quiet] { opacity: 0; }
+/* Steps follow each other without the gap between a reply's parts. */
+.working-line[data-after-step] { margin-top: calc(-1 * var(--reply-gap, 0px)); }
+/* It opens below the step that just ended, but only speaks up if nothing else starts right away. */
+.working-line-enter { animation: working-line-enter var(--motion-move, 280ms) var(--motion-ease, ease); }
+.working-line-enter > * { animation: reply-fade-in var(--motion-move, 280ms) var(--motion-move, 280ms) backwards; }
+@keyframes working-line-enter { from { height: 0; overflow: hidden; } to { height: 28px; overflow: hidden; } }
+.working-line-leave { height: 0; margin-top: calc(-1 * var(--reply-gap, 0px)); animation: working-line-leave var(--motion-travel, 420ms) var(--motion-ease, ease); }
+@keyframes working-line-leave { from { height: 28px; margin-top: 0; } }
 .step-seconds { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted-light); animation: reply-fade-in var(--motion-move, 280ms); }
 .reply-actions-enter { animation: reply-fade-in var(--motion-travel, 420ms); }
 @keyframes reply-fade-in { from { opacity: 0; } }
@@ -62,7 +79,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr;
-  transition: grid-template-rows var(--motion-move, 280ms) var(--motion-ease, ease), margin var(--motion-move, 280ms) var(--motion-ease, ease), opacity var(--motion-move, 280ms);
+  /* Folded work can be tall, so it starts gently instead of covering most of the way in the first frame. */
+  transition: grid-template-rows var(--motion-travel, 420ms) cubic-bezier(0.45, 0, 0.15, 1), margin var(--motion-travel, 420ms) cubic-bezier(0.45, 0, 0.15, 1), opacity var(--motion-move, 280ms);
 }
 .reply-fold > div { min-width: 0; min-height: 0; }
 .reply-fold[data-open='false'] { grid-template-rows: 0fr; margin-bottom: calc(-1 * var(--reply-gap, 0px)); opacity: 0; }
@@ -119,7 +137,8 @@
 @media (prefers-reduced-motion: reduce) {
   .step-shimmer { background: none; color: inherit; }
   .step-shimmer * { color: inherit; }
+  .working-line-enter, .working-line-enter > *, .working-line-leave, .step-take .step-label,
   .step-shimmer, .step-enter, .step-seconds, .reply-actions-enter, .plan-step .plan-arc, .reply-fold[data-enter], .reply-fold[data-enter] > div { animation: none !important; }
-  .step-mark path, .step-mark i, .plan-step, .plan-step::after, .plan-step * { transition: none !important; }
+  .step-mark path, .step-mark i, .working-line, .plan-step, .plan-step::after, .plan-step * { transition: none !important; }
   .reply-fold { transition-duration: 1ms; }
 }

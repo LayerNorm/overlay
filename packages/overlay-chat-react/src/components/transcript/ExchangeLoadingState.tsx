@@ -53,12 +53,18 @@ export function responseLoadingPresentation(
 export function ExchangeLoadingState({
   presentation,
   blocks = [],
+  writing,
+  arriving = false,
 }: {
   presentation: ExchangeLoadingPresentation
   blocks?: readonly AssistantVisualBlock[]
+  /** Words are being revealed. */
+  writing?: boolean
+  /** The reply is arriving on screen, so the line may open. */
+  arriving?: boolean
 }) {
   if (!presentation.active || presentation.marker === 'none' || hasRunningTool(blocks)) return null
   const last = blocks.at(-1)
   if (last?.kind === 'reasoning' && last.state !== 'done') return null
-  return <WorkingLine blocks={blocks} />
+  return <WorkingLine blocks={blocks} writing={writing} enter={arriving && blocks.length > 0} />
 }

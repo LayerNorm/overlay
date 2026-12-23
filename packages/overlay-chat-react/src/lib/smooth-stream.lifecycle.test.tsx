@@ -10,7 +10,7 @@ const { create } = createRequire(import.meta.url)('react-test-renderer') as { cr
 
 Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true })
 
-test('settling a stream shows its full final text and cancels the pending reveal frame', async () => {
+test('settling a stream finishes its text within about a second and leaves no pending frame', async () => {
   const previousRequestFrame = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame')
   const previousCancelFrame = Object.getOwnPropertyDescriptor(globalThis, 'cancelAnimationFrame')
   let nextFrame = 0
@@ -43,9 +43,20 @@ test('settling a stream shows its full final text and cancels the pending reveal
     assert.equal(frames.size, 1)
 
     await act(async () => { renderer!.update(React.createElement(Probe, { text: finalText, isStreaming: false })) })
+    let now = performance.now()
+    const deadline = now + 1_200
+    while (frames.size > 0 && now < deadline) {
+      now += 16
+      const due = [...frames.values()]
+      frames.clear()
+      await act(async () => { for (const run of due) run(now) })
+    }
     assert.equal(renderer!.root.findByType('span').props['data-revealing'], false)
     assert.equal(renderer!.root.findByType('span').children.join(''), finalText)
     assert.equal(frames.size, 0)
+
+    await act(async () => { renderer!.update(React.createElement(Probe, { text: `${finalText} Corrected later.`, isStreaming: false })) })
+    assert.equal(renderer!.root.findByType('span').children.join(''), `${finalText} Corrected later.`, 'a later edit shows at once')
   } finally {
     await act(async () => { renderer?.unmount() })
     if (previousRequestFrame) Object.defineProperty(globalThis, 'requestAnimationFrame', previousRequestFrame)

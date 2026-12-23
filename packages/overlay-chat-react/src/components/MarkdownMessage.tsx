@@ -1,6 +1,6 @@
 import 'katex/dist/katex.min.css'
 import { OverlayMark } from '@overlay/ui'
-import { type ReactNode, memo, useMemo, useRef, useState } from 'react'
+import { type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, BookOpen, Bot, FileText, Hash, Plug, Server, Sparkles } from 'lucide-react'
 import { Streamdown } from 'streamdown'
 import type { Pluggable } from 'unified'
@@ -31,6 +31,12 @@ import {
 interface Props {
   text: string
   isStreaming: boolean
+  /** This text just arrived on screen, so its first words are paced too. Read when it mounts. */
+  revealFromStart?: boolean
+  /** Something else is waiting to follow this text, so it finishes sooner. */
+  closing?: boolean
+  /** Told whether words are still being revealed. Keep it stable. */
+  onRevealing?: (revealing: boolean) => void
   /** From stream metadata — links [n] on **Sources:** lines to Knowledge */
   sourceCitations?: SourceCitationMap
   /** Web search / browser tool results — inline `[n]` chips + sidebar (parent) */
@@ -60,6 +66,9 @@ interface Props {
 function MarkdownMessageImpl({
   text: streamedText,
   isStreaming: streamOpen,
+  revealFromStart,
+  closing,
+  onRevealing,
   sourceCitations,
   webSources,
   suppressTypingIndicator = false,
@@ -70,7 +79,13 @@ function MarkdownMessageImpl({
   renderMentionAvatar,
   onOpenAttachmentPreview,
 }: Props) {
-  const smooth = useSmoothStreamText(streamedText, streamOpen)
+  const smooth = useSmoothStreamText(streamedText, streamOpen, { fromStart: revealFromStart, closing })
+  const { revealing } = smooth
+  useEffect(() => {
+    if (!revealing || !onRevealing) return
+    onRevealing(true)
+    return () => onRevealing(false)
+  }, [revealing, onRevealing])
   const text = smooth.text
   const isStreaming = streamOpen || smooth.revealing
   const rootRef = useRef<HTMLDivElement>(null)
@@ -342,6 +357,8 @@ export const MarkdownMessage = memo(MarkdownMessageImpl, (prev, next) => {
   return (
     prev.text === next.text &&
     prev.isStreaming === next.isStreaming &&
+    prev.closing === next.closing &&
+    prev.onRevealing === next.onRevealing &&
     prev.resolveFileHref === next.resolveFileHref &&
     prev.toolResourceHrefs === next.toolResourceHrefs &&
     prev.suppressTypingIndicator === next.suppressTypingIndicator &&

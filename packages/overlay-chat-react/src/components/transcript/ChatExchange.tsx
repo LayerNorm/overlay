@@ -179,7 +179,7 @@ export function ChatExchange({
               onWorkExpandedChange={onWorkExpandedChange}
               workDetails={workDetails}
               replyDetails={replyDetails}
-              workingLine={errorMessage ? null : <ExchangeLoadingState presentation={loadingPresentation} blocks={assistantVisualBlocks} />}
+              workingLine={errorMessage ? undefined : (onScreen) => <ExchangeLoadingState presentation={loadingPresentation} {...onScreen} />}
             />
 
             {errorMessage && !responseInProgress && (

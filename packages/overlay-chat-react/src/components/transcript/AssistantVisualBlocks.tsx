@@ -9,6 +9,7 @@ import {
   planAssistantWorkCollapse,
 } from '@overlay/chat-core'
 import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
+import { useReplyPace } from '../../lib/reply-pace'
 import type { SourceCitationMap } from '../../lib/source-citations'
 import { collectCreatedFileIds, collectToolResourceHrefs } from '../markdown/tool-resource-links'
 import { ChatFileCardStrip } from '../files/ChatFileCards'
@@ -56,8 +57,11 @@ export interface AssistantVisualBlocksProps {
   /** The steps the agent is working through, shown after the message body. */
   plan?: readonly RunPlanStep[]
   planPhase?: RunPlanPhase
-  /** What the agent is doing between steps (`ExchangeLoadingState`), shown where its next step will be. */
-  workingLine?: import('react').ReactNode
+  /**
+   * Draws what the agent is doing between steps (`ExchangeLoadingState`), shown where its next step will be. It gets what
+   * is on screen, which can be a moment behind `blocks`.
+   */
+  workingLine?: (onScreen: { blocks: readonly AssistantVisualBlock[]; writing: boolean; arriving: boolean }) => import('react').ReactNode
   /** Only where no `DraftCardProvider` draws the draft (the iPhone app). */
   onOpenDraft?: (state: DraftModalState) => void
   onCreateAutomationDraft?: (state: AutomationDraftModalState) => void | Promise<void>
@@ -83,10 +87,10 @@ export interface AssistantVisualBlocksProps {
  * inline in both modes.
  */
 export function AssistantVisualBlocks({
-  blocks,
+  blocks: receivedBlocks,
   blockKeyPrefix,
   markdownKeyPrefix,
-  isStreaming,
+  isStreaming: isReceiving,
   isTextStreaming,
   sourceCitations,
   suppressTypingIndicator = false,
@@ -108,6 +112,10 @@ export function AssistantVisualBlocks({
   workDetails,
   replyDetails,
 }: AssistantVisualBlocksProps) {
+  const pace = useReplyPace(receivedBlocks, isReceiving)
+  const { blocks, waiting, writing, onWriting } = pace
+  // The reply is live until everything in it has been shown.
+  const isStreaming = isReceiving || pace.unfinished
   const segments = useMemo(() => buildAssistantVisualSegments(blocks), [blocks])
   const webSources = useMemo(() => collectWebSourcesFromBlocks(blocks), [blocks])
   const toolResourceHrefs = useMemo(() => collectToolResourceHrefs(blocks), [blocks])
@@ -162,7 +170,7 @@ export function AssistantVisualBlocks({
     const timer = setTimeout(() => setShown(true), 0)
     return () => clearTimeout(timer)
   }, [])
-  const animateNew = isStreaming && shown
+  const animateNew = pace.arriving && shown
   const planSettled = Boolean(plan && isRunPlanSettled(plan, planPhase))
 
   const segmentCtx = useMemo<AssistantSegmentRenderContext>(() => ({
@@ -173,6 +181,8 @@ export function AssistantVisualBlocks({
     isStreaming,
     isTextStreaming,
     animateNew,
+    closing: waiting,
+    onWriting,
     sourceCitations,
     webSources,
     suppressTypingIndicator,
@@ -186,7 +196,7 @@ export function AssistantVisualBlocks({
     onGeneratedUiChange,
   }), [
     blockKeyPrefix, markdownKeyPrefix, blocks.length, lastTextBlockIndex,
-    isStreaming, isTextStreaming, animateNew, sourceCitations, webSources,
+    isStreaming, isTextStreaming, animateNew, waiting, onWriting, sourceCitations, webSources,
     suppressTypingIndicator, resolveFileHref, toolResourceHrefs, onOpenDraft, onCreateAutomationDraft,
     onOpenAttachmentPreview, generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange,
   ])
@@ -215,12 +225,15 @@ export function AssistantVisualBlocks({
       {replyDetails}
       {segments.map((seg, segIdx) => {
         return (
-          <Fold key={assistantSegmentKey(blockKeyPrefix, seg, isStreaming)} open={workExpanded || !collapsedSet.has(segIdx)}>
+          <Fold key={assistantSegmentKey(blockKeyPrefix, seg, isStreaming)} open={workExpanded || !collapsedSet.has(segIdx)}
+            enter={animateNew && seg.kind !== 'tools' && seg.kind !== 'reasoning'}>
             <AssistantSegmentItem seg={seg} ctx={segmentCtx} />
           </Fold>
         )
       })}
-      {workingLine}
+      {!isReceiving && animateNew && blocks.at(-1)?.kind === 'text'
+        ? <div className="working-line-leave" aria-hidden />
+        : workingLine?.({ blocks, writing, arriving: animateNew })}
       {createdFileIds.length ? <ChatFileCardStrip fileIds={createdFileIds} /> : null}
       {plan?.length ? <Fold open={!planSettled}><RunPlan steps={plan} phase={planPhase} /></Fold> : null}
     </>

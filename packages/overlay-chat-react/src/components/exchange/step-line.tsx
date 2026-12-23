@@ -30,7 +30,7 @@ export function StepLabel({ id, running = false, title, className, children }: {
   children: ReactNode
 }) {
   return (
-    <span className={cn('relative block min-w-0', className)} title={title}>
+    <span className={cn('step-label relative block min-w-0', className)} title={title}>
       <Swap id={id} distance={7} whole>
         <span className={cn('block min-w-0 truncate', running && 'step-shimmer')}>{children}</span>
       </Swap>

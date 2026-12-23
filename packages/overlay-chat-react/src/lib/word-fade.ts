@@ -1,8 +1,9 @@
 import { type RefObject, useLayoutEffect } from 'react'
+import { canAnimate } from './reduced-motion'
 
-const FADE_MS = 520
-/** `::highlight(reply-fade-1)` (faintest) to `reply-fade-5` in chat-surface.css. */
-const STEPS = 5
+const FADE_MS = 620
+/** `::highlight(reply-fade-1)` (faintest) to `reply-fade-10` in chat-surface.css: enough that no step is seen. */
+const STEPS = 10
 
 interface Arrival {
   from: number
@@ -25,7 +26,7 @@ export function useWordFade(ref: RefObject<HTMLElement | null>, active: boolean)
   useLayoutEffect(() => {
     const root = ref.current
     if (!active || !root || typeof Highlight === 'undefined' || !('highlights' in CSS)) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!canAnimate()) return
 
     // The iPhone app compiles without `dom.iterable`, which types these as the map and sets they are.
     const registry = CSS.highlights as unknown as Map<string, Set<Range>>
@@ -84,11 +85,8 @@ export function useWordFade(ref: RefObject<HTMLElement | null>, active: boolean)
       paint()
     })
     observer.observe(root, { childList: true, characterData: true, subtree: true })
-    return () => {
-      observer.disconnect()
-      cancelAnimationFrame(frame)
-      clear()
-    }
+    // The last words finish their fade after the reply ends; the loop then clears itself and stops.
+    return () => observer.disconnect()
   }, [ref, active])
 }
 

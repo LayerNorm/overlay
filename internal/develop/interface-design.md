@@ -54,6 +54,13 @@ rises from the composer (`just-sent.ts` in `@overlay/chat-react`), the words of 
 The word fade colors text ranges with the CSS Custom Highlight API. Never wrap streaming words in elements (Streamdown's
 `animated` does): text can't be selected while the reply streams, and the selection is lost when it ends.
 
+A live reply shows one thing at a time (`useReplyPace` in `@overlay/chat-react`). Text finishes before the step after it
+appears, steps that arrive together take turns, and a step reads as working for a moment even if it was instant. Text
+runs about a second behind the server (`useSmoothStreamText`), because a shorter buffer shows every pause between
+bursts, and finishes quickly once the reply ends. A new line moves what is below it on a spring (`useGlideHeight`).
+What was already there when a reply opens never animates. The same lookup several times in a row (notes, tasks, chats,
+files) is one line with a count that opens to each one; commands always keep their own line.
+
 ## Page headers and gray groups
 
 Every page has the same header (`AppScreenHeader`): the sidebar button on the left, the page's name in a glass pill in
@@ -843,7 +850,7 @@ Keep horizontal scrolling for genuinely wide tables with many columns; a single
 unbroken value must not force an otherwise narrow table beyond the chat pane.
 
 Render streamed text as complete formatted chunks. Markdown defaults to paragraph
-blocks plus a shimmed in-flight tail, with no per-character pacing or character
+blocks plus a shimmed in-flight tail, paced by whole words, never by character, with no
 spans. Room/agent transcripts suppress inline markers. A live response shows one working orb: on the
 running tool's row while a tool works, otherwise on one line at the bottom ("Thinking", "Writing the
 reply") with the seconds it has run.
