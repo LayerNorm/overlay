@@ -26,6 +26,7 @@ function load(file, mocks = {}, globals = {}) {
     ...globals,
   })(
     (id) => {
+      if (id === '../lib/accessToken') return require('../lib/accessToken.ts')
       assert.ok(Object.hasOwn(mocks, id), 'Unexpected import ' + id)
       return mocks[id]
     },
@@ -447,7 +448,7 @@ function views(h) {
     react: h.react,
     'react-native': names,
     'expo-router': { Stack: { Screen: 'Screen' } },
-    '@expo/ui/swift-ui': names,
+    '@expo/ui/swift-ui': names, '../ui/HostedView': { HostedView: 'HostedView' }, '../ui/AppForm': { AppForm: 'Form', Section: 'Section', RowArrow: 'RowArrow' },
     '@expo/ui/swift-ui/modifiers': new Proxy({}, { get: (_, key) => (...args) => ({ modifier: key, args }) }),
     '../knowledge/ResourceViews': { ResourceState: 'State' },
     '../shell/AgentAvatar': { AgentAvatar: 'AgentAvatar' },
@@ -542,7 +543,7 @@ test('conversation notifications read live native state, save the web mutation a
   }
   const { RoomNotifications } = load('components/settings/RoomNotifications.tsx', {
     react: h.react,
-    '@expo/ui/swift-ui': swiftUi,
+    '@expo/ui/swift-ui': swiftUi, '../ui/HostedView': { HostedView: 'HostedView' }, '../ui/AppForm': { AppForm: 'Form', Section: 'Section', RowArrow: 'RowArrow' },
     '@expo/ui/swift-ui/modifiers': swiftModifiers,
     '../../services/convexClient': {
       api: { collaboration: { rooms: { state: 'room-state', updateMyState: 'room-save' } } },
@@ -578,7 +579,7 @@ test('deletion confirmation requires the exact word, blocks busy/disabled submit
     {
       react: h.react,
       'react-native': { View: 'View' },
-      '@expo/ui/swift-ui': swiftUi,
+      '@expo/ui/swift-ui': swiftUi, '../ui/HostedView': { HostedView: 'HostedView' }, '../ui/AppForm': { AppForm: 'Form', Section: 'Section', RowArrow: 'RowArrow' },
       '@expo/ui/swift-ui/modifiers': swiftModifiers,
       'lucide-react-native': { Bell: 'Bell' },
       '../knowledge/ResourceViews': { ResourceState: 'State' },

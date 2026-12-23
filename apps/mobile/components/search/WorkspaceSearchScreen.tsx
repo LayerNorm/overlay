@@ -1,237 +1,166 @@
-import React, { useEffect, useRef, useState } from 'react'
-import type { SearchBarCommands } from 'react-native-screens'
-import { Alert } from 'react-native'
+import React, { useEffect, useState } from 'react'
+import { Alert, Pressable, ScrollView, View } from 'react-native'
+import { useHeaderHeight } from '@react-navigation/elements'
 import { Stack } from 'expo-router'
-import * as Clipboard from 'expo-clipboard'
-import {
-  Button,
-  ContentUnavailableView,
-  ContextMenu,
-  Form,
-  HStack,
-  Host,
-  Image as Symbol,
-  Picker,
-  Section,
-  Spacer,
-  Text,
-  VStack,
-} from '@expo/ui/swift-ui'
-import { buttonStyle, contentShape, font, foregroundStyle, frame, lineLimit, pickerStyle, shapes, tag, tint } from '@expo/ui/swift-ui/modifiers'
 import { api } from '../../services/convexClient'
+import { useMode } from '../../contexts/ModeContext'
+import { useAgentDirectory } from '../../hooks/useAgentDirectory'
 import { useLiveResource } from '../../hooks/useLiveResource'
+import { useTheme } from '../../hooks/useTheme'
+import { useShellChats } from '../../hooks/useShellData'
+import { errorText } from '../../lib/errorText'
+import { hapticSelect } from '../../lib/haptics'
+import { openConversationDestination } from '../../lib/notificationRouting'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { createDirectMessage } from '../../services/collaborationService'
 import { openAgentThread } from '../../services/shellService'
-import { openConversationDestination } from '../../lib/notificationRouting'
-import type { WorkspaceSearchResult } from '../../services/searchService'
+import { agentRoleLine } from '../agents/AgentDirectory'
+import { SymbolAvatar } from '../chat/ConversationRow'
+import { CreatureEmpty } from '../creatures/CreatureEmpty'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { useResourceScope } from '../knowledge/ResourceScreens'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { T } from '../shell/primitives'
+import { Field } from '../ui/Field'
+import { SkeletonRows } from '../ui/Skeleton'
 
-const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
-const rowButton = [buttonStyle('borderless')]
-type SymbolName = NonNullable<React.ComponentProps<typeof Symbol>['systemName']>
+const FILTERS = ['All', 'Agents', 'Chats', 'Work', 'Files', 'Automations'] as const
+type Filter = (typeof FILTERS)[number]
+const FILTER_ICONS: Record<Filter, string> = { All: 'square.grid.2x2', Agents: 'person.2', Chats: 'bubble.left', Work: 'checklist', Files: 'doc', Automations: 'clock' }
+const SIZE = 42
 
-type Filter = 'all' | WorkspaceSearchResult['kind']
-const GROUPS: Array<{ kind: WorkspaceSearchResult['kind']; title: string; icon: SymbolName }> = [
-  { kind: 'work', title: 'Work', icon: 'checklist' },
-  { kind: 'conversation', title: 'Chats', icon: 'bubble.left' },
-  { kind: 'file', title: 'Files', icon: 'doc' },
-  { kind: 'automation', title: 'Automations', icon: 'bolt' },
-]
+type Result = { id: string; kind: Exclude<Filter, 'All'>; title: string; detail: string; picture: React.ReactNode; open: () => void }
 
-type Person = { id: string; name: string; subtitle: string; agentId?: string }
-
-function Row({ icon, title, subtitle }: { icon: SymbolName; title: string; subtitle?: string }) {
+/** The typed letters stand out inside a result's name. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const { theme } = useTheme()
+  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
   return (
-    <HStack spacing={12} modifiers={[contentShape(shapes.rectangle())]}>
-      <Symbol systemName={icon} size={17} modifiers={[frame({ width: 26 }), secondary]} />
-      <VStack alignment="leading" spacing={2}>
-        <Text modifiers={[lineLimit(1)]}>{title}</Text>
-        {subtitle ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{subtitle}</Text> : null}
-      </VStack>
-      <Spacer />
-    </HStack>
+    <T numberOfLines={1} style={{ color: at < 0 ? theme.foreground : theme.muted, fontSize: 17, lineHeight: 22 }}>
+      {at < 0 ? text : <>{text.slice(0, at)}<T style={{ fontSize: 17, fontFamily: 'GeistSemibold', color: theme.foreground }}>{text.slice(at, at + query.length)}</T>{text.slice(at + query.length)}</>}
+    </T>
   )
 }
 
-const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/[_-]/g, ' ')
-
-/**
- * Workspace search: the system search bar (the Search tab's field), results
- * grouped into native sections, a Show menu to narrow them, and native context
- * menus. Tap a person to message them (or open an agent's chat); touch and
- * hold for Copy mention and, for agents, Agent settings.
- */
+/** Search everything in this workspace. Before you type, it lists your agents and chats. */
 export function WorkspaceSearchScreen() {
   const { workspaceId, isDark, theme, router } = useResourceScope()
+  const { mode } = useMode()
   const [query, setQuery] = useState('')
-  const searchBar = useRef<SearchBarCommands>(null)
-  // Opened from the header's Search button: start typing straight away.
-  useEffect(() => {
-    const timer = setTimeout(() => searchBar.current?.focus(), 350)
-    return () => clearTimeout(timer)
-  }, [])
   const [debounced, setDebounced] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>('All')
+  const headerHeight = useHeaderHeight()
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim().replace(/^@/, '')), 200)
     return () => clearTimeout(timer)
   }, [query])
-  const canSearch = debounced.length >= 2
-  const search = useLiveResource(api.search.browse.mentions, workspaceId && canSearch ? { workspaceId, query: debounced } : null)
-  const work = useLiveResource(api.work.browse.list, workspaceId && canSearch ? { workspaceId } : null)
-  const directory = useLiveResource(api.collaboration.management.view, workspaceId && canSearch ? { workspaceId, view: 'people' } : null)
-  const agents = useLiveResource(api.agents.directory.list, workspaceId && canSearch ? { workspaceId } : null)
+  const deep = debounced.length >= 2
+  const scope = workspaceId ? { workspaceId } : null
+  const { agents } = useAgentDirectory(workspaceId, 0, mode)
+  const { chats } = useShellChats(workspaceId, mode)
+  const found = useLiveResource(api.search.browse.mentions, scope && deep ? { ...scope, query: debounced } : null)
+  const work = useLiveResource(api.work.browse.list, scope && debounced ? scope : null)
+  const people = useLiveResource(api.collaboration.management.view, scope && debounced ? { ...scope, view: 'people' } : null)
   const needle = debounced.toLowerCase()
 
-  const results: WorkspaceSearchResult[] = [
-    ...(search.data?.chats.map((row) => ({ kind: 'conversation' as const, id: row.id, title: row.title })) ?? []),
-    ...(search.data?.files.map((row) => ({ kind: 'file' as const, id: row.id, title: row.name })) ?? []),
-    ...(search.data?.automations.map((row) => ({
-      kind: 'automation' as const,
-      id: row.id,
-      title: row.name || 'Automation',
-      snippet: row.description,
-    })) ?? []),
-    ...(work.data
-      ?.filter((row) => row.title.toLowerCase().includes(needle))
-      .map((row) => ({ kind: 'work' as const, id: row.id, title: row.title, subtitle: sentence(row.status) })) ?? []),
-  ]
-  const people: Person[] = [
-    ...(directory.data?.items
-      .filter((row) => row.kind === 'member' && row.name.toLowerCase().includes(needle))
-      .map((row) => ({ id: row.principalId || row.id, name: row.name, subtitle: row.description || 'Member' })) ?? []),
-    ...(agents.data?.agents
-      .filter((row) => row.name.toLowerCase().includes(needle))
-      .map((row) => ({ id: `agent:${row.id}`, name: row.name, subtitle: 'Agent', agentId: row.id })) ?? []),
-  ]
-  const current = query.trim().replace(/^@/, '') === debounced
-  const loading = canSearch && (!current || search.loading)
-  const error = search.error || work.error || directory.error || agents.error
-
-  const scoped = (operation: (scope: string) => Promise<void>) => {
-    const scope = workspaceId
-    if (!scope || getRequestWorkspaceId() !== scope) return
-    void operation(scope).catch((cause) => {
-      if (getRequestWorkspaceId() === scope)
-        Alert.alert('Could not open the conversation', cause instanceof Error ? cause.message : 'Try again in a moment.')
-    })
-  }
-  const open = (result: WorkspaceSearchResult) => {
+  const go = (operation: (scope: string) => Promise<unknown>) => {
     if (!workspaceId || getRequestWorkspaceId() !== workspaceId) return
-    if (result.kind === 'conversation') void openConversationDestination(router, result.id)
-    else if (result.kind === 'work') router.push({ pathname: '/work/[id]', params: { id: result.id } })
-    else if (result.kind === 'automation') router.push({ pathname: '/automations', params: { id: result.id } })
-    else router.push(`/files/file/${result.id}` as never)
-  }
-  const message = (person: Person) =>
-    scoped(async (scope) => {
-      const room = person.agentId
-        ? await openAgentThread(scope, person.agentId)
-        : await createDirectMessage(scope, { principalIds: [person.id] })
-      if (room && getRequestWorkspaceId() === scope) router.push(`/dm/${room.conversationId}` as never)
+    hapticSelect()
+    void operation(workspaceId).catch((reason: unknown) => {
+      if (getRequestWorkspaceId() === workspaceId) Alert.alert('Could not open it', errorText(reason, 'Try again in a moment.'))
     })
+  }
+  const openRoom = (room: { conversationId: string } | null | undefined) => {
+    if (room && getRequestWorkspaceId() === workspaceId) router.push(`/dm/${room.conversationId}` as never)
+  }
+  const symbol = (name: string) => <SymbolAvatar symbol={name} size={SIZE} />
 
-  const groups = GROUPS.filter((group) => filter === 'all' || filter === group.kind)
-    .map((group) => ({ ...group, items: results.filter((result) => result.kind === group.kind) }))
-    .filter((group) => group.items.length)
-  const showPeople = filter === 'all' && people.length > 0
-  const nothing = canSearch && current && !loading && !error && !groups.length && !showPeople
-  const empty = nothing && filter === 'all'
+  const results: Result[] = []
+  for (const agent of agents ?? []) {
+    if (needle && !agent.name.toLowerCase().includes(needle)) continue
+    results.push({
+      id: `agent:${agent.id}`, kind: 'Agents', title: agent.name, detail: agentRoleLine(agent) ?? 'Agent',
+      picture: <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={SIZE} />,
+      open: () => go(async (id) => openRoom(await openAgentThread(id, agent.id))),
+    })
+  }
+  const listed = chats.filter((chat) => !needle || chat.title.toLowerCase().includes(needle))
+  const seen = new Set(listed.map((chat) => chat.id))
+  for (const chat of listed) {
+    results.push({
+      id: chat.id, kind: 'Chats', title: chat.title || 'New chat', detail: chat.kind === 'channel' ? 'Channel' : chat.kind === 'dm' ? 'Messages' : 'Chat',
+      picture: chat.kind === 'dm' ? <MemberAvatar name={chat.title} size={SIZE} /> : symbol(chat.kind === 'channel' ? 'number' : 'bubble.left'),
+      open: () => { hapticSelect(); void openConversationDestination(router, chat.id) },
+    })
+  }
+  if (needle) {
+    for (const row of deep ? found.data?.chats ?? [] : []) {
+      if (seen.has(row.id)) continue
+      results.push({ id: row.id, kind: 'Chats', title: row.title, detail: 'Chat', picture: symbol('bubble.left'), open: () => { hapticSelect(); void openConversationDestination(router, row.id) } })
+    }
+    for (const row of people.data?.items ?? []) {
+      if (row.kind !== 'member' || !row.principalId || row.principalId === people.data?.currentPrincipalId || !row.name.toLowerCase().includes(needle)) continue
+      const principalId = row.principalId
+      results.push({ id: `person:${row.id}`, kind: 'Chats', title: row.name, detail: 'Person', picture: <MemberAvatar name={row.name} size={SIZE} />, open: () => go(async (id) => openRoom(await createDirectMessage(id, { principalIds: [principalId] }))) })
+    }
+    for (const row of work.data ?? []) {
+      if (!row.title.toLowerCase().includes(needle)) continue
+      results.push({ id: `work:${row.id}`, kind: 'Work', title: row.title, detail: 'Task', picture: symbol('checklist'), open: () => router.push({ pathname: '/work/[id]', params: { id: row.id } }) })
+    }
+    for (const row of deep ? found.data?.files ?? [] : [])
+      results.push({ id: `file:${row.id}`, kind: 'Files', title: row.name, detail: 'File', picture: symbol('doc'), open: () => router.push(`/file/${row.id}` as never) })
+    for (const row of deep ? found.data?.automations ?? [] : [])
+      results.push({ id: `automation:${row.id}`, kind: 'Automations', title: row.name || 'Automation', detail: row.description || 'Automation', picture: symbol('clock'), open: () => router.push({ pathname: '/automations', params: { id: row.id } }) })
+  }
+  const shown = filter === 'All' ? results : results.filter((result) => result.kind === filter)
+  const current = query.trim().replace(/^@/, '') === debounced
+  const loading = !current || (deep && found.loading) || agents === undefined
+  const error = deep ? found.error : undefined
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          headerSearchBarOptions: {
-            ref: searchBar,
-            placeholder: 'Search or @name',
-            autoCapitalize: 'none',
-            hideWhenScrolling: false,
-            onChangeText: (event) => setQuery(event.nativeEvent.text),
-            onCancelButtonPress: () => setQuery(''),
-          },
-        }}
-      />
-      <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        {!canSearch ? (
-          <ContentUnavailableView
-            title="Search your workspace"
-            systemImage="magnifyingglass"
-            description="Find chats, files, tasks and automations, or type @ and a name to message someone."
-          />
-        ) : error ? (
-          <ContentUnavailableView title="Search isn't available" systemImage="exclamationmark.triangle" description={error} />
-        ) : empty ? (
-          <ContentUnavailableView
-            title={`No results for “${debounced}”`}
-            systemImage="magnifyingglass"
-            description="Check the spelling or try a different search."
-          />
-        ) : (
-          <Form modifiers={[tint(theme.foreground as string)]}>
-            <Section>
-              <Picker label="Show" selection={filter} onSelectionChange={(value: Filter) => setFilter(value)} modifiers={[pickerStyle('menu')]}>
-                <Text modifiers={[tag('all')]}>Everything</Text>
-                {GROUPS.map((group) => (
-                  <Text key={group.kind} modifiers={[tag(group.kind)]}>{group.title}</Text>
-                ))}
-              </Picker>
-            </Section>
-            {loading && !groups.length && !showPeople ? (
-              <Section footer={<Text>Searching…</Text>}>{null}</Section>
-            ) : null}
-            {nothing ? (
-              <Section footer={<Text>{`Nothing in ${GROUPS.find((group) => group.kind === filter)?.title ?? 'this group'} matches “${debounced}”.`}</Text>}>{null}</Section>
-            ) : null}
-            {showPeople ? (
-              <Section title="People" footer={<Text>Tap to send a message. Touch and hold to copy a mention.</Text>}>
-                {people.map((person) => (
-                  <ContextMenu key={person.id}>
-                    <ContextMenu.Items>
-                      <Button label={person.agentId ? 'Open chat' : 'Message'} systemImage="bubble.left" onPress={() => message(person)} />
-                      <Button
-                        label="Copy mention"
-                        systemImage="at"
-                        onPress={() => void Clipboard.setStringAsync('@' + person.name)}
-                      />
-                      {person.agentId ? (
-                        <Button
-                          label="Agent settings"
-                          systemImage="slider.horizontal.3"
-                          onPress={() => router.push({ pathname: '/agent/[id]', params: { id: person.agentId! } })}
-                        />
-                      ) : null}
-                    </ContextMenu.Items>
-                    <ContextMenu.Trigger>
-                      <Button onPress={() => message(person)} modifiers={rowButton}>
-                        <Row icon={person.agentId ? 'sparkles' : 'person.crop.circle'} title={person.name} subtitle={person.subtitle} />
-                      </Button>
-                    </ContextMenu.Trigger>
-                  </ContextMenu>
-                ))}
-              </Section>
-            ) : null}
-            {groups.map((group) => (
-              <Section key={group.kind} title={group.title}>
-                {group.items.map((result) => (
-                  <ContextMenu key={result.kind + result.id}>
-                    <ContextMenu.Items>
-                      <Button label="Open" systemImage="arrow.up.right" onPress={() => open(result)} />
-                      <Button label="Copy name" systemImage="doc.on.doc" onPress={() => void Clipboard.setStringAsync(result.title)} />
-                    </ContextMenu.Items>
-                    <ContextMenu.Trigger>
-                      <Button onPress={() => open(result)} modifiers={rowButton}>
-                        <Row icon={group.icon} title={result.title} subtitle={result.snippet || result.subtitle} />
-                      </Button>
-                    </ContextMenu.Trigger>
-                  </ContextMenu>
-                ))}
-              </Section>
-            ))}
-          </Form>
-        )}
-      </Host>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Menu icon={filter === 'All' ? 'line.3.horizontal.decrease' : 'line.3.horizontal.decrease.circle.fill'} accessibilityLabel={`Show ${filter}`}>
+          {FILTERS.map((item) => (
+            <Stack.Toolbar.MenuAction key={item} icon={FILTER_ICONS[item] as never} isOn={item === filter} onPress={() => setFilter(item)}>{item}</Stack.Toolbar.MenuAction>
+          ))}
+        </Stack.Toolbar.Menu>
+      </Stack.Toolbar>
+      <View style={{ paddingTop: headerHeight + 8, paddingHorizontal: 16, paddingBottom: 8, backgroundColor: theme.background }}>
+        <Field symbol="magnifyingglass" placeholder="Search" accessibilityLabel="Search" autoFocus autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" value={query} onChangeText={setQuery} />
+      </View>
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        style={{ backgroundColor: theme.background }}
+        contentContainerStyle={{ flexGrow: 1, paddingTop: 6, paddingBottom: 32 }}
+      >
+        {shown.map((result) => (
+          <Pressable
+            key={result.id}
+            accessibilityRole="button"
+            accessibilityLabel={`${result.title}, ${result.detail}`}
+            onPress={result.open}
+            style={({ pressed }) => ({ minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, backgroundColor: pressed ? theme.surfaceSubtle : 'transparent' })}
+          >
+            {result.picture}
+            <View style={{ flex: 1, gap: 1 }}>
+              <Marked text={result.title} query={debounced} />
+              <T numberOfLines={1} style={{ color: theme.muted, fontSize: 14.5, lineHeight: 20 }}>{result.detail}</T>
+            </View>
+          </Pressable>
+        ))}
+        {!shown.length && loading ? <View style={{ paddingHorizontal: 18, paddingTop: 12 }}><SkeletonRows rows={6} avatar /></View> : null}
+        {!shown.length && !loading ? (
+          <View style={{ paddingTop: 70 }}>
+            {error ? <CreatureEmpty title="Search could not load" detail="Check your connection and try again." shape="cloud" color="#64748b" />
+              : filter !== 'All' && !needle && filter !== 'Agents' && filter !== 'Chats' ? <View style={{ alignItems: 'center' }}><T style={{ color: theme.muted, fontSize: 16 }}>{`Type to search ${filter === 'Work' ? 'tasks' : filter.toLowerCase()}`}</T></View>
+                : <CreatureEmpty title="Nothing found" detail={needle ? 'Check the spelling, or try fewer letters.' : undefined} shape="circle" color="#14b8a6" />}
+          </View>
+        ) : null}
+      </ScrollView>
     </>
   )
 }

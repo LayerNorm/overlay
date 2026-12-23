@@ -14,13 +14,14 @@ function load(file, dependencies = {}, globals = {}) {
   const loaded = { exports: {} }
   vm.runInNewContext('(function(require,module,exports){' + outputText + '\n})', { Error, console, ...globals })((id) => {
     if (id === '../lib/activity') return load('lib/activity.ts')
+    if (id === '../lib/accessToken') return require('../lib/accessToken.ts')
     assert.ok(Object.hasOwn(dependencies, id), 'Unexpected dependency: ' + id)
     return dependencies[id]
   }, loaded, loaded.exports)
   return loaded.exports
 }
 
-const session = (id = 'user-1', token = 'native-token') => ({ user: { id, email: 'test@example.com' }, accessToken: token, refreshToken: 'refresh-token' })
+const session = (id = 'user-1', token = 'native-token') => ({ user: { id, email: 'test@example.com' }, accessToken: token, refreshToken: 'refresh-token', expiresAt: Date.now() + 3_600_000 })
 const broker = () => load('services/nativeConvexTokenBroker.ts')
 
 test('generated API imports are erased and runtime references only use anyApi', () => {

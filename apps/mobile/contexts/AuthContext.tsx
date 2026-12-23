@@ -16,12 +16,14 @@ import {
   completeNativeAuthCallback,
   consumeTransferToken,
   extractTransferToken,
+  isNativeAuthCallbackUrl,
   loadAuthSession,
   refreshAuthSessionIfNeeded,
   saveAuthSession,
   saveNativeAuthSession,
   saveRefreshedAuthSessionIfCurrent,
   subscribeSessionEnded,
+  subscribeSessionRefreshed,
 } from '../services/authService'
 import { clearBootstrapCache } from '../services/bootstrapService'
 import { unregisterPushRegistration } from '../services/pushRegistrationService'
@@ -85,6 +87,10 @@ export function AuthProvider({
     sessionRef.current = nextSession
     setSession(nextSession)
   }, [])
+
+  useEffect(() => subscribeSessionRefreshed((renewed) => {
+    if (sessionRef.current?.user.id === renewed.user.id) void hydrateSession(renewed)
+  }), [hydrateSession])
 
   const restoreStoredSession = useCallback(async (generation: number) => {
     console.log('[AuthContext] restoreStoredSession: start')
@@ -374,6 +380,9 @@ export function AuthProvider({
 
     const subscription = Linking.addEventListener('url', (event) => {
       if (getAccountDeletionState().busy || isAccountDeletionCallback(event.url)) return
+      // Links to pages (notifications, shared items) are the router's. Only a sign-in link may show sign-in loading,
+      // which disconnects live data while it lasts.
+      if (!isNativeAuthCallbackUrl(event.url) && !extractTransferToken(event.url)) return
       console.log('[AuthContext] Linking event: received callback')
       const loadingOperation = ++loadingOperationRef.current
       setIsLoading(true)

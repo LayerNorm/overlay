@@ -1,6 +1,7 @@
 import React from 'react'
 import { View, useWindowDimensions } from 'react-native'
-import { Button, ContextMenu, Host, RNHostView } from '@expo/ui/swift-ui'
+import { Button, ContextMenu, Host } from '@expo/ui/swift-ui'
+import { HostedView } from '../ui/HostedView'
 import { useTheme } from '../../hooks/useTheme'
 
 export type RowAction = { label: string; icon: string; destructive?: boolean; onPress: () => void }
@@ -28,10 +29,10 @@ export function RowMenu({ actions, children }: { actions: RowAction[]; children:
           ))}
         </ContextMenu.Items>
         <ContextMenu.Trigger>
-          <RNHostView matchContents>
+          <HostedView>
             {/* Opaque so the lifted preview reads as the row. */}
             <View style={{ width, backgroundColor: theme.background }}>{children}</View>
-          </RNHostView>
+          </HostedView>
         </ContextMenu.Trigger>
       </ContextMenu>
     </Host>

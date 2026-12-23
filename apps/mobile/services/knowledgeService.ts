@@ -185,15 +185,14 @@ export async function getUploadUrl(options: {
 }
 
 export async function uploadToR2(presignedUrl: string, body: ArrayBuffer | Uint8Array, mimeType: string): Promise<void> {
-  const buffer = body instanceof Uint8Array ? body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) : body
-  const blob = new Blob([buffer as ArrayBuffer], { type: mimeType })
+  // React Native cannot make a Blob from bytes; its fetch sends the bytes themselves.
   const response = await fetch(presignedUrl, {
     method: 'PUT',
     headers: { 'Content-Type': mimeType },
-    body: blob,
+    body: body as BodyInit,
   })
   if (!response.ok) {
-    throw new Error(`Upload failed: ${response.status}`)
+    throw new Error('The upload did not go through. Try again.')
   }
 }
 

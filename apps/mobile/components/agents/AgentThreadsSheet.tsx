@@ -143,12 +143,12 @@ export function AgentThreadsSheet({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => setNow(Date.now())} onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: theme.background }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 }}>
-          <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={28} />
-          <Text numberOfLines={1} style={{ flex: 1, fontFamily: 'GeistSemibold', fontSize: 20, letterSpacing: -0.4, color: theme.foreground }}>
-            Threads
-          </Text>
-          <SheetButton symbol="square.and.pencil" label="New thread" onPress={onNewThread} />
           <SheetButton symbol="xmark" label="Close" onPress={onClose} />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={24} />
+            <Text accessibilityRole="header" style={{ fontFamily: 'GeistSemibold', fontSize: 17, color: theme.foreground }}>Threads</Text>
+          </View>
+          <SheetButton symbol="square.and.pencil" label="New thread" onPress={onNewThread} />
         </View>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 22 }}>
           {bundle === undefined ? (

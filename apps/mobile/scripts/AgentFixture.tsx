@@ -1,20 +1,15 @@
 import React, { useState } from 'react'
 import { View } from 'react-native'
 import { BatteryFull, Signal, Wifi } from 'lucide-react-native'
-import type { ChatModel } from '@overlay/app-core'
 import { getTheme } from '../constants/theme'
 import { T } from '../components/shell/primitives'
 import {
-  AgentDetailsView,
-  AgentHeader,
   AgentThreadView,
   type AgentActions,
 } from '../components/agents/AgentThreadViews'
-import { AgentEditorView } from '../components/agents/AgentEditorView'
 import type { AgentRecord } from '../services/agentThreadService'
 import { encodeRunQuestions } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
 import type { RoomMessageRecord } from '../lib/roomMessages'
-import { AGENT_TOOL_GROUPS } from '../lib/agentToolGroups'
 
 export const agentFixtureRecord = {
   id: 'overlay',
@@ -43,15 +38,6 @@ export function AgentFixture({
 }) {
   const theme = getTheme(dark)
   const [screen, setScreen] = useState(initialScreen)
-  const [name, setName] = useState('Scout')
-  const [description, setDescription] = useState(
-    'Research and thoughtful recommendations.',
-  )
-  const [modelId, setModel] = useState('sonnet')
-  const [enabled, setEnabled] = useState(
-    new Set(['web_search', 'knowledge', 'computer']),
-  )
-  const [failure, setFailure] = useState('')
   const [stopped, setStopped] = useState(false)
   const [extra, setExtra] = useState<RoomMessageRecord[]>([])
   const run = async (action: string) => {
@@ -160,14 +146,6 @@ export function AgentFixture({
     },
     ...extra,
   ]
-  const scout = {
-    ...agentFixtureRecord,
-    id: 'scout',
-    name,
-    isDefault: false,
-    avatarShape: 'cloud' as const,
-    avatarColor: '#7d9c8c',
-  }
   return (
     <View style={{ flex: 1, height: '100%', backgroundColor: theme.surface }}>
       <View
@@ -188,106 +166,32 @@ export function AgentFixture({
           <BatteryFull color={theme.foreground} size={17} />
         </View>
       </View>
-      {screen === 'agent-editor' ? (
-        <AgentEditorView
+      <>
+        <AgentThreadView
           theme={theme}
           dark={dark}
-          agent={scout}
-          name={name}
-          description={description}
-          modelId={modelId}
-          models={
-            [
-              {
-                id: 'sonnet',
-                name: 'Claude Sonnet 4.6',
-                provider: 'Anthropic',
-              },
-              { id: 'codex', name: 'GPT-5.4', provider: 'OpenAI' },
-            ] as ChatModel[]
-          }
-          groups={AGENT_TOOL_GROUPS.filter((group) =>
-            ['web_search', 'knowledge', 'computer'].includes(group.id),
-          )}
-          enabled={enabled}
-          onName={setName}
-          onDescription={setDescription}
-          onModel={setModel}
-          onToggle={(id) =>
-            setEnabled((old) => {
-              const next = new Set(old)
-              if (next.has(id)) next.delete(id)
-              else next.add(id)
-              return next
-            })
-          }
-          onAdvanced={() => onAction('advanced')}
-          onBack={() => setScreen('agent-stream')}
-          onSave={() => {
-            void run('saved:' + name).catch((reason) =>
-              setFailure(reason.message),
-            )
+          agent={agentFixtureRecord}
+          userId="viewer"
+          messages={messages}
+          actions={actions}
+          onStop={async () => {
+            await run('stop')
+            setStopped(true)
           }}
-          error={failure}
-          valid={Boolean(name.trim())}
+          onSend={async ({ content }, nonce) => {
+            await run('send:' + content)
+            setExtra((old) => [
+              ...old,
+              {
+                id: nonce,
+                authorKind: 'human',
+                content,
+                createdAt: 1794342220000,
+              },
+            ])
+          }}
         />
-      ) : (
-        <>
-          <AgentHeader
-            theme={theme}
-            dark={dark}
-            agent={agentFixtureRecord}
-            title="Subscription pricing"
-            onDrawer={() => onAction('drawer')}
-            onDetails={() => setScreen('agent-details')}
-            onOptions={() => onAction('options')}
-          />
-          <AgentThreadView
-            theme={theme}
-            dark={dark}
-            agent={agentFixtureRecord}
-            userId="viewer"
-            messages={messages}
-            actions={actions}
-            onStop={async () => {
-              await run('stop')
-              setStopped(true)
-            }}
-            onSend={async (text, nonce) => {
-              await run('send:' + text)
-              setExtra((old) => [
-                ...old,
-                {
-                  id: nonce,
-                  authorKind: 'human',
-                  content: text,
-                  createdAt: 1794342220000,
-                },
-              ])
-            }}
-          />
-          {screen === 'agent-details' ? (
-            <View
-              style={{
-                position: 'absolute',
-                inset: 0,
-                justifyContent: 'flex-end',
-                backgroundColor: theme.scrim,
-              }}
-            >
-              <AgentDetailsView
-                agent={agentFixtureRecord}
-                computer={{ status: 'running' } as never}
-                theme={theme}
-                dark={dark}
-                onClose={() => setScreen('agent-stream')}
-                onEdit={() => setScreen('agent-editor')}
-                onWeb={() => onAction('open-web')}
-              />
-            </View>
-          ) : null}
-        </>
-      )}
+      </>
       <View
         style={{
           height: 28,

@@ -7,23 +7,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import type { AutomationScheduleDraft, DraftModalState } from '@overlay/chat-core'
+import type { DraftModalState } from '@overlay/chat-core'
 import { useTheme } from '../../hooks/useTheme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
+import { formatSchedule } from '../../lib/automationSchedule'
 import { BottomSheet } from '../ui/AppChrome'
-
-function formatDraftSchedule(schedule: AutomationScheduleDraft | undefined): string {
-  if (!schedule) return 'Unscheduled'
-  if (schedule.kind === 'interval') return `Every ${schedule.intervalMinutes} minutes`
-  if (schedule.kind === 'daily') {
-    return `Daily at ${String(schedule.hourUTC).padStart(2, '0')}:${String(schedule.minuteUTC).padStart(2, '0')} UTC`
-  }
-  if (schedule.kind === 'weekly') {
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-    return `${days[schedule.dayOfWeekUTC] ?? 'Weekly'} at ${String(schedule.hourUTC).padStart(2, '0')}:${String(schedule.minuteUTC).padStart(2, '0')} UTC`
-  }
-  return `Monthly on day ${schedule.dayOfMonthUTC} at ${String(schedule.hourUTC).padStart(2, '0')}:${String(schedule.minuteUTC).padStart(2, '0')} UTC`
-}
 
 function confidenceLabel(value: 'low' | 'medium' | 'high'): string {
   return value === 'high' ? 'High confidence' : value === 'medium' ? 'Medium confidence' : 'Low confidence'
@@ -67,7 +55,7 @@ export function DraftReviewSheet({
 
             {isAutomation && 'schedule' in draft ? (
               <View style={[styles.metaCard, { borderColor: theme.border, backgroundColor: theme.surfaceElevated }]}>
-                <MetaRow theme={theme} label="Schedule" value={formatDraftSchedule(draft.schedule)} />
+                <MetaRow theme={theme} label="Schedule" value={formatSchedule(draft.schedule, draft.timezone)} />
                 <MetaRow theme={theme} label="Time zone" value={draft.timezone || 'UTC'} />
               </View>
             ) : null}

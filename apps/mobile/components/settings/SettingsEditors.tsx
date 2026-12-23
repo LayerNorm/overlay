@@ -10,18 +10,17 @@ import * as Clipboard from 'expo-clipboard'
 import * as Crypto from 'expo-crypto'
 import {
   Button,
-  Form,
   HStack,
   Host,
   LabeledContent,
   Picker,
   SecureField,
-  Section,
   Spacer,
   Text,
   TextField,
   Toggle,
 } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../ui/AppForm'
 import {
   autocorrectionDisabled,
   keyboardType,
@@ -29,7 +28,6 @@ import {
   pickerStyle,
   tag,
   textInputAutocapitalization,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import { useTheme } from '../../hooks/useTheme'
 import { useSwitchTint } from '../../lib/nativeControls'
@@ -131,7 +129,7 @@ function EditorPage({
         </Stack.Toolbar>
       ) : null}
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
+        <AppForm>{children}</AppForm>
       </Host>
     </>
   )

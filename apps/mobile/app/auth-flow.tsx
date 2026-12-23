@@ -3,6 +3,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useTheme } from '../hooks/useTheme'
 import { useAuth } from '../contexts/AuthContext'
+import type { NativeAuthProvider } from '../services/authService'
 import { signInWithNativeAuth } from '../services/nativeSignInService'
 import { SignInScreen } from '../components/shell/EntryScreens'
 
@@ -16,11 +17,11 @@ export default function AuthFlowScreen() {
   useEffect(() => {
     if (isAuthenticated) router.replace('/')
   }, [isAuthenticated, router])
-  const signIn = async () => {
+  const signIn = async (provider: NativeAuthProvider) => {
     setBusy(true)
     setError(null)
     try {
-      const session = await signInWithNativeAuth({ forceSignIn: force === 'true' })
+      const session = await signInWithNativeAuth({ forceSignIn: force === 'true', provider })
       if (!session) return
       await completeNativeSignIn(session)
       router.replace('/')
@@ -31,8 +32,8 @@ export default function AuthFlowScreen() {
     }
   }
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-      <SignInScreen theme={theme} busy={busy} error={error} onSignIn={() => void signIn()} />
+    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+      <SignInScreen theme={theme} busy={busy} error={error} onSignIn={(provider) => void signIn(provider)} />
     </SafeAreaView>
   )
 }

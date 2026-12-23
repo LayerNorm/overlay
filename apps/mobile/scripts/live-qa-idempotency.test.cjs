@@ -127,7 +127,7 @@ test('room sends carry their stable nonce to the shared client idempotency heade
 test('native transcription attaches a key to its URLRequest and automation UIs preserve pending run keys', () => {
   const swift = fs.readFileSync(path.join(root, 'ios/RecordingViewController.swift'), 'utf8')
   assert.match(swift, /request\.setValue\(UUID\(\)\.uuidString, forHTTPHeaderField: "Idempotency-Key"\)/)
-  for (const file of ['components/automations/AutomationBrowserScreen.tsx', 'components/automations/AutomationDetailSheet.tsx']) {
+  for (const file of ['components/automations/AutomationBrowserScreen.tsx']) {
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     assert.match(source, /runAutomationNow\([^,]+, key\)/)
     assert.match(source, /if \(runRequest\.current\?\.key === key\) runRequest\.current = null/)

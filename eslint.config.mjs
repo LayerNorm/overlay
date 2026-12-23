@@ -169,6 +169,8 @@ const eslintConfig = defineConfig([
     // Every app under apps/ runs its own lint; the root config covers web, convex and packages.
     "apps/**",
     "next-env.d.ts",
+    // Local build output; git ignores it too.
+    "packages/*/dist/**",
   ]),
 ]);
 

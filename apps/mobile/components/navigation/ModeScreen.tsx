@@ -1,6 +1,7 @@
 import React from 'react'
-import { Form, Host, Picker, Section, Text } from '@expo/ui/swift-ui'
-import { pickerStyle, tag, tint } from '@expo/ui/swift-ui/modifiers'
+import { Host, Picker, Text } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../ui/AppForm'
+import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers'
 import { useTheme } from '../../hooks/useTheme'
 import { MODE_OPTIONS, useMode, type AppMode } from '../../contexts/ModeContext'
 import { TabToolbar } from './nativeHeader'
@@ -17,7 +18,7 @@ export function ModeScreen() {
     <>
       <TabToolbar />
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>
+        <AppForm>
           <Section
             footer={
               <Text>
@@ -38,7 +39,7 @@ export function ModeScreen() {
               ))}
             </Picker>
           </Section>
-        </Form>
+        </AppForm>
       </Host>
     </>
   )

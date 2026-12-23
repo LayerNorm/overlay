@@ -41,6 +41,8 @@ export type SidebarChat = {
   kind: 'personal' | 'channel' | 'dm'
   unread?: boolean
   unreadCount?: number
+  /** Last activity. */
+  at?: number
 }
 const destinations = [
   { id: 'work', label: 'Work', icon: ListChecks },

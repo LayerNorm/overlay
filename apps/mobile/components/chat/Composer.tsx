@@ -1,28 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native'
+import { Pressable, View, type TextInput } from 'react-native'
 import { Feather } from '@expo/vector-icons'
 import { Image } from 'expo-image'
-import { useTheme } from '../../hooks/useTheme'
 import type { CapabilityCheck, ImageModel, VideoModel } from '@overlay/app-core'
 import type { Theme } from '../../constants/theme'
-import { borderRadius, fontSize, spacing } from '../../constants/theme'
+import { useDictation } from '../../hooks/useDictation'
 import type { ChatToolRequestId } from '../../services/aiService'
-import type { ChatMentionItem } from '../../services/chatTypes'
+import type { ChatMentionItem, ChatMentionType } from '../../services/chatTypes'
 import { searchMentions } from '../../services/conversationActionsService'
-import {
-  chatToolOptionsForCapabilities,
-  isMemoryToggleAvailable,
-} from '../../lib/chatTools'
+import { chatToolOptionsForCapabilities, isMemoryToggleAvailable } from '../../lib/chatTools'
 import { groupMentions, mentionIcon, mentionToRequestBody } from '../../lib/chatMentions'
-import { GlassSurface } from '../ui/GlassSurface'
-import { AttachMenu, ToolsMenu } from './ComposerMenus'
+import { T } from '../shell/primitives'
+import { ComposerOptions } from './ComposerMenus'
+import { MentionList } from './MentionList'
+import { MessageCapsule } from './MessageCapsule'
+
+const PHOTO_ID = 'photo'
+const MENTION_KIND: Partial<Record<ChatMentionType, string>> = {
+  file: 'File', chat: 'Chat', automation: 'Automation', skill: 'Skill', mcp: 'App', connector: 'App', agent: 'Agent', person: 'Person',
+}
 
 export interface PendingDocument {
   clientId: string
@@ -43,6 +39,9 @@ export type ComposerRequestMode = 'chat' | 'automate'
 
 interface ComposerProps {
   theme: Theme
+  workspaceId: string | null
+  /** Opens the plans, when speaking a message needs one. */
+  onPlans: () => void
   inputValue: string
   onChangeInput: (value: string) => void
   onSend: () => void
@@ -51,9 +50,6 @@ interface ComposerProps {
   onSteer?: () => void
   isSending: boolean
   sendDisabled?: boolean
-  placeholder?: string
-  modelLabel?: string
-  onModel?: () => void
   isTemporary?: boolean
 
   // Attachments
@@ -94,657 +90,202 @@ interface ComposerProps {
   replyContext: ComposerReplyContext | null
   onClearReply: () => void
 
-  /** Optional ref so parents can blur/focus the field (drawer open, reply). */
+  /** Lets the chat focus or blur the field. */
   inputRef?: React.RefObject<TextInput | null>
-
-  // ── Room (collaboration) variant ──────────────────────────────────────────
-  /** Rooms provide participant lookup; global mentions return in Phase 1. */
-  mentionProvider?: (query: string) => Promise<ChatMentionItem[]>
-  /**
-   * `'chip'` (default) turns a picked mention into a removable chip and strips
-   * the `@token`; `'text'` inserts `@Name ` into the input — rooms send the
-   * mention inside the message body so the server resolves principals.
-   */
-  mentionInsertStyle?: 'chip' | 'text'
-  /** Rooms don't grant per-turn tools (addMessage carries no tool ids) — the
-   *  tools button + sheet are hidden. */
-  showToolsButton?: boolean
 }
 
-/** Trailing `@token` the user is actively typing — drives the mention dropdown. */
+/** Trailing `@token` the user is actively typing — drives the mention list. */
 function trailingMentionQuery(text: string): string | null {
   const match = /(?:^|\s)@([\p{L}\p{N}_-]{0,40})$/u.exec(text)
   return match ? match[1] : null
 }
 
-export function Composer(props: ComposerProps): React.ReactElement {
-  const { isDark } = useTheme()
-  const {
-    theme,
-    inputValue,
-    onChangeInput,
-    onSend,
-    onStop,
-    onSteer,
-    isSending,
-    sendDisabled,
-    placeholder,
-    modelLabel,
-    onModel,
-    isTemporary,
-    imageBase64,
-    onClearImage,
-    pendingDocuments,
-    onRemoveDocument,
-    attachmentError,
-    attachmentErrorAction,
-    onPickImage,
-    onPickCamera,
-    onPickFile,
-    mentions,
-    onAddMention,
-    onRemoveMention,
-    capabilities,
-    selectedToolIds,
-    onToggleTool,
-    memoryEnabled,
-    onToggleMemory,
-    requestMode,
-    onChangeRequestMode,
-    imageModels,
-    videoModels,
-    generationKind,
-    selectedImageModelId,
-    selectedVideoModelId,
-    onSelectGeneration,
-    replyContext,
-    onClearReply,
-    inputRef,
-    mentionProvider,
-    mentionInsertStyle = 'chip',
-    showToolsButton = true,
-  } = props
+/** Something this message carries besides its text, with a way to drop it. */
+function Chip({ icon, label, onRemove, removeLabel, theme }: { icon: string; label: string; onRemove: () => void; removeLabel: string; theme: Theme }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, maxWidth: 240, borderRadius: 17, paddingLeft: 12, paddingRight: 4, backgroundColor: theme.surfaceSubtle }}>
+      <Image alt="" source={`sf:${icon}`} style={{ width: 15, height: 15 }} contentFit="contain" tintColor={theme.foreground as string} />
+      <T numberOfLines={1} style={{ flexShrink: 1, color: theme.foreground, fontSize: 14 }}>{label}</T>
+      <Pressable accessibilityRole="button" accessibilityLabel={removeLabel} hitSlop={8} onPress={onRemove} style={{ width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }}>
+        <Image alt="" source="sf:xmark" style={{ width: 10, height: 10 }} contentFit="contain" tintColor={theme.muted as string} />
+      </Pressable>
+    </View>
+  )
+}
 
-  // ── Mention search (inline dropdown above composer) ─────────────────────────
+/** The message bar of a personal chat: the shared capsule, with this chat's extra choices in its + menu. */
+export function Composer({
+  theme,
+  workspaceId,
+  onPlans,
+  inputValue,
+  onChangeInput,
+  onSend,
+  onStop,
+  onSteer,
+  isSending,
+  sendDisabled,
+  isTemporary,
+  imageBase64,
+  onClearImage,
+  pendingDocuments,
+  onRemoveDocument,
+  attachmentError,
+  attachmentErrorAction,
+  onPickImage,
+  onPickCamera,
+  onPickFile,
+  mentions,
+  onAddMention,
+  onRemoveMention,
+  capabilities,
+  selectedToolIds,
+  onToggleTool,
+  memoryEnabled,
+  onToggleMemory,
+  requestMode,
+  onChangeRequestMode,
+  imageModels,
+  videoModels,
+  generationKind,
+  selectedImageModelId,
+  selectedVideoModelId,
+  onSelectGeneration,
+  replyContext,
+  onClearReply,
+  inputRef,
+}: ComposerProps): React.ReactElement {
+  const latestInput = useRef(inputValue)
+  useEffect(() => { latestInput.current = inputValue }, [inputValue])
+  const dictation = useDictation({
+    workspaceId,
+    onText: useCallback((text: string) => {
+      const current = latestInput.current
+      onChangeInput(current.trim() ? `${current.trimEnd()} ${text}` : text)
+      setTimeout(() => inputRef?.current?.focus(), 60)
+    }, [inputRef, onChangeInput]),
+    onPlans,
+  })
+
   const mentionQuery = useMemo(() => trailingMentionQuery(inputValue), [inputValue])
   const [mentionResults, setMentionResults] = useState<ChatMentionItem[]>([])
-  const [mentionSearching, setMentionSearching] = useState(false)
   const mentionSeq = useRef(0)
-
   useEffect(() => {
-    if (mentionQuery === null) {
-      const reset = setTimeout(() => { setMentionResults([]); setMentionSearching(false) }, 0)
-      return () => { clearTimeout(reset); mentionSeq.current++ }
-    }
     const seq = ++mentionSeq.current
-    const provider = mentionProvider ?? searchMentions
     const handle = setTimeout(() => {
-      setMentionSearching(true)
-      void provider(mentionQuery || ' ')
+      if (mentionQuery === null) { setMentionResults([]); return }
+      void searchMentions(mentionQuery || ' ')
         .then((items) => {
-          if (seq !== mentionSeq.current) return
-          setMentionResults(items.filter((item) => !mentions.some((m) => m.id === item.id && m.type === item.type)))
-          setMentionSearching(false)
+          if (seq === mentionSeq.current) setMentionResults(items.filter((item) => !mentions.some((m) => m.id === item.id && m.type === item.type)))
         })
-        .catch(() => {
-          if (seq !== mentionSeq.current) return
-          setMentionResults([])
-          setMentionSearching(false)
-        })
-    }, 220)
+        .catch(() => { if (seq === mentionSeq.current) setMentionResults([]) })
+    }, mentionQuery === null ? 0 : 220)
     return () => { clearTimeout(handle); mentionSeq.current++ }
-  }, [mentionQuery, mentions, mentionProvider])
-
-  const handleSelectMention = useCallback(
-    (item: ChatMentionItem) => {
-      if (mentionInsertStyle === 'text') {
-        // Room mentions live inside the body text — replace the partial
-        // `@token` with the resolved `@Name ` so `resolveMentionTargets`
-        // finds the principal on send.
-        onChangeInput(
-          inputValue.replace(/(?:^|\s)@[\p{L}\p{N}_-]{0,40}$/u, (match) =>
-            match.startsWith(' ') ? ` @${item.name} ` : `@${item.name} `,
-          ),
-        )
-      } else {
-        // Strip the `@token` the user was typing; the mention rides as a chip.
-        onChangeInput(inputValue.replace(/(?:^|\s)@[\p{L}\p{N}_-]{0,40}$/u, ''))
-        onAddMention(item)
-      }
-      setMentionResults([])
-    },
-    [inputValue, onAddMention, onChangeInput, mentionInsertStyle],
+  }, [mentionQuery, mentions])
+  const mentionRows = useMemo(
+    () => (mentionQuery === null ? [] : groupMentions(mentionResults).flatMap((group) => group.items.slice(0, 3).map((item) => ({ item, kind: MENTION_KIND[item.type] ?? group.label }))).slice(0, 6)),
+    [mentionQuery, mentionResults],
   )
 
-  const mentionGroups = useMemo(() => groupMentions(mentionResults), [mentionResults])
-  const showMentionList = mentionQuery !== null && (mentionSearching || mentionResults.length > 0)
+  // The capsule shows this chat's photo and files the way every other conversation shows its own.
+  const attachments = {
+    items: [
+      ...(imageBase64 ? [{ id: PHOTO_ID, kind: 'photo' as const, name: 'Photo', uri: imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`, mimeType: 'image/jpeg', status: 'ready' as const }] : []),
+      ...pendingDocuments.map((doc) => ({
+        id: doc.clientId, kind: 'file' as const, name: doc.name, uri: '', mimeType: '',
+        status: doc.status === 'error' ? 'failed' as const : doc.status,
+      })),
+    ],
+    full: false,
+    pickPhotos: async () => onPickImage(),
+    takePhoto: async () => onPickCamera(),
+    pickFiles: async () => onPickFile(),
+    remove: (id: string) => (id === PHOTO_ID ? onClearImage() : onRemoveDocument(id)),
+  }
 
-  // ── Tools sheet data ────────────────────────────────────────────────────────
-  const availableTools = useMemo(
-    () => chatToolOptionsForCapabilities(capabilities),
-    [capabilities],
-  )
-  const memoryAvailable = isMemoryToggleAvailable(capabilities)
-  const generationModels = generationKind === 'image' ? imageModels : videoModels
-  const activeGenerationModelId = generationKind === 'image'
-    ? selectedImageModelId
-    : selectedVideoModelId
-  const activeGenerationModel = generationModels.find((m) => m.id === activeGenerationModelId)
-
-  const hasContent = inputValue.trim().length > 0 || Boolean(imageBase64) || pendingDocuments.length > 0
-  const canSend = !sendDisabled && !isSending && hasContent
-  // Typing during a reply turns Stop into Send: the reply stops and this message goes now.
-  const canSteer = Boolean(onSteer) && isSending && !sendDisabled && inputValue.trim().length > 0
-  const showStop = isSending && !canSteer
+  const tools = useMemo(() => chatToolOptionsForCapabilities(capabilities), [capabilities])
+  const generationModelId = generationKind === 'image' ? selectedImageModelId : selectedVideoModelId
+  const generationModel = (generationKind === 'image' ? imageModels : videoModels).find((model) => model.id === generationModelId)
+  const chosenTools = tools.filter((tool) => selectedToolIds.includes(tool.id))
 
   return (
     <View>
-      {/* Mention results — inline dropdown while typing @query */}
-      {showMentionList ? (
-        <View
-          style={[
-            styles.mentionPanel,
-            { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
-          ]}
-        >
-          {mentionSearching && mentionResults.length === 0 ? (
-            <View style={styles.mentionLoading}>
-              <ActivityIndicator size="small" color={theme.textSecondary} />
-            </View>
-          ) : (
-            mentionGroups.map((group) => (
-              <View key={group.type}>
-                <Text style={[styles.mentionGroupLabel, { color: theme.textDisabled }]}>
-                  {group.label}
-                </Text>
-                {group.items.slice(0, 5).map((item) => (
-                  <TouchableOpacity
-                    key={`${item.type}-${item.id}`}
-                    style={styles.mentionRow}
-                    activeOpacity={0.7}
-                    onPress={() => handleSelectMention(item)}
-                  >
-                    <Feather name={mentionIcon(item.type)} size={14} color={theme.textSecondary} />
-                    <View style={styles.mentionRowBody}>
-                      <Text style={[styles.mentionRowTitle, { color: theme.text }]} numberOfLines={1}>
-                        {item.name}
-                      </Text>
-                      {item.description ? (
-                        <Text style={[styles.mentionRowDesc, { color: theme.textSecondary }]} numberOfLines={1}>
-                          {item.description}
-                        </Text>
-                      ) : null}
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ))
-          )}
-        </View>
-      ) : null}
-
-      {/* Attachment bars */}
-      {imageBase64 ? (
-        <View style={[styles.attachmentBar, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
-          <View style={styles.attachmentInfo}>
-            <Feather name="image" size={14} color={theme.textSecondary} />
-            <Text style={[styles.attachmentText, { color: theme.textSecondary }]}>Image attached</Text>
-          </View>
-          <TouchableOpacity
-            onPress={onClearImage}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Remove attached image"
-          >
-            <Feather name="x" size={16} color={theme.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {pendingDocuments.length > 0 ? (
-        <View style={styles.pendingDocsRow}>
-          {pendingDocuments.map((doc) => (
-            <View
-              key={doc.clientId}
-              style={[styles.pendingDocChip, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
-            >
-              <View style={styles.pendingDocChipInner}>
-                <Feather name="file-text" size={13} color={theme.textSecondary} />
-                <Text style={[styles.pendingDocChipText, { color: theme.text }]} numberOfLines={1}>
-                  {doc.name}
-                </Text>
-                {doc.status === 'uploading' && <ActivityIndicator size="small" color={theme.textSecondary} />}
-                {doc.status === 'ready' && <Feather name="check" size={12} color="#22c55e" />}
-                {doc.status === 'error' && <Feather name="alert-circle" size={12} color="#EF4444" />}
-              </View>
-              <TouchableOpacity
-                activeOpacity={0.65}
-                onPress={() => onRemoveDocument(doc.clientId)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${doc.name}`}
-              >
-                <Feather name="x" size={14} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
+      <MentionList
+        theme={theme}
+        rows={mentionRows.map(({ item, kind }) => ({
+          id: `${item.type}-${item.id}`,
+          name: item.name,
+          detail: kind,
+          avatar: <Feather name={mentionIcon(item.type)} size={18} color={theme.muted} />,
+          onPick: () => {
+            // The `@token` leaves the text; the mention rides along as a chip.
+            onChangeInput(inputValue.replace(/(?:^|\s)@[\p{L}\p{N}_-]{0,40}$/u, ''))
+            onAddMention(item)
+            setMentionResults([])
+          },
+        }))}
+      />
       {attachmentError ? (
-        <View style={[styles.attachmentErrorBar, { backgroundColor: theme.surfaceSubtle, borderColor: theme.border }]}>
-          <Feather name="alert-circle" size={14} color="#EF4444" />
-          <Text style={[styles.attachmentErrorText, { color: theme.text }]}>{attachmentError}</Text>
+        <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginBottom: 4, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
+          <T style={{ flex: 1, color: theme.foreground, fontSize: 15, lineHeight: 20 }}>{attachmentError}</T>
           {attachmentErrorAction ? (
-            <TouchableOpacity accessibilityRole="button" hitSlop={12} onPress={attachmentErrorAction.onPress}>
-              <Text style={{ fontFamily: 'GeistSemibold', fontSize: 14, color: theme.text }}>{attachmentErrorAction.label}</Text>
-            </TouchableOpacity>
+            <Pressable accessibilityRole="button" hitSlop={12} onPress={attachmentErrorAction.onPress}>
+              <T style={{ fontFamily: 'GeistSemibold', fontSize: 15, color: theme.foreground }}>{attachmentErrorAction.label}</T>
+            </Pressable>
           ) : null}
         </View>
       ) : null}
-
-      {/* Mention chips */}
-      {mentions.length > 0 ? (
-        <View style={styles.mentionChipsRow}>
+      {mentions.length || generationKind || chosenTools.length || requestMode === 'automate' ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 14, paddingBottom: 2 }}>
+          {generationKind ? (
+            <Chip theme={theme} icon={generationKind === 'image' ? 'paintbrush' : 'film'} label={generationModel?.name ?? (generationKind === 'image' ? 'Image' : 'Video')}
+              removeLabel={generationKind === 'image' ? 'Stop making images' : 'Stop making videos'} onRemove={() => onSelectGeneration(null, null)} />
+          ) : null}
+          {requestMode === 'automate' ? <Chip theme={theme} icon="bolt" label="Automate" removeLabel="Back to chat" onRemove={() => onChangeRequestMode('chat')} /> : null}
+          {chosenTools.map((tool) => (
+            <Chip key={tool.id} theme={theme} icon="wrench.and.screwdriver" label={tool.label} removeLabel={`Stop using ${tool.label}`} onRemove={() => onToggleTool(tool.id as ChatToolRequestId)} />
+          ))}
           {mentions.map((item) => (
-            <View
-              key={`${item.type}-${item.id}`}
-              style={[styles.mentionChip, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
-            >
-              <Feather name={mentionIcon(item.type)} size={12} color={theme.textSecondary} />
-              <Text style={[styles.mentionChipText, { color: theme.text }]} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <TouchableOpacity
-                onPress={() => onRemoveMention(item)}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove mention ${item.name}`}
-              >
-                <Feather name="x" size={12} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
+            <Chip key={`${item.type}-${item.id}`} theme={theme} icon="at" label={item.name} removeLabel={`Remove mention ${item.name}`} onRemove={() => onRemoveMention(item)} />
           ))}
         </View>
       ) : null}
-
-      {/* Reply context bar */}
-      {replyContext ? (
-        <View style={[styles.replyBar, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
-          <Feather name="corner-up-left" size={13} color={theme.textSecondary} />
-          <Text style={[styles.replyBarText, { color: theme.textSecondary }]} numberOfLines={2}>
-            {replyContext.snippet}
-          </Text>
-          <TouchableOpacity
-            onPress={onClearReply}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel reply"
-          >
-            <Feather name="x" size={15} color={theme.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {/* Active generation chip */}
-      {generationKind ? (
-        <View style={[styles.generationBar, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
-          <Feather name={generationKind === 'image' ? 'image' : 'film'} size={13} color={theme.textSecondary} />
-          <Text style={[styles.generationBarText, { color: theme.text }]} numberOfLines={1}>
-            {generationKind === 'image' ? 'Image' : 'Video'}
-            {activeGenerationModel ? ` · ${activeGenerationModel.name}` : ''}
-          </Text>
-          <TouchableOpacity
-            onPress={() => onSelectGeneration(null, null)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel="Clear generation mode"
-          >
-            <Feather name="x" size={15} color={theme.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {/* Input box */}
-      <View
-        style={[
-          styles.composerBox,
-          {
-            backgroundColor: isDark ? theme.surfaceSubtle : theme.background,
-            borderColor: theme.border,
-            boxShadow: isDark ? undefined : '0 2px 14px rgba(0,0,0,0.07)',
-          },
-        ]}
-      >
-        <TextInput
-          ref={inputRef}
-          value={inputValue}
-          onChangeText={onChangeInput}
-          textAlignVertical="top"
-          submitBehavior="newline"
-          placeholder={
-            placeholder ??
-            (isTemporary ? 'Temporary chat — nothing is saved' : 'Ask anything')
-          }
-          placeholderTextColor={theme.muted}
-          multiline
-          maxLength={10000}
-          style={[styles.composerInput, { color: theme.text }]}
-        />
-
-        <View style={styles.composerFooter}>
-          <View style={styles.composerLeftActions}>
-            <AttachMenu chipStyle={styles.chip} onPickImage={onPickImage} onPickCamera={onPickCamera} onPickFile={onPickFile} />
-            {onModel ? (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel={`Model, ${modelLabel ?? 'Auto'}`}
-                onPress={onModel}
-                style={[styles.chip, { flexShrink: 1, borderColor: theme.border }]}
-              >
-                <Text numberOfLines={1} style={[styles.chipText, { color: theme.text, maxWidth: 120, flexShrink: 1 }]}>
-                  {modelLabel ?? 'Auto'}
-                </Text>
-                <Image source="sf:chevron.down" style={{ width: 10, height: 10 }} contentFit="contain" tintColor={theme.muted as string} />
-              </TouchableOpacity>
-            ) : null}
-            {showToolsButton ? (
-              <ToolsMenu
-                chipStyle={styles.chip}
-                tools={availableTools}
-                selectedToolIds={selectedToolIds}
-                onToggleTool={(id) => onToggleTool(id as ChatToolRequestId)}
-                memoryAvailable={memoryAvailable}
-                memoryEnabled={memoryEnabled}
-                onToggleMemory={onToggleMemory}
-                requestMode={requestMode}
-                onChangeRequestMode={onChangeRequestMode}
-                imageModels={imageModels}
-                videoModels={videoModels}
-                generationKind={generationKind}
-                activeGenerationModelId={activeGenerationModelId}
-                onSelectGeneration={onSelectGeneration}
-              />
-            ) : null}
-          </View>
-
-          <TouchableOpacity
-            onPress={() => {
-              if (canSteer) {
-                onSteer?.()
-              } else if (isSending) {
-                onStop()
-              } else {
-                onSend()
-              }
-            }}
-            disabled={!isSending && !canSend}
-            activeOpacity={0.8}
-            style={[
-              styles.sendButton,
-              { backgroundColor: isSending || canSend ? theme.text : theme.surfaceMuted },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={showStop ? 'Stop generating' : canSteer ? 'Send now' : 'Send message'}
-            accessibilityState={{ disabled: !isSending && !canSend }}
-          >
-            <Image
-              source={showStop ? 'sf:stop.fill' : 'sf:arrow.up'}
-              style={{ width: showStop ? 12 : 16, height: showStop ? 12 : 16 }}
-              contentFit="contain"
-              tintColor={(isSending || canSend ? theme.background : theme.mutedLight) as string}
-            />
-          </TouchableOpacity>
-        </View>
-      </View>
-
+      <MessageCapsule
+        value={inputValue}
+        onChangeText={onChangeInput}
+        placeholder={isTemporary ? 'Nothing here is saved' : 'Ask anything'}
+        accessibilityLabel="Message"
+        // While a reply runs, Send stops it and sends this message now.
+        onSend={() => (isSending ? (inputValue.trim() ? onSteer?.() : undefined) : onSend())}
+        onStop={onStop}
+        generating={isSending}
+        disabled={sendDisabled}
+        attachments={attachments}
+        dictation={dictation}
+        reply={replyContext ? { label: 'Replying', text: replyContext.snippet } : null}
+        onClearReply={onClearReply}
+        inputRef={inputRef}
+        maxLength={10000}
+        options={
+          <ComposerOptions
+            tools={tools}
+            selectedToolIds={selectedToolIds}
+            onToggleTool={(id) => onToggleTool(id as ChatToolRequestId)}
+            memoryAvailable={isMemoryToggleAvailable(capabilities)}
+            memoryEnabled={memoryEnabled}
+            onToggleMemory={onToggleMemory}
+            requestMode={requestMode}
+            onChangeRequestMode={onChangeRequestMode}
+            imageModels={imageModels}
+            videoModels={videoModels}
+            generationKind={generationKind}
+            activeGenerationModelId={generationModelId}
+            onSelectGeneration={onSelectGeneration}
+          />
+        }
+      />
     </View>
   )
 }
 
 export { mentionToRequestBody }
-
-const styles = StyleSheet.create({
-  mentionPanel: {
-    borderWidth: 1,
-    borderRadius: borderRadius.xl,
-    marginBottom: spacing.sm,
-    maxHeight: 260,
-    overflow: 'hidden',
-  },
-  mentionLoading: {
-    padding: spacing.md,
-    alignItems: 'center',
-  },
-  mentionGroupLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: 2,
-  },
-  mentionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 9,
-  },
-  mentionRowBody: {
-    flex: 1,
-  },
-  mentionRowTitle: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-  },
-  mentionRowDesc: {
-    fontSize: 11,
-  },
-
-  attachmentBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  attachmentInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  attachmentText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  pendingDocsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  pendingDocChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingLeft: spacing.sm,
-    paddingRight: 6,
-    paddingVertical: 6,
-    maxWidth: 220,
-  },
-  pendingDocChipInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 1,
-  },
-  pendingDocChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-  attachmentErrorBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  attachmentErrorText: {
-    flex: 1,
-    fontFamily: 'Geist',
-    fontSize: 14,
-    lineHeight: 19,
-  },
-
-  mentionChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: spacing.sm,
-  },
-  mentionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    maxWidth: 200,
-  },
-  mentionChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    flexShrink: 1,
-  },
-
-  replyBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  replyBarText: {
-    flex: 1,
-    fontSize: 12,
-    fontStyle: 'italic',
-  },
-
-  generationBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: borderRadius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  generationBarText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-
-  composerBox: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 26,
-    borderCurve: 'continuous',
-    paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 8,
-  },
-  composerInput: {
-    minHeight: 42,
-    maxHeight: 150,
-    fontSize: 17,
-    lineHeight: 22,
-    paddingTop: 8,
-    paddingBottom: 8,
-    paddingHorizontal: 10,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  chipText: {
-    fontFamily: 'GeistMedium',
-    fontSize: 14,
-  },
-  composerFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 0,
-  },
-  composerLeftActions: {
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  composerRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  composerIconButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toolsButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    height: 34,
-    paddingHorizontal: 10,
-    borderRadius: 17,
-    borderWidth: 1,
-    justifyContent: 'center',
-  },
-  toolsButtonCount: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  sendButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  modeRow: {
-    paddingVertical: spacing.sm,
-  },
-  modeHint: {
-    fontSize: 11,
-    paddingBottom: spacing.sm,
-    paddingHorizontal: 2,
-  },
-})

@@ -3,9 +3,9 @@ import { Alert } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as DocumentPicker from 'expo-document-picker'
-import * as WebBrowser from 'expo-web-browser'
-import { File as CacheFile, Paths } from 'expo-file-system'
-import * as Sharing from 'expo-sharing'
+import { shareCachedFile, writeCacheFile } from '../../lib/cachedFile'
+import { errorText } from '../../lib/errorText'
+import { fileView } from '../../lib/fileKinds'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useDrawer } from '../../contexts/DrawerContext'
@@ -30,13 +30,15 @@ import { TabToolbar } from '../navigation/nativeHeader'
 import { useMode } from '../../contexts/ModeContext'
 import { FeatureGate } from '../ui/FeatureGate'
 import {
-  FilePaper,
+  TextFile,
   FilesBrowser,
   NoteDocument,
   ResourcePage,
   ResourceState,
 } from './ResourceViews'
 import { FileToolbarMenu, useFileActions } from './FileActions'
+import { NativeFileView, PhotoView, WebPageView } from '../files/FileViewers'
+import { SheetView } from '../files/SheetView'
 
 export function useResourceScope() {
   const { activeWorkspaceId } = useWorkspace()
@@ -62,6 +64,8 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
     initialParentId && workspaceId ? { workspaceId, id: initialParentId } : null,
   )
   const [busy, setBusy] = useState(false)
+  /** Name of the file on its way up, shown as the first row. */
+  const [uploading, setUploading] = useState<string>()
   const actions = useFileActions()
   const parentId = folder?.workspaceId === workspaceId ? folder.id : null
   const children = useLiveResource(
@@ -94,6 +98,7 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
         const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true })
         if (picked.canceled || getRequestWorkspaceId() !== scope) return
         const file = picked.assets[0]
+        setUploading(file.name)
         const mimeType = file.mimeType || 'application/octet-stream'
         const bytes = await (await fetch(file.uri)).arrayBuffer()
         const upload = await getUploadUrl({
@@ -115,11 +120,13 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
       }
       if (getRequestWorkspaceId() !== scope) return
       if (kind === 'note' && id) router.push({ pathname: '/note/[id]', params: { id } })
+      if (kind === 'upload' && id) router.push({ pathname: '/file/[id]', params: { id } })
     } catch (cause) {
       if (getRequestWorkspaceId() === scope)
-        Alert.alert(kind === 'folder' ? 'Could not create the folder' : kind === 'note' ? 'Could not create the note' : 'Could not upload the file', cause instanceof Error ? cause.message : 'Try again in a moment.')
+        Alert.alert(kind === 'folder' ? 'Could not create the folder' : kind === 'note' ? 'Could not create the note' : 'Could not upload the file', errorText(cause, 'Try again in a moment.'))
     } finally {
       setBusy(false)
+      setUploading(undefined)
     }
   }
   if (!capabilities.files) return <FeatureGate title="Files are turned off" />
@@ -168,6 +175,7 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
               files={displayed}
               parentId={parentId}
               query={query}
+              uploading={uploading}
               actions={actions}
               onFolder={(id) => {
                 if (id) router.push({ pathname: '/(tabs)/files/file/[id]', params: { id } })
@@ -177,7 +185,7 @@ export function FilesBrowserScreen({ initialParentId }: { initialParentId?: stri
                 router.push(
                   file.kind === 'note'
                     ? { pathname: '/note/[id]', params: { id: file._id } }
-                    : { pathname: '/(tabs)/files/file/[id]', params: { id: file._id } },
+                    : { pathname: '/file/[id]', params: { id: file._id } },
                 )
               }
             />
@@ -243,7 +251,7 @@ function ResourceDocumentBody({ id }: { id: string }) {
         if (active)
           setBody({
             key: bodyKey,
-            error: cause instanceof Error ? cause.message : 'Could not load this file.',
+            error: errorText(cause, 'Could not load this file.'),
           })
       })
     return () => {
@@ -252,7 +260,6 @@ function ResourceDocumentBody({ id }: { id: string }) {
   }, [needsBody, workspaceId, id, bodyKey])
   const tree = useLiveResource(api.files.browse.list, workspaceId ? { workspaceId } : null)
   const actions = useFileActions({ onDeleted: () => router.back() })
-  const [error, setError] = useState<string | null>(null)
   const loadedBody = body.key === bodyKey ? body : undefined
   const doc =
     file.data && (!needsBody || loadedBody?.content !== undefined)
@@ -277,40 +284,57 @@ function ResourceDocumentBody({ id }: { id: string }) {
         },
       }
   }
-  async function download() {
-    if (!doc || !workspaceId || getRequestWorkspaceId() !== workspaceId) return
-    try {
-      let bytes: string | Uint8Array = doc.textContent ?? doc.content ?? ''
-      if (!doc.downloadUrl && !bytes) {
-        await WebBrowser.openBrowserAsync(AUTH_BASE_URL + '/home')
-        return
-      }
-      if (doc.downloadUrl) {
-        const url = new URL(doc.downloadUrl, AUTH_BASE_URL)
-        if (
-          url.origin !== new URL(AUTH_BASE_URL).origin ||
-          !url.pathname.startsWith('/api/v1/files/')
-        )
-          throw new Error('This file must be opened on web.')
-        const response = await appRequest(url.pathname + url.search, { workspaceId })
-        if (!response.ok) throw new Error('Could not download this file.')
-        bytes = new Uint8Array(await response.arrayBuffer())
-      }
-      if (getRequestWorkspaceId() !== workspaceId) return
-      const target = new CacheFile(
-        Paths.cache,
-        id + '-' + doc.name.replace(/[^a-zA-Z0-9._-]/g, '_'),
+  /** A copy on this phone, under the file's own name. */
+  async function saveCopy(): Promise<string> {
+    if (!doc || !workspaceId || getRequestWorkspaceId() !== workspaceId) throw new Error('This file is no longer open.')
+    let bytes: string | Uint8Array = doc.textContent ?? doc.content ?? ''
+    if (doc.downloadUrl) {
+      const url = new URL(doc.downloadUrl, AUTH_BASE_URL)
+      if (
+        url.origin !== new URL(AUTH_BASE_URL).origin ||
+        !url.pathname.startsWith('/api/v1/files/')
       )
-      target.create({ overwrite: true })
-      target.write(bytes)
-      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(target.uri)
-      else throw new Error('File sharing is unavailable on this device.')
+        throw new Error('Could not download this file.')
+      const response = await appRequest(url.pathname + url.search, { workspaceId })
+      if (!response.ok) throw new Error('Could not download this file.')
+      bytes = new Uint8Array(await response.arrayBuffer())
+    }
+    if (!bytes.length) throw new Error('This file is empty.')
+    if (getRequestWorkspaceId() !== workspaceId) throw new Error('Workspace changed. Reopen this file.')
+    return writeCacheFile(id, doc.name, bytes)
+  }
+  async function download() {
+    try {
+      await shareCachedFile(await saveCopy())
     } catch (cause) {
       if (getRequestWorkspaceId() === workspaceId)
-        setError(cause instanceof Error ? cause.message : 'Could not download this file.')
+        Alert.alert('Could not get this file', errorText(cause, 'Try again in a moment.'))
     }
   }
   if (doc?.type === 'folder') return <FilesBrowserScreen initialParentId={id} />
+  const menu = doc ? (
+    <FileToolbarMenu
+      file={doc}
+      files={tree.data ?? []}
+      actions={actions}
+      onDownload={doc.kind === 'note' ? undefined : () => void download()}
+    />
+  ) : null
+  // Pictures, web pages and files iOS draws fill the page. Notes and text are read in place below.
+  const view = doc ? fileView(doc) : 'text'
+  if (doc && view !== 'text') {
+    return (
+      <>
+        <Stack.Screen options={{ title: doc.name }} />
+        {view === 'photo' && image ? <PhotoView source={image} name={doc.name} theme={theme} />
+          : view === 'page' ? <WebPageView html={doc.textContent ?? doc.content ?? ''} theme={theme} />
+            : view === 'sheet' ? <SheetView key={`${id}:${doc.updatedAt}`} text={doc.textContent ?? doc.content} load={saveCopy} theme={theme} />
+              : <NativeFileView key={`${id}:${doc.updatedAt}`} load={saveCopy} theme={theme} />}
+        {menu}
+        {actions.overlays}
+      </>
+    )
+  }
   return (
     <ResourcePage theme={theme} title={doc?.name ?? ''}>
       {doc ? (
@@ -340,7 +364,7 @@ function ResourceDocumentBody({ id }: { id: string }) {
             }}
           />
         ) : (
-          <FilePaper theme={theme} file={doc} image={image} />
+          <TextFile theme={theme} file={doc} />
         )
       ) : (
         <ResourceState
@@ -357,15 +381,7 @@ function ResourceDocumentBody({ id }: { id: string }) {
           }}
         />
       )}
-      {error ? <ResourceState theme={theme} error={error} /> : null}
-      {doc ? (
-        <FileToolbarMenu
-          file={doc}
-          files={tree.data ?? []}
-          actions={actions}
-          onDownload={doc.kind === 'note' ? undefined : () => void download()}
-        />
-      ) : null}
+      {menu}
       {actions.overlays}
     </ResourcePage>
   )

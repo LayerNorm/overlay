@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Easing, StyleSheet, View, useWindowDimensi
 import { useTheme } from '../../hooks/useTheme'
 import { AgentAvatar } from '../shell/AgentAvatar'
 
-type Spot = { shape: string; color: string; size: number; x: number; y: number; rotate: number }
+type Spot = { shape: string; color: string; size: number; x: number; y: number; rotate?: number }
 
 /** Decorative creatures around the edges of a screen (positions in screen fractions). */
 const SPOTS: Spot[] = [
@@ -17,7 +17,7 @@ const SPOTS: Spot[] = [
   { shape: 'triangle', color: '#2563eb', size: 70, x: 0.12, y: 0.66, rotate: 6 },
 ]
 
-export function CreatureField({ height }: { height?: number }) {
+export function CreatureField({ height, spots = SPOTS }: { height?: number; spots?: readonly Spot[] }) {
   const { isDark, theme } = useTheme()
   const window = useWindowDimensions()
   const fieldHeight = height ?? window.height
@@ -27,9 +27,9 @@ export function CreatureField({ height }: { height?: number }) {
   }, [])
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {SPOTS.map((spot, index) => (
+      {spots.map((spot, index) => (
         <Drifting key={index} index={index} reduced={reduced}
-          style={{ position: 'absolute', left: spot.x * window.width, top: spot.y * fieldHeight, transform: [{ rotate: `${spot.rotate}deg` }] }}>
+          style={{ position: 'absolute', left: spot.x * window.width, top: spot.y * fieldHeight, transform: [{ rotate: `${spot.rotate ?? 0}deg` }] }}>
           <AgentAvatar
             agent={{ name: '', avatarShape: spot.shape, avatarColor: spot.color }}
             dark={isDark}

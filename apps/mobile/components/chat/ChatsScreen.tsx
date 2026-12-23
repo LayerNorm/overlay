@@ -1,108 +1,78 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { SkeletonRows } from '../ui/Skeleton'
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
-import Animated, { FadeIn } from 'react-native-reanimated'
-import { Image } from 'expo-image'
+import { Alert, FlatList, ScrollView, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
-import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
-import { useLiveResource } from '../../hooks/useLiveResource'
-import { api } from '../../services/convexClient'
-import { useShellChats } from '../../hooks/useShellData'
 import { useMode } from '../../contexts/ModeContext'
-import { useAgentDirectory, type DirectoryAgent } from '../../hooks/useAgentDirectory'
-import { TabToolbar } from '../navigation/nativeHeader'
-import { newChatRoute } from '../../lib/newChatRoute'
+import { useAgentDirectory } from '../../hooks/useAgentDirectory'
+import { usePinnedRows } from '../../hooks/usePinnedRows'
+import { usePreviews, type ConversationPreview } from '../../hooks/usePreviews'
+import { useShellChats } from '../../hooks/useShellData'
+import { orderRows, previewLine } from '../../lib/conversationOrder'
 import { hapticSelect } from '../../lib/haptics'
-import { getRequestWorkspaceId } from '../../services/appApi'
-import { openAgentThread } from '../../services/shellService'
-import type { SidebarChat } from '../shell/SidebarView'
-import { AgentAvatar } from '../shell/AgentAvatar'
-import { T } from '../shell/primitives'
-import { RowMenu } from './ChatRowMenu'
-import { SwipeRow, type SwipeAction } from '../ui/SwipeRow'
-import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
+import { newChatRoute } from '../../lib/newChatRoute'
+import { setTabUnread } from '../../lib/tabUnread'
+import { setPersonalChatRead } from '../../services/chatStorage'
+import { updateRoomParticipantState } from '../../services/collaborationService'
 import { archiveConversation, deleteConversation, renameConversation } from '../../services/conversationActionsService'
+import { MemberAvatar } from '../identity/IdentityAvatar'
+import { TabToolbar } from '../navigation/nativeHeader'
+import { AgentAvatar, type AgentAvatarIdentity } from '../shell/AgentAvatar'
+import { T } from '../shell/primitives'
+import type { SidebarChat } from '../shell/SidebarView'
+import { SkeletonRows } from '../ui/Skeleton'
+import { SwipeRow, type SwipeAction } from '../ui/SwipeRow'
+import { ConversationRow, FaceCluster, ROW_AVATAR, SymbolAvatar } from './ConversationRow'
+import { MessageSheet, type SheetAction } from './MessageSheet'
+import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 
-type SectionId = 'agents' | 'channels' | 'dms' | 'chats'
-
-/** Rows shown per section before "Show more"; every row carries a native menu and swipe actions. */
-const SECTION_PREVIEW = 8
-/** Rows each "Show more" adds. */
-const SECTION_PAGE = 25
-
-/**
- * Chats home, laid out like a team inbox: shortcut cards on top, then
- * collapsible sections for agents, channels, direct messages and personal AI
- * chats. Unread conversations are bold with a count.
- */
+/** Chats tab: people, channels and your own chats in one list, the most recent first. */
 export function ChatsScreen(): React.ReactElement {
   const { theme, isDark } = useTheme()
   const router = useRouter()
   const { activeWorkspaceId } = useWorkspace()
-  const ready = useNativeDataReady()
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   // Rows hidden right away after archive/delete, before the list subscription catches up.
   const [hidden, setHidden] = useState<string[]>([])
-  const [collapsed, setCollapsed] = useState<Record<SectionId, boolean>>({
-    agents: false,
-    channels: false,
-    dms: false,
-    chats: false,
-  })
-  const [openError, setOpenError] = useState('')
-  // Workspace mode: shared agents, channels, DMs and workspace chats.
-  // Personal mode: your chief, your only-me agents and your personal chats.
+  const [heldId, setHeldId] = useState<string | null>(null)
+  // Workspace mode: people, channels and workspace chats. Personal mode: your personal chats.
   const { mode } = useMode()
-  const shell = useShellChats(activeWorkspaceId, mode)
-  const directory = useAgentDirectory(activeWorkspaceId, 0, mode)
-  const { loading, error } = shell
-  // Long lists start with the most recent rows and grow a page at a time: every
-  // row carries a native menu, and drawing hundreds at once froze the app.
-  const [shownCount, setShownCount] = useState<Partial<Record<SectionId, number>>>({})
+  const { chats: listed, loading, error } = useShellChats(activeWorkspaceId, mode)
+  const { agents } = useAgentDirectory(activeWorkspaceId)
+  const agentsById = useMemo(() => new Map((agents ?? []).map((agent) => [agent.principalId, agent])), [agents])
+  const { pinned, toggle } = usePinnedRows(activeWorkspaceId)
 
   // Forget a hidden id once the server list drops it, so a chat that is later
   // unarchived shows up again without leaving the screen.
-  const listedIds = shell.chats.map((chat) => chat.id).join(',')
+  const listedIds = listed.map((chat) => chat.id).join(',')
   useEffect(() => {
-    const listed = new Set(listedIds.split(','))
+    const present = new Set(listedIds.split(','))
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Prune optimistic hides as the live list catches up.
-    setHidden((ids) => (ids.some((id) => !listed.has(id)) ? ids.filter((id) => listed.has(id)) : ids))
+    setHidden((ids) => (ids.some((id) => !present.has(id)) ? ids.filter((id) => present.has(id)) : ids))
   }, [listedIds])
   const chats = useMemo(() => {
-    const seen = new Set<string>()
-    return shell.chats.filter((chat) => {
-      const key = `${chat.kind}:${chat.id}`
-      if (hidden.includes(chat.id)) return false
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  }, [shell.chats, hidden])
-  const channels = chats.filter((chat) => chat.kind === 'channel')
-  const dms = chats.filter((chat) => chat.kind === 'dm')
-  const personalChats = chats.filter((chat) => chat.kind === 'personal')
-  const agents = directory.agents ?? []
-  const activity = useLiveResource(
-    api.collaboration.activity.notifications,
-    ready && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
-  )
-  const unreadActivity = activity.data?.filter((item) => !item.readAt).length ?? 0
+    const byId = new Map(listed.filter((chat) => !hidden.includes(chat.id)).map((chat) => [chat.id, chat]))
+    return [...byId.values()].sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+  }, [listed, hidden])
+  const previews = usePreviews(activeWorkspaceId, chats.map((chat) => chat.id))
+  const rows = useMemo(() => orderRows(chats.map((chat) => {
+    const preview = previews.get(chat.id)
+    return {
+      id: chat.id,
+      chat,
+      preview,
+      at: preview?.at ?? chat.at ?? 0,
+      unread: preview?.unread || chat.unreadCount || (chat.unread ? 1 : 0),
+    }
+  }), pinned), [chats, pinned, previews])
+  const waiting = rows.filter((row) => row.unread).length
+  useEffect(() => setTabUnread('chats', waiting), [waiting])
 
-  const open = (chat: SidebarChat) =>
+  const open = (chat: SidebarChat) => {
+    hapticSelect()
     router.push((chat.kind === 'personal' ? `/chat/${chat.id}` : `/${chat.kind}/${chat.id}`) as never)
-  const newChat = () => router.push(newChatRoute() as never)
-  const openAgent = (agent: DirectoryAgent) => {
-    if (!activeWorkspaceId) return
-    setOpenError('')
-    void openAgentThread(activeWorkspaceId, agent.id)
-      .then((result) => {
-        if (result && getRequestWorkspaceId() === activeWorkspaceId)
-          router.push(`/dm/${result.conversationId}` as never)
-      })
-      .catch((reason) => setOpenError(reason instanceof Error ? reason.message : String(reason)))
   }
+  const newChat = () => router.push(newChatRoute() as never)
   const newMessage = () => router.push('/new-message')
   const newChannel = () => router.push('/new-channel')
   const fail = (title: string, id?: string) => (reason: unknown) => {
@@ -137,374 +107,108 @@ export function ChatsScreen(): React.ReactElement {
         void deleteConversation(chat.id).catch(fail('Could not delete the chat', chat.id))
       },
     })
-  const chatActions = (chat: SidebarChat) =>
-    chat.kind === 'personal'
-      ? [
-          { label: 'Rename', icon: 'pencil', onPress: () => rename(chat) },
-          { label: 'Archive', icon: 'archivebox', onPress: () => archive(chat) },
-          { label: 'Delete', icon: 'trash', destructive: true, onPress: () => remove(chat) },
-        ]
-      : [{ label: 'Archive', icon: 'archivebox', onPress: () => archive(chat) }]
-  // Swipe left: Archive at the edge (a full swipe archives), then Delete for personal chats.
+  // Swipe left: Archive at the edge (a full swipe archives), then Delete for your own chats.
   const swipeActions = (chat: SidebarChat): SwipeAction[] => [
     { label: 'Archive', icon: 'archivebox.fill', onPress: () => archive(chat) },
     ...(chat.kind === 'personal' ? [{ label: 'Delete', icon: 'trash.fill', destructive: true, onPress: () => remove(chat) }] : []),
   ]
-  const limit = (id: SectionId) => shownCount[id] ?? SECTION_PREVIEW
-  const visible = <T,>(id: SectionId, rows: T[]) => rows.slice(0, limit(id))
-  const more = (id: SectionId, rows: unknown[]) =>
-    rows.length > limit(id) ? (
-      <MoreRow
-        count={Math.min(SECTION_PAGE, rows.length - limit(id))}
-        onPress={() => setShownCount((previous) => ({ ...previous, [id]: limit(id) + SECTION_PAGE }))}
-      />
-    ) : null
-  const toggle = (id: SectionId) => {
-    hapticSelect()
-    setCollapsed((previous) => ({ ...previous, [id]: !previous[id] }))
+  const held = rows.find((row) => row.id === heldId)?.chat
+  const heldActions = (chat: SidebarChat): SheetAction[][] => {
+    const own = chat.kind === 'personal'
+    return [
+      [
+        { label: pinned.has(chat.id) ? 'Unpin' : 'Pin to top', icon: pinned.has(chat.id) ? 'pin.slash' : 'pin', onPress: () => toggle(chat.id) },
+        {
+          label: 'Mark as unread', icon: 'envelope.badge',
+          onPress: () => void (own ? setPersonalChatRead(chat.id, true) : updateRoomParticipantState(chat.id, { markUnread: true }))
+            .catch(fail('Could not mark it as unread')),
+        },
+        ...(own ? [] : [{
+          label: 'Turn off notifications', icon: 'bell.slash',
+          onPress: () => void updateRoomParticipantState(chat.id, { notificationLevel: 'muted' }).catch(fail('Could not turn off notifications')),
+        }]),
+      ],
+      [
+        // An alert can only open once this sheet has left.
+        ...(own ? [{ label: 'Rename', icon: 'pencil', onPress: () => { setTimeout(() => rename(chat), 350) } }] : []),
+        { label: 'Archive', icon: 'archivebox', onPress: () => archive(chat) },
+        ...(own ? [{ label: 'Delete', icon: 'trash', destructive: true, onPress: () => { setTimeout(() => remove(chat), 350) } }] : []),
+      ],
+    ]
   }
 
   return (
     <>
       <TabToolbar>
-        <Stack.Toolbar.Menu icon="square.and.pencil" accessibilityLabel="New">
-          <Stack.Toolbar.MenuAction icon="sparkles" onPress={newChat}>
-            New chat
-          </Stack.Toolbar.MenuAction>
-          {mode === 'workspace' ? (
+        {mode === 'workspace' ? (
+          <Stack.Toolbar.Menu icon="plus" accessibilityLabel="New">
+            <Stack.Toolbar.MenuAction icon="bubble.left" onPress={newChat}>
+              New chat
+            </Stack.Toolbar.MenuAction>
             <Stack.Toolbar.MenuAction icon="person" onPress={newMessage}>
               New message
             </Stack.Toolbar.MenuAction>
-          ) : null}
-          {mode === 'workspace' ? (
             <Stack.Toolbar.MenuAction icon="number" onPress={newChannel}>
               New channel
             </Stack.Toolbar.MenuAction>
-          ) : null}
-        </Stack.Toolbar.Menu>
+          </Stack.Toolbar.Menu>
+        ) : <Stack.Toolbar.Button icon="plus" accessibilityLabel="New chat" onPress={newChat} />}
       </TabToolbar>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ paddingBottom: 32 }}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 10 }}
-        >
-          <ShortcutCard symbol="sparkles" title="New chat" detail="Ask Overlay" onPress={newChat} />
-          <ShortcutCard
-            symbol="bell"
-            title="Activity"
-            detail={unreadActivity ? `${unreadActivity} unread` : 'All caught up'}
-            onPress={() => router.push('/activity')}
-          />
-          <ShortcutCard symbol="clock.arrow.circlepath" title="Automations" detail="Scheduled" onPress={() => router.push('/automations')} />
-          <ShortcutCard symbol="archivebox" title="Archived" detail="Past chats" onPress={() => router.push('/archived')} />
-        </ScrollView>
-        <View style={{ height: 0.5, backgroundColor: theme.border, marginBottom: 6 }} />
-
-        {loading && !chats.length ? (
-          <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>
-            <SkeletonRows rows={8} />
-          </View>
-        ) : error ? (
-          <T selectable style={{ color: theme.muted, textAlign: 'center', padding: 40 }}>
-            {error}
-          </T>
-        ) : (
-          <>
-            {openError ? (
-              <T selectable accessibilityRole="alert" style={{ color: theme.foreground, paddingHorizontal: 20, paddingVertical: 8 }}>
-                {openError}
+      {!rows.length ? (
+        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }}>
+          {loading ? <View style={{ paddingHorizontal: 18, paddingTop: 18 }}><SkeletonRows rows={8} /></View> : (
+            <View style={{ alignItems: 'center', gap: 8, paddingTop: 170, paddingHorizontal: 40 }}>
+              <T style={{ color: theme.foreground, fontSize: 24, fontFamily: 'GeistMedium', letterSpacing: -0.5 }}>{error ? 'Chats could not load' : 'No chats yet'}</T>
+              <T style={{ color: theme.muted, fontSize: 16, lineHeight: 23, textAlign: 'center' }}>
+                {error ? 'Check your connection. They show up here once you are back online.' : mode === 'workspace' ? 'Tap + to message someone or start a chat.' : 'Tap + to start one.'}
               </T>
-            ) : null}
-            {directory.agents ? (
-              <Section title="Agents" collapsed={collapsed.agents} onToggle={() => toggle('agents')}>
-                {agents.map((agent) => (
-                  <RowMenu
-                    key={agent.id}
-                    actions={[
-                      { label: 'Open chat', icon: 'bubble.left', onPress: () => openAgent(agent) },
-                      { label: 'Agent settings', icon: 'slider.horizontal.3', onPress: () => router.push({ pathname: '/agent/[id]', params: { id: agent.id } }) },
-                    ]}
-                  >
-                    <Row
-                      title={agent.name}
-                      leading={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={26} />}
-                      onPress={() => openAgent(agent)}
-                    />
-                  </RowMenu>
-                ))}
-                {directory.canCreate ? (
-                  <AddRow label="Add agent" onPress={() => router.push('/agent-create')} />
-                ) : null}
-              </Section>
-            ) : null}
-            {mode === 'workspace' ? (
-            <>
-            <Section
-              title="Channels"
-              collapsed={collapsed.channels}
-              onToggle={() => toggle('channels')}
-              onAdd={newChannel}
-            >
-              {visible('channels', channels).map((chat) => (
-                <RowMenu key={chat.id} actions={chatActions(chat)}>
-                  <SwipeRow trailing={swipeActions(chat)}>
-                    <ChatRow chat={chat} onPress={() => open(chat)} />
-                  </SwipeRow>
-                </RowMenu>
-              ))}
-              {more('channels', channels)}
-              <AddRow label="Add channel" onPress={newChannel} />
-            </Section>
-            <Section
-              title="Direct messages"
-              collapsed={collapsed.dms}
-              onToggle={() => toggle('dms')}
-              onAdd={newMessage}
-            >
-              {visible('dms', dms).map((chat) => (
-                <RowMenu key={chat.id} actions={chatActions(chat)}>
-                  <SwipeRow trailing={swipeActions(chat)}>
-                    <ChatRow chat={chat} onPress={() => open(chat)} />
-                  </SwipeRow>
-                </RowMenu>
-              ))}
-              {more('dms', dms)}
-              <AddRow label="New message" onPress={newMessage} />
-            </Section>
-            </>
-            ) : null}
-            <Section title="Chats" collapsed={collapsed.chats} onToggle={() => toggle('chats')} onAdd={newChat}>
-              {visible('chats', personalChats).map((chat) => (
-                <RowMenu key={chat.id} actions={chatActions(chat)}>
-                  <SwipeRow trailing={swipeActions(chat)}>
-                    <ChatRow chat={chat} onPress={() => open(chat)} />
-                  </SwipeRow>
-                </RowMenu>
-              ))}
-              {more('chats', personalChats)}
-              <AddRow label="New chat" onPress={newChat} />
-            </Section>
-          </>
-        )}
-      </ScrollView>
+            </View>
+          )}
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={rows}
+          keyExtractor={(row) => row.id}
+          contentInsetAdjustmentBehavior="automatic"
+          style={{ backgroundColor: theme.background }}
+          contentContainerStyle={{ paddingBottom: 32 }}
+          initialNumToRender={12}
+          renderItem={({ item }) => (
+            <SwipeRow trailing={swipeActions(item.chat)}>
+              <ConversationRow
+                avatar={<ChatAvatar chat={item.chat} preview={item.preview} agents={agentsById} dark={isDark} />}
+                title={item.chat.title || (item.chat.kind === 'channel' ? 'Untitled channel' : item.preview?.others.map((person) => person.name).join(', ') || 'New chat')}
+                line={item.preview?.working ? 'Working' : item.preview ? previewLine(item.preview, item.chat.kind === 'channel') : ''}
+                at={item.at || undefined}
+                live={item.preview?.working}
+                unread={item.unread}
+                pinned={pinned.has(item.id)}
+                onPress={() => open(item.chat)}
+                onHold={() => { hapticSelect(); setHeldId(item.id) }}
+              />
+            </SwipeRow>
+          )}
+        />
+      )}
+      <MessageSheet visible={Boolean(held)} title={held?.title || 'Chat'} onClose={() => setHeldId(null)} groups={held ? heldActions(held) : []} />
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
     </>
   )
 }
 
-function ShortcutCard({
-  symbol,
-  title,
-  detail,
-  onPress,
-}: {
-  symbol: string
-  title: string
-  detail: string
-  onPress: () => void
+function ChatAvatar({ chat, preview, agents, dark }: {
+  chat: SidebarChat
+  preview?: ConversationPreview
+  agents: ReadonlyMap<string, AgentAvatarIdentity>
+  dark: boolean
 }) {
   const { theme } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${detail}`}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        width: 128,
-        padding: 14,
-        gap: 14,
-        borderRadius: 18,
-        borderCurve: 'continuous',
-        borderWidth: 0.5,
-        borderColor: theme.border,
-        backgroundColor: pressed ? theme.surfaceMuted : theme.surfaceSubtle,
-      })}
-    >
-      <Image source={`sf:${symbol}`} style={{ width: 22, height: 22 }} contentFit="contain" tintColor={theme.foreground as string} />
-      <View style={{ gap: 2 }}>
-        <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 15, fontWeight: '600' }}>
-          {title}
-        </T>
-        <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>
-          {detail}
-        </T>
-      </View>
-    </Pressable>
-  )
-}
-
-function Section({
-  title,
-  collapsed,
-  onToggle,
-  onAdd,
-  children,
-}: {
-  title: string
-  collapsed: boolean
-  onToggle: () => void
-  onAdd?: () => void
-  children: React.ReactNode
-}) {
-  const { theme } = useTheme()
-  return (
-    <View style={{ paddingBottom: 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 10, height: 46 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={title}
-          accessibilityState={{ expanded: !collapsed }}
-          onPress={onToggle}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 46 }}
-        >
-          <T style={{ color: theme.foreground, fontSize: 17, fontWeight: '600', letterSpacing: -0.2 }}>{title}</T>
-          <Image
-            source={collapsed ? 'sf:chevron.right' : 'sf:chevron.down'}
-            style={{ width: 11, height: 11 }}
-            contentFit="contain"
-            tintColor={theme.muted as string}
-          />
-        </Pressable>
-        {onAdd ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Add to ${title}`}
-            onPress={onAdd}
-            hitSlop={6}
-            style={({ pressed }) => ({
-              width: 36,
-              height: 36,
-              borderRadius: 18,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
-            })}
-          >
-            <Image source="sf:plus" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={theme.muted as string} />
-          </Pressable>
-        ) : null}
-      </View>
-      {collapsed ? null : <Animated.View entering={FadeIn.duration(180)}>{children}</Animated.View>}
-    </View>
-  )
-}
-
-function Row({
-  title,
-  leading,
-  unread = 0,
-  muted = false,
-  onPress,
-}: {
-  title: string
-  leading: React.ReactNode
-  unread?: number
-  muted?: boolean
-  onPress: () => void
-}) {
-  const { theme } = useTheme()
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${title}${unread ? `, ${unread} unread` : ''}`}
-      onPress={onPress}
-      style={({ pressed }) => ({
-        height: 46,
-        paddingHorizontal: 20,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 14,
-        backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
-      })}
-    >
-      <View style={{ width: 26, alignItems: 'center' }}>{leading}</View>
-      <T
-        numberOfLines={1}
-        style={{
-          flex: 1,
-          fontSize: 17,
-          color: muted ? theme.muted : theme.foreground,
-          fontWeight: unread ? '600' : '400',
-        }}
-      >
-        {title}
-      </T>
-      {unread ? (
-        <View
-          style={{
-            minWidth: 22,
-            height: 22,
-            paddingHorizontal: 7,
-            borderRadius: 11,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: theme.foreground,
-          }}
-        >
-          <T style={{ fontSize: 12, fontWeight: '600', color: theme.background, fontVariant: ['tabular-nums'] }}>
-            {unread > 99 ? '99+' : unread}
-          </T>
-        </View>
-      ) : null}
-    </Pressable>
-  )
-}
-
-function ChatRow({ chat, onPress }: { chat: SidebarChat; onPress: () => void }) {
-  const { theme } = useTheme()
-  const unread = chat.unreadCount ?? (chat.unread ? 1 : 0)
-  const title = chat.title || (chat.kind === 'channel' ? 'Untitled channel' : 'New chat')
-  const leading =
-    chat.kind === 'dm' ? (
-      <View
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: 8,
-          borderCurve: 'continuous',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: theme.surfaceMuted,
-        }}
-      >
-        <T style={{ fontSize: 13, fontWeight: '600', color: theme.foreground }}>{title.trim()[0]?.toUpperCase() ?? '?'}</T>
-      </View>
-    ) : (
-      <Image
-        source={chat.kind === 'channel' ? 'sf:number' : 'sf:bubble.left'}
-        style={{ width: 19, height: 19 }}
-        contentFit="contain"
-        tintColor={(unread ? theme.foreground : theme.muted) as string}
-      />
-    )
-  return <Row title={title} leading={leading} unread={unread} onPress={onPress} />
-}
-
-function MoreRow({ count, onPress }: { count: number; onPress: () => void }) {
-  const { theme } = useTheme()
-  return (
-    <Row
-      title={`Show ${count} more`}
-      muted
-      leading={<Image source="sf:ellipsis" style={{ width: 17, height: 17 }} contentFit="contain" tintColor={theme.muted as string} />}
-      onPress={onPress}
-    />
-  )
-}
-
-function AddRow({ label, onPress }: { label: string; onPress: () => void }) {
-  const { theme } = useTheme()
-  return (
-    <Row
-      title={label}
-      muted
-      leading={<Image source="sf:plus" style={{ width: 17, height: 17 }} contentFit="contain" tintColor={theme.muted as string} />}
-      onPress={onPress}
-    />
-  )
+  if (chat.kind !== 'dm') return <SymbolAvatar symbol={chat.kind === 'channel' ? 'number' : 'bubble.left'} />
+  const face = (principalId: string, name: string, photoUrl: string | undefined, size: number) => {
+    const agent = agents.get(principalId)
+    return agent ? <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={size} /> : <MemberAvatar name={name} photoUrl={photoUrl} size={size} />
+  }
+  const others = preview?.others ?? []
+  if (others.length < 2) return face(others[0]?.principalId ?? '', others[0]?.name || chat.title, others[0]?.photoUrl, ROW_AVATAR)
+  return <FaceCluster faces={others.map((person) => face(person.principalId, person.name, person.photoUrl, 23))} />
 }

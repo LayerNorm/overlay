@@ -237,32 +237,46 @@ test('assistant shows exactly one bottom mark while active, none when settled or
   assert.doesNotMatch(source, /Thinking…|OVERLAY_LOGO|withRepeat|StreamingCursor/)
 })
 
-test('message context menu keeps edit/delete own only; deleted and failed states are safe', () => {
-  const swift = { Button: 'Button', Host: 'Host', Menu: 'Menu', RNHostView: 'RNHostView', ContextMenu: Object.assign(function ContextMenu() {}, { Items: 'Items', Trigger: 'Trigger' }) }
-  const { RoomMessageMenu } = load('components/chat/RoomMessageMenu.tsx', {
-    ...ui,
-    'react-native': new Proxy({ useWindowDimensions: () => ({ width: 390 }) }, { get: (target, key) => target[key] ?? key }),
-    '@expo/ui/swift-ui': swift,
-    '../../hooks/useTheme': { useTheme: () => ({ isDark: false }) },
-  })
-  const calls = [], child = { type: 'Bubble', props: { children: [] } }
-  const props = { mine: false, children: child, onReact: value => calls.push(value), onAction: value => calls.push(value) }
-  const labels = tree => nodes(tree).filter(node => node.type === 'Button').map(node => node.props.label).join(' | ')
-  const other = RoomMessageMenu(props)
-  assert.doesNotMatch(labels(other), /Edit|Delete/)
-  assert.match(labels(other), /Reply \| Reply in thread \| Copy \| Pin \| Save \| Report/)
-  const own = RoomMessageMenu({ ...props, mine: true })
-  assert.match(labels(own), /Edit \| Delete/)
-  assert.equal(nodes(own).find(node => node.props.label === 'Delete').props.role, 'destructive')
-  nodes(own).find(node => node.props.label === '👍').props.onPress(); assert.deepEqual(calls, ['👍'])
-  nodes(own).find(node => node.props.label === 'Pin').props.onPress(); assert.deepEqual(calls, ['👍', 'pin'])
-  assert.match(labels(RoomMessageMenu({ ...props, pinned: true, saved: true })), /Unpin .*Remove from saved/)
-  assert.equal(RoomMessageMenu({ ...props, deleted: true }), child)
-  assert.equal(labels(RoomMessageMenu({ ...props, failed: true })), 'Retry send')
+test('message actions keep edit/delete own only; a message that could not be sent is safe', () => {
+  const { roomMessageActions } = load('lib/roomMessageActions.ts')
+  const calls = []
+  const rows = props => roomMessageActions({ mine: false, inThread: false, pinned: false, saved: false, hasText: true, run: value => calls.push(value), ...props }).flat()
+  const labels = props => rows(props).map(row => row.label).join(' | ')
+  assert.equal(labels({}), 'Reply | Start a thread | Copy | Share | Pin | Save | Mark as unread | Report')
+  assert.match(labels({ mine: true }), /Edit \| Delete$/)
+  assert.equal(rows({ mine: true }).at(-1).destructive, true)
+  rows({}).find(row => row.label === 'Pin').onPress(); assert.deepEqual(calls, ['pin'])
+  assert.match(labels({ pinned: true, saved: true }), /Unpin \| Remove from saved/)
+  assert.equal(labels({ mine: true, failed: true }), 'Try again | Copy')
+  assert.doesNotMatch(labels({ inThread: true }), /thread|unread/)
   const source = fs.readFileSync(path.join(root, 'components/chat/RoomScreen.tsx'), 'utf8')
   assert.match(source, /channelComposerPlaceholder\(state.title\)/)
   const { channelComposerPlaceholder } = load('lib/roomMessages.ts')
   assert.equal(channelComposerPlaceholder('product'), 'Message #product')
   assert.equal(channelComposerPlaceholder('#product'), 'Message #product')
   assert.equal(channelComposerPlaceholder(''), 'Message #…')
+})
+
+test('photos in one message always fit in one saved record, and server errors are never shown as they are', async () => {
+  const { fitPhoto, MESSAGE_PHOTO_BUDGET, PHOTO_SIZES } = load('lib/photoFit.ts')
+  const tried = []
+  const render = async ({ edge }) => { tried.push(edge); return { dataUrl: 'x'.repeat(edge * 400) } }
+  assert.equal((await fitPhoto(MESSAGE_PHOTO_BUDGET, render)).dataUrl.length, 1568 * 400)
+  assert.deepEqual(tried, [1568])
+  assert.ok((await fitPhoto(MESSAGE_PHOTO_BUDGET / 2, render)).dataUrl.length <= MESSAGE_PHOTO_BUDGET / 2)
+  assert.equal((await fitPhoto(1, render)).dataUrl.length, PHOTO_SIZES.at(-1).edge * 400)
+  const { errorText } = load('lib/errorText.ts')
+  assert.equal(errorText(new Error('[Request ID: c986] Server Error'), 'Try again.'), 'Try again.')
+  assert.equal(errorText(new Error('NOT_FOUND'), 'Try again.'), 'Try again.')
+  assert.equal(errorText(new Error('Write a message first.'), 'Try again.'), 'Write a message first.')
+})
+
+test('lists put pinned rows first, then the newest, and say who wrote the last message only when it helps', () => {
+  const { orderRows, previewLine } = load('lib/conversationOrder.ts')
+  const rows = [{ id: 'a', at: 1 }, { id: 'b', at: 3 }, { id: 'c', at: 2 }]
+  assert.equal(orderRows(rows, new Set(['a'])).map(row => row.id).join(), 'a,b,c')
+  assert.equal(previewLine({ text: 'On my way', mine: true }, false), 'You: On my way')
+  assert.equal(previewLine({ text: 'On my way', mine: false, authorName: 'Maya Chen', others: [{}] }, false), 'On my way')
+  assert.equal(previewLine({ text: 'On my way', mine: false, authorName: 'Maya Chen', others: [] }, true), 'Maya: On my way')
+  assert.equal(previewLine({ text: '', mine: true }, false), '')
 })

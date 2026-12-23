@@ -5,6 +5,8 @@ import {
   Animated,
   View,
 } from 'react-native'
+import { Image } from 'expo-image'
+import Svg, { Path } from 'react-native-svg'
 import { Plus, WifiOff } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import { BrandWordmark, OverlayMark } from './Brand'
@@ -79,41 +81,55 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
   )
 }
 
-export function SignInScreen({
-  theme,
-  busy,
-  error,
-  onSignIn,
-}: {
+/** Floating around the welcome words, each looking about. */
+const TEAM = [
+  { shape: 'circle', color: '#14b8a6', size: 74, x: 0.06, y: 0.12 },
+  { shape: 'droplet', color: '#ea580c', size: 58, x: 0.74, y: 0.1 },
+  { shape: 'cloud', color: '#7c3aed', size: 64, x: 0.75, y: 0.34 },
+  { shape: 'hexagon', color: '#db2777', size: 70, x: 0.08, y: 0.36 },
+  { shape: 'squircle', color: '#f59e0b', size: 50, x: 0.45, y: 0.14 },
+  { shape: 'blob', color: '#2563eb', size: 48, x: 0.46, y: 0.38 },
+] as const
+
+/** The first screen: what Overlay is in two lines, and three plain ways in. */
+export function SignInScreen({ theme, busy, error, onSignIn }: {
   theme: Theme
   busy?: boolean
   error?: string | null
-  onSignIn: () => void
+  onSignIn: (provider: 'AppleOAuth' | 'GoogleOAuth' | 'authkit') => void
 }) {
+  const mark = (icon: React.ReactNode, label: string, provider: 'AppleOAuth' | 'GoogleOAuth' | 'authkit', variant: 'primary' | 'secondary' | 'plain') => (
+    <PillButton label={label} icon={icon} variant={variant} disabled={busy} onPress={() => onSignIn(provider)} />
+  )
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <CreatureField />
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18, paddingHorizontal: 32 }}>
-        <BrandWordmark size={44} color={theme.foreground} />
-        <T style={{ color: theme.muted, fontSize: 18, textAlign: 'center' }}>Your AI Chief of Staff.</T>
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 14 }}>
-        <PillButton
-          label={busy ? 'Opening sign in…' : 'Continue'}
-          busy={busy}
-          onPress={onSignIn}
-          accessibilityLabel="Continue to sign in"
-        />
-        <T style={{ color: theme.muted, fontSize: 12, textAlign: 'center', lineHeight: 18 }}>
-          Sign in securely with email, Google, Apple or SSO.
+      <CreatureField spots={TEAM} />
+      <View style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingBottom: 56 }}>
+        <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 34, lineHeight: 39, fontFamily: 'GeistSemibold', letterSpacing: -1.2, textAlign: 'center' }}>
+          {'Meet the team\nthat never clocks out'}
         </T>
+        <T style={{ color: theme.muted, fontSize: 17, lineHeight: 25, textAlign: 'center' }}>Ask for help the way you’d text a friend.</T>
+      </View>
+      <View style={{ paddingHorizontal: 24, paddingBottom: 12, gap: 10 }}>
         {error ? (
-          <T accessibilityRole="alert" style={{ color: theme.foreground, fontSize: 13, textAlign: 'center' }}>
-            {error}
-          </T>
+          <T accessibilityRole="alert" style={{ color: theme.foreground, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>{error}</T>
         ) : null}
+        {mark(<Image alt="" source="sf:apple.logo" style={{ width: 19, height: 22 }} contentFit="contain" tintColor={theme.background as string} />, 'Continue with Apple', 'AppleOAuth', 'primary')}
+        {mark(<GoogleMark />, 'Continue with Google', 'GoogleOAuth', 'secondary')}
+        {mark(null, 'Use email instead', 'authkit', 'plain')}
       </View>
     </View>
+  )
+}
+
+function GoogleMark() {
+  return (
+    <Svg width={19} height={19} viewBox="0 0 48 48">
+      <Path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <Path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <Path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <Path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </Svg>
   )
 }
 

@@ -1,3 +1,4 @@
+import { isAccessTokenFresh, noteNewAccessToken } from '../lib/accessToken'
 import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import { AUTH_BASE_URL } from './appConfig'
@@ -157,8 +158,17 @@ export function saveRefreshedAuthSessionIfCurrent(session: AuthSession, previous
     if (!current || current.user.id !== previous.user.id) return null
     if (current.accessToken !== previous.accessToken || current.refreshToken !== previous.refreshToken) return current
     await SecureStore.setItemAsync(AUTH_STORAGE_KEY, JSON.stringify(session))
+    for (const listener of sessionRefreshedListeners) listener(session)
     return session
   })
+}
+
+const sessionRefreshedListeners = new Set<(session: AuthSession) => void>()
+
+/** Runs when a request renews the sign-in, so what is on screen (pictures above all) never loads with an expired one. */
+export function subscribeSessionRefreshed(listener: (session: AuthSession) => void): () => void {
+  sessionRefreshedListeners.add(listener)
+  return () => { sessionRefreshedListeners.delete(listener) }
 }
 
 const sessionEndedListeners = new Set<() => void>()
@@ -472,19 +482,12 @@ export async function consumeTransferToken(token: string): Promise<AuthSession> 
   }
 }
 
-/** A session whose access token is still good for this long is used as is: opening or returning to the app doesn't refresh it. */
-const STILL_FRESH_MS = 2 * 60 * 1000
-
-export function isSessionFresh(session: AuthSession, now = Date.now()): boolean {
-  return typeof session.expiresAt === 'number' && session.expiresAt > now + STILL_FRESH_MS
-}
-
 /**
  * Refreshes only when the access token is about to expire. Refreshing on every launch and every return to the app
  * hit the sign-in server's rate limit for people who switch apps often, which left them signed out of live data.
  */
 export function refreshAuthSessionIfNeeded(session: AuthSession): Promise<AuthSession> {
-  return isSessionFresh(session) ? Promise.resolve(session) : refreshAuthSession(session)
+  return isAccessTokenFresh(session) ? Promise.resolve(session) : refreshAuthSession(session)
 }
 
 const refreshFlights = new Map<string, Promise<AuthSession>>()
@@ -521,5 +524,6 @@ async function requestRefreshedAuthSession(session: AuthSession): Promise<AuthSe
   }
 
   console.log('[Auth] refreshAuthSession: success')
+  noteNewAccessToken(data.session.accessToken)
   return data.session
 }

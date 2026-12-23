@@ -15,8 +15,9 @@ import { WorkDetailView, WorkListView, workLayouts, type WorkLayout } from './Wo
 import { TabToolbar } from '../navigation/nativeHeader'
 import { useMode } from '../../contexts/ModeContext'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
-import { moveToWorkspace } from '../../services/scopeService'
+import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
+import { canEditResource } from '../../../../src/shared/workspaces/resource-scope'
 import { workError } from './WorkForms'
 import { TranscriptSkeleton, WorkListSkeleton } from '../ui/Skeleton'
 import { NativeSegmented } from '../navigation/NativeSegmented'
@@ -128,6 +129,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           : undefined,
       ),
     )
+  // As on the server: whoever made the task, and owners and admins for shared ones.
+  const canArchive = (item: WorkItem) =>
+    canEdit(item) && canEditResource({ userId: item.createdBy, scope: item.scope }, { userId: user!.id, role: data.context!.role })
   const unavailable = data.items === null || data.context === null || (id && data.item === null)
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -219,6 +223,19 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
                 void perform(() => moveToWorkspace('work', task.id)),
               ),
             )
+          }}
+          onArchive={!canArchive(data.item) ? undefined : () => {
+            const task = data.item
+            if (!task || !workspaceId) return
+            setConfirmation({
+              title: `Archive “${task.title || 'this task'}”?`,
+              message: 'It leaves your task lists. You can restore it on the web.',
+              label: 'Archive task',
+              run: () => void perform(async () => {
+                await archiveScopedItem('work', task.id)
+                back()
+              }),
+            })
           }}
           busy={busy}
           error={error}

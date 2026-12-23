@@ -165,6 +165,7 @@ Module._load = function loadProviderTestDependencies(request, parent, isMain) {
     const mocks = {
       '../../hooks/useTheme': { useTheme: () => ({ theme: { background: '#111', foreground: '#eee', muted: '#aaa' } }) },
       '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
+      '../creatures/PillButton': { PillButton: 'PillButton' },
       './primitives': {
         Button: props => React.createElement('Button', props),
         T: props => React.createElement('Text', props),
@@ -800,6 +801,37 @@ test('transient foreground renewal failure retains the established session and r
     assert.equal(state.appSessionView.isInitialized, true)
     assert.equal(state.bootstrapRequests.length, 1)
     assert.equal(stored.accessToken, 'access-user-a-restored')
+  } finally {
+    await act(async () => renderer.unmount())
+  }
+})
+
+test('a sign-in renewed by a request reaches the screen, and only for the same person', async () => {
+  const renderer = await mountReadyStack()
+  const { saveRefreshedAuthSession, subscribeSessionRefreshed } = require('../services/authService.ts')
+  assert.equal(typeof subscribeSessionRefreshed, 'function')
+  try {
+    const before = JSON.parse(state.secureValues.get(AUTH_STORAGE_KEY))
+    await act(async () => { await saveRefreshedAuthSession(session('user-a', 'renewed-by-request'), before); await tick() })
+    assert.equal(state.authView.session.accessToken, 'access-user-a-renewed-by-request')
+    await act(async () => { await saveRefreshedAuthSession(session('user-b', 'other'), session('user-a', 'renewed-by-request')).catch(() => {}); await tick() })
+    assert.equal(state.authView.user.id, 'user-a')
+  } finally {
+    await act(async () => renderer.unmount())
+  }
+})
+
+test('a link to a page never shows sign-in loading, which would disconnect live data', async () => {
+  const renderer = await mountReadyStack()
+  try {
+    const reads = state.secureReads
+    await act(async () => {
+      for (const listener of state.linkListeners) listener({ url: 'overlay://room/abc' })
+      assert.equal(state.authView.isLoading, false)
+      await tick()
+    })
+    assert.equal(state.authView.isLoading, false)
+    assert.equal(state.secureReads, reads)
   } finally {
     await act(async () => renderer.unmount())
   }

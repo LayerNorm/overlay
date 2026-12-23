@@ -18,7 +18,7 @@ import { useLiveAutomation, useLiveAutomationRuns } from '@/hooks/use-live-autom
 import {
   browserTimeZone, formatRunTime, scheduleDraftFromSchedule, scheduleFromDraft, scheduleLabel, timeZoneLabel,
   type ScheduleDraft,
-} from '../lib/automation-schedule'
+} from '@/shared/automations/schedule-draft'
 import { AutomationAvatar, ScheduleFields, useAutomationAgents } from './AutomationComposerPickers'
 import { InlineName, RunRow } from './AutomationDetailsPanel.parts'
 

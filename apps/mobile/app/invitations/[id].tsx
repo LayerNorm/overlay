@@ -8,8 +8,8 @@
  */
 import React, { useState } from 'react'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Button, Form, Host, LabeledContent, Section, Text } from '@expo/ui/swift-ui'
-import { tint } from '@expo/ui/swift-ui/modifiers'
+import { Button, Host, LabeledContent, Text } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../../components/ui/AppForm'
 import { useTheme } from '../../hooks/useTheme'
 import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -56,7 +56,7 @@ export default function InvitationScreen(): React.ReactElement {
     <>
       <Stack.Screen options={{ title: 'Join workspace' }} />
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>
+        <AppForm>
           <Section
             title="You're invited"
             footer={<Text>{'Invitations only work for the email address they were sent to. Expired, cancelled or already used invitations can’t be accepted.'}</Text>}
@@ -78,7 +78,7 @@ export default function InvitationScreen(): React.ReactElement {
             )}
             <Button label="Not now" onPress={leave} />
           </Section>
-        </Form>
+        </AppForm>
       </Host>
     </>
   )

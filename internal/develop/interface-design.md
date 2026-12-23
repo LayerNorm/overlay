@@ -934,7 +934,8 @@ A message the send path refuses (billing, read-only, validation) goes back to th
 front and pauses the queue rather than retrying.
 
 On iPhone there is no ⌘ key: typing during a reply turns Stop into Send, and a tap
-steers. In agent threads a long press on Send holds the message until the reply
+steers. Empty, the same button is a microphone: speech becomes text in the box and is
+never sent by itself. In agent threads a long press on Send holds the message until the reply
 finishes instead.
 
 Queues are per conversation in `localStorage` (`overlay.queue.v1:<workspace>:<conversation>`).

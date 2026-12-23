@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_SCHEDULE_DRAFT, formatRunTime, otherClockLabel, scheduleDraftFromSchedule, scheduleFromDraft, scheduleLabel,
-} from './automation-schedule'
+} from './schedule-draft'
 
 test('local schedule fields round-trip without UTC fields', () => {
   for (const schedule of [

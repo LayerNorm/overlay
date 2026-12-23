@@ -18,7 +18,6 @@ import {
   ContentUnavailableView,
   ContextMenu,
   Divider,
-  Form,
   HStack,
   Host,
   Image as Symbol,
@@ -26,13 +25,13 @@ import {
   Menu,
   Picker,
   ProgressView,
-  RNHostView,
-  Section,
   Spacer,
   Text,
   Toggle,
   VStack,
 } from '@expo/ui/swift-ui'
+import { AppForm, RowArrow, Section } from '../ui/AppForm'
+import { HostedView } from '../ui/HostedView'
 import {
   buttonStyle,
   contentShape,
@@ -43,7 +42,6 @@ import {
   lineLimit,
   shapes,
   tag,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import type {
   WorkspaceManagementItem,
@@ -163,7 +161,7 @@ function Page({
       <Stack.Screen options={{ title, headerLargeTitle: false }} />
       {toolbar}
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
+        <AppForm>{children}</AppForm>
       </Host>
       {onCloseConfirmation ? <RoomConfirmDialog request={confirmation ?? null} onClose={onCloseConfirmation} /> : null}
     </>
@@ -201,14 +199,14 @@ function RowLabel({
   return (
     <HStack spacing={12} modifiers={[rowShape]}>
       {leading ? (
-        <RNHostView matchContents>{leading}</RNHostView>
+        <HostedView>{leading}</HostedView>
       ) : icon ? (
         <Symbol systemName={icon} size={17} modifiers={[frame({ width: 30 }), secondary]} />
       ) : null}
       <VStack alignment="leading" spacing={2}>
         <Text modifiers={[lineLimit(1)]}>{title}</Text>
-        {subtitle ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{subtitle}</Text> : null}
-        {detail ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{detail}</Text> : null}
+        {subtitle ? <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 }), lineLimit(1)]}>{subtitle}</Text> : null}
+        {detail ? <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 }), lineLimit(1)]}>{detail}</Text> : null}
       </VStack>
       <Spacer />
       {trailing}
@@ -300,11 +298,11 @@ function WorkspaceHome() {
       {activeWorkspace ? (
         <Section>
           <HStack spacing={14}>
-            <RNHostView matchContents>
+            <HostedView>
               <WorkspaceLogo workspace={activeWorkspace} size={48} />
-            </RNHostView>
+            </HostedView>
             <VStack alignment="leading" spacing={2}>
-              <Text modifiers={[font({ size: 17, weight: 'semibold' }), lineLimit(1)]}>{activeWorkspace.name}</Text>
+              <Text modifiers={[font({ family: 'Geist-SemiBold', size: 17 }), lineLimit(1)]}>{activeWorkspace.name}</Text>
               <Text modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), lineLimit(1)]}>
                 {isOrganization ? 'Team workspace' : 'Personal workspace'}
               </Text>
@@ -324,7 +322,7 @@ function WorkspaceHome() {
         {isOrganization ? (
           manager ? (
             <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
-              <RowLabel title="Plan" trailing={<HStack spacing={8}><Text modifiers={[secondary]}>{billing.data !== undefined ? planName : ' '}</Text><Symbol systemName="chevron.right" size={13} modifiers={[secondary]} /></HStack>} />
+              <RowLabel title="Plan" trailing={<HStack spacing={8}><Text modifiers={[secondary]}>{billing.data !== undefined ? planName : ' '}</Text><RowArrow /></HStack>} />
             </Button>
           ) : (
             <LabeledContent label="Plan">
@@ -336,14 +334,14 @@ function WorkspaceHome() {
       <Section>
         {SECTIONS.slice(0, 4).map((section) => (
           <Button key={section.key} onPress={() => open(section.key)} modifiers={rowButton}>
-            <RowLabel icon={section.icon} title={section.title} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            <RowLabel icon={section.icon} title={section.title} trailing={<RowArrow />} />
           </Button>
         ))}
       </Section>
       <Section>
         {SECTIONS.slice(4).map((section) => (
           <Button key={section.key} onPress={() => open(section.key)} modifiers={rowButton}>
-            <RowLabel icon={section.icon} title={section.title} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            <RowLabel icon={section.icon} title={section.title} trailing={<RowArrow />} />
           </Button>
         ))}
       </Section>
@@ -352,12 +350,12 @@ function WorkspaceHome() {
         <Section title="Get started">
           {!livePlan ? (
             <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
-              <RowLabel icon="creditcard" title="Choose a plan" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+              <RowLabel icon="creditcard" title="Choose a plan" trailing={<RowArrow />} />
             </Button>
           ) : null}
           {(memberCount ?? 0) <= 1 ? (
             <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })} modifiers={rowButton}>
-              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<RowArrow />} />
             </Button>
           ) : null}
         </Section>
@@ -612,7 +610,7 @@ function TeamsPage() {
                 icon="person.3"
                 title={team.name}
                 subtitle={count === 1 ? '1 member' : `${count} members`}
-                trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />}
+                trailing={<RowArrow />}
               />
             </Button>
           )
@@ -828,7 +826,7 @@ function BillingPage() {
       <Page title="Billing">
         <Section footer={<Text>Personal workspaces use your own plan.</Text>}>
           <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'billing' } })} modifiers={rowButton}>
-            <RowLabel icon="creditcard" title="Your plan and credits" trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+            <RowLabel icon="creditcard" title="Your plan and credits" trailing={<RowArrow />} />
           </Button>
         </Section>
       </Page>
@@ -841,7 +839,7 @@ function BillingPage() {
   // A new workspace has no billing record yet (null): it can still choose a plan.
   const plansRow = data !== undefined && (appStore || !livePlan) ? (
     <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
-      <RowLabel icon="creditcard" title={appStore ? 'Change plan' : 'Choose a plan'} trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />} />
+      <RowLabel icon="creditcard" title={appStore ? 'Change plan' : 'Choose a plan'} trailing={<RowArrow />} />
     </Button>
   ) : null
   return (
@@ -869,7 +867,7 @@ function BillingPage() {
             </LabeledContent>
             <VStack alignment="leading" spacing={6}>
               <ProgressView value={Math.min(100, Math.max(0, data.credits.allowancePercentUsed)) / 100} />
-              <Text modifiers={[secondary, font({ size: 13 })]}>{`${Math.round(data.credits.allowancePercentUsed)}% of allowance used`}</Text>
+              <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 })]}>{`${Math.round(data.credits.allowancePercentUsed)}% of allowance used`}</Text>
             </VStack>
           </Section>
           {data.canManage && activeWorkspaceId ? <SpendPerPerson workspaceId={activeWorkspaceId} /> : null}
@@ -1010,7 +1008,7 @@ function SharedPage() {
   }
   const open = (item: WorkspaceSharedResource) => {
     if (item.kind === 'conversation') router.push({ pathname: '/chat/[id]', params: { id: item.id } })
-    else if (item.kind === 'file') router.push(`/files/file/${item.id}` as never)
+    else if (item.kind === 'file') router.push(`/file/${item.id}` as never)
     else if (item.kind === 'automation') router.push({ pathname: '/automations', params: { id: item.id } })
     else router.push({ pathname: '/agent/[id]', params: { id: item.id } })
   }
@@ -1023,7 +1021,7 @@ function SharedPage() {
               icon={SHARED_ICONS[item.kind] ?? 'doc'}
               title={item.title}
               subtitle={[item.sharedVia ? `Shared ${item.sharedVia === 'direct' ? 'with you' : `via ${item.sharedVia}`}` : '', item.accessRole ? sentence(item.accessRole) : ''].filter(Boolean).join(' · ') || undefined}
-              trailing={<Symbol systemName="chevron.right" size={13} modifiers={[secondary]} />}
+              trailing={<RowArrow />}
             />
           </Button>
         ))}

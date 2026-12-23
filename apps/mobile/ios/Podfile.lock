@@ -181,6 +181,8 @@ PODS:
     - Yoga
   - ExpoAsset (55.0.17):
     - ExpoModulesCore
+  - ExpoAudio (55.0.18):
+    - ExpoModulesCore
   - ExpoBlur (55.0.14):
     - ExpoModulesCore
   - ExpoClipboard (55.0.13):
@@ -210,6 +212,9 @@ PODS:
     - SDWebImageAVIFCoder (~> 0.11.0)
     - SDWebImageSVGCoder (~> 1.7.0)
     - SDWebImageWebPCoder (~> 0.14.6)
+  - ExpoImageManipulator (55.0.21):
+    - ExpoModulesCore
+    - SDWebImageWebPCoder
   - ExpoImagePicker (55.0.19):
     - ExpoModulesCore
   - ExpoKeepAwake (55.0.8):
@@ -292,6 +297,10 @@ PODS:
   - libwebp/sharpyuv (1.6.0)
   - libwebp/webp (1.6.0):
     - libwebp/sharpyuv
+  - OverlayHosted (1.0.0):
+    - ExpoModulesCore
+  - OverlayPdf (1.0.0):
+    - ExpoModulesCore
   - RCTDeprecation (0.83.6)
   - RCTRequired (0.83.6)
   - RCTSwiftUI (0.83.6)
@@ -2554,7 +2563,8 @@ DEPENDENCIES:
   - "expo-dev-launcher (from `../../../node_modules/.bun/expo-dev-launcher@55.0.29+998e0aee2438c529/node_modules/expo-dev-launcher`)"
   - "expo-dev-menu (from `../../../node_modules/.bun/expo-dev-menu@55.0.24+998e0aee2438c529/node_modules/expo-dev-menu`)"
   - "expo-dev-menu-interface (from `../../../node_modules/.bun/expo-dev-menu-interface@55.0.2+998e0aee2438c529/node_modules/expo-dev-menu-interface/ios`)"
-  - "ExpoAsset (from `../../../node_modules/.bun/expo-asset@55.0.17+b130be291b3ac306/node_modules/expo-asset/ios`)"
+  - "ExpoAsset (from `../../../node_modules/.bun/expo-asset@55.0.17+998e0aee2438c529/node_modules/expo-asset/ios`)"
+  - "ExpoAudio (from `../../../node_modules/.bun/expo-audio@55.0.18+1bac1a64804b2b1c/node_modules/expo-audio/ios`)"
   - "ExpoBlur (from `../../../node_modules/.bun/expo-blur@55.0.14+998e0aee2438c529/node_modules/expo-blur/ios`)"
   - "ExpoClipboard (from `../../../node_modules/.bun/expo-clipboard@55.0.13+998e0aee2438c529/node_modules/expo-clipboard/ios`)"
   - "ExpoCrypto (from `../../../node_modules/.bun/expo-crypto@55.0.14+998e0aee2438c529/node_modules/expo-crypto/ios`)"
@@ -2567,6 +2577,7 @@ DEPENDENCIES:
   - "ExpoHaptics (from `../../../node_modules/.bun/expo-haptics@55.0.14+998e0aee2438c529/node_modules/expo-haptics/ios`)"
   - "ExpoIap (from `../../../node_modules/.bun/expo-iap@6.7.3+998e0aee2438c529/node_modules/expo-iap/ios`)"
   - "ExpoImage (from `../../../node_modules/.bun/expo-image@55.0.11+998e0aee2438c529/node_modules/expo-image/ios`)"
+  - "ExpoImageManipulator (from `../../../node_modules/.bun/expo-image-manipulator@55.0.21+998e0aee2438c529/node_modules/expo-image-manipulator/ios`)"
   - "ExpoImagePicker (from `../../../node_modules/.bun/expo-image-picker@55.0.19+998e0aee2438c529/node_modules/expo-image-picker/ios`)"
   - "ExpoKeepAwake (from `../../../node_modules/.bun/expo-keep-awake@55.0.8+7ebf09cbb06d1517/node_modules/expo-keep-awake/ios`)"
   - "ExpoLinearGradient (from `../../../node_modules/.bun/expo-linear-gradient@55.0.13+998e0aee2438c529/node_modules/expo-linear-gradient/ios`)"
@@ -2585,6 +2596,8 @@ DEPENDENCIES:
   - "EXUpdatesInterface (from `../../../node_modules/.bun/expo-updates-interface@55.1.6+998e0aee2438c529/node_modules/expo-updates-interface/ios`)"
   - "FBLazyVector (from `../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/Libraries/FBLazyVector`)"
   - "hermes-engine (from `../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)"
+  - OverlayHosted (from `../modules/overlay-hosted/ios`)
+  - OverlayPdf (from `../modules/overlay-pdf/ios`)
   - "RCTDeprecation (from `../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)"
   - "RCTRequired (from `../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/Libraries/Required`)"
   - "RCTSwiftUI (from `../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/ReactApple/RCTSwiftUI`)"
@@ -2701,7 +2714,9 @@ EXTERNAL SOURCES:
   expo-dev-menu-interface:
     :path: "../../../node_modules/.bun/expo-dev-menu-interface@55.0.2+998e0aee2438c529/node_modules/expo-dev-menu-interface/ios"
   ExpoAsset:
-    :path: "../../../node_modules/.bun/expo-asset@55.0.17+b130be291b3ac306/node_modules/expo-asset/ios"
+    :path: "../../../node_modules/.bun/expo-asset@55.0.17+998e0aee2438c529/node_modules/expo-asset/ios"
+  ExpoAudio:
+    :path: "../../../node_modules/.bun/expo-audio@55.0.18+1bac1a64804b2b1c/node_modules/expo-audio/ios"
   ExpoBlur:
     :path: "../../../node_modules/.bun/expo-blur@55.0.14+998e0aee2438c529/node_modules/expo-blur/ios"
   ExpoClipboard:
@@ -2726,6 +2741,8 @@ EXTERNAL SOURCES:
     :path: "../../../node_modules/.bun/expo-iap@6.7.3+998e0aee2438c529/node_modules/expo-iap/ios"
   ExpoImage:
     :path: "../../../node_modules/.bun/expo-image@55.0.11+998e0aee2438c529/node_modules/expo-image/ios"
+  ExpoImageManipulator:
+    :path: "../../../node_modules/.bun/expo-image-manipulator@55.0.21+998e0aee2438c529/node_modules/expo-image-manipulator/ios"
   ExpoImagePicker:
     :path: "../../../node_modules/.bun/expo-image-picker@55.0.19+998e0aee2438c529/node_modules/expo-image-picker/ios"
   ExpoKeepAwake:
@@ -2763,6 +2780,10 @@ EXTERNAL SOURCES:
   hermes-engine:
     :podspec: "../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec"
     :tag: hermes-v0.14.1
+  OverlayHosted:
+    :path: "../modules/overlay-hosted/ios"
+  OverlayPdf:
+    :path: "../modules/overlay-pdf/ios"
   RCTDeprecation:
     :path: "../../../node_modules/.bun/react-native@0.83.6+f4ea210e482aa972/node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation"
   RCTRequired:
@@ -2941,6 +2962,7 @@ SPEC CHECKSUMS:
   expo-dev-menu: 8d6cf955ad15b1f33b73aec853a9ec02afc39c04
   expo-dev-menu-interface: 833795f4c98a674d36cbc12b11b21756c38e01e8
   ExpoAsset: 7721c5c4ae2a7c3c8147a046727ac6c020b05648
+  ExpoAudio: 507b44eb640d1e0e49d55f38d0b153d3b1fd0f2b
   ExpoBlur: 7a86e84e7728108fa6908d7103fa527705a3dbbf
   ExpoClipboard: 5d1b0cd2686406f21e616f2d9b3431259dee2e6a
   ExpoCrypto: 9fd0b78215cffa1aa20de026d452242401aa37dc
@@ -2953,6 +2975,7 @@ SPEC CHECKSUMS:
   ExpoHaptics: 679f09dc37d5981e619bc197732007a3334e80b8
   ExpoIap: 079a53c9f8b20a986b4dae5f957f5d63195baa81
   ExpoImage: 5854bd51edd7c0a775755473598f9daeb3fde4e3
+  ExpoImageManipulator: 6ee60a0202c350d82d99fd48773d7c2e770f80ea
   ExpoImagePicker: 6d8e97db8aa1fcdd357c0ed1e7365cf30100a0fe
   ExpoKeepAwake: d0eb7a0719500d2a43fbf29b6f79e84d70c75ebf
   ExpoLinearGradient: c654e92d726a6d64c588a0988bb22bea331d5e79
@@ -2970,11 +2993,13 @@ SPEC CHECKSUMS:
   ExpoWebBrowser: f88a3ba50a025b673236a46d2654a49b985953d6
   EXUpdatesInterface: 4c11f4d1594526258f14d09817dc407acbf24e3b
   FBLazyVector: 427fa1856a481856091061293ce865a75aa4f20f
-  hermes-engine: dd048f2729189a58b5d09714b0a88b62d10a277f
+  hermes-engine: 1df713ad7c92934ad327ce0372b2dbe41534838b
   iosMath: f7a6cbadf9d836d2149c2a84c435b1effc244cba
   libavif: 5f8e715bea24debec477006f21ef9e95432e254d
   libdav1d: 23581a4d8ec811ff171ed5e2e05cd27bad64c39f
   libwebp: af5937a13536ef73f3784d69cc342b98961acf33
+  OverlayHosted: 664e48047c84eefb8bf93f874d6562c3202ba3bf
+  OverlayPdf: 85e27c112d2a22b928ca8d0676518c44959109cf
   RCTDeprecation: 9502b5eb8e3c9eb75ff5a333b2c591bab9d91e28
   RCTRequired: 0268a5d86aef1defea2e04289d74fdf3570197c1
   RCTSwiftUI: cff211c5e4d94e491dda240d663b8effd25296d7
@@ -2983,7 +3008,7 @@ SPEC CHECKSUMS:
   React: 9b033c7a99e1c8eec40960b6b2e6844e011e8bd1
   React-callinvoker: f64c8d57f45173835b6b9891cda27f1625551972
   React-Core: 341863a2597c4a2320f916b4232d280cb8a28e4b
-  React-Core-prebuilt: 6488049d7407453d4374d12a202995c3bd61094f
+  React-Core-prebuilt: aca3854d39ee09d051c9ea6e0b7d1b3956c8b1bd
   React-CoreModules: 9370769c9b2b1732c58960687f4d50d9d3510efc
   React-cxxreact: 41ae74bd9eab80af9c5da6a9b4934eb97e2c7569
   React-debug: eb0f19ff879ad3870dc760b6c21ad56cbb3e4b98
@@ -3047,7 +3072,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: 3ec8fc5d32ad422f5b805523a5a5ea5556d8b3a2
   ReactCodegen: 554cd900b33e6e250301cb311a35ce3f479b0c06
   ReactCommon: ba28cd4e7d9e24014d2772a80e32da020c732b00
-  ReactNativeDependencies: d9d1cd6a73910183a21e187dab1bf7eafc7090df
+  ReactNativeDependencies: 6b71688464fd2466ca197783ff8eb108e6a6612b
   ReactNativeEnrichedMarkdown: e6fea750b1ca4cbd853c1c78de9bd1ccb638ab77
   RNCAsyncStorage: 3a4f5e2777dae1688b781a487923a08569e27fe4
   RNCMaskedView: d2578d41c59b936db122b2798ba37e4722d21035
@@ -3063,6 +3088,6 @@ SPEC CHECKSUMS:
   tentap: 60c7b42c6b4c3e91ebccb9917a0217a8009b8112
   Yoga: e41d64347f52d634dd8c2f6bac33f95081959fd3
 
-PODFILE CHECKSUM: cdec0c1dc8040c04dc54e103e352e0e97958510b
+PODFILE CHECKSUM: 58e543824041d053f3ce3b1df4f5863c7ecde91c
 
 COCOAPODS: 1.16.2

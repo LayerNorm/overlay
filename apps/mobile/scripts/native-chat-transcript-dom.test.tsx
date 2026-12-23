@@ -926,7 +926,9 @@ test('mounted transcript Markdown uses generated CSS theme colors across light a
       assert.equal(styles.bodyBackground, colors.background)
       assert.equal(styles.scrollerColor, colors.foreground)
       assert.equal(styles.scrollerBackground, colors.background)
-      for (const key of ['promptColor', 'assistantColor', 'mathColor', 'tableHeaderColor', 'tableCellColor'] as const) {
+      // Your own bubble is dark in both themes, so its words stay light.
+      assert.equal(styles.promptColor, theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(245, 245, 245)')
+      for (const key of ['assistantColor', 'mathColor', 'tableHeaderColor', 'tableCellColor'] as const) {
         assert.equal(styles[key], colors.foreground, `${theme} ${key}: ${JSON.stringify(styles)}`)
       }
       for (const key of ['tableHeaderPaddingLeft', 'tableHeaderPaddingRight', 'tableCellPaddingLeft', 'tableCellPaddingRight'] as const) {
@@ -1858,7 +1860,8 @@ test('mounted streaming jump resumes follow, preserves later scroll-away intent,
       const viewport = element as HTMLElement
       return { scrollTop: viewport.scrollTop, scrollHeight: viewport.scrollHeight }
     })
-    assert.ok(await button.isVisible())
+    // The button follows the scroll by a frame.
+    await button.waitFor({ state: 'visible', timeout: 1_000 })
 
     transcript += '\n\nStreaming chunk while reading history: ' + Array.from({ length: 12 }, (_, index) => 'later chunk ' + index).join(' ')
     response.blocks = [{ kind: 'text', text: transcript } as never]
@@ -2050,7 +2053,7 @@ test('mounted browser pointer text-selection hold freezes the target before sele
         word.setEnd(node, offset + target.length)
         const firstRect = first.getBoundingClientRect()
         const wordRect = word.getBoundingClientRect()
-        return { x: firstRect.left + firstRect.width / 2, y: firstRect.top + firstRect.height / 2, endX: wordRect.right - 1, glyphY: wordRect.y }
+        return { x: firstRect.left + firstRect.width / 4, y: firstRect.top + firstRect.height / 2, endX: wordRect.right - 1, glyphY: wordRect.y }
       }
       throw new Error('selection glyph not found')
     })
@@ -2203,7 +2206,7 @@ test('mounted response growth keeps Jump available after a selected word is dism
         word.setStart(node, offset)
         word.setEnd(node, offset + 'stood'.length)
         const firstRect = first.getBoundingClientRect()
-        return { x: firstRect.left + firstRect.width / 2, y: firstRect.top + firstRect.height / 2, endX: word.getBoundingClientRect().right - 1 }
+        return { x: firstRect.left + firstRect.width / 4, y: firstRect.top + firstRect.height / 2, endX: word.getBoundingClientRect().right - 1 }
       }
       throw new Error('selection glyph not found')
     })
@@ -2344,7 +2347,7 @@ test('mounted native mutation reveals Jump when the shared resize notification i
         word.setStart(node, offset)
         word.setEnd(node, offset + 'stood'.length)
         const firstRect = first.getBoundingClientRect()
-        return { x: firstRect.left + firstRect.width / 2, y: firstRect.top + firstRect.height / 2, endX: word.getBoundingClientRect().right - 1 }
+        return { x: firstRect.left + firstRect.width / 4, y: firstRect.top + firstRect.height / 2, endX: word.getBoundingClientRect().right - 1 }
       }
       throw new Error('selection glyph not found')
     })
@@ -3062,7 +3065,8 @@ test('mounted Generated UI remains read-only while Copy and Download stay bound 
       ;(window as unknown as { __nativeTranscriptActions: unknown[] }).__nativeTranscriptActions.length = 0
     }, snapshot(matchingTextView, { supportedActions: ['copy', 'reply'] }))
     await page.getByRole('button', { name: 'Copy response', exact: true }).click()
-    await page.getByRole('button', { name: 'Copy sent message as Markdown', exact: true }).click()
+    // Only screen readers find this one, so it is pressed rather than tapped.
+    await page.getByRole('button', { name: 'Copy sent message as Markdown', exact: true }).press('Enter')
     await page.waitForFunction(() => (window as unknown as { __nativeTranscriptActions: unknown[] }).__nativeTranscriptActions.length === 2)
     const matchingCopies = await page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { __nativeTranscriptActions: unknown[] }).__nativeTranscriptActions)))
     assert.equal(matchingCopies[0].text, 'Matching text')

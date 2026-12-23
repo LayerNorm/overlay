@@ -4,8 +4,18 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The check that runs before a push no longer fails on leftover build output on a developer's own computer.
 - An agent no longer answers twice in one reply. After using several tools it checks its work, and if that changes the answer, the corrected one now replaces the first instead of appearing below it.
 - Replies write at one steady pace instead of in bursts, on web, desktop and phone. New lines and steps open smoothly, one at a time, several opened notes become one "Opened 3 notes" line, and text and steps are evenly spaced.
+- The iPhone app is redesigned to be simpler. Every conversation has the same message bubbles, one message bar with photos, files and speaking, and a centered name that opens a page about that agent, person or channel; Settings, search, sign-in and creating an agent are rebuilt too. From the next build.
+- Every file on iPhone opens as its own full page: photos zoom, PDFs and sheets are readable, and notes fill the screen. From the next build.
+- Uploading a file from the Files tab on iPhone works again; every upload used to fail. It now shows the file while it uploads and opens it when it is done. From the next build.
+- The iPhone app no longer gets stuck or signs people out when a sign-in runs out while it is starting: it renews only when needed and tries again by itself. From the next build.
+- Automations on iPhone keep the time you picked in your own time zone, say it plainly ("Every day · 9:00 AM") and can repeat every weekday. Each one now has a clear page with what it does and its past runs. From the next build.
+- Agents made or edited on iPhone keep all their tools. The phone had an old copy of the list and dropped newer ones, such as Files and Tasks. From the next build.
+- On iPhone, swiping a chat no longer opens it, tasks can be archived and given a priority, and quotes, formulas and ticked items are readable in dark mode. From the next build.
+- Files attached to a chat on iPhone keep their real name instead of showing %20 for each space. From the next build.
+- Prices such as $5 and $10 in replies and notes on iPhone stay text instead of turning into math, and tables in replies show as tables. From the next build.
 - A drafted automation's card appears as soon as the draft is ready, and names the time zone when it isn't yours. Declining a step marks it Declined instead of leaving it "Running".
 - The card for things waiting on you can be closed. It flies to Work in the sidebar, and a "waiting" button on the Work page brings it back.
 - An automation an agent drafts appears as a card in the thread: change its name, schedule, agent or instructions there, create it, then turn it on or off, run it or open it from the same card. The old card opened a separate dialog and did nothing once created.

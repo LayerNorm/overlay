@@ -4,20 +4,19 @@ import { Image as RNImage, Text as RNText, ScrollView, View } from 'react-native
 import { Stack } from 'expo-router'
 import {
   Button,
-  Form,
   HStack,
   Host,
   Image as Symbol,
   LabeledContent,
   Picker,
-  RNHostView,
-  Section,
   Spacer,
   Text,
   TextField,
   Toggle,
   VStack,
 } from '@expo/ui/swift-ui'
+import { AppForm, RowArrow, Section } from '../ui/AppForm'
+import { HostedView } from '../ui/HostedView'
 import {
   font,
   foregroundStyle,
@@ -27,7 +26,6 @@ import {
   submitLabel,
   tag,
   textInputAutocapitalization,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import type { SFSymbol } from 'sf-symbols-typescript'
 import type { Theme } from '../../constants/theme'
@@ -56,6 +54,8 @@ export const SETTINGS_PAGES = [
   ['account', 'Account', 'person.crop.circle'],
   ['help', 'Help and feedback', 'questionmark.circle'],
 ] as const satisfies readonly (readonly [string, string, SFSymbol])[]
+/** Pages with their own row on Settings itself (`app/account.tsx`). */
+const ON_SETTINGS_HOME: readonly string[] = ['memories', 'notifications', 'account', 'help']
 export type SettingsPage = 'settings' | (typeof SETTINGS_PAGES)[number][0] | 'push-permission'
 export type AppearanceMode = 'auto' | 'light' | 'dark'
 export const BANNER_LABELS: [BannerCategory, string, string][] = [
@@ -147,7 +147,7 @@ export function NavRow({
         <Text>{title}</Text>
         <Spacer />
         {value ? <Text modifiers={[secondary, lineLimit(1)]}>{value}</Text> : null}
-        <Symbol systemName="chevron.right" size={12} modifiers={[secondary]} />
+        <RowArrow />
       </HStack>
     </Button>
   )
@@ -202,16 +202,16 @@ function ConnectionRow({ item, onPress }: { item: Connection; onPress: () => voi
   return (
     <Button onPress={onPress}>
       <HStack spacing={12}>
-        <RNHostView matchContents>
+        <HostedView>
           <ProviderLogo provider={logo} label={title} size={24} />
-        </RNHostView>
+        </HostedView>
         <VStack alignment="leading" spacing={2}>
           <Text modifiers={[lineLimit(1)]}>{title}</Text>
-          {account ? <Text modifiers={[secondary, font({ size: 13 }), lineLimit(1)]}>{account}</Text> : null}
+          {account ? <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 }), lineLimit(1)]}>{account}</Text> : null}
         </VStack>
         <Spacer />
         {status ? <Text modifiers={[secondary, lineLimit(1)]}>{status}</Text> : null}
-        <Symbol systemName="chevron.right" size={12} modifiers={[secondary]} />
+        <RowArrow />
       </HStack>
     </Button>
   )
@@ -274,7 +274,7 @@ export function SettingsView({
   const [savingName, setSavingName] = useState(false)
   const title =
     page === 'settings'
-      ? 'Settings'
+      ? 'More settings'
       : page === 'push-permission'
         ? 'Notifications'
         : (SETTINGS_PAGES.find((row) => row[0] === page)?.[1] ?? 'Settings')
@@ -332,31 +332,15 @@ export function SettingsView({
     <>
       {screen}
       <Host style={{ flex: 1 }} colorScheme={data.dark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>
+        <AppForm>
           {errorSection}
 
           {page === 'settings' ? (
-            <>
-              <Section>
-                {SETTINGS_PAGES.filter(([id]) => id !== 'webhooks' || webhooks).map(([id, label, icon]) => (
-                  <NavRow key={id} title={label} icon={icon} onPress={() => actions.navigate(id)} />
-                ))}
-              </Section>
-              <Section title="On this device">
-                <Picker
-                  label="Appearance"
-                  selection={data.appearance ?? 'System'}
-                  onSelectionChange={(value: string) =>
-                    actions.appearance(value === 'Dark' ? 'dark' : value === 'Light' ? 'light' : 'auto')
-                  }
-                  modifiers={[pickerStyle('menu')]}
-                >
-                  {['System', 'Light', 'Dark'].map((value) => (
-                    <Text key={value} modifiers={[tag(value)]}>{value}</Text>
-                  ))}
-                </Picker>
-              </Section>
-            </>
+            <Section>
+              {SETTINGS_PAGES.filter(([id]) => !ON_SETTINGS_HOME.includes(id) && (id !== 'webhooks' || webhooks)).map(([id, label, icon]) => (
+                <NavRow key={id} title={label} icon={icon} onPress={() => actions.navigate(id)} />
+              ))}
+            </Section>
           ) : null}
 
           {page === 'memories' ? (
@@ -388,7 +372,7 @@ export function SettingsView({
                 {members.map((member) => (
                   <Button key={member.id} onPress={() => actions.invitation(member)}>
                     <HStack spacing={12}>
-                      <RNHostView matchContents>
+                      <HostedView>
                         {member.principalType === 'agent' ? (
                           <AgentAvatar
                             agent={{
@@ -404,7 +388,7 @@ export function SettingsView({
                         ) : (
                           <MemberAvatar name={member.name} photoUrl={member.photoUrl} size={30} />
                         )}
-                      </RNHostView>
+                      </HostedView>
                       <Text modifiers={[lineLimit(1)]}>{member.name}</Text>
                       <Spacer />
                       <Text modifiers={[secondary]}>{sentence(member.role ?? member.badge ?? '')}</Text>
@@ -581,7 +565,7 @@ export function SettingsView({
             <>
               <Section>
                 <HStack spacing={14}>
-                  <RNHostView matchContents>
+                  <HostedView>
                     <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: theme.surfaceSubtle, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                       {data.profile?.photoUrl ? (
                         <RNImage
@@ -594,7 +578,7 @@ export function SettingsView({
                         <RNInitials text={initials(data.profile?.displayName ?? '?')} color={theme.muted as string} size={18} />
                       )}
                     </View>
-                  </RNHostView>
+                  </HostedView>
                   <Text modifiers={[lineLimit(1)]}>{data.profile?.displayName ?? ''}</Text>
                   <Spacer />
                 </HStack>
@@ -658,7 +642,7 @@ export function SettingsView({
               </Section>
             </>
           ) : null}
-        </Form>
+        </AppForm>
       </Host>
     </>
   )

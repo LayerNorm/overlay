@@ -1,3 +1,4 @@
+import { accessTokenExpiresAt, isAccessTokenFresh } from '../lib/accessToken'
 import { AUTH_BASE_URL } from './appConfig'
 import {
   loadAuthSession,
@@ -101,11 +102,6 @@ function createUrl(
   return url.toString()
 }
 
-// How many ms before the actual expiry we consider a token "about to expire"
-// and proactively refresh it. WorkOS access tokens last 15 min; refreshing
-// 5 min early avoids racing against the clock during long API calls.
-const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000
-
 async function recoverRefreshFailure(session: AuthSession, error: unknown): Promise<AuthSession> {
   const current = await loadAuthSession()
   if (!current || current.user.id !== session.user.id) throw new Error('Session changed. Please sign in again.')
@@ -124,42 +120,14 @@ async function getValidSession(): Promise<AuthSession | null> {
   const session = await loadAuthSession()
   if (!session) return null
 
-  const now = Date.now()
-  const expiresAt = session.expiresAt ?? 0
-
-  // If we don't know when the token expires (legacy session from before the
-  // expiresAt field was added), still try to refresh it once so we get a
-  // session that DOES carry an expiry. After that refresh, future calls will
-  // have expiresAt and can be checked normally.
-  if (!expiresAt) {
-    console.log('[appApi] getValidSession: no expiresAt, forcing refresh')
-    try {
-      const refreshed = await refreshAuthSession(session)
-      await saveRefreshedAuthSession(refreshed, session)
-      return refreshed
-    } catch (error) {
-      console.error('[appApi] getValidSession: refresh failed for legacy session', error)
-      return recoverRefreshFailure(session, error)
-    }
-  }
-
-  // Token is still valid (with buffer) — use it as-is.
-  if (expiresAt > now + TOKEN_REFRESH_BUFFER_MS) {
-    return session
-  }
-
-  // Token has expired or is about to expire — refresh it.
-  console.log(
-    '[appApi] getValidSession: token expiring (expiresAt=%d now=%d), refreshing',
-    expiresAt,
-    now,
-  )
+  if (isAccessTokenFresh(session)) return session
   try {
     const refreshed = await refreshAuthSession(session)
     await saveRefreshedAuthSession(refreshed, session)
-    console.log('[appApi] getValidSession: refresh succeeded')
     return refreshed
   } catch (error) {
+    // A busy sign-in server or a weak connection is no reason to drop a token that still works.
+    if (!isSessionRejected(error) && accessTokenExpiresAt(session) > Date.now()) return session
     console.error('[appApi] getValidSession: refresh failed', error)
     return recoverRefreshFailure(session, error)
   }

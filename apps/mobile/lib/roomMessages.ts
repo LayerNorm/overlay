@@ -45,6 +45,11 @@ export interface RoomMessageRecord {
   deletedAt?: number
   clientNonce?: string
   threadRootMessageId?: string
+  /** The turn this message answers, and a short piece of it. */
+  replyToTurnId?: string
+  replySnippet?: string
+  /** Files its author attached. Each opens only for someone who may read it. */
+  attachedFileIds?: string[]
   status?: 'generating' | 'completed' | 'error'
   /** Local-only optimistic delivery state. */
   delivery?: 'sending' | 'failed'

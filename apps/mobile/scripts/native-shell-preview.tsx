@@ -26,7 +26,7 @@ function NativeShellPreview() {
   const preview = Constants.expoConfig?.extra?.shellPreview
   const Fixture = ['work-list', 'task-detail', 'new-task'].includes(preview?.screen)
     ? WorkFixture
-    : ['agent-stream', 'agent-approval', 'agent-details', 'agent-editor'].includes(preview?.screen)
+    : ['agent-stream', 'agent-approval'].includes(preview?.screen)
       ? AgentFixture
     : ['personal-new', 'personal-stream', 'model-picker', 'channel-room', 'message-thread'].includes(preview?.screen)
       ? ChatFixture

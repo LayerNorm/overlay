@@ -1,5 +1,5 @@
 import type { AutomationDraftSummary, AutomationScheduleDraft } from '@overlay/chat-core'
-import { scheduleDraftFromSchedule, scheduleLabel } from './automation-schedule'
+import { scheduleDraftFromSchedule, scheduleLabel } from '@/shared/automations/schedule-draft'
 import { isValidTimeZone, normalizeSchedule, withUtcFields, type AutomationSchedule } from '@/shared/automations/schedule'
 
 export type AutomationDraftInput = {

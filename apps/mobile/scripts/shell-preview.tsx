@@ -7,7 +7,7 @@ import { AgentFixture } from './AgentFixture'
 const params = new URLSearchParams(location.search)
 const Fixture = ['work-list', 'task-detail', 'new-task'].includes(params.get('screen') ?? '')
   ? WorkFixture
-  : ['agent-stream', 'agent-approval', 'agent-details', 'agent-editor'].includes(params.get('screen') ?? '')
+  : ['agent-stream', 'agent-approval'].includes(params.get('screen') ?? '')
     ? AgentFixture
   : ShellFixture
 createRoot(document.getElementById('root')!).render(

@@ -55,6 +55,13 @@ target 'Overlay' do
   )
 
   post_install do |installer|
+    # CocoaPods can hand out an id it already used once its first batch runs out. When the project's own id went to a
+    # Swift package, Xcode called Pods.xcodeproj damaged and the build failed, so ids in use are skipped.
+    installer.pods_project.define_singleton_method(:generate_uuid) do
+      id = super()
+      id = super() while objects_by_uuid.key?(id)
+      id
+    end
     react_native_post_install(
       installer,
       config[:reactNativePath],

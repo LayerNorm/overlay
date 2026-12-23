@@ -1,568 +1,104 @@
-/**
- * Native room message row — the mobile counterpart of web `RoomMessageItem`:
- * channels use flat rows with an avatar, name and time. Agents render through
- * the shared assistant block sequence so tool calls survive.
- */
-import React, { useMemo } from 'react'
-import {
-  Image,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native'
-import { Feather } from '@expo/vector-icons'
-import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
-import type { MarkdownStyle } from 'react-native-enriched-markdown'
-import { buildAssistantVisualSegments, type AssistantVisualSegment } from '@overlay/chat-core'
-import { AnsweredQuestions } from './AnsweredQuestions'
+import React from 'react'
+import { View } from 'react-native'
 import type { Theme } from '../../constants/theme'
-import { borderRadius, spacing } from '../../constants/theme'
-import type { RoomMessageAttachment, RoomMessageView } from '../../lib/roomMessages'
-import { AgentCreature } from '../agents/AgentCreature'
-import { GeneratedUiCard } from './GeneratedUiCard'
+import type { RoomMessageRecord } from '../../lib/roomMessages'
+import { agentBubbleColors } from '../../lib/agentBubbleColors'
+import { AgentReply, type AgentActions, type AgentIdentity } from '../agents/AgentThreadViews'
+import { MemberAvatar } from '../identity/IdentityAvatar'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { T } from '../shell/primitives'
+import { AuthorName, Delivery, ReactionRow, ReplyCount, ReplyQuote, SystemLine, type ReactionChip } from './bubbles'
+import { UserMessageBody } from './UserMessageBody'
 
-export interface RoomReactionChip {
-  emoji: string
-  count: number
-  reactedByCurrentPrincipal: boolean
-}
+export type RoomAuthor = { name: string; photoUrl?: string; agent?: AgentIdentity }
 
-export interface RoomThreadTeaser {
-  authorName: string
-  text: string
-  createdAt: number
-}
-
-function authorInitial(name: string): string {
-  return name.trim().slice(0, 1).toUpperCase() || '?'
-}
-
-function timeLabel(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-}
+/** The room beside the bubbles for the face of whoever is talking, in conversations with more than two. */
+const FACE = 26
+const GUTTER = 38
 
 /**
- * The time beside a grouped message, in the narrow avatar column: hours and
- * minutes only ("8:52"), since "AM"/"PM" would wrap onto a second line. The
- * group's first message shows the full time.
+ * One message in a direct message, channel or reply thread, drawn with the same bubbles as an agent's thread. With more
+ * than two people, a run of messages from one person has their name above it and their face at its end.
  */
-function gutterTimeLabel(timestamp: number): string {
-  return new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
-    .formatToParts(new Date(timestamp))
-    .filter((part) => part.type !== 'dayPeriod')
-    .map((part) => part.value)
-    .join('')
-    .trim()
-}
-
-function roomMarkdownStyles(theme: Theme): MarkdownStyle {
-  return {
-    paragraph: { color: theme.text, fontSize: 15, lineHeight: 22, marginTop: 0, marginBottom: 6 },
-    h1: { color: theme.text, fontSize: 19, fontWeight: '700', marginTop: 10, marginBottom: 6 },
-    h2: { color: theme.text, fontSize: 17, fontWeight: '600', marginTop: 8, marginBottom: 4 },
-    h3: { color: theme.text, fontSize: 16, fontWeight: '600', marginTop: 8, marginBottom: 4 },
-    code: { backgroundColor: theme.surfaceMuted, color: theme.text, fontSize: 13, fontFamily: 'monospace' },
-    codeBlock: {
-      backgroundColor: theme.surfaceMuted,
-      borderColor: theme.border,
-      borderWidth: 1,
-      borderRadius: 8,
-      padding: 10,
-      marginTop: 6,
-      marginBottom: 6,
-      color: theme.text,
-      fontSize: 13,
-      fontFamily: 'monospace',
-    },
-    link: { color: theme.text, underline: true },
-    blockquote: {
-      backgroundColor: theme.surfaceMuted,
-      borderColor: theme.border,
-      borderWidth: 3,
-      marginTop: 6,
-      marginBottom: 6,
-      color: theme.textSecondary,
-    },
-  }
-}
-
-function AuthorAvatar({ view, theme }: { view: RoomMessageView; theme: Theme }) {
-  const isAgent = view.authorKind === 'agent' || view.authorKind === 'model'
-  if (isAgent) {
-    return (
-      <View style={styles.avatarWrap}>
-        <AgentCreature
-          shape={view.authorShape}
-          color={view.authorColor}
-          size={30}
-          label={view.authorName}
-        />
-      </View>
-    )
-  }
-  return (
-    <View style={[styles.avatarChip, { backgroundColor: theme.surfaceMuted }]}>
-      <Text style={[styles.avatarInitial, { color: theme.text }]}>
-        {authorInitial(view.mine ? 'You' : view.authorName)}
-      </Text>
-    </View>
-  )
-}
-
-function AttachmentRow({ attachment, theme }: { attachment: RoomMessageAttachment; theme: Theme }) {
-  return (
-    <TouchableOpacity
-      activeOpacity={0.82}
-      onPress={() => void Linking.openURL(attachment.url).catch(() => undefined)}
-      style={[styles.attachmentChip, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}
-    >
-      <Feather name="paperclip" size={12} color={theme.textSecondary} />
-      <Text style={[styles.attachmentName, { color: theme.text }]} numberOfLines={1}>
-        {attachment.name}
-      </Text>
-    </TouchableOpacity>
-  )
-}
-
-function ImageGrid({ images, theme }: { images: RoomMessageAttachment[]; theme: Theme }) {
-  if (images.length === 0) return null
-  return (
-    <View style={styles.imageGrid}>
-      {images.slice(0, 4).map((image) => (
-        <TouchableOpacity
-          key={image.url}
-          activeOpacity={0.9}
-          onPress={() => void Linking.openURL(image.url).catch(() => undefined)}
-        >
-          <Image
-            source={{ uri: image.url }}
-            style={[styles.imageThumb, { backgroundColor: theme.surfaceMuted }]}
-            resizeMode="cover"
-          />
-        </TouchableOpacity>
-      ))}
-    </View>
-  )
-}
-
-/** Compact renderer for agent-authored visual segments in a room row. */
-function AgentBlocks({ view, theme, markdownStyles }: {
-  view: RoomMessageView
-  theme: Theme
-  markdownStyles: MarkdownStyle
-}) {
-  const segments = useMemo(() => buildAssistantVisualSegments(view.blocks), [view.blocks])
-  // Count each call once (remote terminal details share their action's call key), as web does.
-  const toolCount = new Set(
-    segments.flatMap((seg) => (seg.kind === 'tools' ? seg.items.flatMap((item) => (item.kind === 'tool' ? [item.key] : [])) : [])),
-  ).size
-
-  return (
-    <View>
-      {segments.map((segment: AssistantVisualSegment) => {
-        switch (segment.kind) {
-          case 'text':
-            return (
-              <EnrichedMarkdownText
-                key={`text-${segment.originIndex}`}
-                markdown={segment.block.text}
-                markdownStyle={markdownStyles}
-              />
-            )
-          case 'file':
-            return (
-              <View key={`file-${segment.originIndex}`} style={{ marginTop: 4 }}>
-                <AttachmentRow
-                  attachment={{ url: segment.block.url, name: 'Attachment', mediaType: segment.block.mediaType }}
-                  theme={theme}
-                />
-              </View>
-            )
-          case 'question':
-            return <AnsweredQuestions key={`question-${segment.originIndex}`} items={segment.block.items} theme={theme} />
-          case 'generated-ui':
-            return (
-              <View key={`gui-${segment.originIndex}`} style={{ marginTop: 6 }}>
-                <GeneratedUiCard part={segment.block.part} theme={theme} />
-              </View>
-            )
-          default:
-            return null
-        }
-      })}
-      {toolCount > 0 ? (
-        <View style={styles.toolSummaryRow}>
-          <Feather name="tool" size={11} color={theme.textSecondary} />
-          <Text style={[styles.toolSummaryText, { color: theme.textSecondary }]}>
-            {toolCount} tool call{toolCount === 1 ? '' : 's'}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  )
-}
-
 export const RoomMessageItem = React.memo(function RoomMessageItem({
-  view,
-  theme,
-  channel = false,
-  grouped = false,
-  reactions = [],
-  replyCount = 0,
-  threadTeaser,
-  pinned = false,
-  saved = false,
-  onToggleReaction,
-  onOpenThread,
-  onLongPress,
+  message, mine, author, group = false, first = true, last = true, reactions = [], replyCount = 0, pinned = false,
+  userId, workspaceId, actions, foldWork, reducedMotion, onHold, onToggleReaction, onOpenThread, onRetry, onShowTurn, theme, dark,
 }: {
-  view: RoomMessageView
-  theme: Theme
-  channel?: boolean
-  grouped?: boolean
-  reactions?: RoomReactionChip[]
+  message: RoomMessageRecord
+  mine: boolean
+  author: RoomAuthor
+  group?: boolean
+  /** Starts, and ends, a run of messages from the same person. */
+  first?: boolean
+  last?: boolean
+  reactions?: readonly ReactionChip[]
   replyCount?: number
-  threadTeaser?: RoomThreadTeaser | null
   pinned?: boolean
-  saved?: boolean
-  onToggleReaction?: (emoji: string) => void
-  onOpenThread?: () => void
-  onLongPress?: (view: RoomMessageView) => void
+  userId: string
+  workspaceId: string | null
+  actions: AgentActions
+  foldWork?: boolean
+  reducedMotion?: boolean
+  onHold?: (message: RoomMessageRecord) => void
+  onToggleReaction?: (messageId: string, emoji: string) => void
+  onOpenThread?: (messageId: string) => void
+  onRetry?: (message: RoomMessageRecord) => void
+  onShowTurn?: (turnId: string) => void
+  theme: Theme
+  dark: boolean
 }) {
-  const markdownStyles = useMemo(() => roomMarkdownStyles(theme), [theme])
-  const isAgent = view.authorKind === 'agent' || view.authorKind === 'model'
-  const isSystem = view.authorKind === 'system'
-
-  const body = view.deletedAt ? (
-    <Text style={[styles.deletedText, { color: theme.textSecondary }]}>Message deleted</Text>
-  ) : isAgent ? (
-    view.blocks.length > 0 ? (
-      <AgentBlocks view={view} theme={theme} markdownStyles={markdownStyles} />
-    ) : view.text ? (
-      <EnrichedMarkdownText markdown={view.text} markdownStyle={markdownStyles} />
-    ) : null
-  ) : (
-    view.text ? (
-      <EnrichedMarkdownText markdown={view.text} markdownStyle={markdownStyles} />
-    ) : null
-  )
-
-  const attachmentsRow = !view.deletedAt && (view.images.length > 0 || view.documentNames.length > 0) ? (
-    <View style={styles.attachmentsWrap}>
-      <ImageGrid images={view.images} theme={theme} />
-      {view.documentNames.map((name) => (
-        <AttachmentRow key={name} attachment={{ url: '', name }} theme={theme} />
-      ))}
-    </View>
-  ) : null
-
-  const reactionsRow = reactions.length > 0 ? (
-    <View style={styles.reactionsRow}>
-      {reactions.map((reaction) => (
-        <TouchableOpacity
-          key={reaction.emoji}
-          activeOpacity={0.75}
-          onPress={() => onToggleReaction?.(reaction.emoji)}
-          style={[
-            styles.reactionChip,
-            {
-              backgroundColor: reaction.reactedByCurrentPrincipal
-                ? theme.surfaceMuted
-                : theme.surfaceSubtle,
-              borderColor: reaction.reactedByCurrentPrincipal ? theme.border : 'transparent',
-            },
-          ]}
-        >
-          <Text style={styles.reactionEmoji}>{reaction.emoji}</Text>
-          <Text style={[styles.reactionCount, { color: theme.textSecondary }]}>{reaction.count}</Text>
-        </TouchableOpacity>
-      ))}
-    </View>
-  ) : null
-
-  const threadRow = replyCount > 0 ? (
-    <TouchableOpacity activeOpacity={0.75} onPress={onOpenThread} style={styles.threadTeaser}>
-      <Feather name="message-square" size={12} color={theme.textSecondary} />
-      <Text style={[styles.threadCount, { color: theme.textSecondary }]}>
-        {replyCount} {replyCount === 1 ? 'reply' : 'replies'}
-      </Text>
-      {threadTeaser ? (
-        <Text style={[styles.threadTeaserText, { color: theme.textSecondary }]} numberOfLines={1}>
-          {threadTeaser.authorName}: {threadTeaser.text}
-        </Text>
-      ) : null}
-    </TouchableOpacity>
-  ) : null
-
-  const metaRow = (pinned || saved || view.editedAt) && !view.deletedAt ? (
-    <View style={styles.metaRow}>
-      {pinned ? <Feather name="map-pin" size={10} color={theme.textSecondary} /> : null}
-      {saved ? <Feather name="bookmark" size={10} color={theme.textSecondary} /> : null}
-      {view.editedAt ? (
-        <Text style={[styles.editedText, { color: theme.textSecondary }]}>(edited)</Text>
-      ) : null}
-    </View>
-  ) : null
-
-  const delivery = view.delivery === 'sending' ? (
-    <Text style={[styles.deliveryText, { color: theme.textSecondary }]}>Sending…</Text>
-  ) : view.delivery === 'failed' ? (
-    <Text style={[styles.deliveryText, { color: '#EF4444' }]}>Failed — tap and hold to retry</Text>
-  ) : null
-
-  if (isSystem) {
-    return (
-      <View style={styles.systemRow}>
-        <Text style={[styles.systemText, { color: theme.textSecondary }]}>{view.text}</Text>
-      </View>
-    )
-  }
-
-  // Yours → right-aligned personal-chat-style bubble.
-  if (view.mine && !channel) {
-    return (
-      <Pressable
-        onLongPress={() => onLongPress?.(view)}
-        delayLongPress={400}
-        style={styles.mineRow}
-      >
-        <View style={[styles.mineBubble, { backgroundColor: theme.surfaceSubtle }]}>
-          {body}
-          {attachmentsRow}
-          <View style={styles.mineMetaRow}>
-            {delivery}
-            {metaRow}
-          </View>
-        </View>
-        {reactionsRow}
-      </Pressable>
-    )
-  }
-
-  // Received → Slack-style flat row; grouped rows indent to the text column.
+  if (message.deletedAt) return <SystemLine text="Message deleted" theme={theme} />
+  if (message.authorKind === 'system') return <SystemLine text={message.content} theme={theme} />
+  const agent = message.authorKind === 'human' ? null
+    : author.agent ?? { id: message.authorPrincipalId ?? 'agent', name: author.name, agentRole: '', isDefault: false }
+  const own = agentBubbleColors({}, dark)
+  const face = group && !mine && last && message.status !== 'generating'
+  const note = [message.editedAt ? 'Edited' : '', pinned ? 'Pinned' : ''].filter(Boolean).join(' · ')
   return (
-    <Pressable
-      onLongPress={() => onLongPress?.(view)}
-      delayLongPress={400}
-      style={[styles.row, grouped && styles.rowGrouped]}
-    >
-      <View style={styles.avatarColumn}>
-        {grouped ? (
-          <Text
-            numberOfLines={1}
-            accessibilityLabel={timeLabel(view.createdAt)}
-            style={[styles.groupedTime, { color: theme.textDisabled }]}
-          >
-            {gutterTimeLabel(view.createdAt)}
-          </Text>
-        ) : (
-          <AuthorAvatar view={view} theme={theme} />
-        )}
-      </View>
-      <View style={styles.rowBody}>
-        {!grouped ? (
-          <View style={styles.authorRow}>
-            <Text style={[styles.authorName, { color: theme.text }]} numberOfLines={1}>
-              {view.authorName}
-            </Text>
-            <Text style={[styles.authorTime, { color: theme.textSecondary }]}>
-              {timeLabel(view.createdAt)}
-            </Text>
-            {metaRow}
-          </View>
-        ) : null}
-        <View style={channel ? undefined : { backgroundColor: theme.surfaceSubtle, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
-          {body}
-          {attachmentsRow}
-          {delivery}
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+      {group && !mine ? (
+        <View style={{ width: GUTTER }}>
+          {!face ? null : agent
+            ? <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={FACE} reducedMotion={reducedMotion} />
+            : <MemberAvatar name={author.name} photoUrl={author.photoUrl} size={FACE} />}
         </View>
-        {grouped ? metaRow : null}
-        {reactionsRow}
-        {threadRow}
+      ) : null}
+      <View style={{ flex: 1 }}>
+        {group && !mine && first ? <AuthorName name={author.name} theme={theme} /> : null}
+        {message.replySnippet ? (
+          <ReplyQuote text={message.replySnippet} mine={mine} theme={theme}
+            onPress={onShowTurn && message.replyToTurnId ? () => onShowTurn(message.replyToTurnId!) : undefined} />
+        ) : null}
+        {agent ? (
+          <AgentReply
+            message={message}
+            agent={agent as AgentIdentity}
+            theme={theme}
+            dark={dark}
+            userId={userId}
+            actions={actions}
+            foldWork={foldWork}
+            reducedMotion={reducedMotion}
+            workspaceId={workspaceId}
+            onHold={onHold}
+          />
+        ) : (
+          <UserMessageBody
+            message={message}
+            mine={mine}
+            workspaceId={workspaceId}
+            background={mine ? own.background : theme.surfaceSubtle as string}
+            color={mine ? own.text : theme.foreground as string}
+            onHold={onHold && message.delivery !== 'sending' ? () => onHold(message) : undefined}
+            theme={theme}
+            dark={dark}
+          />
+        )}
+        <ReactionRow reactions={reactions} mine={mine} theme={theme} onToggle={(emoji) => onToggleReaction?.(message.id, emoji)} />
+        {note ? <T style={{ alignSelf: mine ? 'flex-end' : 'flex-start', color: theme.muted, fontSize: 12.5, paddingTop: 3, paddingHorizontal: 15 }}>{note}</T> : null}
+        <Delivery state={message.delivery} dark={dark} theme={theme} onRetry={() => onRetry?.(message)} />
+        <ReplyCount count={replyCount} mine={mine} dark={dark} onPress={() => onOpenThread?.(message.id)} />
       </View>
-    </Pressable>
+    </View>
   )
-})
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  rowGrouped: {
-    paddingTop: 1,
-    paddingBottom: 2,
-  },
-  avatarColumn: {
-    width: 34,
-    alignItems: 'center',
-    paddingTop: 2,
-  },
-  avatarWrap: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarChip: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarInitial: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  groupedTime: {
-    fontSize: 10,
-    paddingTop: 5,
-    fontVariant: ['tabular-nums'],
-  },
-  rowBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  authorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    minHeight: 21,
-    gap: 6,
-  },
-  authorName: {
-    fontSize: 15,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  authorTime: {
-    flexShrink: 0,
-    fontSize: 12,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  editedText: {
-    fontSize: 10,
-  },
-  deletedText: {
-    fontSize: 14,
-    fontStyle: 'italic',
-  },
-  attachmentsWrap: {
-    marginTop: 4,
-    gap: 6,
-  },
-  attachmentChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    maxWidth: 260,
-  },
-  attachmentName: {
-    fontSize: 12,
-    flexShrink: 1,
-  },
-  imageGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  imageThumb: {
-    width: 120,
-    height: 120,
-    borderRadius: borderRadius.md,
-  },
-  toolSummaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginTop: 4,
-  },
-  toolSummaryText: {
-    fontSize: 11,
-  },
-  reactionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 5,
-  },
-  reactionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: borderRadius.full,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  reactionEmoji: {
-    fontSize: 13,
-  },
-  reactionCount: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  threadTeaser: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 5,
-  },
-  threadCount: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  threadTeaserText: {
-    fontSize: 12,
-    flexShrink: 1,
-  },
-  systemRow: {
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: spacing.lg,
-  },
-  systemText: {
-    fontSize: 11,
-    fontStyle: 'italic',
-  },
-  mineRow: {
-    alignItems: 'flex-end',
-    paddingHorizontal: spacing.md,
-    paddingVertical: 3,
-  },
-  mineBubble: {
-    maxWidth: '82%',
-    borderRadius: borderRadius.lg,
-    borderCurve: 'continuous',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  mineMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 6,
-    marginTop: 3,
-  },
-  deliveryText: {
-    fontSize: 10,
-  },
 })

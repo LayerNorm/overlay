@@ -1,7 +1,11 @@
 import { v } from 'convex/values'
 import { query } from '../_generated/server'
-import { requireNativeWorkspace } from '../lib/nativeViewer'
-import { otherParticipantPrincipalIds, otherParticipantTypes } from './directMessages'
+import type { QueryCtx } from '../_generated/server'
+import type { Doc } from '../_generated/dataModel'
+import { nativePersonalChatScope, requireNativeWorkspace } from '../lib/nativeViewer'
+import { readMessageContent } from '../lib/remoteMessageText'
+import { messagePreviewText } from '../../src/shared/chat/message-preview'
+import { nativeRoomActor, otherParticipantPrincipalIds, otherParticipantTypes, principalIdentity, requireConversationRead } from './directMessages'
 
 /** Upper bound on one person's active room memberships read per call; far above any real sidebar. */
 const MAX_PARTICIPATIONS = 5000
@@ -62,5 +66,104 @@ export const list = query({
       ...(conversation.externalPlatform ? { externalPlatform: conversation.externalPlatform } : {}),
     })))
     return { rooms: page, hasMore: rooms.length > pageSize }
+  },
+})
+
+const PREVIEW_IDS = 60
+/** Recent messages read to find one that isn't deleted or empty. */
+const PREVIEW_SCAN = 5
+const PREVIEW_CHARS = 4_000
+/** Unread messages counted before the badge stops growing. */
+const UNREAD_MAX = 20
+
+/** People and agents shown as a direct message's picture. */
+const PREVIEW_FACES = 3
+
+/** Who else is in a direct message, for its picture, and who wrote the last message when it wasn't the viewer. */
+async function previewPeople(ctx: QueryCtx, conversation: Doc<'conversations'>, me: string, authorPrincipalId: string | undefined) {
+  if (conversation.agentId || (conversation.conversationType ?? 'personal') === 'personal') return { others: [] }
+  const identity = async (principalId: string) => {
+    const person = await principalIdentity(ctx, { principalId, workspaceId: conversation.workspaceId! })
+    return person && { principalId, name: person.displayName ?? '', ...(person.photoUrl ? { photoUrl: person.photoUrl } : {}) }
+  }
+  const ids = conversation.conversationType === 'dm' ? await otherParticipantPrincipalIds(ctx, conversation._id, me, PREVIEW_FACES) : []
+  const [others, author] = await Promise.all([
+    Promise.all(ids.map(identity)),
+    authorPrincipalId && authorPrincipalId !== me ? identity(authorPrincipalId) : null,
+  ])
+  return { others: others.filter(person => person !== null), ...(author ? { authorName: author.name } : {}) }
+}
+
+/** A conversation the viewer may read, with their place in it. Null otherwise. */
+async function previewAccess(ctx: QueryCtx, viewer: Awaited<ReturnType<typeof requireNativeWorkspace>>, rawId: string) {
+  const id = ctx.db.normalizeId('conversations', rawId)
+  const conversation = id ? await ctx.db.get(id) : null
+  if (!conversation || conversation.deletedAt) return null
+  if ((conversation.conversationType ?? 'personal') === 'personal') {
+    const access = await nativePersonalChatScope(ctx, viewer, conversation)
+    return access && { conversation, participant: access.participant }
+  }
+  try {
+    await requireConversationRead(ctx, { ...await nativeRoomActor(ctx, viewer.workspaceId), conversationId: conversation._id })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'CONVERSATION_ACCESS_DENIED') return null
+    throw error
+  }
+  const participant = await ctx.db.query('conversationParticipants')
+    .withIndex('by_conversationId_principalId', q => q.eq('conversationId', conversation._id).eq('principalId', viewer.principal.principalId))
+    .unique()
+  return { conversation, participant }
+}
+
+async function previewOf(ctx: QueryCtx, message: Doc<'conversationMessages'>): Promise<string> {
+  // An agent's last piece of text is its answer; the ones before it narrate the work.
+  const last = message.parts?.findLast(part => part.type === 'text' && 'text' in part && Boolean(part.text?.trim()))
+  const text = last && 'text' in last && last.text ? last.text.slice(0, PREVIEW_CHARS) : await readMessageContent(ctx, message, PREVIEW_CHARS)
+  return messagePreviewText(text) || (message.parts?.some(part => part.type === 'file') ? 'Photo' : '')
+}
+
+/**
+ * The last message, its time and how many are unread for each of these conversations, for the phone's lists: agent
+ * threads, rooms and the viewer's own chats alike. Ones the viewer can't read are left out.
+ */
+export const previews = query({
+  args: { workspaceId: v.string(), conversationIds: v.array(v.string()) },
+  handler: async (ctx, { workspaceId, conversationIds }) => {
+    let viewer: Awaited<ReturnType<typeof requireNativeWorkspace>>
+    try {
+      viewer = await requireNativeWorkspace(ctx, workspaceId)
+    } catch {
+      return null
+    }
+    const me = viewer.principal.principalId
+    const rows = await Promise.all([...new Set(conversationIds)].slice(0, PREVIEW_IDS).map(async rawId => {
+      const access = await previewAccess(ctx, viewer, rawId)
+      if (!access) return null
+      const { conversation, participant } = access
+      const timeline = () => ctx.db.query('conversationMessages')
+      const recent = await timeline().withIndex('by_conversationId_threadRootMessageId_createdAt', q => q
+        .eq('conversationId', conversation._id).eq('threadRootMessageId', undefined)).order('desc').take(PREVIEW_SCAN)
+      const latest = recent.find(message => message.deletedAt === undefined)
+      const isMine = (message: Doc<'conversationMessages'>) => message.role === 'user'
+        && (message.authorPrincipalId === undefined ? message.userId === viewer.userId : message.authorPrincipalId === me)
+      const readAt = participant?.lastReadAt
+      const later = readAt === undefined ? [] : await timeline()
+        .withIndex('by_conversationId_threadRootMessageId_createdAt', q => q
+          .eq('conversationId', conversation._id).eq('threadRootMessageId', undefined).gt('createdAt', readAt))
+        .take(UNREAD_MAX)
+      const unread = later.filter(message => message.deletedAt === undefined && message.status !== 'generating' && !isMine(message)).length
+      return {
+        conversationId: conversation._id as string,
+        title: conversation.title,
+        text: latest ? await previewOf(ctx, latest) : '',
+        at: latest?.createdAt ?? conversation.lastModified,
+        mine: latest ? isMine(latest) : false,
+        authorPrincipalId: latest?.authorPrincipalId,
+        ...await previewPeople(ctx, conversation, me, latest?.authorPrincipalId),
+        working: latest?.status === 'generating',
+        unread: Math.max(unread, participant?.markedUnreadAt ? 1 : 0),
+      }
+    }))
+    return rows.filter(row => row !== null)
   },
 })

@@ -1,27 +1,31 @@
 import React, { useMemo, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { DatePicker, Form, Host, Picker, Section, Text, TextField, Toggle } from '@expo/ui/swift-ui'
-import { datePickerStyle, lineLimit, pickerStyle, tag, tint } from '@expo/ui/swift-ui/modifiers'
+import { DatePicker, Host, Picker, Text, TextField } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../ui/AppForm'
+import { datePickerStyle, lineLimit, pickerStyle, tag } from '@expo/ui/swift-ui/modifiers'
 import {
-  buildAutomationSchedule,
-  localFieldsFromSchedule,
   safeTimeZone,
   supportedTimeZoneOptions,
-  type AutomationSchedule,
+  WEEKDAY_LABELS,
   type AutomationSummary,
 } from '@overlay/app-core'
 import { useTheme } from '../../hooks/useTheme'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
-import { useSwitchTint } from '../../lib/nativeControls'
 import { api, type Id } from '../../services/convexClient'
 import { getRequestWorkspaceId } from '../../services/appApi'
+import {
+  DEFAULT_SCHEDULE_DRAFT,
+  MAX_MONTH_DAY,
+  SCHEDULE_FREQUENCIES,
+  scheduleDraftFromSchedule,
+  scheduleFromDraft,
+  type ScheduleFrequency,
+} from '../../../../src/shared/automations/schedule-draft'
 import { createAutomation, updateAutomation } from '../../services/automationsService'
 
-type ScheduleKind = AutomationSchedule['kind']
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const INTERVALS = [15, 30, 60, 120, 240, 360, 720]
 
 function intervalLabel(minutes: number) {
@@ -37,9 +41,9 @@ function dateToTime(date: Date) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-/** `/automation-edit?id=…` — create or edit an automation in a native form sheet. */
+/** `/automation-edit?id=…` — create or edit an automation in a native form sheet. `agentId` makes a new one that agent's. */
 export function AutomationEditorScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>()
+  const { id, agentId } = useLocalSearchParams<{ id?: string; agentId?: string }>()
   const ready = useNativeDataReady()
   const { activeWorkspaceId } = useWorkspace()
   const scope = ready ? activeWorkspaceId : null
@@ -58,31 +62,23 @@ export function AutomationEditorScreen() {
       </>
     )
   }
-  return <AutomationForm key={detail.data?._id ?? 'new'} workspaceId={scope} automation={(detail.data as AutomationSummary | undefined) ?? null} />
+  return <AutomationForm key={detail.data?._id ?? 'new'} workspaceId={scope} agentId={agentId} automation={(detail.data as AutomationSummary | undefined) ?? null} />
 }
 
-function AutomationForm({ workspaceId, automation }: { workspaceId: string | null; automation: AutomationSummary | null }) {
+function AutomationForm({ workspaceId, agentId, automation }: { workspaceId: string | null; agentId?: string; automation: AutomationSummary | null }) {
   const router = useRouter()
   const { theme, isDark } = useTheme()
-  const switchTint = useSwitchTint()
   const initialZone = safeTimeZone(automation?.timezone)
-  const local = localFieldsFromSchedule(automation?.schedule, initialZone)
+  const [schedule, setSchedule] = useState(() => automation ? scheduleDraftFromSchedule(automation.schedule, initialZone) : { ...DEFAULT_SCHEDULE_DRAFT, frequency: 'daily' as const })
+  const change = (patch: Partial<typeof schedule>) => setSchedule((current) => ({ ...current, ...patch }))
   const [name, setName] = useState(automation?.name || automation?.title || '')
-  const [description, setDescription] = useState(automation?.description || '')
   const [instructions, setInstructions] = useState(automation?.instructions || automation?.instructionsMarkdown || '')
-  const [enabled, setEnabled] = useState(automation?.enabled !== false)
-  const [kind, setKind] = useState<ScheduleKind>(automation?.schedule?.kind ?? 'daily')
-  const initialInterval = automation?.schedule?.kind === 'interval' ? automation.schedule.intervalMinutes ?? 60 : 60
-  const [intervalMinutes, setIntervalMinutes] = useState(initialInterval)
-  const [time, setTime] = useState(automation ? local.time : '09:00')
-  const [dayOfWeek, setDayOfWeek] = useState(local.dayOfWeek)
-  const [dayOfMonth, setDayOfMonth] = useState(local.dayOfMonth)
   const [timezone, setTimezone] = useState(initialZone)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const zones = useMemo(() => supportedTimeZoneOptions(), [])
-  const intervals = INTERVALS.includes(intervalMinutes) ? INTERVALS : [...INTERVALS, intervalMinutes].sort((a, b) => a - b)
-  const complete = Boolean(name.trim() && description.trim() && instructions.trim())
+  const intervals = INTERVALS.includes(schedule.intervalMinutes) ? INTERVALS : [...INTERVALS, schedule.intervalMinutes].sort((a, b) => a - b)
+  const complete = Boolean(name.trim() && instructions.trim())
 
   async function save() {
     if (saving || !complete || !workspaceId) return
@@ -90,15 +86,13 @@ function AutomationForm({ workspaceId, automation }: { workspaceId: string | nul
     setError(null)
     const input = {
       name: name.trim(),
-      description: description.trim(),
       instructions: instructions.trim(),
-      enabled,
-      schedule: buildAutomationSchedule({ kind, intervalMinutes, time, dayOfWeek, dayOfMonth, timeZone: timezone }),
+      schedule: scheduleFromDraft(schedule),
       timezone,
     }
     try {
       if (automation) await updateAutomation(automation._id, input)
-      else await createAutomation(input)
+      else await createAutomation({ ...input, enabled: true, ...(agentId ? { agentId } : {}) })
       if (getRequestWorkspaceId() === workspaceId) router.back()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the automation.')
@@ -124,12 +118,11 @@ function AutomationForm({ workspaceId, automation }: { workspaceId: string | nul
         />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>
-          <Section footer={error ? <Text>{error}</Text> : <Text>Name, description and instructions are required.</Text>}>
+        <AppForm>
+          <Section footer={error ? <Text>{error}</Text> : undefined}>
             <TextField placeholder="Name" defaultValue={name} onValueChange={setName} />
-            <TextField placeholder="Description" defaultValue={description} onValueChange={setDescription} />
             <TextField
-              placeholder="What should this automation do?"
+              placeholder="What should it do?"
               defaultValue={instructions}
               axis="vertical"
               onValueChange={setInstructions}
@@ -137,39 +130,38 @@ function AutomationForm({ workspaceId, automation }: { workspaceId: string | nul
             />
           </Section>
           <Section title="Schedule">
-            <Picker selection={kind} onSelectionChange={(value: ScheduleKind) => setKind(value)} modifiers={[pickerStyle('segmented')]}>
-              <Text modifiers={[tag('interval')]}>Interval</Text>
-              <Text modifiers={[tag('daily')]}>Daily</Text>
-              <Text modifiers={[tag('weekly')]}>Weekly</Text>
-              <Text modifiers={[tag('monthly')]}>Monthly</Text>
+            <Picker label="Repeats" selection={schedule.frequency} onSelectionChange={(frequency: ScheduleFrequency) => change({ frequency })} modifiers={[pickerStyle('menu')]}>
+              {SCHEDULE_FREQUENCIES.map(({ frequency, label }) => (
+                <Text key={frequency} modifiers={[tag(frequency)]}>{frequency === 'interval' ? 'Through the day' : label}</Text>
+              ))}
             </Picker>
-            {kind === 'interval' ? (
-              <Picker label="Every" selection={intervalMinutes} onSelectionChange={(value: number) => setIntervalMinutes(value)} modifiers={[pickerStyle('menu')]}>
+            {schedule.frequency === 'interval' ? (
+              <Picker label="Every" selection={schedule.intervalMinutes} onSelectionChange={(intervalMinutes: number) => change({ intervalMinutes })} modifiers={[pickerStyle('menu')]}>
                 {intervals.map((minutes) => (
                   <Text key={minutes} modifiers={[tag(minutes)]}>{intervalLabel(minutes)}</Text>
                 ))}
               </Picker>
             ) : (
               <>
-                {kind === 'weekly' ? (
-                  <Picker label="Day" selection={dayOfWeek} onSelectionChange={(value: number) => setDayOfWeek(value)} modifiers={[pickerStyle('menu')]}>
-                    {WEEKDAYS.map((day, index) => (
+                {schedule.frequency === 'weekly' ? (
+                  <Picker label="Day" selection={schedule.weekday} onSelectionChange={(weekday: number) => change({ weekday })} modifiers={[pickerStyle('menu')]}>
+                    {WEEKDAY_LABELS.map((day, index) => (
                       <Text key={day} modifiers={[tag(index)]}>{day}</Text>
                     ))}
                   </Picker>
                 ) : null}
-                {kind === 'monthly' ? (
-                  <Picker label="Day of month" selection={dayOfMonth} onSelectionChange={(value: number) => setDayOfMonth(value)} modifiers={[pickerStyle('menu')]}>
-                    {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                {schedule.frequency === 'monthly' ? (
+                  <Picker label="Day of month" selection={schedule.monthDay} onSelectionChange={(monthDay: number) => change({ monthDay })} modifiers={[pickerStyle('menu')]}>
+                    {Array.from({ length: Math.max(MAX_MONTH_DAY, schedule.monthDay) }, (_, index) => index + 1).map((day) => (
                       <Text key={day} modifiers={[tag(day)]}>{String(day)}</Text>
                     ))}
                   </Picker>
                 ) : null}
                 <DatePicker
                   title="Time"
-                  selection={timeToDate(time)}
+                  selection={timeToDate(schedule.time)}
                   displayedComponents={['hourAndMinute']}
-                  onDateChange={(date) => setTime(dateToTime(date))}
+                  onDateChange={(date) => change({ time: dateToTime(date) })}
                   modifiers={[datePickerStyle('compact')]}
                 />
               </>
@@ -180,10 +172,7 @@ function AutomationForm({ workspaceId, automation }: { workspaceId: string | nul
               ))}
             </Picker>
           </Section>
-          <Section>
-            <Toggle label="Enabled" isOn={enabled} onIsOnChange={setEnabled} modifiers={switchTint} />
-          </Section>
-        </Form>
+        </AppForm>
       </Host>
     </>
   )

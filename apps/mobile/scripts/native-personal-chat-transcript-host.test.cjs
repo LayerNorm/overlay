@@ -162,6 +162,7 @@ Module._load = function loadNativeHostMocks(request, parent, isMain) {
   if (request === 'react' && parent?.filename.endsWith('/NativePersonalChatTranscript.tsx')) return React
   if (request === 'react/jsx-runtime' && parent?.filename.endsWith('/NativePersonalChatTranscript.tsx')) return require('../../../node_modules/react/jsx-runtime')
   if (parent?.filename.endsWith('/NativePersonalChatTranscript.tsx')) {
+    if (request === '../../hooks/useChatTextSize') return { useChatTextSize: () => 16 }
     if (request === '../../hooks/useTheme') return { useTheme: () => ({ theme, isDark: true }) }
     if (request === './DraftReviewSheet') return { DraftReviewSheet: MockDraftReviewSheet }
     if (request === './NativeSharedTranscript.dom') return { __esModule: true, default: MockNativeSharedTranscript }
@@ -452,24 +453,24 @@ test('mounted host projects scoped capabilities and routes only current native r
   const outputAsset = snapshot.assets.find((asset) => asset.resourceKind === 'output')
   assert.ok(fileAsset && outputAsset, JSON.stringify(snapshot.assets))
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-asset', { assetHandle: fileAsset.handle }))).ok, true)
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/file/[id]', params: { id: 'file-1' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'file-1' } })
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-asset', { assetHandle: outputAsset.handle }))).ok, true)
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/output/[id]', params: { id: 'output-1' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'output-1' } })
 
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-source', { sourceId: 'source-document' }))).ok, true)
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/file/[id]', params: { id: 'file-2' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'file-2' } })
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-source', { sourceId: 'source-url' }))).ok, true)
   assert.deepEqual(externalLinks.at(-1), 'https://example.org/guide')
   const fileCitationResult = await lastTranscriptProps.onAction(action(snapshot, 'open-citation', { citationKey: '0' }))
   assert.equal(fileCitationResult.ok, true, JSON.stringify(fileCitationResult))
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/file/[id]', params: { id: 'file-3' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'file-3' } })
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-citation', { citationKey: '1' }))).ok, true)
   assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/memory/[id]', params: { id: 'memory-1' } })
 
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-link', { url: 'https://getoverlay.io/files/file/file-1?workspace=hostile&auth=secret#fragment' }))).ok, true)
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/file/[id]', params: { id: 'file-1' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'file-1' } })
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-link', { url: 'https://overlay.works/files/file/file-1?workspace=untrusted' }))).ok, true)
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/file/[id]', params: { id: 'file-1' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'file-1' } })
   const beforeRejectedLink = routeCalls.length
   const beforeAuthCallback = externalLinks.length
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-link', { url: 'https://overlay.works/auth/native/callback?code=secret' }))).ok, false)

@@ -174,6 +174,15 @@ export function AgentComputerPanel({
   )
 }
 
+/** The live screen over the whole app, opened from a thread's header. */
+export function AgentComputerScreen(props: { computer: Computer; theme: Theme; onClose: () => void }) {
+  return (
+    <Modal visible animationType="slide" onRequestClose={props.onClose}>
+      <AgentComputerPreview {...props} />
+    </Modal>
+  )
+}
+
 function AgentComputerPreview({
   computer,
   theme,

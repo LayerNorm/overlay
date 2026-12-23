@@ -46,7 +46,7 @@ function loadNativeKeyboardAvoidingView() {
 
 function keyboardEnabledFor(file, platform, visible) {
   const source = ts.createSourceFile(file, fs.readFileSync(path.join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-  const avoiding = elements(source, 'KeyboardAvoidingView').find(node => node.getText().includes('<Composer'))
+  const avoiding = elements(source, 'KeyboardAvoidingView').find(node => /<(?:Composer|MessageCapsule)/.test(node.getText()))
   const attribute = avoiding.openingElement.attributes.properties.find(item => item.name?.getText() === 'enabled')
   assert.ok(attribute, 'Android keyboard avoidance must explicitly stop when the IME hides')
   return vm.runInNewContext(attribute.initializer.expression.getText(), {
@@ -77,7 +77,7 @@ test('Android explicitly requests resize rather than pan for the native keyboard
 
 for (const [file, composer, androidBehavior, webBehavior] of [
   ['components/agents/AgentThreadViews.tsx', 'MessageCapsule', 'height', 'height'],
-  ['components/chat/RoomScreen.tsx', 'Composer', 'padding', undefined],
+  ['components/chat/RoomScreen.tsx', 'MessageCapsule', 'padding', undefined],
   ['components/chat/ChatScreen.tsx', 'Composer', 'padding', undefined],
 ]) test(`${file} encloses its composer with native-resize / iOS-padding keyboard handling`, () => {
   const source = ts.createSourceFile(file, fs.readFileSync(path.join(root, file), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)

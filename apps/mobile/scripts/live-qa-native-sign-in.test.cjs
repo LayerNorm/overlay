@@ -11,6 +11,7 @@ function load(file, mocks, globals = {}) {
   const loaded = { exports: {} }
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2023, esModuleInterop: true } }).outputText
   vm.runInNewContext('(function(require,module,exports){' + code + '\n})', { console: { log() {}, warn() {}, error() {} }, Error, URL, Date, Uint8Array, AbortController, setTimeout, clearTimeout, ...globals })(id => {
+    if (id === '../lib/accessToken') return require('../lib/accessToken.ts')
     assert.ok(Object.hasOwn(mocks, id), 'Unexpected import ' + id)
     return mocks[id]
   }, loaded, loaded.exports)

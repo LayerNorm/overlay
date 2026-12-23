@@ -1,3 +1,4 @@
+import { createStepText } from '../lib/stepText'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { appRequest, appXhrStreamSse, getRequestWorkspaceId, OverlayApiError } from './appApi'
 import type { ChatModel } from './chatTypes'
@@ -47,9 +48,12 @@ export interface StreamChunk {
     | 'file'
     | 'start'
     | 'finish'
+    | 'reset'
     | 'error'
     | 'done'
   content: string
+  /** On a reset: how much of the latest text and reasoning to take back. */
+  removed?: { text: number; reasoning: number }
   /** On an error: what to tell the person, when they can act on it. */
   reason?: string
   needsPlan?: boolean
@@ -90,6 +94,7 @@ interface ChatStreamOptions {
 }
 
 type UiMessageChunk =
+  | { type: 'start-step' | 'reset-step' | 'finish-step' }
   | { type: 'text-delta'; delta: string; id?: string }
   | { type: 'reasoning-delta'; delta: string; id?: string }
   | {
@@ -154,7 +159,9 @@ export async function* chatStream(
       modelId,
       messages.length,
     )
-    let inThinkTag = false
+    const stepText = createStepText()
+    // Plans and questions have their own UI, so their calls are never tool rows.
+    const controlCalls = new Set<string | undefined>()
     const idempotencyKey = buildActStreamIdempotencyKey(options.turnId ?? '', options.variantIndex)
 
     const requestMode = options.requestMode ?? 'chat'
@@ -224,46 +231,26 @@ export async function* chatStream(
     })) {
       if (options.signal?.aborted) throw Object.assign(new Error('The operation was cancelled.'), { name: 'AbortError' })
       switch (chunk.type) {
-        case 'text-delta': {
-          let delta = chunk.delta
-          if (!inThinkTag) {
-            const openIdx = delta.indexOf('<think>')
-            if (openIdx >= 0) {
-              const before = delta.slice(0, openIdx)
-              if (before) yield { type: 'text', content: before, id: chunk.id }
-              inThinkTag = true
-              delta = delta.slice(openIdx + 7)
-              const closeIdx = delta.indexOf('</think>')
-              if (closeIdx >= 0) {
-                const thinking = delta.slice(0, closeIdx)
-                if (thinking) yield { type: 'reasoning', content: thinking, id: chunk.id }
-                inThinkTag = false
-                const after = delta.slice(closeIdx + 8)
-                if (after) yield { type: 'text', content: after, id: chunk.id }
-              } else {
-                if (delta) yield { type: 'reasoning', content: delta, id: chunk.id }
-              }
-            } else {
-              yield { type: 'text', content: delta, id: chunk.id }
-            }
-          } else {
-            const closeIdx = delta.indexOf('</think>')
-            if (closeIdx >= 0) {
-              const thinking = delta.slice(0, closeIdx)
-              if (thinking) yield { type: 'reasoning', content: thinking, id: chunk.id }
-              inThinkTag = false
-              const after = delta.slice(closeIdx + 8)
-              if (after) yield { type: 'text', content: after, id: chunk.id }
-            } else {
-              yield { type: 'reasoning', content: delta, id: chunk.id }
-            }
-          }
+        case 'start-step':
+          stepText.startStep()
           break
-        }
+        case 'reset-step':
+          stepText.resetStep()
+          break
+        case 'finish-step':
+          yield* stepText.finishStep()
+          break
+        case 'text-delta':
+          yield* stepText.text(chunk.delta, chunk.id)
+          break
         case 'reasoning-delta':
           yield { type: 'reasoning', content: chunk.delta, id: chunk.id }
           break
         case 'tool-input-available':
+          if (chunk.toolName.startsWith('harness_') && chunk.toolName !== 'harness_wait') {
+            controlCalls.add(chunk.toolCallId)
+            break
+          }
           yield {
             type: 'tool',
             content: '',
@@ -274,6 +261,7 @@ export async function* chatStream(
           }
           break
         case 'tool-output-available':
+          if (controlCalls.has(chunk.toolCallId)) break
           yield {
             type: 'tool',
             content: '',
@@ -283,6 +271,7 @@ export async function* chatStream(
           }
           break
         case 'tool-output-error':
+          if (controlCalls.has(chunk.toolCallId)) break
           yield {
             type: 'tool',
             content: chunk.errorText,
@@ -324,6 +313,8 @@ export async function* chatStream(
 export async function uploadDocument(uri: string, name: string, mimeType: string, options: { workspaceId?: string; signal?: AbortSignal } = {}): Promise<{ ids: string[]; name: string }> {
   const form = new FormData()
   form.append('file', { uri, name, type: mimeType } as unknown as Blob)
+  // React Native percent-encodes the name above, so a space would show up as %20.
+  form.append('name', name)
   const res = await appRequest('/api/v1/files/ingest-document', {
     method: 'POST',
     formData: form,

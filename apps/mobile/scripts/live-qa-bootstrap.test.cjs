@@ -6,12 +6,12 @@ const vm = require('node:vm')
 const test = require('node:test')
 const ts = require('typescript')
 const root = path.resolve(__dirname, '..')
-function load(file, mocks) {
+function load(file, mocks, globals = {}) {
   const loaded = { exports: {} }
   const code = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React },
   }).outputText
-  vm.runInNewContext('(function(require,module,exports){' + code + '\n})', { console, Error })(id => {
+  vm.runInNewContext('(function(require,module,exports){' + code + '\n})', { console, Error, ...globals })(id => {
     assert.ok(Object.hasOwn(mocks, id), `Unexpected import ${id}`)
     return mocks[id]
   }, loaded, loaded.exports)
@@ -152,8 +152,8 @@ test('Work waits for native authentication and detaches subscriptions when authe
   assert.deepEqual(calls, ['subscribe', 'stop'])
 })
 
-test('session gate hides query children while bootstrapping and retains Retry and sign-out on errors', async () => {
-  const hook = hooks(), calls = []
+test('session gate hides query children while bootstrapping and keeps trying after an error, with Try now and sign-out', async () => {
+  const hook = hooks(), calls = [], timers = []
   let initialized = false, error = null
   const api = load('components/shell/SessionGate.tsx', {
     react: hook.react, 'react-native': { View: 'View', ActivityIndicator: 'ActivityIndicator' },
@@ -163,17 +163,24 @@ test('session gate hides query children while bootstrapping and retains Retry an
     '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
     '../../services/aiConsentService': { getAiConsent: () => 'given', subscribeAiConsent: () => () => {}, loadAiConsent: async () => {}, giveAiConsent: async () => {} },
     './AiConsentScreen': { AiConsentScreen: 'AiConsentScreen' },
+    '../creatures/PillButton': { PillButton: 'PillButton' },
     './primitives': { Button: 'Button', T: 'Text' },
     './EntryScreens': { WorkspaceGate: 'WorkspaceGate' },
-  })
+  }, { setTimeout: run => timers.push(run), clearTimeout: () => {} })
   const render = () => hook.render(() => api.SessionGate({ children: 'native-queries' }))
   assert.equal(JSON.stringify(render()).includes('native-queries'), false)
   error = 'Bootstrap failed'
+  render()
   const tree = render()
-  assert.equal(JSON.stringify(tree).includes('Bootstrap failed'), true)
-  const buttons = tree.props.children.flatMap(item => item?.props?.children ?? []).filter(item => item?.type === 'Button')
+  assert.match(JSON.stringify(tree), /Overlay did not open/)
+  assert.doesNotMatch(JSON.stringify(tree), /Bootstrap failed/, 'raw errors are not for people')
+  const all = node => Array.isArray(node) ? node.flatMap(all) : node?.props ? [node, ...all(node.props.children)] : []
+  const buttons = all(tree).filter(item => item.type === 'PillButton')
+  assert.equal(buttons.map(button => button.props.label).join(), 'Try now,Use another account')
   buttons[0].props.onPress(); buttons[1].props.onPress(); await tick()
   assert.deepEqual(calls, [true, 'sign-out'])
+  timers.at(-1)()
+  assert.deepEqual(calls, [true, 'sign-out', true], 'it tries again by itself')
   initialized = true
   assert.equal(JSON.stringify(render()).includes('native-queries'), true)
 })

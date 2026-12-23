@@ -93,7 +93,7 @@ function RootLayoutNav(): React.ReactElement {
         }}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(tabs)" options={{ title: 'Back' }} />
         <Stack.Screen
           name="auth-flow"
           options={{
@@ -119,15 +119,13 @@ function RootLayoutNav(): React.ReactElement {
             animation: 'slide_from_right',
           }}
         />
-        <Stack.Screen
-          name="note/[id]"
-          options={{
-            headerShown: true,
-            title: '',
-            presentation: 'card',
-            animation: 'slide_from_right',
-          }}
-        />
+        {['note/[id]', 'file/[id]', 'photo'].map((name) => (
+          <Stack.Screen
+            key={name}
+            name={name}
+            options={{ headerShown: true, title: '', presentation: 'card', animation: 'slide_from_right' }}
+          />
+        ))}
         <Stack.Screen
           name="agent/[id]"
           options={{
@@ -169,7 +167,7 @@ function RootLayoutNav(): React.ReactElement {
           }}
         />
         {[
-          ['settings', 'Settings'],
+          ['settings', 'More settings'],
           ['search', 'Search'],
           ['automations', 'Automations'],
           ['activity', 'Activity'],
@@ -177,7 +175,7 @@ function RootLayoutNav(): React.ReactElement {
         ].map(([name, title]) => (
           <Stack.Screen key={name} name={name} options={{ ...nativeHeader, title, headerLargeTitle: false }} />
         ))}
-        <Stack.Screen name="tools" options={{ ...nativeHeader, title: 'Extensions', headerLargeTitle: false }} />
+        <Stack.Screen name="tools" options={{ ...nativeHeader, title: 'Apps', headerLargeTitle: false }} />
         <Stack.Screen name="archived" options={{ ...nativeHeader, title: 'Archived', headerLargeTitle: false }} />
         <Stack.Screen name="workspace" options={{ ...nativeHeader, title: 'Workspace', headerLargeTitle: false }} />
         <Stack.Screen name="chat/index" options={{ ...conversationHeader, title: '' }} />
@@ -185,7 +183,7 @@ function RootLayoutNav(): React.ReactElement {
           name="agent-create"
           options={{
             ...nativeHeader,
-            title: 'New Agent',
+            title: '',
             headerLargeTitle: false,
             headerTransparent: true,
             contentStyle: undefined,
@@ -266,20 +264,10 @@ function RootLayoutNav(): React.ReactElement {
           }}
         />
         <Stack.Screen name="plans" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen
-          name="account"
-          options={{
-            ...nativeHeader,
-            title: 'Account',
-            headerLargeTitle: false,
-            headerTransparent: true,
-            contentStyle: undefined,
-            presentation: 'formSheet',
-            sheetAllowedDetents: [0.7, 1],
-            sheetGrabberVisible: true,
-            sheetCornerRadius: 28,
-          }}
-        />
+        <Stack.Screen name="account" options={{ ...nativeHeader, title: 'Settings', headerLargeTitle: false }} />
+        <Stack.Screen name="spaces" options={{ ...nativeHeader, title: 'Workspace', headerLargeTitle: false }} />
+        <Stack.Screen name="look" options={{ ...nativeHeader, title: 'Look and text size', headerLargeTitle: false }} />
+        <Stack.Screen name="room/[id]" options={{ ...nativeHeader, title: '', headerLargeTitle: false }} />
         <Stack.Screen
           name="invitations/[id]"
           options={{

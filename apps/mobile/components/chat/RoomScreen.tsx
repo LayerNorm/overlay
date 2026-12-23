@@ -1,8 +1,8 @@
 /**
  * Shared room screen for DMs and channels — the mobile counterpart of web
  * `DirectMessageExperience`: persist-first sends (`addMessage` — the server
- * owns the agent turn), Slack-style transcript, reactions, pins, threads,
- * participants, presence, and polling-based realtime.
+ * owns the agent turn), the same bubbles as an agent's thread, reactions, pins,
+ * threads, participants and presence.
  *
  * Thread mode (`threadRootMessageId` set) renders the root message + its
  * replies with a follow toggle, mirroring the web thread panel.
@@ -11,50 +11,39 @@ import { TranscriptSkeleton } from '../ui/Skeleton'
 import { useHeaderHeight } from '@react-navigation/elements'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
   StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
+  Share,
   View,
+  type TextInput,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Stack, useFocusEffect, useRouter } from 'expo-router'
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
-import { Feather } from '@expo/vector-icons'
 import * as Clipboard from 'expo-clipboard'
-import * as ImagePicker from 'expo-image-picker'
-import * as DocumentPicker from 'expo-document-picker'
 import { hapticImpact, hapticNotify } from '../../lib/haptics'
 import type { ConversationParticipant, ConversationPresence } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
-import { borderRadius, spacing } from '../../constants/theme'
+import { useAuth } from '../../contexts/AuthContext'
 import {
   channelComposerPlaceholder,
-  dayLabel,
-  isGroupedWithPrevious,
-  isSameDay,
+  isOwnRoomMessage,
   LOCAL_MESSAGE_ID,
   resolveMentionTargets,
-  toRoomMessageView,
   withLocalMessages,
   type RoomMessageRecord,
-  type RoomMessageView,
 } from '../../lib/roomMessages'
 import { getComposerBottomInset } from '../../lib/keyboardLayout'
 import {
-  addRoomParticipant,
   deleteRoomMessage,
   editRoomMessage,
   COLLABORATION_NATIVE_READY,
   markConversationNotificationsRead,
-  removeRoomParticipant,
   reportRoomMessage,
   sendRoomMessage,
   sendRoomPresence,
@@ -65,22 +54,34 @@ import {
   updateRoomParticipantState,
   subscribeRoomState,
   subscribeRoomMessages,
-  subscribeListedMessages,
-  type ListedRoomMessage,
 } from '../../services/collaborationService'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
-import { uploadDocument } from '../../services/aiService'
-import type { ChatMentionItem } from '../../services/chatTypes'
-import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
-import { RoomMessageItem } from './RoomMessageItem'
+import { answerAgentQuestion, decideAgentApproval } from '../../services/agentThreadService'
+import { useAgentDirectory } from '../../hooks/useAgentDirectory'
+import { useAttachments } from '../../hooks/useAttachments'
+import { useDictation } from '../../hooks/useDictation'
+import { useReplyCounts } from '../../hooks/useReplyCounts'
+import { insertMention, trailingMention } from '../../lib/agentMentions'
+import { messageText } from '../../lib/messageText'
+import { outgoingMessage, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
+import { reactionsByMessage } from '../../lib/reactions'
+import { chatTimeLabel, startsNewStretch } from '../../lib/replyBubbles'
+import { roomMessageActions, type RoomAction } from '../../lib/roomMessageActions'
+import type { AgentActions } from '../agents/AgentThreadViews'
+import { useOpenPlans } from '../billing/AppStorePlans'
+import { MemberAvatar } from '../identity/IdentityAvatar'
+import { ConversationHeader } from '../navigation/nativeHeader'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { T } from '../shell/primitives'
+import { TimeLine, useReducedMotion, type ReactionChip } from './bubbles'
+import { MentionList } from './MentionList'
+import { MessageCapsule } from './MessageCapsule'
+import { MessageSheet } from './MessageSheet'
+import { RoomMessageItem, type RoomAuthor } from './RoomMessageItem'
 import { TranscriptList, type TranscriptTarget } from './TranscriptList'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
-import { RoomMessageMenu, type RoomAction } from './RoomMessageMenu'
-import { RoomConfirmDialog, RoomMembersSheet, RoomMessagesSheet, type RoomConfirmation } from './RoomSheets'
-import { ChatHeader } from './ChatViews'
-import { useDrawer } from '../../contexts/DrawerContext'
-import { EmptyState } from '../ui/AppChrome'
+import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 import { FeatureGate } from '../ui/FeatureGate'
 
 /** A message keeps its place in the list when the saved one replaces it. */
@@ -99,51 +100,20 @@ interface RoomState {
   participants: ConversationParticipant[]
   currentPrincipalId: string
   presence: ConversationPresence[]
-  reactions: Record<string, { emoji: string; count: number; reactedByCurrentPrincipal: boolean }[]>
+  reactions: Record<string, ReactionChip[]>
   pinnedIds: Set<string>
   savedIds: Set<string>
   loading: boolean
-}
-
-function groupReactions(
-  reactions: Array<{ messageId: string; emoji: string; count: number; reactedByCurrentPrincipal: boolean }>,
-): RoomState['reactions'] {
-  const map: RoomState['reactions'] = {}
-  for (const reaction of reactions) {
-    const list = (map[reaction.messageId] ??= [])
-    list.push({
-      emoji: reaction.emoji,
-      count: reaction.count,
-      reactedByCurrentPrincipal: reaction.reactedByCurrentPrincipal,
-    })
-  }
-  return map
 }
 
 function participantMap(participants: ConversationParticipant[]): Map<string, ConversationParticipant> {
   return new Map(participants.map((participant) => [participant.principalId, participant]))
 }
 
-function resolveAuthor(
-  message: RoomMessageRecord,
-  participants: Map<string, ConversationParticipant>,
-): { name: string; color?: string; shape?: string } {
-  const participant = message.authorPrincipalId
-    ? participants.get(message.authorPrincipalId)
-    : undefined
-  const fallback =
-    message.authorKind === 'agent' || message.authorKind === 'model'
-      ? 'Agent'
-      : message.authorKind === 'system'
-        ? 'Overlay'
-        : 'Member'
-  return {
-    name: participant?.displayName?.trim() || fallback,
-    // Participant avatar color/shape are not in the contract payload today;
-    // agents fall back to their generated creature defaults.
-    color: undefined,
-    shape: undefined,
-  }
+function authorName(message: RoomMessageRecord, participants: Map<string, ConversationParticipant>): string {
+  return message.importedAuthorName?.trim()
+    || participants.get(message.authorPrincipalId ?? '')?.displayName?.trim()
+    || (message.authorKind === 'human' ? 'Member' : 'Agent')
 }
 
 type RoomScreenProps = {
@@ -166,13 +136,14 @@ function RoomScreenOwner({
   threadRootMessageId,
   openMessageId,
 }: RoomScreenProps): React.ReactElement {
-  const { theme } = useTheme()
+  const { theme, isDark } = useTheme()
+  const { user } = useAuth()
+  const reducedMotion = useReducedMotion()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
   const keyboardVisible = useComposerKeyboardVisible()
   const router = useRouter()
-  const { openDrawer } = useDrawer()
-  const { capabilities, isFeatureEnabled } = useAppSession()
+  const { capabilities, isFeatureEnabled, uiSettings } = useAppSession()
   const { activeWorkspaceId } = useWorkspace()
   const nativeReady = useNativeDataReady()
   const [accessDenied, setAccessDenied] = useState(false)
@@ -203,27 +174,35 @@ function RoomScreenOwner({
 
   // Composer state
   const [input, setInput] = useState('')
-  const [imageBase64, setImageBase64] = useState<string | null>(null)
-  const [pendingDocuments, setPendingDocuments] = useState<PendingDocument[]>([])
-  const [attachmentError, setAttachmentError] = useState<string | null>(null)
-  const [mentions, setMentions] = useState<ChatMentionItem[]>([])
-  const [replyContext, setReplyContext] = useState<ComposerReplyContext | null>(null)
-  const [sending, setSending] = useState(false)
+  const attachments = useAttachments(activeWorkspaceId)
+  const [reply, setReply] = useState<ReplyTarget | null>(null)
+  const [held, setHeld] = useState<RoomMessageRecord | null>(null)
+  const openPlans = useOpenPlans()
+  const dictation = useDictation({
+    workspaceId: activeWorkspaceId,
+    onText: useCallback((text: string) => {
+      setInput((current) => current.trim() ? `${current.trimEnd()} ${text}` : text)
+      setTimeout(() => inputRef.current?.focus(), 60)
+    }, []),
+    onPlans: useCallback(() => openPlans(activeWorkspaceId), [activeWorkspaceId, openPlans]),
+  })
 
   // Editing state
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
 
   // Sheet state
-  const [participantsOpen, setParticipantsOpen] = useState(false)
-  const [pinsOpen, setPinsOpen] = useState(false)
-  const [listed, setListed] = useState<ListedRoomMessage[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
+  // The room's own page comes back here to search, or to show a pinned message.
+  const { search: searchRequest, message: linkedMessageId } = useLocalSearchParams<{ search?: string; message?: string }>()
+  const [searchSeen, setSearchSeen] = useState(searchRequest)
+  if (searchRequest !== searchSeen) {
+    setSearchSeen(searchRequest)
+    if (searchRequest) setSearchOpen(true)
+  }
   const [target, setTarget] = useState<TranscriptTarget | null>(null)
-  const [savedOpen, setSavedOpen] = useState(false)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
-  const [muted, setMuted] = useState(false)
 
-  const sessionIdRef = useRef(`mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
+  const [sessionId] = useState(() => `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
   const lastTypingSentAt = useRef(0)
   const inputRef = useRef<TextInput | null>(null)
   const mountedRef = useRef(true)
@@ -247,14 +226,13 @@ function RoomScreenOwner({
         setAccessDenied(value === null)
         setState(current => ({ ...current,
           participants: value?.participants ?? [], currentPrincipalId: value?.currentPrincipalId ?? '',
-          presence: value?.presence ?? [], reactions: groupReactions(value?.reactions ?? []),
+          presence: (value?.presence ?? []).map(row => row.typing && row.typingExpiresAt && row.typingExpiresAt < Date.now() ? { ...row, typing: false } : row),
+          reactions: reactionsByMessage(value?.reactions ?? []),
           pinnedIds: new Set(value?.pins.map(pin => pin.messageId) ?? []),
           savedIds: new Set(value?.saved.map(row => row.messageId) ?? []),
           ...(value === null ? { messages: [], root: null, paging: NO_TRANSCRIPT_PAGING, loading: false } : {}),
         }))
         setFollowing(Boolean(value?.follows.some(row => row.threadRootMessageId === threadRootMessageId)))
-        const me = value?.participants.find(row => row.principalId === value.currentPrincipalId)
-        setMuted(me?.notificationLevel === 'muted')
       })
       const messages = subscribeRoomMessages(conversationId, { threadRootMessageId }, page => {
         if (!active) return
@@ -277,17 +255,6 @@ function RoomScreenOwner({
     }, [nativeReady, activeWorkspaceId, conversationId, threadRootMessageId]),
   )
 
-  // Pinned and saved messages can be anywhere in the history, so the open sheet reads them itself.
-  const openList = pinsOpen ? 'pinned' : savedOpen ? 'saved' : null
-  useFocusEffect(
-    useCallback(() => {
-      if (!openList || !nativeReady || !activeWorkspaceId) return
-      let active = true
-      const stop = subscribeListedMessages(openList, conversationId, (value) => { if (active) setListed(value) })
-      return () => { active = false; stop(); setListed([]) }
-    }, [openList, nativeReady, activeWorkspaceId, conversationId]),
-  )
-
   // Presence heartbeat while the room is open.
   useFocusEffect(
     useCallback(() => {
@@ -295,7 +262,7 @@ function RoomScreenOwner({
       const beat = () =>
         void sendRoomPresence(conversationId, {
           status: 'online',
-          sessionId: sessionIdRef.current,
+          sessionId,
         }).catch(() => undefined)
       beat()
       const interval = setInterval(beat, PRESENCE_HEARTBEAT_MS)
@@ -303,10 +270,10 @@ function RoomScreenOwner({
         clearInterval(interval)
         void sendRoomPresence(conversationId, {
           status: 'away',
-          sessionId: sessionIdRef.current,
+          sessionId,
         }).catch(() => undefined)
       }
-    }, [conversationId, nativeReady, activeWorkspaceId]),
+    }, [conversationId, nativeReady, activeWorkspaceId, sessionId]),
   )
 
   // ── Derived views ──────────────────────────────────────────────────────────
@@ -329,46 +296,26 @@ function RoomScreenOwner({
     const names: string[] = []
     for (const presence of state.presence) {
       if (!presence.typing || presence.principalId === state.currentPrincipalId) continue
-      if (presence.typingExpiresAt && presence.typingExpiresAt < Date.now()) continue
       const participant = participantsById.get(presence.principalId)
       names.push(participant?.displayName?.trim() || 'Someone')
     }
     return names
   }, [state.presence, state.currentPrincipalId, participantsById])
 
-  const messageViews = useMemo(() => {
-    return state.messages.map((message) =>
-      toRoomMessageView({
-        message,
-        currentPrincipalId: state.currentPrincipalId,
-        authorName: resolveAuthor(message, participantsById).name,
-      }),
-    )
-  }, [state.messages, state.currentPrincipalId, participantsById])
-
-  const threadReplyCounts = useMemo(() => {
-    if (isThread) return new Map<string, number>()
-    // Reply counts ride on messages with threadRootMessageId — but mainOnly
-    // filtering drops them. The server stamps replyCount on the root message
-    // record when present; fall back to counting what we have.
-    const counts = new Map<string, number>()
-    for (const message of state.messages) {
-      const record = message as RoomMessageRecord & { replyCount?: number }
-      if (typeof record.replyCount === 'number' && record.replyCount > 0) {
-        counts.set(message.id, record.replyCount)
-      }
-    }
-    return counts
-  }, [state.messages, isThread])
-
-  const rootMessage = useMemo(
-    () => state.root && toRoomMessageView({
-      message: state.root,
-      currentPrincipalId: state.currentPrincipalId,
-      authorName: resolveAuthor(state.root, participantsById).name,
-    }),
-    [state.root, state.currentPrincipalId, participantsById],
-  )
+  const { agents: directory } = useAgentDirectory(nativeReady ? activeWorkspaceId : null)
+  const agentsById = useMemo(() => new Map((directory ?? []).map((agent) => [agent.principalId, agent])), [directory])
+  // One object for each person, so a row draws again only when its own message changes.
+  const authors = useMemo(() => new Map<string, RoomAuthor>(state.participants.map((participant) => [participant.principalId, {
+    name: participant.displayName?.trim() || 'Member',
+    photoUrl: participant.photoUrl,
+    agent: agentsById.get(participant.principalId),
+  }])), [agentsById, state.participants])
+  const messageIds = useMemo(() => state.messages.map((message) => message.id), [state.messages])
+  const replyCounts = useReplyCounts(nativeReady && !isThread ? activeWorkspaceId : null, conversationId, messageIds)
+  const agentActions = useMemo<AgentActions>(() => ({
+    approval: (request, approved) => decideAgentApproval(activeWorkspaceId ?? '', conversationId, user?.id ?? '', request, approved),
+    answer: (request, text) => answerAgentQuestion(activeWorkspaceId ?? '', conversationId, user?.id ?? '', request, text),
+  }), [activeWorkspaceId, conversationId, user?.id])
 
   const displayRecords = state.messages
   const liveIds = useMemo(
@@ -393,77 +340,6 @@ function RoomScreenOwner({
 
   // ── Composer handlers ──────────────────────────────────────────────────────
 
-  const roomMentionProvider = useCallback(
-    async (query: string): Promise<ChatMentionItem[]> => {
-      const needle = query.trim().toLowerCase()
-      return activeParticipants
-        .filter((participant) => participant.principalId !== state.currentPrincipalId)
-        .filter(
-          (participant) =>
-            !needle || participant.displayName.toLowerCase().includes(needle),
-        )
-        .slice(0, 8)
-        .map((participant) => ({
-          type: participant.principalType === 'agent' ? 'agent' : 'person',
-          id: participant.principalId,
-          name: participant.displayName,
-          description: participant.principalType === 'agent' ? 'agent' : 'member',
-        }))
-    },
-    [activeParticipants, state.currentPrincipalId],
-  )
-
-  const handlePickImage = useCallback(async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      base64: true,
-      quality: 0.8,
-    })
-    const asset = result.assets?.[0]
-    if (result.canceled || !asset?.base64) return
-    const mime = asset.mimeType ?? 'image/jpeg'
-    setImageBase64(`data:${mime};base64,${asset.base64}`)
-  }, [])
-
-  const handlePickCamera = useCallback(async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync()
-    if (!permission.granted) return
-    const result = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.8 })
-    const asset = result.assets?.[0]
-    if (result.canceled || !asset?.base64) return
-    const mime = asset.mimeType ?? 'image/jpeg'
-    setImageBase64(`data:${mime};base64,${asset.base64}`)
-  }, [])
-
-  const handlePickFile = useCallback(async () => {
-    setAttachmentError(null)
-    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true })
-    if (result.canceled || !result.assets?.[0]) return
-    const asset = result.assets[0]
-    const clientId = `doc-${Date.now()}`
-    setPendingDocuments((current) => [
-      ...current,
-      { clientId, name: asset.name, fileIds: [], status: 'uploading' },
-    ])
-    try {
-      const uploaded = await uploadDocument(
-        asset.uri,
-        asset.name,
-        asset.mimeType ?? 'application/octet-stream',
-      )
-      setPendingDocuments((current) =>
-        current.map((doc) =>
-          doc.clientId === clientId ? { ...doc, fileIds: uploaded.ids, status: 'ready' } : doc,
-        ),
-      )
-    } catch {
-      setPendingDocuments((current) =>
-        current.map((doc) => (doc.clientId === clientId ? { ...doc, status: 'error' } : doc)),
-      )
-      setAttachmentError('Document upload failed.')
-    }
-  }, [])
-
   const handleInputChange = useCallback(
     (value: string) => {
       setInput(value)
@@ -473,158 +349,88 @@ function RoomScreenOwner({
         void sendRoomPresence(conversationId, {
           status: 'online',
           typing: Boolean(value.trim()),
-          sessionId: sessionIdRef.current,
+          sessionId,
         }).catch(() => undefined)
       }
     },
-    [conversationId],
+    [conversationId, sessionId],
   )
 
+  const setItems = attachments.setItems
   const resetComposer = useCallback(() => {
     setInput('')
-    setImageBase64(null)
-    setPendingDocuments([])
-    setAttachmentError(null)
-    setMentions([])
-    setReplyContext(null)
+    setItems([])
+    setReply(null)
     setEditingMessageId(null)
-  }, [])
+  }, [setItems])
+  /** What each message on its way holds, so trying again sends exactly the same thing. */
+  const outgoing = useRef(new Map<string, OutgoingMessage>())
+  const deliver = useCallback(async (record: RoomMessageRecord) => {
+    const nonce = record.clientNonce!
+    const message = outgoing.current.get(nonce)
+    if (!message) return
+    const mark = (delivery: RoomMessageRecord['delivery']) => setState((current) => ({
+      ...current,
+      messages: current.messages.map((item) => item.clientNonce === nonce ? { ...item, delivery } : item),
+    }))
+    mark('sending')
+    try {
+      await sendRoomMessage({
+        ...message,
+        conversationId,
+        turnId: record.turnId!,
+        clientNonce: nonce,
+        mentionedPrincipalIds: resolveMentionTargets(message.content, activeParticipants),
+        memoryEnabled: true,
+        threadRootMessageId,
+      })
+      outgoing.current.delete(nonce)
+      mark(undefined)
+    } catch {
+      mark('failed')
+    }
+  }, [activeParticipants, conversationId, threadRootMessageId])
 
   const handleSend = useCallback(async () => {
     const text = input.trim()
-    const readyDocs = pendingDocuments.filter((doc) => doc.status === 'ready')
-    if (pendingDocuments.some((doc) => doc.status === 'uploading')) {
-      setAttachmentError('Attachments are still uploading.')
-      return
-    }
-    if (!text && !imageBase64 && readyDocs.length === 0) return
-
-    // Edit-in-place: the composer doubles as the edit field like on web.
     if (editingMessageId) {
+      // The composer doubles as the edit field, as on the web.
+      if (!text) return
       const targetId = editingMessageId
       resetComposer()
       try {
         await editRoomMessage(conversationId, targetId, text)
       } catch {
+        setEditingMessageId(targetId)
+        setInput(text)
         Alert.alert('Could not edit the message', 'Try again in a moment.')
       }
       return
     }
-
-    const turnId = `human_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+    const message = outgoingMessage(input, attachments.items, reply)
+    if (!message.content && !message.parts?.length) return
     const clientNonce = `nonce-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-    const documentMarker = readyDocs.length
-      ? `${text ? '\n\n' : ''}[Indexed documents: ${readyDocs.map((doc) => doc.name).join(', ')}]`
-      : ''
-    const content = `${text}${documentMarker}`
-    const parts: Array<Record<string, unknown>> = []
-    if (text) parts.push({ type: 'text', text })
-    if (imageBase64) {
-      parts.push({ type: 'file', url: imageBase64, mediaType: 'image/jpeg', fileName: 'photo.jpg' })
-    }
-
-    const mentionedPrincipalIds = [
-      ...resolveMentionTargets(text, activeParticipants),
-      ...mentions
-        .filter((mention) => mention.type === 'person' || mention.type === 'agent')
-        .map((mention) => mention.id),
-    ]
-
-    const optimistic: RoomMessageRecord = {
+    const record: RoomMessageRecord = {
       id: `${LOCAL_MESSAGE_ID}${clientNonce}`,
-      turnId,
+      turnId: `human_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
       authorKind: 'human',
       authorPrincipalId: state.currentPrincipalId,
-      content,
-      parts: parts as RoomMessageRecord['parts'],
-      createdAt: Date.now(),
+      content: message.content,
+      parts: message.parts as RoomMessageRecord['parts'],
+      createdAt: Math.max(Date.now(), (state.messages.at(-1)?.createdAt ?? 0) + 1),
       clientNonce,
       delivery: 'sending',
       threadRootMessageId,
+      replyToTurnId: message.replyToTurnId,
+      replySnippet: message.replySnippet,
+      attachedFileIds: message.includedItems?.map((item) => item.id),
     }
-    setState((current) => ({
-      ...current,
-      messages: [...current.messages, optimistic],
-    }))
+    outgoing.current.set(clientNonce, message)
+    setState((current) => ({ ...current, messages: [...current.messages, record] }))
     setSentCount((count) => count + 1)
     resetComposer()
-    setSending(true)
-    try {
-      await sendRoomMessage({
-        conversationId,
-        turnId,
-        content,
-        clientNonce,
-        mentionedPrincipalIds: [...new Set(mentionedPrincipalIds)],
-        memoryEnabled: true,
-        threadRootMessageId,
-        parts,
-        attachmentNames: readyDocs.map((doc) => doc.name),
-        ...(replyContext?.replyToTurnId
-          ? { replyToTurnId: replyContext.replyToTurnId, replySnippet: replyContext.snippet }
-          : {}),
-      })
-      setState((current) => ({
-        ...current,
-        messages: current.messages.map((message) =>
-          message.clientNonce === clientNonce ? { ...message, delivery: undefined } : message,
-        ),
-      }))
-    } catch {
-      setState((current) => ({
-        ...current,
-        messages: current.messages.map((message) =>
-          message.clientNonce === clientNonce ? { ...message, delivery: 'failed' } : message,
-        ),
-      }))
-    } finally {
-      setSending(false)
-    }
-  }, [
-    input,
-    pendingDocuments,
-    imageBase64,
-    editingMessageId,
-    conversationId,
-    activeParticipants,
-    mentions,
-    threadRootMessageId,
-    state.currentPrincipalId,
-    replyContext,
-    resetComposer,
-  ])
-
-  const handleRetryMessage = useCallback(
-    (view: RoomMessageView) => {
-      const record = state.messages.find((message) => message.id === view.id)
-      if (!record) return
-      setState((current) => ({
-        ...current,
-        messages: current.messages.map((message) =>
-          message.id === view.id ? { ...message, delivery: 'sending' } : message,
-        ),
-      }))
-      void sendRoomMessage({
-        conversationId,
-        turnId: record.turnId ?? view.id,
-        content: record.content,
-        clientNonce: record.clientNonce ?? view.id,
-        mentionedPrincipalIds: resolveMentionTargets(record.content, activeParticipants),
-        memoryEnabled: true,
-        threadRootMessageId,
-        parts: record.parts as Array<Record<string, unknown>> | undefined,
-      })
-        .catch(() => {
-          setState((current) => ({
-            ...current,
-            messages: current.messages.map((message) =>
-              message.id === view.id ? { ...message, delivery: 'failed' } : message,
-            ),
-          }))
-        })
-    },
-    [state.messages, conversationId, activeParticipants, threadRootMessageId],
-  )
+    await deliver(record)
+  }, [attachments.items, conversationId, deliver, editingMessageId, input, reply, resetComposer, state.currentPrincipalId, state.messages, threadRootMessageId])
 
   // ── Message actions ────────────────────────────────────────────────────────
 
@@ -636,7 +442,7 @@ function RoomScreenOwner({
       void setRoomReaction(conversationId, messageId, emoji, enabled)
         .then((reactions) => {
           if (!mountedRef.current) return
-          setState((prev) => ({ ...prev, reactions: groupReactions(reactions) }))
+          setState((prev) => ({ ...prev, reactions: reactionsByMessage(reactions) }))
         })
         .catch(() => undefined)
       hapticImpact()
@@ -692,14 +498,14 @@ function RoomScreenOwner({
   )
 
   const handleReportMessage = useCallback(
-    (view: RoomMessageView) => {
+    (message: RoomMessageRecord) => {
       setConfirmation({
         title: 'Report this message?',
         message: 'Workspace admins will review it.',
         label: 'Report message',
         destructive: true,
         run: () => {
-          void reportRoomMessage(conversationId, { messageId: view.id, reason: 'inappropriate' })
+          void reportRoomMessage(conversationId, { messageId: message.id, reason: 'inappropriate' })
             .then(() => hapticNotify())
             .catch(() => Alert.alert('Could not report the message', 'Try again in a moment.'))
         },
@@ -708,24 +514,23 @@ function RoomScreenOwner({
     [conversationId],
   )
 
-  const handleStartEdit = useCallback(
-    (view: RoomMessageView) => {
-      if (!COLLABORATION_NATIVE_READY) return
-      setEditingMessageId(view.id)
-      setInput(view.text)
-      inputRef.current?.focus()
-    },
-    [],
-  )
-
-  const handleQuoteReply = useCallback((view: RoomMessageView) => {
-    setReplyContext({
-      snippet: view.text.slice(0, 140),
-      bodyForModel: view.text,
-      replyToTurnId: view.id,
+  const focusComposer = () => { setTimeout(() => inputRef.current?.focus(), 320) }
+  const startEdit = (message: RoomMessageRecord) => {
+    setReply(null)
+    setItems([])
+    setEditingMessageId(message.id)
+    setInput(messageText(message))
+    focusComposer()
+  }
+  const startReply = (message: RoomMessageRecord) => {
+    setEditingMessageId(null)
+    setReply({
+      turnId: message.turnId ?? message.id,
+      snippet: messageText(message).replace(/\s+/g, ' ').slice(0, 140) || 'Photo',
+      author: isOwnRoomMessage(message, state.currentPrincipalId) ? 'yourself' : authorName(message, participantsById),
     })
-    inputRef.current?.focus()
-  }, [])
+    focusComposer()
+  }
 
   const openThread = useCallback(
     (messageId: string) => {
@@ -755,11 +560,13 @@ function RoomScreenOwner({
     }
   }, [conversationId, conversationType, router, threadRootMessageId])
   const openedMessageId = useRef<string | null>(null)
+  const wantedMessageId = openMessageId ?? linkedMessageId
   useEffect(() => {
-    if (!openMessageId || state.loading || openedMessageId.current === openMessageId) return
-    openedMessageId.current = openMessageId
-    void openMessage(openMessageId)
-  }, [openMessage, openMessageId, state.loading])
+    if (!wantedMessageId || state.loading || openedMessageId.current === wantedMessageId) return
+    openedMessageId.current = wantedMessageId
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Opens a linked message once; state changes only after the server answers.
+    void openMessage(wantedMessageId)
+  }, [openMessage, wantedMessageId, state.loading])
   const search = useMemo(() => roomSearch(activeWorkspaceId ?? '', conversationId), [activeWorkspaceId, conversationId])
   const searchAuthor = useCallback((match: ThreadSearchMatch) => match.authorName
     ?? (match.authorPrincipalId === state.currentPrincipalId ? 'You'
@@ -775,26 +582,6 @@ function RoomScreenOwner({
     })
   }, [conversationId, threadRootMessageId, following])
 
-  // ── Participant actions ────────────────────────────────────────────────────
-
-  const handleRemoveParticipant = useCallback(
-    (principalId: string) => {
-      void removeRoomParticipant(conversationId, principalId)
-        .catch(() => Alert.alert('Could not remove the member', 'Try again in a moment.'))
-    },
-    [conversationId],
-  )
-
-  const handleToggleMute = useCallback(() => {
-    const next = !muted
-    setMuted(next)
-    void updateRoomParticipantState(conversationId, {
-      notificationLevel: next ? 'muted' : 'all',
-    }).catch(() => {
-      setMuted(!next)
-    })
-  }, [conversationId, muted])
-
   // ── Render ─────────────────────────────────────────────────────────────────
 
   if (accessDenied) return <FeatureGate title="Room unavailable" description="You no longer have access to this conversation." />
@@ -809,112 +596,111 @@ function RoomScreenOwner({
     return <FeatureGate title="Direct messages are turned off" />
   }
 
-  const myParticipant = participantsById.get(state.currentPrincipalId)
-  const canManageParticipants =
-    conversationType === 'channel' || activeParticipants.length > 2 || myParticipant?.role === 'moderator'
-  const roomLabel = conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : 'this conversation'
-  const listedRows = (list: 'pinned' | 'saved', ids: ReadonlySet<string>) => openList !== list ? [] : listed
-    .filter(({ messageId }) => ids.has(messageId))
-    .map(({ messageId, authorPrincipalId, preview }) => ({
-      id: messageId,
-      author: participantsById.get(authorPrincipalId ?? '')?.displayName?.trim() || 'Member',
-      text: preview || 'Attachment',
-    }))
-  const pinnedRows = listedRows('pinned', state.pinnedIds)
-  const savedRows = listedRows('saved', state.savedIds)
-
+  const group = conversationType === 'channel' || activeParticipants.length > 2
+  const others = activeParticipants.filter((participant) => participant.principalId !== state.currentPrincipalId)
+  const sameRun = (before: RoomMessageRecord | undefined, after: RoomMessageRecord | undefined) => Boolean(before && after
+    && !before.deletedAt && !after.deletedAt && before.authorKind === after.authorKind
+    && before.authorPrincipalId === after.authorPrincipalId && before.importedAuthorName === after.importedAuthorName
+    && before.id !== state.paging.gapAfterId && !startsNewStretch(before.createdAt, after.createdAt))
+  const showTurn = (turnId: string) => {
+    const found = displayRecords.find((message) => message.turnId === turnId || message.id === turnId)
+    if (found) setTarget({ id: found.id })
+  }
+  const messageItem = (message: RoomMessageRecord, place: { first: boolean; last: boolean }) => (
+    <RoomMessageItem
+      message={message}
+      mine={Boolean(message.delivery) || isOwnRoomMessage(message, state.currentPrincipalId)}
+      author={(message.importedAuthorName ? undefined : authors.get(message.authorPrincipalId ?? '')) ?? { name: authorName(message, participantsById) }}
+      group={group}
+      first={place.first}
+      last={place.last}
+      reactions={state.reactions[message.id]}
+      replyCount={replyCounts.get(message.id)}
+      pinned={state.pinnedIds.has(message.id)}
+      userId={user?.id ?? ''}
+      workspaceId={activeWorkspaceId}
+      actions={agentActions}
+      foldWork={uiSettings.collapseAgentWork !== false}
+      reducedMotion={reducedMotion}
+      onHold={setHeld}
+      onToggleReaction={handleToggleReaction}
+      onOpenThread={openThread}
+      onRetry={(item) => void deliver(item)}
+      onShowTurn={showTurn}
+      theme={theme}
+      dark={isDark}
+    />
+  )
   const renderRow = (item: RoomMessageRecord, index: number) => {
-    const view = messageViews[index]
-    if (!view) return null
-    const above = index > 0 ? displayRecords[index - 1] : undefined
-    const previous = above?.id === state.paging.gapAfterId ? undefined : above
-    const grouped = isGroupedWithPrevious(previous, item)
-    const showDaySeparator = !previous || !isSameDay(previous.createdAt, item.createdAt)
+    const previous = displayRecords[index - 1]
+    const together = sameRun(previous, item)
+    const stretch = startsNewStretch(previous?.createdAt, item.createdAt)
     return (
-      <View>
-        {showDaySeparator ? (
-          <View style={styles.daySeparator}>
-            <View style={[styles.dayLine, { backgroundColor: theme.border }]} />
-            <Text style={[styles.dayLabel, { color: theme.textSecondary }]}>
-              {dayLabel(item.createdAt)}
-            </Text>
-            <View style={[styles.dayLine, { backgroundColor: theme.border }]} />
-          </View>
-        ) : null}
-        {withMenu(
-          view,
-          <RoomMessageItem
-            view={view}
-            theme={theme}
-            channel={conversationType === 'channel'}
-            grouped={grouped}
-            reactions={state.reactions[item.id]}
-            replyCount={threadReplyCounts.get(item.id) ?? 0}
-            pinned={state.pinnedIds.has(item.id)}
-            saved={state.savedIds.has(item.id)}
-            onToggleReaction={(emoji) => handleToggleReaction(item.id, emoji)}
-            onOpenThread={() => openThread(item.id)}
-          />,
-        )}
+      <View style={{ paddingTop: stretch ? 0 : together ? 4 : 14 }}>
+        {stretch ? <TimeLine label={chatTimeLabel(item.createdAt)} theme={theme} /> : null}
+        {messageItem(item, { first: !together, last: !sameRun(item, displayRecords[index + 1]) })}
       </View>
     )
   }
 
-  const handleMessageAction = (message: RoomMessageView, action: RoomAction) => {
-    if (action === 'thread') { if (isThread) inputRef.current?.focus(); else openThread(message.id) }
-    else if (action === 'reply') handleQuoteReply(message)
+  const runAction = (message: RoomMessageRecord, action: RoomAction) => {
+    if (action === 'thread') openThread(message.id)
+    else if (action === 'reply') startReply(message)
     else if (action === 'pin') handleTogglePin(message.id)
     else if (action === 'save') handleToggleSaved(message.id)
-    else if (action === 'copy') void Clipboard.setStringAsync(message.text)
-    else if (action === 'retry') handleRetryMessage(message)
-    else if (action === 'edit' && message.mine) handleStartEdit(message)
-    else if (action === 'delete' && message.mine) handleDeleteMessage(message.id)
-    else if (action === 'report' && !message.mine) handleReportMessage(message)
+    else if (action === 'copy') void Clipboard.setStringAsync(messageText(message))
+    // iOS shows the share sheet, or an alert, only once the message sheet has left.
+    else if (action === 'share') setTimeout(() => void Share.share({ message: messageText(message) }).catch(() => undefined), 350)
+    else if (action === 'retry') void deliver(message)
+    else if (action === 'edit') startEdit(message)
+    else if (action === 'delete') setTimeout(() => handleDeleteMessage(message.id), 350)
+    else if (action === 'report') setTimeout(() => handleReportMessage(message), 350)
+    else if (action === 'unread') {
+      void updateRoomParticipantState(conversationId, { markUnread: true }).catch(() => undefined)
+      router.back()
+    }
   }
-  const withMenu = (view: RoomMessageView, item: React.ReactElement) => (
-    <RoomMessageMenu
-      mine={view.mine}
-      deleted={Boolean(view.deletedAt)}
-      failed={view.delivery === 'failed'}
-      pinned={state.pinnedIds.has(view.id)}
-      saved={state.savedIds.has(view.id)}
-      onReact={(emoji) => handleToggleReaction(view.id, emoji)}
-      onAction={(action) => handleMessageAction(view, action)}
-    >
-      {item}
-    </RoomMessageMenu>
-  )
+  const heldMine = Boolean(held && (held.delivery || isOwnRoomMessage(held, state.currentPrincipalId)))
+  const mentionQuery = editingMessageId ? null : trailingMention(input)
+  const mentionRows = mentionQuery === null ? [] : others
+    .filter((participant) => participant.displayName.toLowerCase().includes(mentionQuery.toLowerCase()))
+    .slice(0, 6)
+    .map((participant) => {
+      const agent = agentsById.get(participant.principalId)
+      return {
+        id: participant.principalId,
+        name: participant.displayName,
+        detail: participant.principalType === 'agent' ? 'Agent' : onlinePrincipalIds.has(participant.principalId) ? 'Online' : 'Member',
+        avatar: agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={26} />
+          : <MemberAvatar name={participant.displayName} photoUrl={participant.photoUrl} size={26} />,
+        onPick: () => setInput((current) => insertMention(current, participant.displayName)),
+      }
+    })
+  const title = isThread ? 'Thread' : conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : state.title || 'Direct message'
+  const peer = !isThread && conversationType === 'dm' && others.length === 1 ? others[0]! : null
+  const peerAgent = peer ? agentsById.get(peer.principalId) : undefined
+  const openPage = () => {
+    if (peerAgent) router.push({ pathname: '/agent/[id]', params: { id: peerAgent.id } })
+    else router.push({ pathname: '/room/[id]', params: { id: conversationId, type: conversationType, title: state.title } })
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
-      <ChatHeader theme={theme} subtitle={headerSubtitle} title={isThread ? 'Thread' : conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : state.title || 'Direct message'} topInset={insets.top} onDrawer={openDrawer} onBack={isThread ? () => router.back() : undefined} menu={[
-          isThread ? (
-            <Stack.Toolbar.MenuAction key="follow" icon={following ? 'bell.fill' : 'bell'} isOn={following} onPress={handleToggleFollow}>
-              Follow thread
-            </Stack.Toolbar.MenuAction>
-          ) : null,
-          isThread ? null : (
-            <Stack.Toolbar.MenuAction key="search" icon="magnifyingglass" onPress={() => setSearchOpen(true)}>
-              Search in thread
-            </Stack.Toolbar.MenuAction>
-          ),
-          <Stack.Toolbar.Menu key="panels" inline title="">
-            <Stack.Toolbar.MenuAction icon="person.2" subtitle={`${activeParticipants.length} member${activeParticipants.length === 1 ? '' : 's'}`} onPress={() => setParticipantsOpen(true)}>
-              Members
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="pin" subtitle={state.pinnedIds.size > 0 ? `${state.pinnedIds.size} pinned` : undefined} onPress={() => setPinsOpen(true)}>
-              Pinned messages
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="bookmark" subtitle={state.savedIds.size > 0 ? `${state.savedIds.size} saved` : undefined} onPress={() => setSavedOpen(true)}>
-              Saved messages
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>,
-          <Stack.Toolbar.Menu key="notify" inline title="">
-            <Stack.Toolbar.MenuAction icon={muted ? 'bell.slash.fill' : 'bell.slash'} isOn={muted} onPress={handleToggleMute}>
-              Mute notifications
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>,
-        ]} />
+      <ConversationHeader
+        title={title}
+        subtitle={isThread ? undefined : headerSubtitle}
+        avatar={peerAgent ? <AgentAvatar agent={peerAgent} dark={isDark} foreground={theme.foreground} size={30} />
+          : peer ? <MemberAvatar name={peer.displayName} photoUrl={peer.photoUrl} size={30} /> : undefined}
+        onPressTitle={isThread ? undefined : openPage}
+      >
+        {isThread ? (
+          <Stack.Toolbar.Button
+            icon={following ? 'bell.fill' : 'bell'}
+            accessibilityLabel={following ? 'Stop following this thread' : 'Follow this thread'}
+            onPress={handleToggleFollow}
+          />
+        ) : null}
+      </ConversationHeader>
 
       <KeyboardAvoidingView
         style={styles.body}
@@ -925,17 +711,15 @@ function RoomScreenOwner({
         <View style={styles.transcriptRegion}>
           {state.loading && state.messages.length === 0 ? (
             <TranscriptSkeleton />
-          ) : displayRecords.length === 0 ? (
-            <EmptyState
-              theme={theme}
-              icon={conversationType === 'channel' ? 'hash' : 'message-circle'}
-              title={isThread ? 'No replies yet' : 'No messages yet'}
-              description={
-                isThread
-                  ? 'Start the thread below.'
-                  : 'Send the first message to get things going.'
-              }
-            />
+          ) : displayRecords.length === 0 && !state.root ? (
+            <View style={styles.empty}>
+              <T style={{ color: theme.foreground, fontSize: 24, fontFamily: 'GeistMedium', letterSpacing: -0.5, textAlign: 'center' }}>
+                {isThread ? 'No replies yet' : title}
+              </T>
+              <T style={{ color: theme.muted, fontSize: 16, lineHeight: 23, textAlign: 'center' }}>
+                {isThread ? 'Write the first one below.' : 'Say hello to get things started.'}
+              </T>
+            </View>
           ) : (
             <TranscriptList
               rows={displayRecords}
@@ -948,152 +732,52 @@ function RoomScreenOwner({
               target={target}
               keepMounted={liveIds}
               contentContainerStyle={styles.listContent}
-              header={isThread && rootMessage ? (
-                <View style={[styles.rootMessageWrap, { borderBottomColor: theme.border }]}>
-                  {withMenu(
-                    rootMessage,
-                    <RoomMessageItem
-                      channel={conversationType === 'channel'}
-                      view={rootMessage}
-                      theme={theme}
-                      reactions={state.reactions[rootMessage.id]}
-                      pinned={state.pinnedIds.has(rootMessage.id)}
-                      saved={state.savedIds.has(rootMessage.id)}
-                      onToggleReaction={(emoji) => handleToggleReaction(rootMessage.id, emoji)}
-                    />,
-                  )}
-                  <View style={styles.threadHeaderRow}>
-                    <Text style={[styles.threadHeaderText, { color: theme.textSecondary }]}>
-                      Thread
-                    </Text>
-                  </View>
+              header={isThread && state.root ? (
+                <View style={{ paddingTop: 14, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.border }}>
+                  {messageItem(state.root, { first: true, last: true })}
                 </View>
               ) : null}
             />
           )}
         </View>
 
-        <View
-          style={[
-            styles.composerWrap,
-            {
-              paddingBottom: getComposerBottomInset(
-                keyboardVisible,
-                insets.bottom,
-                spacing.sm,
-                spacing.sm,
-              ),
-            },
-          ]}
-        >
-          {editingMessageId ? (
-            <View style={[styles.editingBar, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
-              <Feather name="edit-2" size={13} color={theme.textSecondary} />
-              <Text style={[styles.editingBarText, { color: theme.textSecondary }]}>Editing message</Text>
-              <TouchableOpacity onPress={resetComposer} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Feather name="x" size={15} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-          ) : null}
-          <Composer
-            theme={theme}
-            inputValue={input}
-            onChangeInput={handleInputChange}
+        <View style={{ paddingBottom: getComposerBottomInset(keyboardVisible, insets.bottom, 0, 0) }}>
+          <MentionList rows={mentionRows} theme={theme} />
+          <MessageCapsule
+            value={input}
+            onChangeText={handleInputChange}
+            placeholder={isThread ? 'Reply' : conversationType === 'channel' ? channelComposerPlaceholder(state.title) : peer ? `Message ${peer.displayName}` : 'Message'}
             onSend={() => void handleSend()}
-            onStop={() => undefined}
-            isSending={sending}
-            placeholder={
-              isThread
-                ? 'Reply in thread'
-                : conversationType === 'channel'
-                    ? channelComposerPlaceholder(state.title)
-                  : 'Message'
-            }
-            imageBase64={imageBase64}
-            onClearImage={() => setImageBase64(null)}
-            pendingDocuments={pendingDocuments}
-            onRemoveDocument={(clientId) =>
-              setPendingDocuments((current) => current.filter((doc) => doc.clientId !== clientId))
-            }
-            attachmentError={attachmentError}
-            onPickImage={() => void handlePickImage()}
-            onPickCamera={() => void handlePickCamera()}
-            onPickFile={() => void handlePickFile()}
-            mentions={mentions}
-            onAddMention={(item) => setMentions((current) => [...current, item])}
-            onRemoveMention={(item) =>
-              setMentions((current) =>
-                current.filter((mention) => !(mention.id === item.id && mention.type === item.type)),
-              )
-            }
-            capabilities={null}
-            selectedToolIds={[]}
-            onToggleTool={() => undefined}
-            memoryEnabled
-            onToggleMemory={() => undefined}
-            requestMode="chat"
-            onChangeRequestMode={() => undefined}
-            imageModels={[]}
-            videoModels={[]}
-            generationKind={null}
-            selectedImageModelId={null}
-            selectedVideoModelId={null}
-            onSelectGeneration={() => undefined}
-            replyContext={replyContext}
-            onClearReply={() => setReplyContext(null)}
+            attachments={editingMessageId ? undefined : attachments}
+            dictation={dictation}
+            reply={editingMessageId ? { label: 'Editing your message', text: 'Send to save it' }
+              : reply ? { label: reply.author ? `Replying to ${reply.author}` : 'Replying', text: reply.snippet } : null}
+            onClearReply={() => { if (editingMessageId) resetComposer(); else setReply(null) }}
             inputRef={inputRef}
-            mentionProvider={roomMentionProvider}
-            mentionInsertStyle="text"
-            showToolsButton={false}
           />
         </View>
       </KeyboardAvoidingView>
 
-      <RoomMembersSheet
-        open={participantsOpen}
-        onClose={() => setParticipantsOpen(false)}
-        roomLabel={roomLabel}
-        members={activeParticipants.map((participant) => {
-          const isSelf = participant.principalId === state.currentPrincipalId
-          const typing = state.presence.some((presence) => presence.principalId === participant.principalId && presence.typing)
-          return {
-            id: participant.principalId,
-            name: `${participant.displayName}${isSelf ? ' (you)' : ''}`,
-            status: typing ? 'Typing…' : onlinePrincipalIds.has(participant.principalId) ? 'Online' : participant.principalType === 'agent' ? 'Agent' : 'Offline',
-            moderator: participant.role === 'moderator',
-            removable: !isSelf && canManageParticipants,
-          }
-        })}
-        onAdd={canManageParticipants ? () => {
-          setParticipantsOpen(false)
-          router.push({ pathname: '/new-message', params: { add: conversationId, type: conversationType, exclude: activeParticipants.map((participant) => participant.principalId).join(',') } })
-        } : undefined}
-        onRemove={handleRemoveParticipant}
+      <RoomMessageSheet
+        visible={Boolean(held)}
+        onClose={() => setHeld(null)}
+        onReact={held && !held.delivery ? (emoji) => handleToggleReaction(held.id, emoji) : undefined}
+        about={held ? {
+          mine: heldMine,
+          failed: held.delivery === 'failed',
+          inThread: isThread,
+          pinned: state.pinnedIds.has(held.id),
+          saved: state.savedIds.has(held.id),
+          hasText: Boolean(messageText(held)),
+        } : null}
+        onAction={(action) => { if (held) runAction(held, action) }}
       />
-
-
       <ThreadSearchSheet
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         search={search}
         authorOf={searchAuthor}
         onOpenResult={(id) => void openMessage(id)}
-      />
-      <RoomMessagesSheet
-        kind="pinned"
-        open={pinsOpen}
-        onClose={() => setPinsOpen(false)}
-        messages={pinnedRows}
-        onRemove={handleTogglePin}
-        onCopy={(text) => void Clipboard.setStringAsync(text)}
-      />
-      <RoomMessagesSheet
-        kind="saved"
-        open={savedOpen}
-        onClose={() => setSavedOpen(false)}
-        messages={savedRows}
-        onRemove={handleToggleSaved}
-        onCopy={(text) => void Clipboard.setStringAsync(text)}
       />
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
     </View>
@@ -1104,62 +788,14 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   body: { flex: 1, minHeight: 0 },
   transcriptRegion: { flex: 1, minHeight: 0 },
-  loadingWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  listContent: {
-    paddingBottom: spacing.sm,
-  },
-  daySeparator: {
-    minHeight: 44,
-    flexShrink: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  dayLine: {
-    flex: 1,
-    height: StyleSheet.hairlineWidth,
-  },
-  dayLabel: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontWeight: '600',
-  },
-  rootMessageWrap: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingBottom: spacing.sm,
-  },
-  threadHeaderRow: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-  },
-  threadHeaderText: {
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  composerWrap: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-  },
-  editingBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginBottom: 6,
-  },
-  editingBarText: {
-    flex: 1,
-    fontSize: 12,
-  },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 40 },
+  listContent: { paddingHorizontal: 14, paddingBottom: 10 },
 })
+
+/** The hold sheet for a room message: only what can be done with this one. */
+function RoomMessageSheet({ about, onAction, ...sheet }: Omit<React.ComponentProps<typeof MessageSheet>, 'groups'> & {
+  about: Omit<Parameters<typeof roomMessageActions>[0], 'run'> | null
+  onAction: Parameters<typeof roomMessageActions>[0]['run']
+}) {
+  return <MessageSheet {...sheet} groups={about ? roomMessageActions({ ...about, run: onAction }) : []} />
+}

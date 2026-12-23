@@ -4,19 +4,17 @@ import { Link, Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Button,
   DatePicker,
-  Form,
   HStack,
   Host,
   Image as Symbol,
   Menu,
   Picker,
-  RNHostView,
-  Section,
   Spacer,
   Text,
   TextField,
   Toggle,
 } from '@expo/ui/swift-ui'
+import { AppForm, Section } from '../ui/AppForm'
 import {
   datePickerStyle,
   foregroundStyle,
@@ -24,7 +22,6 @@ import {
   menuActionDismissBehavior,
   pickerStyle,
   tag,
-  tint,
 } from '@expo/ui/swift-ui/modifiers'
 import type { MoveWorkItemRequest, WorkItem, WorkPerson, WorkStatus } from '@overlay/app-core'
 import { taskSpan } from '../../../../src/shared/work/dates'
@@ -124,6 +121,16 @@ export function WorkStatusPicker({ value, onChange }: { value: WorkStatus; onCha
   )
 }
 
+export function WorkPriorityPicker({ value, onChange }: { value: 1 | 2 | 3; onChange: (priority: 1 | 2 | 3) => void }) {
+  return (
+    <Picker label="Priority" selection={value} onSelectionChange={(next: number) => onChange(next as 1 | 2 | 3)} modifiers={[pickerStyle('menu')]}>
+      <Text modifiers={[tag(3)]}>High</Text>
+      <Text modifiers={[tag(2)]}>Medium</Text>
+      <Text modifiers={[tag(1)]}>Low</Text>
+    </Picker>
+  )
+}
+
 /** "Depends on" row: a menu that stays open while you tick tasks. */
 export function WorkDependsOnMenu({
   choices,
@@ -188,7 +195,7 @@ function FormShell({
         />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
-        <Form modifiers={[tint(theme.foreground as string)]}>{children}</Form>
+        <AppForm>{children}</AppForm>
       </Host>
     </>
   )
@@ -296,14 +303,10 @@ function NewTaskForm({
       >
         <WorkAssigneePicker people={people} value={assignee} onChange={setAssignee} />
         <Picker label="Status" selection={status} onSelectionChange={(value: 'todo' | 'backlog') => setStatus(value)} modifiers={[pickerStyle('menu')]}>
-          <Text modifiers={[tag('todo')]}>To do</Text>
+          <Text modifiers={[tag('todo')]}>{WORK_STATUS_LABELS.todo}</Text>
           <Text modifiers={[tag('backlog')]}>Backlog</Text>
         </Picker>
-        <Picker label="Priority" selection={priority} onSelectionChange={(value: number) => setPriority(value as 1 | 2 | 3)} modifiers={[pickerStyle('menu')]}>
-          <Text modifiers={[tag(3)]}>High</Text>
-          <Text modifiers={[tag(2)]}>Medium</Text>
-          <Text modifiers={[tag(1)]}>Low</Text>
-        </Picker>
+        <WorkPriorityPicker value={priority} onChange={setPriority} />
       </Section>
       <Section title="Schedule">
         <WorkDateRows start={dates.startDate} due={dates.dueDate} onChange={setDates} />

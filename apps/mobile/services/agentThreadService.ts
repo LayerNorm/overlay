@@ -5,6 +5,7 @@ import { getRequestWorkspaceId } from './appApi'
 import type { NativeAgentApproval } from '../../../src/shared/agents/native-agent-approval'
 import type { NativeAgentInput } from '../../../src/shared/agents/native-agent-input'
 import type { RoomMessageRecord } from '../lib/roomMessages'
+import type { OutgoingMessage } from '../lib/outgoingMessage'
 import { transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
 import { openRoomMessage, type OpenedMessage } from './openRoomMessage'
 import { watchMessageWindow, type MessageWindowHandle } from './messageWindow'
@@ -202,15 +203,16 @@ function currentWorkspace(workspaceId: string) {
 export async function sendAgentMessage(
   workspaceId: string,
   conversationId: string,
-  content: string,
+  message: OutgoingMessage,
   nonce: string,
   mentionedPrincipalIds: readonly string[] = [],
 ) {
-  if (!content.trim()) throw new Error('Write a message first.')
+  if (!message.content.trim() && !message.parts?.length) throw new Error('Write a message first.')
   const result = await mobileOverlayAppClient.conversations.addMessage(
     {
       conversationId,
-      content: content.trim(),
+      ...message,
+      content: message.content.trim(),
       turnId: nonce,
       clientNonce: nonce,
       role: 'user',
