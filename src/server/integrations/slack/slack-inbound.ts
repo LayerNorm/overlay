@@ -48,7 +48,7 @@ export type SlackInbound = {
 export type SlackAgentRole = 'workspace_chief' | 'personal_chief'
 
 export type SlackOrigin = {
-  platform: 'slack'; teamId: string; channelId: string; threadTs: string; kind: 'channel' | 'dm'; channelName?: string
+  platform: 'slack' | 'teams'; permalink?: string; teamId: string; channelId: string; threadTs: string; kind: 'channel' | 'dm'; channelName?: string
 }
 
 export type SlackAdmission =
@@ -192,7 +192,7 @@ export async function startSlackRequest(args: {
       teamId: args.origin.teamId, channelId: args.origin.channelId, threadTs: args.origin.threadTs, kind: args.origin.kind,
       slackUserId: args.slackUserId, workspaceId: args.workspaceId, userId: args.userId,
       conversationId: thread.conversationId, turnId, threadUrl,
-      offerPrivate: args.agentRole === 'workspace_chief' && args.origin.kind === 'channel',
+      offerPrivate: args.origin.platform === 'slack' && args.agentRole === 'workspace_chief' && args.origin.kind === 'channel',
     })
     return { conversationId: thread.conversationId, turnId }
   } catch (error) {

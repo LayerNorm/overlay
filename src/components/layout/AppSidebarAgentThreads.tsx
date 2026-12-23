@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { Archive, CloudOff, Laptop, Workflow } from '@overlay/ui/icons'
+import { Archive, CloudOff, Laptop, MessageSquare, Workflow } from '@overlay/ui/icons'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
@@ -138,6 +138,7 @@ export function AgentThreadRows({
                   </Button>
                 ) : null}
                 {thread.origin?.platform === 'slack' ? <SlackMark size={12} /> : null}
+                {thread.origin?.platform === 'teams' ? <MessageSquare size={12} aria-label="Microsoft Teams" /> : null}
                 {starter ? (
                   <span className="flex" title={`Started by ${starter.displayName}`}>
                     <PrincipalAvatar principal={{ name: starter.displayName, photoUrl: starter.photoUrl }} size={16} />

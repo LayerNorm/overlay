@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.19/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.19",
+  "version": "1.0.0",
+  "id": "REPLACE_APP_ID",
+  "developer": { "name": "Overlay", "websiteUrl": "https://overlay.works", "privacyUrl": "https://overlay.works/privacy", "termsOfUseUrl": "https://overlay.works/terms" },
+  "name": { "short": "Overlay" },
+  "description": { "short": "Ask your workspace Overlay in Teams.", "full": "Mention Overlay in a channel or chat privately with your workspace agent. Send link in a private chat to connect your Overlay account." },
+  "icons": { "outline": "outline.png", "color": "color.png" },
+  "accentColor": "#333333",
+  "bots": [{ "botId": "REPLACE_APP_ID", "scopes": ["personal", "team"], "isNotificationOnly": false, "supportsFiles": false }],
+  "validDomains": ["overlay.works"]
+}

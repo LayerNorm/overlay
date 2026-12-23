@@ -105,6 +105,18 @@ export const PUBLIC_V1_ROUTE_SECURITY_EXCEPTIONS = {
       audit: 'integration.slack.linked workspace audit event',
     },
   },
+  '/api/v1/integrations/teams/events': {
+    methods: ['POST'],
+    reason: 'Microsoft Teams Bot Framework webhook',
+    controls: {
+      authentication: 'Microsoft Bot Framework JWT with app audience and matching service URL',
+      authorization: 'configured tenant and linked active workspace member; approvals require ownership',
+      rateLimit: 'Bot Framework delivery and workspace turn governance',
+      csrf: 'no browser cookie authority',
+      idempotency: 'Chat SDK message deduplication in Convex',
+      audit: 'ordinary workspace messages and agent runs',
+    },
+  },
   '/api/v1/integrations/slack/events': {
     methods: ['POST'],
     reason: 'Slack Events API delivery; Slack authenticates with its request signature, not an Overlay session or API key.',

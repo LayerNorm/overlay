@@ -686,3 +686,5 @@ For private threads the CLI reads the authenticated user from `GET /api/auth/ses
 The CLI uses the shared account client for native authorization, code exchange, session refresh and optional password sign-in. A CLI state contains a port and random nonce. The native callback builds the loopback destination locally. No caller-provided return URL is accepted. Keep the current desktop deep link for other native states.
 
 The authenticated personal conversation stream carries terminal harness token totals, cache reads and writes and cost in micros when available. Read final usage once. A missing field means unavailable. Keep raw provider receipts private.
+
+`POST /api/v1/integrations/teams/events` is a Bot Framework webhook, not a client API. See [Teams setup](./teams-integration.md).

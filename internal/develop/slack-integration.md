@@ -81,3 +81,5 @@ Slack app settings:
 ## QA
 
 On a PR Preview with a test Slack app: install, link, mention in a public and a private channel, DM, an unlinked user, formatting of a long reply with a table, code and citations, uninstalling, and unlinking while a run is in progress (the reply must not post).
+
+The [Teams pilot](./teams-integration.md) shares agent admission, thread storage, approval checks and durable replies, but not Slack credentials or identity links.

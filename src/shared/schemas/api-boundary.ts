@@ -1111,6 +1111,7 @@ export const webApiExcludedRouteDefinitions = [
   { routePath: '/api/v1/integrations/slack/link', reason: 'Starts the Sign in with Slack redirect that links a member Slack account; a browser flow.' },
   { routePath: '/api/v1/integrations/slack/link/callback', reason: 'Sign in with Slack redirect target, protected by signed state and a live session.' },
   { routePath: '/api/v1/integrations/slack/events', reason: 'Slack Events API delivery, authenticated by the Slack request signature rather than the public API authentication scheme.' },
+  { routePath: '/api/v1/integrations/teams/events', reason: 'Microsoft Teams Bot Framework delivery, authenticated by Microsoft bearer token.' },
   // Automation action routes pending full boundary definitions.
   { routePath: '/api/v1/automations/[id]/approve', reason: 'Automation approval action; boundary definition pending. Protected by workspace authorization.' },
   { routePath: '/api/v1/automations/[id]/events', reason: 'Automation event stream; boundary definition pending. Protected by workspace authorization.' },

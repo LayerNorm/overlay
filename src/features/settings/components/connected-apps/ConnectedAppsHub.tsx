@@ -11,6 +11,7 @@ import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useLiveMcpConnections } from '@/hooks/use-connections'
 import { ConnectedAppsSettings } from '../ConnectedAppsSettings'
 import { GitHubSettings } from './GitHubSettings'
+import { TeamsSettings } from './TeamsSettings'
 import { SlackSettings } from './SlackSettings'
 import { api } from '../../../../../convex/_generated/api'
 import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
@@ -20,6 +21,7 @@ export const CONNECTED_APPS_HREF = '/app/settings?section=connected-apps'
 const APPS = [
   { id: 'github', label: 'GitHub' },
   { id: 'slack', label: 'Slack' },
+  { id: 'teams', label: 'Microsoft Teams' },
   { id: 'mcp', label: 'MCP' },
 ] as const
 
@@ -35,6 +37,7 @@ export function ConnectedAppsHub() {
   const app = useSettingsParams().get('app')
   if (app === 'github') return <GitHubSettings />
   if (app === 'slack') return <SlackSettings />
+  if (app === 'teams') return <TeamsSettings />
   if (app === 'mcp') return <ConnectedAppsSettings />
   return <ConnectedAppsList />
 }
@@ -48,6 +51,7 @@ function ConnectedAppsList() {
   const args = activeWorkspaceId && isAuthenticated && !isLoading ? { workspaceId: activeWorkspaceId } : 'skip'
   const github = useQuery(api.integrations.githubInstallations.list, args)
   const slack = useQuery(api.integrations.slack.status, args)
+  const teams = useQuery(api.integrations.teams.status, args)
   const mcp = useLiveMcpConnections()
   const rows: Array<{ id: string; label: string; description: string; status: string; icon: ReactNode }> = [
     {
@@ -57,6 +61,10 @@ function ConnectedAppsList() {
     {
       id: 'slack', label: 'Slack', description: 'Ask Overlay in your Slack workspace', icon: <SlackMark size={14} />,
       status: slack === undefined ? '' : slack?.installation ? 'Connected' : 'Not connected',
+    },
+    {
+      id: 'teams', label: 'Microsoft Teams', description: 'Ask Overlay in Teams channels and chats', icon: <MessageSquareMore size={15} />,
+      status: teams === undefined ? '' : teams.blocked ? 'Blocked' : teams.linked ? 'Connected' : 'Not connected',
     },
     {
       id: 'mcp', label: 'MCP', description: 'Use Overlay from ChatGPT, Claude and Cursor', icon: <Plug size={15} />,
