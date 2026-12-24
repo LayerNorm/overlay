@@ -1,8 +1,10 @@
 # Unified subscription connections
 
-## Desktop setup
+## First-run setup
 
-New desktop accounts use the same availability endpoint and connection dialogs as Settings. Wait for availability before showing provider rows so OpenCode does not appear to be the sole option during loading. OpenCode uses an API key and remains available for personal use when subscription sign-in is offline. The desktop workspace opens after plan selection, with no second provider prompt.
+New accounts connect a provider in the onboarding story (`StoryProviders`), which uses the same availability endpoint and connection dialogs as Settings, with personal scope. Wait for availability before showing provider rows so OpenCode does not appear to be the sole option during loading. OpenCode uses an API key and remains available for personal use when subscription sign-in is offline.
+
+Claude and Devin finish on a localhost address that never loads, and the person copies it back. `CallbackAddressGuide` draws that page with the address from the sign-in link's own `redirect_uri`, and checks the pasted address before sending it. Nothing is polled for these two, so don't say the dialog updates by itself.
 
 ## Current scope
 

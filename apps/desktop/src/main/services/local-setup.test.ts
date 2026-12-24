@@ -53,6 +53,11 @@ describe('local setup scan', () => {
     expect(apps[1]!.items.map((item) => item.kind)).toEqual(['instructions', 'mcp_remote', 'mcp_local'])
   })
 
+  it('reads descriptions written over several lines', () => {
+    write('.claude/skills/slideshow/SKILL.md', '---\nname: slideshow\ndescription: >\n  Author a slideshow,\n  or a pitch deck.\nlicense: MIT\n---\nMake slides.')
+    expect(scanLocalSetup(home, 'darwin')[0]!.items[0]).toMatchObject({ name: 'slideshow', detail: 'Author a slideshow, or a pitch deck.' })
+  })
+
   it('reads an item again with its contents only when it is imported', () => {
     fixture()
     const [claude] = scanLocalSetup(home, 'darwin')

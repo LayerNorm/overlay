@@ -26,7 +26,8 @@ export type OnboardingSession = {
   workspaceContext?: OnboardingWorkspaceContext
   version: 1
   /** 4: up to four questions, the first task, then a plan if the workspace needs one (see workspace-billing.md).
-   * 5: the story (internal/plans/ONBOARDING_STORY_PLAN.md): three questions, apps, a tour, the first task, then a plan. */
+   * 5: the story (internal/plans/ONBOARDING_STORY_PLAN.md): three questions, AI providers and memories, apps, a tour,
+   * the first task, then a plan. Overlay Desktop adds other tools' settings and this computer before the apps. */
   flowVersion?: 2 | 3 | 4 | 5
   member?: boolean
   runId: string
@@ -52,8 +53,6 @@ export type OnboardingSession = {
 export type OnboardingSessionResponse = {
   completed: boolean
   session: OnboardingSession | null
-  /** A new account's first setup on Overlay Desktop (internal/plans/DESKTOP_ONBOARDING_PLAN.md). */
-  desktopSetup?: boolean
 }
 
 export const ONBOARDING_INTRO = "Hi, I'm Overlay, your chief of staff. I'll run your AI employees and keep your work moving."

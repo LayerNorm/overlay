@@ -366,6 +366,8 @@ Load the gateway catalog before building media schemas. The language model adapt
 
 For Codex subscriptions, media requests constrain tool choice to the current functions while respecting narrower choices. Follow-ups use the same Overlay tools. A provider-executed request cannot be replayed as a function.
 
+The media instruction (`src/server/ai/media-tool-call.ts`) limits AI generation only. Agents may join, trim, mix, caption or render media with any other granted tool, such as FFmpeg on a cloud or local computer. It sits above agent instructions and the person's messages, so wording that is too broad cannot be overridden by the person.
+
 ## Media follow-ups
 
 Use the saved image link as imageUrl for animate_image. Preserve the returned error code and explanation. Distinguish missing_media, response_invalid, provider_url_rejected and reference_unavailable. Check Outputs before repeating any paid call with uncertain delivery.

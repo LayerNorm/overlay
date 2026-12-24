@@ -84,14 +84,21 @@ function readText(path: string): string | null {
 const itemId = (app: string, kind: LocalSetupItemKind, name: string) =>
   `${app}:${kind}:${name}`.replace(/[^\w:.@-]+/g, '-').slice(0, 200)
 
-/** `---` front matter of a SKILL.md or subagent file: simple `key: value` lines only. */
+/** `---` front matter of a SKILL.md or subagent file: `key: value` lines, and indented text under `key:`, `key: >` or `key: |`. */
 export function parseFrontMatter(text: string): { fields: Record<string, string>; body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
   if (!match) return { fields: {}, body: text.trim() }
   const fields: Record<string, string> = {}
+  let block: string | null = null
   for (const line of match[1]!.split(/\r?\n/)) {
     const pair = /^([\w-]+):\s*(.*)$/.exec(line)
-    if (pair) fields[pair[1]!.toLowerCase()] = pair[2]!.trim().replace(/^["']|["']$/g, '')
+    if (pair) {
+      const key = pair[1]!.toLowerCase(), value = pair[2]!.trim()
+      block = !value || /^[>|][+-]?\d?$/.test(value) ? key : null
+      fields[key] = block ? '' : value.replace(/^["']|["']$/g, '')
+    } else if (block && /^\s+\S/.test(line)) {
+      fields[block] = `${fields[block]} ${line.trim()}`.trim()
+    }
   }
   return { fields, body: match[2]!.trim() }
 }
@@ -204,7 +211,7 @@ export function scanLocalSetup(home: string, platform: NodeJS.Platform = process
     const instructions = source.instructions ? readText(source.instructions) : null
     if (instructions?.trim()) {
       const file = source.instructions!.split(/[\\/]/).at(-1)!
-      items.push({ id: itemId(source.app, 'instructions', file), kind: 'instructions', name: 'Instructions', detail: `${file} · ${lineCount(instructions)} lines`, importable: true })
+      items.push({ id: itemId(source.app, 'instructions', file), kind: 'instructions', name: 'Instructions', detail: `${file} · ${lineCount(instructions)} ${lineCount(instructions) === 1 ? 'line' : 'lines'}`, importable: true })
     }
     for (const path of markdownFiles(source.skillsDir, true)) {
       const skill = skillOrAgent(path, 'skill')

@@ -22,7 +22,7 @@ function Page({ pathname, replace, scopeKnownAtOnce }: { pathname: string; repla
   return null
 }
 
-async function leaveFrom(start: string, scopeKnownAtOnce: boolean, target = AGENTS) {
+async function leaveFrom(start: string, scopeKnownAtOnce: boolean, target = AGENTS, { lateRewrite }: { lateRewrite?: string } = {}) {
   let location = start
   let pending: string | null = null
   const navigations: string[] = []
@@ -51,9 +51,12 @@ async function leaveFrom(start: string, scopeKnownAtOnce: boolean, target = AGEN
     assert.equal(pending, null, 'navigation never settled')
   }
   await act(async () => { leave(target); reveal() })
+  // Agents opens a thread once its list has loaded: only the query changes, so nothing tells the hook.
+  if (lateRewrite) go(lateRewrite)
   await settle()
   return {
     location: () => location,
+    settle,
     navigations,
     async visit(href: string) { go(href); await settle() },
     async end() { await act(async () => { renderer.unmount() }) },
@@ -76,6 +79,33 @@ test('leaving setup for Work reaches Work, then lets people go anywhere', async 
   const run = await leaveFrom('/app/w/workspace-1/agents', true, '/w/acme/workspace/work')
   assert.equal(run.location(), '/w/acme/workspace/work')
   await run.visit('/w/acme/workspace/files')
+  assert.equal(run.location(), '/w/acme/workspace/files')
+  await run.end()
+})
+
+test('a move cancelled by the old page opening a thread is tried again', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const agents = '/w/acme/workspace/agents'
+  const run = await leaveFrom(agents, true, '/w/acme/workspace/work', { lateRewrite: `${agents}?id=t` })
+  assert.equal(run.location(), `${agents}?id=t`, 'the page must have cancelled the move')
+  t.mock.timers.tick(1_000)
+  await run.settle()
+  assert.equal(run.location(), '/w/acme/workspace/work')
+  // Arrived, so nothing moves the person again.
+  await run.visit(agents)
+  t.mock.timers.tick(10_000)
+  await run.settle()
+  assert.equal(run.location(), agents)
+  await run.end()
+})
+
+test('someone who went elsewhere before the retry is left there', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const agents = '/w/acme/workspace/agents'
+  const run = await leaveFrom(agents, true, '/w/acme/workspace/work', { lateRewrite: `${agents}?id=t` })
+  await run.visit('/w/acme/workspace/files')
+  t.mock.timers.tick(10_000)
+  await run.settle()
   assert.equal(run.location(), '/w/acme/workspace/files')
   await run.end()
 })

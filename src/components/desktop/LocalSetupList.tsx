@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { CircleCheck } from 'lucide-react'
+import { ChevronDown, CircleCheck } from 'lucide-react'
 import { cn } from '@overlay/ui'
 import { Button, Checkbox } from '@overlay/ui/primitives'
 import { ProviderLogo } from '@overlay/ui/ai'
@@ -12,7 +12,7 @@ import { useDesktopBridge } from './DesktopProvider'
 
 /**
  * What other AI tools keep on this computer (Claude Code, Codex, Claude Desktop, Cursor, Gemini CLI), as found by the
- * desktop app's `localSetup` scan, with a tick per item. Used by desktop setup's "Bring your setup" step and by
+ * desktop app's `localSetup` scan, with a tick per item. Used by the onboarding story and by
  * Settings → Import. The desktop app reads the ticked items again and imports them; their contents never pass here.
  */
 
@@ -91,14 +91,15 @@ export function useLocalSetupImport(workspaceId: string | null | undefined) {
   return { available: Boolean(bridge), scan, picked, toggle, busy, error, result, importPicked, rescan }
 }
 
-export function LocalSetupList({ scan, picked, busy, onToggle, className = '' }: {
+export function LocalSetupList({ scan, picked, busy, onToggle, className = '', startCollapsed = false }: {
   scan: LocalSetupScan
   picked: ReadonlySet<string>
   busy: boolean
   onToggle(id: string, on: boolean): void
   className?: string
+  startCollapsed?: boolean
 }) {
-  const [open, setOpen] = useState<string | null>(() => scan.apps[0]?.id ?? null)
+  const [open, setOpen] = useState<string | null>(() => (startCollapsed ? null : scan.apps[0]?.id ?? null))
   return (
     <div className={cn('divide-y divide-(--border) overflow-hidden rounded-[10px] border border-(--border) bg-(--surface-elevated)', className)}>
       {scan.apps.map((app) => {
@@ -110,6 +111,7 @@ export function LocalSetupList({ scan, picked, busy, onToggle, className = '' }:
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--surface-subtle)"><AppLogo id={app.id} /></span>
             <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{app.name}</span><span className="block truncate font-mono text-xs text-(--muted)">{app.location}</span></span>
             <span className="text-xs text-(--muted)">{count ? `${count} of ${app.items.length}` : `${app.items.length} found`}</span>
+            <ChevronDown aria-hidden className={cn('size-3.5 text-(--muted) transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
           </Button>
           {expanded ? <div className="pb-2.5 pl-[58px] pr-3.5">
             {app.items.map((item) => {

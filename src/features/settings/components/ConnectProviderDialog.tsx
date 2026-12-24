@@ -52,7 +52,7 @@ function SubscriptionDialog({ setup, connection, scope: modeScope, onClose, onCo
     if (!authorization?.userCode) return
     void navigator.clipboard.writeText(authorization.userCode).then(() => setCopied(true), () => setCopied(false))
   }
-  const { connectedName, connectedModelCount, error, title, showTabs } = subscriptionDialogView({ flow, openCode, isOpenCode, selectedLabel: selected?.label, connection })
+  const { connectedName, connectedModelCount, error, title, showTabs } = subscriptionDialogView({ flow, openCode, isOpenCode, selectedLabel: selected?.label, setupLabel: setup && setupProvider?.label, connection })
   return <DialogFrame
     open
     title={title}
@@ -98,11 +98,13 @@ function SubscriptionDialog({ setup, connection, scope: modeScope, onClose, onCo
   </DialogFrame>
 }
 
-function subscriptionDialogView({ flow, openCode, isOpenCode, selectedLabel, connection }: {
+function subscriptionDialogView({ flow, openCode, isOpenCode, selectedLabel, setupLabel, connection }: {
   flow: ReturnType<typeof useSubscriptionConnection>
   openCode: ReturnType<typeof useOpenCodeConnection>
   isOpenCode: boolean
   selectedLabel?: string
+  /** The one provider this dialog was opened for, chosen before it opened. */
+  setupLabel?: string
   connection?: ByokConnectionRow
 }) {
   const connected = isOpenCode ? openCode.connected : flow.connected
@@ -111,7 +113,7 @@ function subscriptionDialogView({ flow, openCode, isOpenCode, selectedLabel, con
     ? `${connected.displayName} connected`
     : authorization
       ? `Connect ${selectedLabel ?? connection?.displayName ?? 'provider'}`
-      : connection ? `Reconnect ${connection.displayName}` : 'Add provider'
+      : connection ? `Reconnect ${connection.displayName}` : setupLabel ? `Connect ${setupLabel}` : 'Add provider'
   const idle = !authorization && !flow.busy && !flow.selectionLocked && !openCode.busy && !openCode.connected
   return {
     connectedName: connected?.displayName,

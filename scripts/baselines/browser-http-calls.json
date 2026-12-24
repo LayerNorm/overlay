@@ -243,7 +243,8 @@
     "src/features/integrations/components/McpServersView.tsx"
   ],
   "memory.create": [
-    "src/app/_components/onboarding/OnboardingConversation.tsx"
+    "src/app/_components/onboarding/OnboardingConversation.tsx",
+    "src/app/_components/onboarding/story/story-memories.ts"
   ],
   "memory.createResponse": [
     "src/features/knowledge/components/MemoriesView.tsx"
@@ -342,12 +343,10 @@
   ],
   "workspaces.createBillingCheckout": [
     "src/app/_components/onboarding/OnboardingPayment.tsx",
-    "src/app/_components/onboarding/desktop/DesktopOnboarding.tsx",
     "src/app/_components/onboarding/story/OnboardingStory.tsx"
   ],
   "workspaces.initializeBilling": [
     "src/app/_components/onboarding/OnboardingPayment.tsx",
-    "src/app/_components/onboarding/desktop/DesktopOnboarding.tsx",
     "src/app/_components/onboarding/story/OnboardingStory.tsx"
   ],
   "workspaces.invite": [

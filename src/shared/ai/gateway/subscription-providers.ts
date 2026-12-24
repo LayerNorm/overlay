@@ -1,10 +1,10 @@
 export const SUBSCRIPTION_PROVIDERS = [
-  { id: 'codex', label: 'ChatGPT/Codex', description: 'Connect a ChatGPT account to use its discovered Codex models.', enabled: false },
-  { id: 'claude', label: 'Claude', description: 'Connect a Claude account using a one-time authorization callback.', enabled: false },
-  { id: 'xai', label: 'Grok Build', description: 'Connect an xAI account using device authorization.', enabled: false },
-  { id: 'meta', label: 'Meta Muse', description: 'Connect a Meta account using device authorization.', enabled: false },
-  { id: 'kimi', label: 'Kimi', description: 'Connect a Kimi account using device authorization.', enabled: false },
-  { id: 'devin', label: 'Devin', description: 'Connect a Devin account using a one-time authorization callback.', enabled: false },
+  { id: 'codex', label: 'ChatGPT/Codex', description: 'Use your ChatGPT plan.', enabled: false },
+  { id: 'claude', label: 'Claude', description: 'Use your Claude plan. You’ll copy one address back to Overlay.', enabled: false },
+  { id: 'xai', label: 'Grok Build', description: 'Use your xAI account.', enabled: false },
+  { id: 'meta', label: 'Meta Muse', description: 'Use your Meta account.', enabled: false },
+  { id: 'kimi', label: 'Kimi', description: 'Use your Kimi account.', enabled: false },
+  { id: 'devin', label: 'Devin', description: 'Use your Devin account. You’ll copy one address back to Overlay.', enabled: false },
 ] as const
 
 export type SubscriptionProviderId = (typeof SUBSCRIPTION_PROVIDERS)[number]['id']

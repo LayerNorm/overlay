@@ -10,12 +10,11 @@ import { ONBOARDING_SEEN_COOKIE } from '@/features/auth/lib/onboarding-cookie'
 import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { workspaceBillingService } from '@/server/billing/http'
 import { onboardingFirstTaskMessage, onboardingTaskMessage } from '@/shared/onboarding/billing-copy'
-import { isNewAccountForDesktopSetup } from '@/server/onboarding/desktop-setup'
 
 function service() {
   const server = getOverlayServerContext()
   return new ConversationalOnboardingService({
-    // New accounts get the story (internal/plans/ONBOARDING_STORY_PLAN.md); Overlay Desktop's prefilled start stays on flow 4.
+    // New accounts get the story (internal/plans/ONBOARDING_STORY_PLAN.md) on every surface.
     flowVersion: 5,
     repository: new ConvexOnboardingStateRepository(),
     taskReply: async ({ userId, workspaceId, workspaceName, flowVersion }) => {
@@ -40,7 +39,7 @@ function errorResponse(error: unknown) {
   return NextResponse.json({ error: 'Onboarding request failed', code: 'onboarding_failed' }, { status: 500 })
 }
 
-function responseWithCompletionCookie(result: Awaited<ReturnType<ConversationalOnboardingService['get']>> & { desktopSetup?: boolean }, userId: string) {
+function responseWithCompletionCookie(result: Awaited<ReturnType<ConversationalOnboardingService['get']>>, userId: string) {
   const response = NextResponse.json(result)
   if (result.completed) {
     response.cookies.set(ONBOARDING_SEEN_COOKIE, userId, {
@@ -54,9 +53,7 @@ function responseWithCompletionCookie(result: Awaited<ReturnType<ConversationalO
 export async function GET(_request: NextRequest, context: AppApiRouteContext) {
   try {
     const result = await service().get(context.auth.userId, context.workspace.workspace.id)
-    const workspaces = getOverlayServerContext().workspaceService
-    const desktopSetup = await isNewAccountForDesktopSetup(result, context, (userId) => workspaces.listForUser(userId))
-    return responseWithCompletionCookie({ ...result, ...(desktopSetup ? { desktopSetup } : {}) }, context.auth.userId)
+    return responseWithCompletionCookie(result, context.auth.userId)
   } catch (error) {
     return errorResponse(error)
   }
@@ -71,7 +68,6 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     if (parsed.data.action === 'start') {
       const result = await onboarding.start(context.auth.userId, context.workspace.workspace.id, {
         member: !manager,
-        ...(parsed.data.prefill ? { prefill: parsed.data.prefill } : {}),
       })
       return responseWithCompletionCookie(result, context.auth.userId)
     }

@@ -278,7 +278,7 @@ export class SubscriptionBridgeClient {
         rate_limited: 'The provider is rate-limiting requests. Retry later.',
         provider_unavailable: 'The provider is temporarily unavailable. Retry later.',
         temporary_failure: 'The subscription service is temporarily unavailable. Retry later.',
-        invalid_callback: 'The callback does not match this authorization. Check the URL and retry.',
+        invalid_callback: 'That address is from a different sign-in. Open the sign-in page again and copy the new address.',
       }
       return new SubscriptionBridgeError(code, response.status, messages[code]!)
     }

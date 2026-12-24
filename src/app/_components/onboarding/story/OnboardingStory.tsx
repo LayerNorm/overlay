@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, ArrowUp, Check, Loader2 } from 'lucide-react'
 import { Button, Input } from '@overlay/ui/primitives'
+import type { Capability } from '@overlay/desktop-bridge'
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
 import { OverlayMark } from '@/components/brand/OverlayMark'
+import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { isDesktopShell } from '@/components/desktop/desktop-bridge-loader'
 import { Creature } from '@/components/orb/Creature'
 import { useAuth } from '@/contexts/AuthContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
@@ -13,11 +16,16 @@ import { currentLegalAcceptancePayload } from '@/shared/legal/legal-documents'
 import { ONBOARDING_ROLES, ONBOARDING_TOOL_LABELS, onboardingChoices, type OnboardingAction, type OnboardingSession, type OnboardingSessionResponse } from '@/shared/onboarding/session'
 import { onboardingRequestInit, requestOnboarding } from '../onboarding-client'
 import { OnboardingPaymentState } from '../OnboardingPayment'
+import { OnboardingContext } from '../OnboardingContext'
 import { useOnboardingConnections } from '../OnboardingTools'
 import { navigateToOnboardingCheckout } from '../checkout-navigation'
 import { trackOnboarding } from '../onboarding-analytics'
-import { chapterFor, CREW, RAIL, readInvites, STOP, STORY_APPS, writeInvites, type Control, type Item, type Plan, type RailKey, type Waiting } from './story-content'
+import { CHAPTERS, chapterFor, CREW, RAIL, reached, readInvites, STOP, STORY_APPS, writeInvites, type Chapter, type Control, type Ending, type Item, type Plan, type RailKey, type Waiting } from './story-content'
 import { StoryApps, StoryPlans } from './StoryControls'
+import { StoryAgentContext, StoryComputer } from './StoryDesktop'
+import { StoryProviders } from './StoryProviders'
+import { flyCard, flyIcon, showTip } from './story-flights'
+import { saveContext } from './story-memories'
 import styles from './story.module.css'
 
 /**
@@ -40,12 +48,12 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   // The sidebar starts as it was when the saved session left off.
   const [initial] = useState(() => chapterFor(session, typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('onboarding_billing')))
   const [items, setItems] = useState<Item[]>([])
-  const [hero, setHero] = useState<'hidden' | 'big' | 'small'>(initial === 0 ? 'hidden' : 'small')
-  const [rail, setRail] = useState(initial >= 4)
-  const [lit, setLit] = useState<Set<RailKey>>(() => new Set(initial >= 5 ? RAIL.map((item) => item.key) : []))
+  const [hero, setHero] = useState<'hidden' | 'big' | 'small'>(initial === 'hello' ? 'hidden' : 'small')
+  const [rail, setRail] = useState(reached(initial, 'tour'))
+  const [lit, setLit] = useState<Set<RailKey>>(() => new Set(reached(initial, 'task') ? RAIL.map((item) => item.key) : []))
   const [landing, setLanding] = useState<RailKey | null>(null)
-  const [current, setCurrent] = useState<RailKey | null>(initial >= 5 ? 'work' : null)
-  const [badge, setBadge] = useState(initial >= 6)
+  const [current, setCurrent] = useState<RailKey | null>(reached(initial, 'task') ? 'work' : null)
+  const [badge, setBadge] = useState(reached(initial, 'plan'))
   const [gone, setGone] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -58,6 +66,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   const [invites, setInvites] = useState('')
   const [accepted, setAccepted] = useState(false)
   const connections = useOnboardingConnections(session, { allApps: true })
+  const desktop = useDesktopBridge()
 
   const stage = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLDivElement>(null)
@@ -73,12 +82,19 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   // The script outlives renders, so it reads what changes under it (billing, connected apps) through refs.
   const billing = useRef(billingSummary)
   const apps = useRef(connections.apps)
-  useEffect(() => { billing.current = billingSummary; apps.current = connections.apps })
+  const bridge = useRef(desktop)
+  useEffect(() => { billing.current = billingSummary; apps.current = connections.apps; bridge.current = desktop })
 
   const sleep = useCallback((ms: number) => {
     const id = run.current
     return new Promise<void>((resolve, reject) => window.setTimeout(() => (id === run.current ? resolve() : reject(STOP)), reduce.current ? Math.min(ms, 60) : ms))
   }, [])
+  /** Whether this is Overlay Desktop and its version can do all of these. Its bridge may still be answering after a reload. */
+  const desktopCan = useCallback(async (...needs: Capability[]) => {
+    if (!isDesktopShell()) return false
+    for (let tries = 0; tries < 40 && !bridge.current; tries++) await sleep(150)
+    return needs.every((need) => bridge.current?.info.capabilities.includes(need))
+  }, [sleep])
   const scrollDown = useCallback(() => requestAnimationFrame(() => {
     const node = scroller.current
     node?.scrollTo({ top: node.scrollHeight, behavior: reduce.current ? 'auto' : 'smooth' })
@@ -104,11 +120,12 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
     setItems([]); setLeaving(false)
   }, [sleep])
   /** Shows a control and waits for the person to answer it. */
-  const ask = useCallback((control: Control) => {
-    const id = put({ kind: 'control', control, wide: control !== 'show' && control !== 'retry' })
+  const ask = useCallback((control: Control, again = false) => {
+    // Asking `again` waits on the control that is still on screen, so what was typed into it stays.
+    const id = again ? 0 : put({ kind: 'control', control, wide: control !== 'show' && control !== 'retry' })
     return new Promise<string>((resolve, reject) => {
-      // The task card stays until it has flown into Work.
-      waiting.current = { control, run: run.current, resolve: (value) => { if (control !== 'task') drop(id); resolve(value) }, reject }
+      // The task card stays until it has flown into Work, and pasted context until it is saved.
+      waiting.current = { control, run: run.current, resolve: (value) => { if (control !== 'task' && control !== 'memories') drop(id); resolve(value) }, reject }
     })
   }, [drop, put])
   const answerWith = (control: Control, value: string) => {
@@ -141,57 +158,18 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   }, [ask, onChange])
 
   const fly = useCallback(async (key: RailKey) => {
-    const slot = slots.current.get(key), box = stage.current?.getBoundingClientRect(), area = main.current?.getBoundingClientRect()
-    const entry = RAIL.find((item) => item.key === key)!
-    if (!reduce.current && slot && box && area && layer.current) {
-      const x = area.left - box.left + area.width / 2 - 42, y = box.height * 0.44 - 42, at = `translate(${x}px, ${y}px)`
-      const scrim = document.createElement('div')
-      scrim.className = styles.scrim
-      Object.assign(scrim.style, { left: `${area.left - box.left}px`, top: `${area.top - box.top}px`, width: `${area.width}px`, height: `${area.height}px` })
-      const caption = document.createElement('div')
-      caption.className = styles.tileLabel
-      caption.textContent = entry.label
-      Object.assign(caption.style, { left: `${x + 42}px`, top: `${y + 98}px` })
-      const tile = document.createElement('div')
-      tile.className = styles.tile
-      tile.innerHTML = slot.querySelector('svg')?.outerHTML.replace(/width="\d+"/, 'width="34"').replace(/height="\d+"/, 'height="34"') ?? ''
-      tile.querySelector('svg')?.setAttribute('style', 'opacity:1;transform:none')
-      layer.current.append(scrim, tile, caption)
-      tile.animate([{ opacity: 0, transform: `${at} scale(.4)` }, { opacity: 1, transform: `${at} scale(1)` }], { duration: 480, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'forwards' })
-      try { await sleep(1250) } catch (stop) { scrim.remove(); caption.remove(); tile.remove(); throw stop }
-      scrim.classList.add(styles.hide); caption.classList.add(styles.hide)
-      window.setTimeout(() => { scrim.remove(); caption.remove() }, 450)
-      const target = slot.getBoundingClientRect()
-      const to = `translate(${target.left - box.left + target.width / 2 - 42}px, ${target.top - box.top + target.height / 2 - 42}px) scale(${36 / 84})`
-      tile.animate([{ opacity: 1, transform: `${at} scale(1)` }, { opacity: 1, transform: to }], { duration: 720, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' })
-      try { await sleep(700) } finally { tile.remove() }
-    }
+    const slot = slots.current.get(key), stageNode = stage.current, mainNode = main.current, layerNode = layer.current
+    const { label } = RAIL.find((item) => item.key === key)!
+    if (!reduce.current && slot && stageNode && mainNode && layerNode) await flyIcon({ slot, stage: stageNode, main: mainNode, layer: layerNode, label, sleep })
     setLit((set) => new Set(set).add(key))
     setLanding(key)
-    if (slot && box && layer.current) {
-      const target = slot.getBoundingClientRect()
-      const tip = document.createElement('div')
-      tip.className = styles.tip
-      tip.textContent = entry.label
-      Object.assign(tip.style, { left: `${target.right - box.left + 10}px`, top: `${target.top - box.top + target.height / 2}px` })
-      layer.current.append(tip)
-      window.setTimeout(() => tip.remove(), 1800)
-    }
+    if (slot && stageNode && layerNode) showTip({ slot, stage: stageNode, layer: layerNode, label })
     await sleep(600)
   }, [sleep])
   /** The task card shrinks into Work. */
   const flyAway = useCallback(async () => {
-    const card = taskCard.current, slot = slots.current.get('work'), box = stage.current?.getBoundingClientRect()
-    if (reduce.current || !card || !slot || !box || !layer.current) return
-    const from = card.getBoundingClientRect(), to = slot.getBoundingClientRect()
-    const ghost = card.cloneNode(true) as HTMLDivElement
-    ghost.querySelectorAll('input').forEach((input, index) => { input.value = card.querySelectorAll('input')[index]?.value ?? '' })
-    Object.assign(ghost.style, { position: 'absolute', left: `${from.left - box.left}px`, top: `${from.top - box.top}px`, width: `${from.width}px`, margin: '0' })
-    layer.current.append(ghost)
-    card.style.visibility = 'hidden'
-    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2)
-    ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.06)`, opacity: 0.2 }], { duration: 680, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'forwards' })
-    try { await sleep(660) } finally { ghost.remove() }
+    const card = taskCard.current, slot = slots.current.get('work'), stageNode = stage.current, layerNode = layer.current
+    if (!reduce.current && card && slot && stageNode && layerNode) await flyCard({ card, slot, stage: stageNode, layer: layerNode, sleep })
   }, [sleep])
 
   // The first task: a Work item assigned at start, saved before anything is paid for.
@@ -210,6 +188,14 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
     await overlayAppClient.work.update(prepared.taskId!, { title: draft.slice(0, 200), description: draft }, onboardingRequestInit(prepared, `edit-task-${prepared.revision}`))
     return prepared
   }, [request])
+  const saveMemories = useCallback(async (text: string) => {
+    const current = latest.current
+    const memoryIds = text ? await saveContext(current, text) : undefined
+    const next = await requestOnboarding(current.workspaceId, { action: 'advance', runId: current.runId, revision: current.revision, ...(memoryIds ? { memoryIds } : {}) })
+    if (next.session) latest.current = next.session
+    onChange(next)
+    if (next.completed) throw STOP
+  }, [onChange])
   const sendInvites = useCallback(async (prepared: OnboardingSession) => {
     const emails = readInvites(prepared.workspaceId)
     if (!emails.length) return
@@ -233,9 +219,9 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
     onChange(finished)
   }, [clear, onChange, say, sleep])
 
-  const play = useCallback(async (from: number) => {
-    const chapters: Array<() => Promise<number | void>> = [
-      async () => {
+  const play = useCallback(async (from: Chapter | Ending) => {
+    const chapters: Record<Chapter, () => Promise<Ending | void>> = {
+      hello: async () => {
         setHero('hidden'); await sleep(300)
         setHero('big'); await sleep(1200)
         setHero('small'); await sleep(700)
@@ -250,7 +236,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         await say(`Nice to meet you, ${next.session?.profile.name ?? value}!`)
         await sleep(700)
       },
-      async () => {
+      about: async () => {
         await clear()
         await say(`Help me learn more about you, ${latest.current.profile.name}.`)
         if (latest.current.step === 'about') {
@@ -266,9 +252,58 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         await say('Got it.')
         await sleep(600)
       },
-      async () => {
+      providers: async () => {
         await clear()
-        await say('Help me get more context.')
+        await say('First, connect the AI you already use.')
+        await say('Bring a plan like ChatGPT or Claude, or an API key. If you don’t have one, skip this.', false, 60)
+        const value = await ask('providers')
+        reply(value ? `Connected ${value}` : 'Skip for now')
+        await say(value ? 'Great. That’s ready to use.' : 'No problem. You can connect one anytime in Settings → Providers.')
+        await sleep(600)
+      },
+      memories: async () => {
+        await clear()
+        await say('Now, what do your other assistants know about you?')
+        await say('Bring it over and I won’t have to start from zero.')
+        for (let again = false; ; again = true) {
+          const text = await ask('memories', again)
+          try {
+            setBusy(true); setError(null)
+            await saveMemories(text)
+            setItems((list) => list.filter((item) => item.control !== 'memories'))
+            reply(text ? 'Here’s what they know about me' : 'Not now')
+            await say(text ? 'Thanks. I’ll remember that.' : 'No problem. You can add memories anytime in Settings.')
+            break
+          } catch (failure) {
+            if (failure === STOP) throw failure
+            setError(failure instanceof Error ? failure.message : 'That wasn’t saved. Try again.')
+          } finally { setBusy(false) }
+        }
+        await sleep(600)
+      },
+      context: async () => {
+        if (!await desktopCan('localSetup')) return
+        await clear()
+        await say('I can also bring over the AI tools on this computer.')
+        await say('Pick the instructions, skills, agents and MCP servers you want me to have.', false, 60)
+        const count = Number(await ask('context'))
+        reply(count ? `Imported ${count} ${count === 1 ? 'item' : 'items'}` : 'Skip for now')
+        await say(count ? 'Got them. We can pick up where you left off.' : 'No problem. You can do this anytime in Settings → Import.')
+        await sleep(600)
+      },
+      computer: async () => {
+        if (!await desktopCan('localComputer', 'agentHost')) return
+        await clear()
+        await say('Do you want me to work on this computer too?')
+        await say('I only use what you allow. You can change it later in Settings.')
+        const connected = await ask('computer') === 'connected'
+        reply(connected ? 'This computer is connected' : 'Not now')
+        await say(connected ? 'Perfect. I’ll ask before I do anything important here.' : 'No problem. You can connect it anytime in Settings → Desktop.')
+        await sleep(600)
+      },
+      apps: async () => {
+        await clear()
+        await say('Last thing before I show you around.')
         await say('Connect your apps, and I’ll know what you’re working on.')
         await ask('apps')
         const connected = apps.current
@@ -278,14 +313,14 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         await say(tools.length ? 'Thanks, that helps a lot.' : 'No problem. You can connect them anytime in Extensions.')
         await sleep(600)
       },
-      async () => {
+      show: async () => {
         await clear()
         await say('Amazing! Let me take you through a tour of the app and tell you what I can do.', false, 70)
         await ask('show')
         reply('Show me')
         await sleep(500); setRail(true); await sleep(900)
       },
-      async () => {
+      tour: async () => {
         await clear()
         await say('I’m your Chief of Staff.')
         await say(<>I can orchestrate many AI employees to tackle your most ambitious tasks.<div className={styles.crew}>{CREW.map(([shape, color], index) => <span key={shape} className={styles.pop} style={{ animationDelay: `${300 + index * 110}ms` }}><Creature shape={shape} color={color} size={30} label="" animated={false} /></span>)}</div></>, false, 70)
@@ -294,7 +329,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         await sleep(500)
         await request({ action: 'advance', runId: latest.current.runId, revision: latest.current.revision })
       },
-      async () => {
+      task: async () => {
         await clear()
         setCurrent('work')
         await say('Let’s get to work!')
@@ -317,25 +352,24 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
         const canRun = billing.current.executionAccess?.canExecute
         await say(canRun ? 'Saved on Work, and assigned to me.' : 'Saved on Work. I’ll pick it up as soon as you’re set up.')
         await sleep(700)
-        if (canRun) return 7
+        if (canRun) return 'start'
       },
-      async () => {
+      plan: async () => {
         await clear()
         setCurrent('work')
         const returning = new URLSearchParams(window.location.search).has('onboarding_billing')
         const summary = billing.current, access = summary.executionAccess
-        if (access?.canExecute) return 7
+        if (access?.canExecute) return 'start'
         // A paid plan that's on its way, a workspace that needs attention or someone who can't pay: the payment controls handle it.
         if (returning || !summary.canManage || access?.state === 'payment_pending' || access?.state === 'budget_exhausted' || access?.state === 'billing_suspended') {
           await say(returning ? 'Welcome back! Let me check on your plan.' : summary.canManage ? 'Before I start, your workspace needs attention.' : `${workspaceName} isn’t subscribed yet.`)
           const outcome = await ask('payment')
-          if (outcome === 'draft') return 8
-          return 7
+          return outcome === 'draft' ? 'draft' : 'start'
         }
         await say('Do you work in a team, or by yourself?')
         const choice = await ask('plan') as Plan
         reply(choice === 'teams' ? 'Teams, with my team' : choice === 'free' ? 'Free, just me' : 'Personal, just me')
-        if (choice === 'free') return 8
+        if (choice === 'free') return 'draft'
         await say(choice === 'teams' ? 'Great. I’ll send the invites once your plan is ready.' : 'Perfect. Let’s set up your plan.')
         await sleep(400)
         // Checkout leaves the page; the story picks up here when it returns.
@@ -349,17 +383,19 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
           navigateToOnboardingCheckout(url)
           return { completed: false, session: latest.current } as OnboardingSessionResponse
         }, false)
-        // The page usually leaves for checkout. Where checkout opens in a tab (the Chrome side panel), wait for it here.
-        await say('Finish checkout in the new tab. I’ll be right here.')
-        return (await ask('payment')) === 'draft' ? 8 : 7
+        // The page usually leaves for checkout. Where checkout opens elsewhere (the Chrome side panel, Overlay Desktop), wait for it here.
+        await say(isDesktopShell() ? 'Finish checkout in your browser. I’ll be right here.' : 'Finish checkout in the new tab. I’ll be right here.')
+        return (await ask('payment')) === 'draft' ? 'draft' : 'start'
       },
-    ]
-    let chapter = from
-    while (chapter < chapters.length) {
-      const jump = await chapters[chapter]!()
-      chapter = typeof jump === 'number' ? jump : chapter + 1
     }
-    if (chapter === 7) {
+    let ending: Ending = from === 'draft' ? 'draft' : 'start'
+    if (from !== 'start' && from !== 'draft') {
+      for (const chapter of CHAPTERS.slice(CHAPTERS.indexOf(from))) {
+        const jump = await chapters[chapter]()
+        if (jump) { ending = jump; break }
+      }
+    }
+    if (ending === 'start') {
       const finished = await request(startTask, false)
       await finale(finished)
     } else {
@@ -367,7 +403,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       const finished = await request(() => requestOnboarding(prepared.workspaceId, { action: 'finish', runId: prepared.runId, revision: prepared.revision, taskId: prepared.taskId!, start: false }), false)
       await finale(finished)
     }
-  }, [ask, clear, finale, fly, flyAway, prepareTask, reply, request, say, sleep, startTask, workspaceName])
+  }, [ask, clear, desktopCan, finale, fly, flyAway, prepareTask, reply, request, saveMemories, say, sleep, startTask, workspaceName])
 
   // The script runs from wherever the saved session left off. Answers move the server along; the story keeps going.
   const playRef = useRef(play)
@@ -400,6 +436,10 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
           <Button variant="primary" size="sm" style={{ animationDelay: `${choices.length * 50}ms` }} disabled={uses.size === 0} onClick={() => answerWith('uses', [...uses].join(', '))}>Continue</Button>
         </div>
       }
+      case 'providers': return <StoryProviders workspaceId={session.workspaceId} workspaceName={workspaceName} onAnswer={(names) => answerWith('providers', names.join(', '))} />
+      case 'memories': return <OnboardingContext disabled={busy} onSave={(text) => answerWith('memories', text)} onSkip={() => answerWith('memories', '')} />
+      case 'context': return <StoryAgentContext workspaceId={session.workspaceId} onAnswer={(count) => answerWith('context', String(count))} />
+      case 'computer': return <StoryComputer workspaceId={session.workspaceId} onAnswer={(connected) => answerWith('computer', connected ? 'connected' : 'skipped')} />
       case 'apps': return <StoryApps connections={connections} onAnswer={(value) => answerWith('apps', value)} />
       case 'show': return <Button variant="primary" size="sm" onClick={() => answerWith('show', 'show')}>Show me<ArrowRight className="size-3.5" /></Button>
       case 'retry': return <Button variant="outline" size="sm" disabled={busy} onClick={() => answerWith('retry', 'retry')}>Try again</Button>

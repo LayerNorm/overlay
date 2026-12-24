@@ -1,6 +1,6 @@
 # Desktop onboarding: setting Overlay up on this computer
 
-Status: Unified AI setup and direct workspace entry implemented locally. Local Electron QA covered new and returning Free accounts, provider dialogs and the Teams payment gate. Live provider authorization, paid checkout and release acceptance remain unverified.
+Status: The screens below were replaced by the onboarding story (`ONBOARDING_STORY_PLAN.md`, phase 2). The scan, import and bridge design still applies. Not yet accepted in the released app by a real new account.
 
 Earlier releases: Phases 1–3 merged (PR 638) and live on overlay.works since 2026-11-27 (`434a46f`); the desktop side shipped in
 Overlay Desktop 0.6.0. Phase 4 and Settings → Import (local MCP servers, Overlay's models, and plan sign-in on the computer, which was removed on 2026-11-29)
