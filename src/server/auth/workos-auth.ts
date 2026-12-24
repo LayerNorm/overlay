@@ -33,6 +33,7 @@ import {
   isTerminalRefreshTokenError,
   type RefreshSessionResult,
 } from './refresh-session-result'
+import { classifyPasswordResetFailure } from './password-reset-failure'
 
 export type { AuthUser, AuthSession } from '@/shared/auth/session-types'
 export { WorkOSAuthProvider } from './providers/workos-auth-provider'
@@ -598,9 +599,15 @@ export async function sendPasswordResetEmail(
       email,
     })
     return { success: true }
-  } catch (_error) {
-    // Don't reveal if email exists or not for security
-    return { success: true } // Always return success to prevent email enumeration
+  } catch (error) {
+    const { serviceUnavailable, ...details } = classifyPasswordResetFailure(error)
+    if (serviceUnavailable) {
+      logger.error('[Auth] Password reset email could not be requested', details)
+      return { success: false, error: 'We could not send a reset link right now. Please try again in a few minutes.' }
+    }
+    // Usually no account uses this address. Record it, but don't tell the visitor.
+    logger.warn('[Auth] Password reset email not sent', details)
+    return { success: true }
   }
 }
 

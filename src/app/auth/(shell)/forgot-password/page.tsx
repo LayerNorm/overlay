@@ -33,12 +33,10 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ email }),
       })
 
-      if (!response.ok) {
-        setError('Failed to send reset email')
-        return
-      }
       const data = await response.json().catch(() => ({}))
-      if (data.success) {
+      if (response.status === 429) {
+        setError('Too many attempts. Please wait a while and try again.')
+      } else if (response.ok && data.success) {
         setSent(true)
       } else {
         setError(data.error || 'Failed to send reset email')
@@ -70,10 +68,22 @@ export default function ForgotPasswordPage() {
             </svg>
           </div>
           <h1 className="text-2xl font-serif mb-2">Check your email</h1>
-          <p className={`mb-8 text-sm ${muted}`}>
+          <p className={`mb-4 text-sm ${muted}`}>
             If an account exists for{' '}
             <strong className='text-(--foreground)'>{email}</strong>,
-            you&apos;ll receive a password reset link shortly.
+            you&apos;ll receive a password reset link shortly. It works for 15 minutes.
+          </p>
+          <p className={`mb-8 text-sm ${muted}`}>
+            Nothing after a few minutes? Check spam for an email from LayerNorm, or{' '}
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => setSent(false)}
+              className={unstyledButton('text-(--foreground) hover:underline font-medium')}
+            >
+              try another email
+            </Button>
+            . If you signed up with Apple or Google, use that button to sign in.
           </p>
           <Link
             href="/auth/sign-in"

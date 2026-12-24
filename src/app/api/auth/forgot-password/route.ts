@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     const { email } = body
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : ''
 
-    if (!email) {
+    if (!normalizedEmail) {
       return NextResponse.json(
         { error: 'Email is required' },
         { status: 400 }
@@ -25,19 +25,18 @@ export async function POST(request: NextRequest) {
     ])
     if (emailLimitResponse) return emailLimitResponse
 
-    await sendPasswordResetEmail(email)
+    const result = await sendPasswordResetEmail(normalizedEmail)
+    if (!result.success) {
+      return NextResponse.json({ error: result.error || 'Failed to send reset email' }, { status: 503 })
+    }
 
-    // Always return success to prevent email enumeration
+    // The same answer whether or not the account exists, to prevent email enumeration
     return NextResponse.json({
       success: true,
       message: 'If an account with that email exists, a password reset link has been sent.',
     })
   } catch (error) {
     logger.error('[Auth] Forgot password error:', error)
-    // Still return success to prevent email enumeration
-    return NextResponse.json({
-      success: true,
-      message: 'If an account with that email exists, a password reset link has been sent.',
-    })
+    return NextResponse.json({ error: 'An unexpected error occurred. Please try again.' }, { status: 500 })
   }
 }

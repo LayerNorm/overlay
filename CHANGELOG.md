@@ -9,6 +9,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Finishing setup now always opens Work, where the first task is. When setup had opened over Agents, that page could cancel the move as it loaded and leave people there.
 - Connecting Claude or Devin now shows a picture of the page people land on after approving, with the address to copy highlighted. That page looks broken, so it wasn't clear its address was what Overlay needed; a wrong or cut-off address is now explained too.
 - Agents can edit and assemble video again, such as joining clips and adding a voiceover with FFmpeg on their computer. A built-in rule meant only for AI generation also blocked editing, even when the person gave permission.
+- Forgot password no longer says "Check your email" when the reset link could not be requested, and failures are now logged. The confirmation also says what to do when nothing arrives, such as trying another email or signing in with Apple or Google.
 - The sign-in buttons on iPad keep a comfortable width instead of stretching across the screen. From the next build.
 - The pricing page now says Free includes 50 web searches a month. It used to show web search as paid only, which undersold Free.
 - Deleting your account from the iPhone app works; the server used to refuse it. The app asks you to sign in again first, and only that new sign-in can delete the account. From the next build.
