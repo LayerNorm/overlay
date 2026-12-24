@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents can edit and assemble video again, such as joining clips and adding a voiceover with FFmpeg on their computer. A built-in rule meant only for AI generation also blocked editing, even when the person gave permission.
 - The sign-in buttons on iPad keep a comfortable width instead of stretching across the screen. From the next build.
 - The pricing page now says Free includes 50 web searches a month. It used to show web search as paid only, which undersold Free.
 - Deleting your account from the iPhone app works; the server used to refuse it. The app asks you to sign in again first, and only that new sign-in can delete the account. From the next build.
