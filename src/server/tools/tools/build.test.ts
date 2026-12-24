@@ -235,6 +235,23 @@ test('computer reads take a line range, edits need a revision, and viewed images
     { type: 'text', value: 'No file' })
 })
 
+test('copying a file from Files to a computer needs the read_file grant and exactly one source', async () => {
+  const build = (allowedToolIds: string[]) => (buildOverlayToolSet({ userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds }) as ToolSet).computer_write_file!
+  const run = async (write: ReturnType<typeof build>, input: unknown) => {
+    const parsed = await asSchema(write.inputSchema).validate!(input)
+    assert.ok(parsed.success)
+    return await write.execute!(parsed.value as never, { toolCallId: 'w', messages: [] } as never) as { success: boolean; error?: string }
+  }
+  const both = build(['computer_write_file', 'read_file'])
+  assert.match(both.description!, /fileId/)
+  assert.equal((await run(both, { path: '/a' })).error, 'Pass either contents or fileId.')
+  assert.equal((await run(both, { path: '/a', contents: 'x', fileId: 'f' })).error, 'Pass either contents or fileId.')
+  assert.equal((await run(both, { path: 'a', fileId: 'f' })).error, 'Use an absolute path on the computer.')
+  const writeOnly = build(['computer_write_file'])
+  assert.doesNotMatch(writeOnly.description!, /fileId/)
+  assert.equal((await run(writeOnly, { path: '/a', fileId: 'f' })).error, 'Pass contents.')
+})
+
 test('computer input fails closed before operate for typing while scroll still operates', async () => {
   const tools = buildOverlayToolSet({
     userId: 'user-test',

@@ -53,6 +53,10 @@ import { callInternalApi, callInternalApiGet, toolAuthBody } from './internal-ap
 import type { OverlayToolsOptions } from './types'
 import { toolRequiresApproval } from '@overlay/tools-core/policy'
 import { publishComputerFile } from '@/server/files/computer-publication'
+import {
+  COMPUTER_IMPORT_TIMEOUT_MS, downloadToComputer, MAX_COMPUTER_IMPORT_BYTES, MAX_LOCAL_COMPUTER_IMPORT_BYTES,
+} from '@/server/files/computer-import'
+import { roomEditRefusal } from './files-executes'
 import { LocalComputerError, type LocalComputerUnavailableReason } from '@/server/computers/local/LocalComputerService'
 import { LocalHostSandboxInstance, isLocalHostSandboxInstance } from '@/server/computers/local/LocalHostSandboxInstance'
 import type { ComputerTarget } from './types'
@@ -1461,6 +1465,42 @@ export async function executeComputerWriteFile(
     }
   } catch (err) {
     return computerErrorResult(err, 'Computer file write failed')
+  }
+}
+
+/** Copies a file from Overlay Files onto the computer, whatever its type. Access is checked as the person, as in read_file. */
+export async function executeComputerImportFile(
+  options: OverlayToolsOptions,
+  input: { path: string; fileId: string; target?: ComputerTarget },
+) {
+  if (!input.path.startsWith('/')) return { success: false as const, error: 'Use an absolute path on the computer.' }
+  const refused = await roomEditRefusal(options, input.fileId)
+  if (refused) return refused
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_write_file' })
+  if (!resolved.ok) return { success: false as const, error: resolved.error }
+  try {
+    const { fileService } = await import('@/server/files/http')
+    const fileId = input.fileId.trim()
+    return await resolved.operate(async (instance) => {
+      const local = isLocalHostSandboxInstance(instance)
+      const maximumBytes = local ? MAX_LOCAL_COMPUTER_IMPORT_BYTES : MAX_COMPUTER_IMPORT_BYTES
+      const source = await fileService.getUploadSource({ fileId, userId: options.userId, maximumBytes })
+      if ('error' in source) return { success: false as const, error: source.error }
+      const saved = { success: true as const, path: input.path, name: source.name, computerId: resolved.computer.id }
+      if (source.url && !local) {
+        const result = await downloadToComputer(instance, { url: source.url, path: input.path })
+        return result.ok ? { ...saved, bytes: result.bytes }
+          : { success: false as const, error: 'The file could not be copied to the computer. Check that the path is a file you can write, then try once more.' }
+      }
+      const contents = source.contentsBase64 !== undefined ? new Uint8Array(Buffer.from(source.contentsBase64, 'base64'))
+        : await fileService.readFileBytes({ fileId, userId: options.userId, maximumBytes })
+      if (!contents) return { success: false as const, error: 'That file could not be read from Overlay Files.' }
+      if (local) await instance.writeFiles([{ path: input.path, contents }])
+      else await saveCloudComputerFile(instance, { path: input.path, contents })
+      return { ...saved, bytes: contents.length }
+    }, COMPUTER_IMPORT_TIMEOUT_MS)
+  } catch (err) {
+    return computerErrorResult(err, 'Copying the file to the computer failed')
   }
 }
 

@@ -368,6 +368,10 @@ For Codex subscriptions, media requests constrain tool choice to the current fun
 
 The media instruction (`src/server/ai/media-tool-call.ts`) limits AI generation only. Agents may join, trim, mix, caption or render media with any other granted tool, such as FFmpeg on a cloud or local computer. It sits above agent instructions and the person's messages, so wording that is too broad cannot be overridden by the person.
 
+## Files onto a computer
+
+`computer_write_file` takes a `fileId` instead of `contents` to copy any file from Files onto the bound computer (`src/server/files/computer-import.ts`, up to 100 MB). A computer has no Overlay sign-in, so `/api/v1/files/<id>/content` answers 401 there. The option needs the `read_file` grant and follows the same access and shared-room rules. The server gives the computer a short-lived storage address in a private file; it must never appear in a command, an error or the tool result. Synced threads on a person's own computer are limited to 400 KB, because the bytes travel in the request. Private threads use the desktop app's own `computer_write_file`, which has no `fileId` yet.
+
 ## Media follow-ups
 
 Use the saved image link as imageUrl for animate_image. Preserve the returned error code and explanation. Distinguish missing_media, response_invalid, provider_url_rejected and reference_unavailable. Check Outputs before repeating any paid call with uncertain delivery.

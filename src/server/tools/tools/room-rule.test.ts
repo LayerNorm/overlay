@@ -102,6 +102,10 @@ test('in a shared room, reads and edits by id reach only Workspace items', async
   const { executeReadFile, executeWriteFile, executeMoveFile } = await import('./files-executes')
   const { executeGetNote, executeUpdateNote, executeDeleteNote, executeAppendToNote } = await import('./notes-executes')
   const { executeGetTask, executeUpdateTask, executeCommentOnTask } = await import('./work-executes')
+  const { executeComputerImportFile } = await import('./overlay-executes')
+  // Copying a file to a computer is a read, refused before any computer is woken.
+  const copied = await withItem('personal', () => executeComputerImportFile(inRoom, { path: '/home/user/a.mp4', fileId: 'item_1' }))
+  assert.match(copied.result.error ?? '', /That item is Personal/)
   const calls: Array<[string, (o: OverlayToolsOptions) => Promise<unknown>]> = [
     ['read_file', (o) => executeReadFile(o, { fileId: 'item_1' })],
     ['write_file', (o) => executeWriteFile(o, { fileId: 'item_1', content: 'x' })],

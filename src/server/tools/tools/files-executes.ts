@@ -106,7 +106,7 @@ function summarize(file: FileSummary, owner?: OwnerLabel) {
 }
 
 /** A by-id edit in a workspace context may touch only Workspace items: read the item's scope first. */
-async function roomEditRefusal(options: OverlayToolsOptions, fileId: string): Promise<{ success: false; error: string } | null> {
+export async function roomEditRefusal(options: OverlayToolsOptions, fileId: string): Promise<{ success: false; error: string } | null> {
   if (!options.sharedRoom) return null
   const res = await get(options, new URLSearchParams({ fileId: fileId.trim() }))
   if (!res.ok) return { success: false, error: await errorMessage(res, 'File not found') }
@@ -219,7 +219,7 @@ export async function executeReadFile(
         file: base,
         content: '',
         note: file.isStorageBacked && !file.textInObjectStore
-          ? 'This file has no extracted text (it is a binary or unindexed upload).'
+          ? 'This file has no extracted text (it is a binary or unindexed upload). To work on it, copy it to your computer with computer_write_file and this fileId, if you have that tool.'
           : 'The file is empty.',
       }
     }
