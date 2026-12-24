@@ -63,6 +63,7 @@ import {
   executeComputerOpenUrl,
   executeComputerReadFile,
   executeComputerScreenshot,
+  executeComputerImportFile,
   executeComputerWriteFile,
   executeComputerPublishFile,
   executeComputerRecording,
@@ -1101,18 +1102,30 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
     }
 
     if (shouldExposeTool('computer_write_file')) {
+      // Copying from Files also reads one, so it needs that grant too.
+      const canImport = shouldExposeTool('read_file')
       tools.computer_write_file = tool({
-      description: 'Write a whole text file on the bound computer’s filesystem, creating or overwriting it. To change part of an existing file, use computer_edit_file.',
-      inputSchema: z.object({
-        path: z.string().describe('Absolute path of the file to write'),
-        contents: z.string().describe('Full text contents to write'),
-        target: computerTargetSchema,
-      }),
-      execute: async (input) => {
-        assertToolAllowed('computer_write_file')
-        return executeComputerWriteFile(options, input)
-      },
-    })
+        description: 'Write a whole text file on the bound computer’s filesystem, creating or overwriting it. To change part of an existing file, use computer_edit_file.'
+          + (canImport ? ' To put a file from Overlay Files on the computer, such as a video, image or PDF, pass its fileId instead of contents. '
+            + 'Use this for /api/v1/files/<fileId>/content links: the computer is not signed in to Overlay, so downloading them there fails.' : ''),
+        inputSchema: z.object({
+          path: z.string().describe('Absolute path of the file to write'),
+          contents: z.string().optional().describe(canImport ? 'Full text contents to write. Leave out when passing fileId' : 'Full text contents to write'),
+          ...(canImport ? { fileId: z.string().min(1).max(200).optional().describe('An Overlay file to copy here, up to 100 MB') } : {}),
+          target: computerTargetSchema,
+        }),
+        execute: async (input) => {
+          assertToolAllowed('computer_write_file')
+          const { path, contents, target } = input
+          const fileId = 'fileId' in input && typeof input.fileId === 'string' ? input.fileId : undefined
+          if ((contents === undefined) === (fileId === undefined)) {
+            return { success: false, error: canImport ? 'Pass either contents or fileId.' : 'Pass contents.' }
+          }
+          if (fileId === undefined) return executeComputerWriteFile(options, { path, contents: contents!, target })
+          assertToolAllowed('read_file')
+          return executeComputerImportFile(options, { path, fileId, target })
+        },
+      })
     }
 
     if (shouldExposeTool('computer_edit_file')) {

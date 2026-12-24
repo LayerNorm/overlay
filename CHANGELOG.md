@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents can copy a file from Files, such as a video or image, onto their cloud computer to work on it. The computer isn't signed in to Overlay, so every download there used to fail with "Unauthorized".
 - Overlay Desktop now welcomes new people with the same animated story and tour as the web, instead of its own set of forms. The story also gained steps to connect an AI plan or key and to bring memories from another assistant, and on desktop to import other AI tools' settings and to connect the computer, with a plain list of what connecting allows.
 - Finishing setup now always opens Work, where the first task is. When setup had opened over Agents, that page could cancel the move as it loaded and leave people there.
 - Connecting Claude or Devin now shows a picture of the page people land on after approving, with the address to copy highlighted. That page looks broken, so it wasn't clear its address was what Overlay needed; a wrong or cut-off address is now explained too.
