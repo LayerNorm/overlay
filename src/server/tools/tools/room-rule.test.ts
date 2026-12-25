@@ -6,7 +6,7 @@ import type { ToolSet } from 'ai'
 import { executeListApps } from './app-executes'
 import { executeListFiles } from './files-executes'
 import { executeGetNote, executeListNotes } from './notes-executes'
-import { executeListAutomations, executeListSkills, executeSearchKnowledge, executeSearchMemory, executeSearchMessages } from './overlay-executes'
+import { executeListAutomations, executeListSkills, executeSearchInFiles, executeSearchKnowledge, executeSearchMemory, executeSearchMessages } from './overlay-executes'
 import { roomListScope, ROOM_PERSONAL_ITEM_ERROR } from './room-scope'
 import type { OverlayToolsOptions } from './types'
 import { withoutSharedRoomWithheldTools, workspaceToolsOnly } from '../shared-room-policy'
@@ -56,9 +56,22 @@ test('the list tools read only the Workspace scope in a shared room, whatever th
     assert.equal(unasked?.url.searchParams.get('view'), 'workspace')
     const [elsewhere] = await recording(() => list(alone, 'personal'))
     assert.equal(elsewhere?.url.searchParams.get('view'), 'personal')
+  }
+  // Asked for neither, every list reads all the person can see; list_files reads the two scopes as separate lists.
+  for (const list of lists.filter((_, index) => index !== 1)) {
     const [everything] = await recording(() => list(alone))
     assert.equal(everything?.url.searchParams.get('view'), null)
   }
+  const files = await recording(() => executeListFiles(alone, {}))
+  assert.deepEqual(files.map(({ url }) => url.searchParams.get('view')).sort(), ['personal', 'workspace'])
+})
+
+test('search_in_files is held to Workspace files and included items in a shared room', async () => {
+  const [shared] = await recording(() => executeSearchInFiles({ ...inRoom, includedItemIds: ['f2'] }, { fileIds: ['f1'], query: 'x' }))
+  assert.equal(shared?.body?.workspaceOnly, true)
+  assert.deepEqual(shared?.body?.includedItemIds, ['f2'])
+  const [own] = await recording(() => executeSearchInFiles(alone, { fileIds: ['f1'], query: 'x' }))
+  assert.equal(own?.body?.workspaceOnly, undefined)
 })
 
 test('the room scope is the Workspace scope in a shared room and the request otherwise', () => {
@@ -68,10 +81,10 @@ test('the room scope is the Workspace scope in a shared room and the request oth
   assert.equal(roomListScope(alone, undefined), undefined)
 })
 
-test('tools that read the person’s own chats and file text are not offered in a shared room', () => {
+test('tools that read the person’s own chats are not offered in a shared room', () => {
   assert.deepEqual(
     withoutSharedRoomWithheldTools(['search_knowledge', 'list_chats', 'read_chat', 'search_in_files', 'list_files']),
-    ['search_knowledge', 'list_files'],
+    ['search_knowledge', 'search_in_files', 'list_files'],
   )
 })
 

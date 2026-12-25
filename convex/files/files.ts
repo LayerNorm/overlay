@@ -566,6 +566,8 @@ export const list = query({
 export const listPage = query({
   args: {
     ...fileListArgs,
+    /** Best name matches, own and shared, as one page. */
+    query: v.optional(v.string()),
     cursor: v.optional(v.string()),
     limit: v.optional(v.number()),
   },
@@ -577,6 +579,22 @@ export const listPage = query({
       return { data: [], nextCursor: null, hasMore: false }
     }
     const limit = Math.max(1, Math.min(100, Math.floor(args.limit ?? 50)))
+    const nameQuery = args.query?.trim()
+    if (nameQuery) {
+      const { userId, workspaceId } = args
+      const rows = await listScopedRows(ctx, {
+        userId, workspaceId, view: args.view,
+        fetchMine: async () => await ctx.db.query('files').withSearchIndex('search_name', (q) => {
+          const mine = q.search('name', nameQuery).eq('userId', userId).eq('deletedAt', undefined)
+          return workspaceId ? mine.eq('workspaceId', workspaceId) : mine
+        }).take(100),
+        fetchShared: async (ws) => await ctx.db.query('files').withSearchIndex('search_name', (q) => (
+          q.search('name', nameQuery).eq('workspaceId', ws).eq('scope', 'workspace').eq('deletedAt', undefined)
+        )).take(100),
+      })
+      const found = filterFileList(rows, args).slice(0, limit)
+      return { data: args.summary ? found.map(normalizeFileSummary) : found.map(normalizeFile), nextCursor: null, hasMore: false }
+    }
     // The archived view spans personal and workspace rows from two indexes, so it is returned as one (capped) page.
     if (args.view === 'archived' && args.workspaceId) {
       const rows = await listScopedRows(ctx, {
@@ -594,6 +612,7 @@ export const listPage = query({
     const page = shared
       ? await ctx.db.query('files')
         .withIndex('by_workspaceId_scope_archivedAt', (q) => q.eq('workspaceId', args.workspaceId!).eq('scope', 'workspace').eq('archivedAt', undefined))
+        .order('desc')
         .paginate({ cursor: args.cursor ?? null, numItems: limit })
       : await fileListQuery(ctx, args).paginate({ cursor: args.cursor ?? null, numItems: limit })
     const scopeFilter = scopeContextLoader(ctx, args.userId)

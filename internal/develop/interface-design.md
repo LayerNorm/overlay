@@ -702,9 +702,9 @@ The agent settings (`AgentEditorPage`) have several independent loaders (the age
 ## One boot loader
 
 Starting the app passes through several gates (the layout, the shell, the workspace). Each renders the same
-`AppBootLoader`, and it holds still: no entrance, no tagline, no spinner. Its animations follow the page's clock, so one
-gate's copy replacing another's can't be seen. "Opening your workspace…" fades in only when starting takes over 2.5
-seconds. The last gate keeps its copy over the app (`BootCover`) and fades it out once the app is ready, so no
+`AppBootLoader`, and it holds still: no entrance, no text, no spinner, however long starting takes. Its animations follow the page's clock, so one
+gate's copy replacing another's can't be seen. The last
+gate keeps its copy over the app (`BootCover`) and fades it out once the app is ready, so no
 loading dots, skeleton or hard cut shows between the wordmark and the app. The eyes look around (`motion="look"`), never an opacity or size pulse; reduced motion stops
 them and the fade.
 

@@ -510,6 +510,20 @@ test('FileService.searchText preserves match response shape', async () => {
   assert.equal(result.matches[0]?.snippet.includes('beta'), true)
 })
 
+test('FileService.searchText reads the full stored text, and only Workspace files when asked', async () => {
+  const rows: Record<string, Record<string, unknown>> = {
+    big: { _id: 'big', userId: 'user_1', name: 'big.txt', content: 'only the start', textInObjectStore: true, r2Key: 'users/user_1/files/big/big.txt' },
+    shared: { _id: 'shared', userId: 'user_2', scope: 'workspace', name: 'shared.txt', content: 'a needle here' },
+  }
+  const repository = createRepository({ getFile: async ({ fileId }: { fileId: string }) => (rows[fileId] ?? null) as never })
+  const service = createService(repository, { ...createStorage(), downloadBuffer: async () => Buffer.from('only the start, then a needle at the end') })
+  const search = (body: Record<string, unknown>) => service.searchText({ userId: 'user_1', body: { query: 'needle', ...body } })
+  assert.deepEqual((await search({ fileIds: ['big', 'shared'] })).matches.map((match) => match.fileId), ['big', 'shared'])
+  assert.equal((await search({ fileIds: ['shared'], workspaceOnly: true })).matches.length, 1)
+  assert.equal((await search({ fileIds: ['big'], workspaceOnly: true, includedItemIds: ['big'] })).matches.length, 1)
+  await assert.rejects(search({ fileIds: ['big'], workspaceOnly: true }), (error: unknown) => error instanceof FileServiceError && error.statusCode === 403)
+})
+
 test('FileService creates files in the caller\'s workspace so workspace listings include them', async () => {
   const repository = createRepository(roomyStorage as never)
   const service = createService(repository)

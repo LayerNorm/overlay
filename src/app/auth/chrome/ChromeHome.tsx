@@ -61,8 +61,6 @@ export function ChromeHome() {
       <div className="mt-[30px] flex min-h-[21px] items-center justify-center text-sm text-(--muted)" role="status" aria-live="polite">
         {phase === 'waiting' ? (
           <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />Finish signing in in the new tab&hellip;</span>
-        ) : phase === 'opening' ? (
-          <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />Opening Workspace&hellip;</span>
         ) : (
           <span>Your AI Chief of Staff.</span>
         )}

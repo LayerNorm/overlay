@@ -26,6 +26,7 @@ export async function GET(request: NextRequest, context: AppApiRouteContext) {
       conversationId: searchParams.get('conversationId'),
       outputType: searchParams.get('outputType') ?? searchParams.get('type'),
       summary: ['true', '1'].includes(searchParams.get('summary') ?? ''),
+      query: searchParams.get('query'),
       view: parseResourceView(searchParams.get('view')),
       fullText: ['true', '1'].includes(searchParams.get('fullText') ?? ''),
     })

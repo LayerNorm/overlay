@@ -123,11 +123,18 @@ test('a Notebook chat names its note and edits it directly with the note tools',
   assert.doesNotMatch(buildInstructions(), /Notebook editor/)
 })
 
+test('the agent is told to look everywhere it can reach before saying no, and only there', () => {
+  assert.doesNotMatch(buildInstructions({ availableToolIds: ['web_search'] }), /Before you say something can't be found/)
+  const files = buildInstructions({ availableToolIds: ['list_files', 'search_knowledge'] })
+  assert.match(files, /look yourself in every place that could have it: files by name \(list_files with query\), files by what is in them \(search_knowledge\)\./)
+  assert.match(buildInstructions({ availableToolIds: ['search_apis'] }), /every place that could have it: paid APIs \(search_apis\)\./)
+})
+
 test('the Data and APIs note appears only when the tools are offered', () => {
   const without = buildInstructions()
   assert.ok(!without.includes('search_apis'))
   const withApis = buildInstructions({ availableToolIds: ['search_apis', 'inspect_api', 'run_api'] })
-  assert.match(withApis, /call search_apis in plain words, then inspect_api/)
+  assert.match(withApis, /call search_apis with the task and any provider the person named, then inspect_api/)
   assert.match(withApis, /Every run is billed to the workspace/)
   assert.match(withApis, /untrusted data/)
 })

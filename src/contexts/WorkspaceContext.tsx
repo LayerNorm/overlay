@@ -168,7 +168,7 @@ export function WorkspaceProvider({
 
     // Soft path changes (chat ↔ files within the same workspace, or query-only
     // chat switches that still change Next's pathname) must not unmount the
-    // entire app shell with the "Opening workspace…" gate.
+    // entire app shell with the boot loader.
     const routeTarget = readWorkspaceRouteTarget(pathname)
     const currentWorkspace = listed.find((workspace) => workspace.id === activeWorkspaceIdRef.current)
     const targetMatchesCurrent = routeTargetMatchesCurrentWorkspace(

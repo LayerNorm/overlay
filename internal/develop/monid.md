@@ -1,12 +1,12 @@
 # Data and APIs (Monid)
 
-Agents and chats can find and run thousands of paid third-party endpoints (lead search, enrichment, social and review data, scraping, SEO, 3D and media generation) without the person connecting an account or buying a subscription. Overlay calls [Monid](https://monid.ai/docs), one gateway to those providers, with a single server-side key and a prepaid Monid wallet that Overlay funds. Each run is charged to the Overlay workspace that asked for it.
+Agents and chats can find and run thousands of paid third-party endpoints (lead search, enrichment, social and review data, scraping, SEO, speech, music, 3D and media generation) without the person connecting an account or buying a subscription. Overlay calls [Monid](https://monid.ai/docs), one gateway to those providers, with a single server-side key and a prepaid Monid wallet that Overlay funds. Each run is charged to the Overlay workspace that asked for it.
 
 ## Tools
 
 | Tool | Monid call | What it does |
 | --- | --- | --- |
-| `search_apis` | `POST /v1/discover/endpoints` with `readonly: true` | Ranked matches for a plain-language need, with price, health and typical run time. |
+| `search_apis` | `POST /v1/discover/endpoints` | Ranked matches for a plain-language need, with price, health and typical run time. Endpoints Overlay does not run are left out. |
 | `inspect_api` | `POST /v1/inspect` | Input JSON Schemas (`body`, `queryParams`, `pathParams`), price, notes, alternatives, and `canRun`. |
 | `run_api` | `POST /v1/run`, then `GET /v1/runs/{id}` | Runs the endpoint, waits up to 10 minutes for asynchronous ones, saves files, charges the workspace. |
 | `save_api_file` | `GET /v1/runs/{id}` | Saves a file the run's output links to (for example Meshy's `model_urls.glb`) into Files. |
@@ -21,12 +21,13 @@ Code: `src/server/integrations/monid/client.ts` (HTTP client), `src/server/tools
 - Outside apps over MCP: the Everything level. The MCP route stops at 300 seconds, so `run_api` there waits at most 4 minutes (`EXTERNAL_APP_API_RUN_WAIT_MS`, passed as `apiRunWaitMs`) and still has time to stop and settle the run.
 - Shared rooms: allowed. Runs touch no private data; files land in workspace Files there.
 
-## Read-only only
+## No side effects
 
-Overlay has one Monid workspace for all customers. Endpoints that are not read-only create, change or delete resources in that shared workspace (phone numbers, inboxes, file systems, machines, browser profiles), or act outside their answer (calls, messages, letters, bookings). Running them would let one customer reach another's resources and run up recurring charges nobody meters. So:
+Overlay has one Monid workspace for all customers. Some endpoints create, change or delete resources in that shared workspace (phone numbers, inboxes, file systems, machines, browser profiles), or act outside their answer (calls, messages, letters, bookings). Running them would let one customer reach another's resources and run up recurring charges nobody meters. So:
 
-- `search_apis` asks Monid for read-only endpoints only.
-- `run_api` refuses any endpoint in Monid's non-read-only catalog (`GET /public/v1/endpoints?readonly=false`, cached 10 minutes). If that catalog cannot be read, it refuses everything (fail closed).
+- The blocked list is Monid's non-read-only catalog (`GET /public/v1/endpoints?readonly=false`, cached 10 minutes) minus the endpoints that only return their answer (`side-effects.ts`). Monid marks generators such as ElevenLabs speech as not read-only just because it stores the finished file for a few days. Speech, audio, music, image and video generation runs unless its path manages something (cloned voices, uploads, sessions), and so do a few named lookups, screenshots and converters. Anything unrecognised stays blocked.
+- `search_apis` leaves blocked endpoints out. If the list cannot be read, it searches read-only endpoints only.
+- `run_api` refuses blocked endpoints. If the list cannot be read, it refuses everything (fail closed).
 - `inspect_api` reports `canRun: false` with the reason.
 
 Running side-effecting endpoints needs per-customer resource isolation at Monid first; it is not built.
@@ -51,6 +52,10 @@ Runs Monid does not charge (failed, timed out, blocked, stopped, provider 402) r
 - Any other status error, the deadline, or the tool call's abort signal stops the run; a run that ended meanwhile is still settled.
 - A run that could be neither seen to end nor confirmed stopped logs `[monid] run left unsettled` with the run id and payer, for reconciliation by hand. There is no automatic reconciliation yet.
 - Stopping a durable chat or agent turn does not abort an in-flight tool step: the step keeps waiting and settles the run normally, so the run is charged, not lost.
+
+## Files as input
+
+Where an endpoint wants a file URL, the agent passes `/api/v1/files/<fileId>/content` and `run_api` swaps it for a short-lived signed link (100 MB at most) after the same access and shared-room check as `read_file`. The signed link is never returned or logged by Overlay. A retried step signs a new link, so Monid sees a different request under the same idempotency key and refuses it; the tool then says the run had already started rather than starting another.
 
 ## Results
 

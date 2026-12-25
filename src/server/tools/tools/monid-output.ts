@@ -133,6 +133,42 @@ export function fileUrl(fileId: string): string {
   return `/api/v1/files/${encodeURIComponent(fileId)}/content`
 }
 
+const OVERLAY_FILE_URL = /^(?:https:\/\/(?:[a-z0-9-]+\.)*overlay\.works)?\/api\/v1\/files\/([A-Za-z0-9_-]+)\/content(?:\?[^\s]*)?$/
+
+/**
+ * The run input with each Overlay file address (a whole string value) swapped for a short-lived download link, because
+ * a provider cannot sign in to Overlay. Stops at the first file that cannot be linked.
+ */
+export async function withFileLinks<T>(
+  input: T,
+  link: (fileId: string) => Promise<{ url: string } | { error: string }>,
+): Promise<{ ok: true; input: T } | { ok: false; error: string }> {
+  let error: string | undefined
+  const visit = async (node: unknown, depth: number): Promise<unknown> => {
+    if (error || depth > 12) return node
+    if (typeof node === 'string') {
+      const fileId = OVERLAY_FILE_URL.exec(node.trim())?.[1]
+      if (!fileId) return node
+      const result = await link(fileId)
+      if ('error' in result) { error = result.error; return node }
+      return result.url
+    }
+    if (Array.isArray(node)) {
+      const out: unknown[] = []
+      for (const item of node) out.push(await visit(item, depth + 1))
+      return out
+    }
+    if (node && typeof node === 'object') {
+      const out: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(node)) out[key] = await visit(value, depth + 1)
+      return out
+    }
+    return node
+  }
+  const linked = await visit(input, 0) as T
+  return error === undefined ? { ok: true, input: linked } : { ok: false, error }
+}
+
 // ── Pricing text ─────────────────────────────────────────────────────────────
 
 const UNIT_WORDS: Record<string, string> = {

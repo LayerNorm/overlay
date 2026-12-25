@@ -48,6 +48,7 @@ function harness(options: {
   billingEnabled?: boolean
   noKey?: boolean
   download?: (url: string) => Promise<{ bytes: Uint8Array; mimeType: string }>
+  fileLink?: MonidToolDeps['fileLink']
   discover?: MonidClient['discover']
   inspect?: MonidClient['inspect']
   clock?: { now: number }
@@ -90,6 +91,7 @@ function harness(options: {
       return { budgetLow: false }
     },
     billableCents: (usd) => Math.ceil(usd * 100 * 1.25),
+    fileLink: options.fileLink ?? (async () => ({ error: 'File not found.' })),
     download: async (url) => {
       calls.download.push(url)
       return await (options.download ?? (async () => ({ bytes: new Uint8Array([1, 2, 3]), mimeType: 'model/gltf-binary' })))(url)
@@ -194,17 +196,17 @@ test('a zero-cost or missing reported cost charges nothing', async () => {
   assert.equal(missing.calls.charge.length, 0)
 })
 
-// ── run_api: read-only enforcement ───────────────────────────────────────────
+// ── run_api: side effects ───────────────────────────────────────────────────
 
 test('endpoints with side effects are never run', async () => {
   const h = harness()
   const result = await executeRunApi(context, { provider: 'agentmail', endpoint: '/inboxes' }, {}, h.deps)
-  assert.equal((result as { error: string }).error, 'not_read_only')
+  assert.equal((result as { error: string }).error, 'has_side_effects')
   assert.equal(h.calls.run.length, 0)
   assert.equal(h.calls.budget, 0)
   // A path without its leading slash is the same endpoint.
   const bare = await executeRunApi(context, { provider: 'agentmail', endpoint: 'inboxes' }, {}, h.deps)
-  assert.equal((bare as { error: string }).error, 'not_read_only')
+  assert.equal((bare as { error: string }).error, 'has_side_effects')
 })
 
 test('when the side-effect catalog cannot be read, nothing runs', async () => {
@@ -446,6 +448,47 @@ test('search_apis returns compact ranked cards with readable prices', async () =
   })
   assert.equal(result.results[1]!.price, '$0.002 per result')
   assert.deepEqual(result.results[1]!.tags, ['free'])
+})
+
+test('search_apis leaves out endpoints Overlay does not run, and keeps to read-only ones when it cannot tell', async () => {
+  const asked: Array<{ limit?: number; readOnly?: boolean }> = []
+  const discover: MonidClient['discover'] = async (args) => {
+    asked.push({ limit: args.limit, readOnly: args.readOnly })
+    return { total: 3, items: [
+      { provider: 'agentmail', endpoint: '/inboxes' }, { provider: 'elevenlabs', endpoint: '/text-to-speech' }, { provider: 'x', endpoint: '/y' },
+    ] }
+  }
+  const found = await executeSearchApis(context, { query: 'ElevenLabs text to speech', limit: 1 }, harness({ discover }).deps) as { results: Array<{ provider: string }> }
+  assert.deepEqual(found.results.map((card) => card.provider), ['elevenlabs'])
+  await executeSearchApis(context, { query: 'x', limit: 1 }, harness({ discover, sideEffects: new Error('down') }).deps)
+  assert.deepEqual(asked, [{ limit: 3, readOnly: undefined }, { limit: 1, readOnly: true }])
+})
+
+test('an Overlay file in the input becomes a link the provider can open', async () => {
+  const asked: string[] = []
+  const h = harness({ fileLink: async (_context, fileId) => { asked.push(fileId); return { url: `https://signed.test/${fileId}` } } })
+  await executeRunApi(context, { ...runInput, input: { body: {
+    audio_url: '/api/v1/files/abc123/content', images: ['https://overlay.works/api/v1/files/img9/content'],
+    other: 'https://example.com/api/v1/files/abc123/content', text: 'see /api/v1/files/abc123/content',
+  } } }, {}, h.deps)
+  assert.deepEqual(h.calls.run[0]!.input, { body: {
+    audio_url: 'https://signed.test/abc123', images: ['https://signed.test/img9'],
+    other: 'https://example.com/api/v1/files/abc123/content', text: 'see /api/v1/files/abc123/content',
+  } })
+  assert.deepEqual(asked, ['abc123', 'img9'])
+})
+
+test('a file the caller cannot use here stops the run', async () => {
+  const h = harness({ fileLink: async () => ({ error: 'That item is Personal.' }) })
+  const result = await executeRunApi(context, { ...runInput, input: { body: { url: '/api/v1/files/abc/content' } } }, {}, h.deps)
+  assert.deepEqual(result, { success: false, error: 'file_unavailable', message: 'That item is Personal.' })
+  assert.equal(h.calls.run.length, 0)
+})
+
+test('a retry whose file links changed does not start a second run', async () => {
+  const h = harness({ run: async () => { throw new MonidApiError(422, 'IDEMPOTENCY_KEY_REUSED', 'different request') } })
+  assert.equal((await executeRunApi(context, runInput, { toolCallId: 'c' }, h.deps) as { error: string }).error, 'already_started')
+  assert.equal(h.calls.run.length, 1)
 })
 
 test('search_apis reports Monid failures without throwing', async () => {

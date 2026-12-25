@@ -1,5 +1,7 @@
 import 'server-only'
 
+import { onlyReturnsItsAnswer } from './side-effects'
+
 /**
  * HTTP client for Monid (https://monid.ai/docs), the gateway behind Overlay's Data and APIs tools.
  * Overlay holds one server-side key and one prepaid Monid wallet; each run is charged to the
@@ -139,12 +141,12 @@ export function createMonidClient(options: {
   }
 
   return {
-    /** Ranked endpoints for a plain-language need. Overlay only ever searches read-only endpoints. */
-    async discover(args: { query: string; limit?: number; category?: string }): Promise<{ items: MonidEndpointCard[]; total: number }> {
+    /** Ranked endpoints for a plain-language need. Unless `readOnly`, the caller drops the ones Overlay does not run. */
+    async discover(args: { query: string; limit?: number; category?: string; readOnly?: boolean }): Promise<{ items: MonidEndpointCard[]; total: number }> {
       const { data } = await request<{ items?: MonidEndpointCard[]; total?: number }>('POST', '/v1/discover/endpoints', {
         q: args.query,
         limit: args.limit ?? 8,
-        readonly: true,
+        ...(args.readOnly ? { readonly: true } : {}),
         ...(args.category ? { category: args.category } : {}),
       })
       return { items: Array.isArray(data?.items) ? data.items : [], total: typeof data?.total === 'number' ? data.total : 0 }
@@ -185,9 +187,9 @@ export function createMonidClient(options: {
     },
 
     /**
-     * Every endpoint that is not read-only: it creates, changes or deletes resources in Overlay's one Monid workspace
-     * (shared by every Overlay customer), or acts outside its own response (calls, messages, bookings). Overlay never
-     * runs these. Paged through the public catalog, which needs no key.
+     * Every endpoint that creates, changes or deletes resources in Overlay's one Monid workspace (shared by every Overlay
+     * customer), or acts outside its own response (calls, messages, bookings). Overlay never runs these. Endpoints that
+     * only store their own answer are left out (`onlyReturnsItsAnswer`). Paged through the public catalog, which needs no key.
      */
     async listSideEffectEndpoints(): Promise<Set<string>> {
       const keys = new Set<string>()
@@ -197,7 +199,7 @@ export function createMonidClient(options: {
         const { data } = await request<{ items?: MonidEndpointCard[]; cursor?: string }>('GET', `/public/v1/endpoints?${query}`)
         // A page without a readable list would silently shorten the blocklist: refuse instead (fail closed).
         if (!Array.isArray(data?.items)) throw new MonidApiError(502, 'CATALOG_UNREADABLE', 'The Monid side-effect catalog returned no list.')
-        for (const item of data.items) keys.add(monidEndpointKey(item.provider, item.endpoint))
+        for (const item of data.items) if (!onlyReturnsItsAnswer(item)) keys.add(monidEndpointKey(item.provider, item.endpoint))
         cursor = data?.cursor
         if (!cursor) return keys
       }

@@ -162,41 +162,55 @@ async function savedFile(
 
 export async function executeListFiles(
   options: OverlayToolsOptions,
-  input: { folderId?: string; scope?: 'personal' | 'workspace'; archived?: boolean },
+  input: { folderId?: string; query?: string; scope?: 'personal' | 'workspace'; archived?: boolean },
 ) {
   try {
-    // The list endpoint returns at most 100 rows per page.
-    const files: FileSummary[] = []
-    let cursor: string | null = null
-    let hasMore = false
-    do {
-      const params = new URLSearchParams({ summary: 'true', page: 'true', limit: '100' })
-      if (input.folderId) params.set('parentId', input.folderId)
-      const scope = roomListScope(options, input.scope)
-      if (input.archived) params.set('view', 'archived')
-      else if (scope) params.set('view', scope)
-      if (cursor) params.set('cursor', cursor)
-      const res = await get(options, params)
-      if (!res.ok) return { success: false, error: await errorMessage(res, 'Failed to list files') }
-      const page = await res.json() as { data: FileSummary[]; nextCursor: string | null; hasMore: boolean }
-      files.push(...page.data)
-      hasMore = page.hasMore
-      cursor = page.nextCursor
-    } while (hasMore && cursor && files.length < LIST_LIMIT)
-    // The archived view spans Personal and Workspace; a room (or a scope asked for) keeps to its own.
-    const archivedScope = input.archived ? roomListScope(options, input.scope) : undefined
-    const listed = files
-      .filter((file) => !archivedScope || (file.scope === 'workspace' ? 'workspace' : 'personal') === archivedScope)
-      .slice(0, LIST_LIMIT)
+    const scope = roomListScope(options, input.scope)
+    // The archived view spans Personal and Workspace, so a scope is picked out below. Otherwise each scope is its own list.
+    const views = input.archived ? ['archived'] : scope ? [scope] : ['personal', 'workspace']
+    const lists = await Promise.all(views.map((view) => listView(options, view, input)))
+    const failed = lists.find((list) => 'error' in list)
+    if (failed && 'error' in failed) return { success: false, error: failed.error }
+    const found = lists.flatMap((list) => 'files' in list ? list.files : [])
+      .filter((file) => !input.archived || !scope || (file.scope === 'workspace' ? 'workspace' : 'personal') === scope)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+    const listed = found.slice(0, LIST_LIMIT)
+    const truncated = found.length > LIST_LIMIT || lists.some((list) => 'files' in list && list.hasMore)
     const ownerOf = await ownerNamesFor(options, listed.map((file) => file.userId))
     return {
       success: true,
       files: listed.map((file) => summarize(file, ownerOf(file.userId))),
-      ...(hasMore || files.length > LIST_LIMIT ? { truncated: true } : {}),
+      ...(truncated ? { truncated: true, note: 'There are more files than this. Find one by name with query, or list one folder with folderId.' } : {}),
+      ...(input.query && listed.length === 0
+        ? { note: 'No file name matched. Try one distinctive word from the name, search_knowledge for what is inside, or list without query.' } : {}),
     }
   } catch (err) {
     return failure(err, 'Failed to list files')
   }
+}
+
+async function listView(
+  options: OverlayToolsOptions,
+  view: string,
+  input: { folderId?: string; query?: string },
+): Promise<{ files: FileSummary[]; hasMore: boolean } | { error: string }> {
+  // The list endpoint returns at most 100 rows per page.
+  const files: FileSummary[] = []
+  let cursor: string | null = null
+  let hasMore = false
+  do {
+    const params = new URLSearchParams({ summary: 'true', page: 'true', limit: '100', view })
+    if (input.folderId) params.set('parentId', input.folderId)
+    if (input.query?.trim()) params.set('query', input.query.trim())
+    if (cursor) params.set('cursor', cursor)
+    const res = await get(options, params)
+    if (!res.ok) return { error: await errorMessage(res, 'Failed to list files') }
+    const page = await res.json() as { data: FileSummary[]; nextCursor: string | null; hasMore: boolean }
+    files.push(...page.data)
+    hasMore = page.hasMore
+    cursor = page.nextCursor
+  } while (hasMore && cursor && files.length < LIST_LIMIT)
+  return { files, hasMore }
 }
 
 export async function executeReadFile(

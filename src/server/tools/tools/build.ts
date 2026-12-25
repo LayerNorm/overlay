@@ -699,7 +699,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('search_in_files')) {
     tools.search_in_files = tool({
       description:
-        'Lexical (substring) search over the user\'s own file rows by Convex file id. Case-insensitive phrase matching with context snippets — works immediately even while vector embeddings are still building. ' +
+        'Search the full text of files by id (from list_files or search_knowledge), in Personal or Workspace. Case-insensitive phrase matching with context snippets — works immediately even while vector embeddings are still building. ' +
         'For a document split into multiple parts, pass every part id in order (see system hint for this turn). ' +
         'Use this for exact phrases, names, and codes; use search_knowledge for broader semantic retrieval across indexed files.',
       inputSchema: z.object({
@@ -722,10 +722,12 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('list_files')) {
     tools.list_files = tool({
       description:
-        'List files and folders in the Overlay workspace (id, name, type, parent folder, size, last edit). ' +
-        'Pass folderId to list one folder; omit it to list everything, with parentId showing the folder tree. ' +
+        'List files and folders in the Overlay workspace (id, name, type, parent folder, size, last edit), newest first: ' +
+        'the person\'s own and everything shared with the workspace, whoever made it, including video, audio, images and generated outputs. ' +
+        'Pass query to find files by name, or folderId to list one folder; omit both to list everything, with parentId showing the folder tree. ' +
         'Set archived to true to list archived files, notes and outputs instead, for example to find the id for restore_item.',
       inputSchema: z.object({
+        query: z.string().optional().describe('Words from the file name. To search what is inside files, use search_knowledge.'),
         folderId: z.string().optional().describe('Folder id from a previous list_files result'),
         scope: toolScopeSchema,
         archived: z.boolean().optional().describe('List archived items instead of active ones'),
@@ -1807,11 +1809,13 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('search_apis')) {
     tools.search_apis = tool({
       description:
-        'Find a paid API for data or results you cannot get otherwise: lead and contact search, company and people ' +
-        'enrichment, social media and review data, scraping specific sites, SEO data, travel and product prices, ' +
-        '3D models, speech and other generation. Searches thousands of read-only endpoints from many providers in ' +
-        'plain words and returns ranked matches with prices. No account or connection is needed; runs are billed to ' +
-        'the workspace. Prefer the user’s connected apps for their own accounts, and web_search for general web pages.',
+        'Find an API that gives data or makes something no other tool does. Voice and audio (ElevenLabs, Fish Audio, ' +
+        'MiniMax: text to speech, voiceovers, voice changing, sound effects, music, transcription, noise removal), 3D ' +
+        'models, more image and video models, lead and contact search, company and people enrichment, social media and ' +
+        'review data, scraping specific sites, SEO data, travel and product prices. Searches thousands of endpoints from ' +
+        'many providers and returns ranked matches with prices. When the user names a service, search its name with the ' +
+        'task, e.g. "ElevenLabs text to speech". No account, key or sign-in is needed; runs are billed to the workspace. ' +
+        'One search is not proof something is missing: try the provider, the task and other words. Prefer the user’s connected apps for their own accounts, and web_search for general web pages.',
       inputSchema: z.object({
         query: z.string().trim().min(1).max(500).describe('What you need, in plain words, e.g. "find VPs of sales at fintech companies in Berlin"'),
         category: z.string().trim().min(1).max(80).optional().describe('Optional category id to narrow results, e.g. "lead-generation", "social-media", "3d-generation"'),
@@ -1843,10 +1847,11 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   if (shouldExposeTool('run_api')) {
     tools.run_api = tool({
       description:
-        'Run a read-only API endpoint found with search_apis, after inspect_api. Costs the workspace the endpoint’s ' +
+        'Run an API endpoint found with search_apis, after inspect_api. Costs the workspace the endpoint’s ' +
         'price plus Overlay’s usage fee, so request only what the user needs (set limits such as maxItems). Waits for ' +
-        'slow endpoints up to 10 minutes. Files it produces (3D models, audio, images, documents) are saved to Files; ' +
-        'very large results are saved to Files whole with a preview returned. The result says what was charged.',
+        'slow endpoints up to 10 minutes. Files it produces (audio, 3D models, images, video, documents) are saved to Files ' +
+        'and returned with a fileId; very large results come back as a preview. To give an endpoint one of the ' +
+        'workspace’s files where it wants a URL, pass /api/v1/files/<fileId>/content. The result says what was charged.',
       inputSchema: z.object({
         provider: z.string().trim().min(1).max(120).describe('Provider slug, e.g. "meshy"'),
         endpoint: z.string().trim().min(1).max(300).describe('Endpoint path, e.g. "/text-to-3d/preview"'),

@@ -17,7 +17,7 @@ One toggle per thing a person would recognise. Reading and writing the same kind
 | Apps | `list_apps`, `get_app`, `save_app`, `update_app` |
 | Automations | `list_automations`, `draft_automation_from_chat`, `create_automation`, `update_automation`, `pause_automation`, `delete_automation` |
 | Media generation | `generate_image`, `generate_video`, `generate_video_with_reference`, `animate_image`, `apply_motion_control`, `edit_video` |
-| Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run read-only third-party endpoints through Monid, billed to the workspace per run |
+| Data and APIs (paid; see `monid.md`) | `search_apis`, `inspect_api`, `run_api`, `save_api_file`: find and run third-party endpoints without side effects through Monid, including ElevenLabs speech and other generators, billed to the workspace per run |
 | Cloud computer (paid, opt-in) and Local computer (the person's own, in local threads) | `computer_exec`, `computer_read_file`, `computer_write_file`, `computer_edit_file`, `computer_view_image`, `computer_list_files`, `computer_open_url`, `computer_screenshot`, `computer_input`, `computer_ui` (the person's Mac only), `computer_browser`, `computer_terminal`, `computer_publish_file`, `computer_recording` |
 | Your browser (the person's own Chrome, through the extension) | `chrome_browser` |
 | Agents | `list_agents`, `ask_agent`, `read_agent_reply`, `post_message` (see `agent-to-agent.md`), `create_agent`, `update_agent` (offered to outside apps only at Admin), `resolve_assignment` (only in the Chief's native Harness run; withheld from connected agents and outside apps) |
@@ -207,7 +207,8 @@ or `workspace` (shared with the workspace). `list_tasks` also accepts `archived:
 `restore_task`; it can return archived tasks of any status, filtered by resolved scope. Shared rooms remain Workspace-only.
 With `archived` omitted, `list_tasks` returns active tasks. Other list tools return active items only. When `scope` is omitted
 (and `archived` is omitted for `list_tasks`), the list tools return everything active the caller can read, which includes
-what other members shared with the workspace but never their personal items. Skills the workspace shares are also
+what other members shared with the workspace but never their personal items. `list_files` is newest first and takes `query` to find
+a file by name, which is the only way to find video, audio and images that have no text. Skills the workspace shares are also
 in the skill directory every agent gets, and `search_mcp_tools` / `call_mcp_tool` reach MCP servers members shared with
 the workspace: the server runs with the credentials connected for it on Overlay's servers, so a member's agent sees only
 the server's name and tools, never the secret. Moving a server to the workspace leaves the mover's sign-in behind; it is
@@ -236,7 +237,7 @@ read the room it treats it as shared); agentless automation runs re-read the aut
 - **Memory saves**: what an agent learns there is workspace knowledge (`memoryOwnerForPlace`); an agentless workspace
   automation saves under the workspace chief (`workspaceChiefMemoryOwnerId`).
 - **Lists** (`list_files`, `list_notes`, `list_skills`, `list_automations`, `list_tasks`) read the Workspace scope whatever `scope` was asked.
-- **Not offered**: `list_chats`, `read_chat`, `search_in_files`.
+- **Not offered**: `list_chats`, `read_chat`. `search_in_files` searches only Workspace files and Personal ones the person included.
 - **Connected apps**: only the workspace's (`workspace_…`) tools; the person's own accounts are not offered.
 - **MCP servers**: only the ones shared with the workspace.
 

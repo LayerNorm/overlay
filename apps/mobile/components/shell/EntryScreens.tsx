@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
   AccessibilityInfo,
-  ActivityIndicator,
   Animated,
   View,
 } from 'react-native'
@@ -17,7 +16,6 @@ import { PillButton } from '../creatures/PillButton'
 export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: boolean }) {
   const [brand] = useState(() => new Animated.Value(animate ? 0 : 1))
   const [tagline] = useState(() => new Animated.Value(animate ? 0 : 1))
-  const [opening] = useState(() => new Animated.Value(animate ? 0 : 1))
   useEffect(() => {
     if (!animate) return
     let active = true
@@ -27,7 +25,6 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
       if (reduced) {
         brand.setValue(1)
         tagline.setValue(1)
-        opening.setValue(1)
         return
       }
       animation = Animated.parallel([
@@ -36,10 +33,6 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
           Animated.delay(900),
           Animated.timing(tagline, { toValue: 1, duration: 700, useNativeDriver: true }),
         ]),
-        Animated.sequence([
-          Animated.delay(1500),
-          Animated.timing(opening, { toValue: 1, duration: 700, useNativeDriver: true }),
-        ]),
       ])
       animation.start()
     })
@@ -47,7 +40,7 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
       active = false
       animation?.stop()
     }
-  }, [animate, brand, tagline, opening])
+  }, [animate, brand, tagline])
   return (
     <View
       style={{
@@ -64,18 +57,6 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
       </Animated.View>
       <Animated.View style={{ opacity: tagline }}>
         <T style={{ color: theme.muted }}>Your AI Chief of Staff.</T>
-      </Animated.View>
-      <Animated.View
-        style={{
-          opacity: opening,
-          marginTop: 20,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-        }}
-      >
-        <ActivityIndicator size="small" color={theme.muted} />
-        <T style={{ color: theme.muted, fontSize: 12 }}>Opening Workspace…</T>
       </Animated.View>
     </View>
   )

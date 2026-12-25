@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2, SquareArrowOutUpRight } from 'lucide-react'
+import { SquareArrowOutUpRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 import { BrandLockup } from '@/components/brand/BrandLockup'
@@ -84,12 +84,7 @@ export function DesktopHome() {
       <div className="desktop-home-drag absolute inset-x-0 top-0 h-10" aria-hidden />
 
       {busy ? (
-        <>
-          <BrandLockup className="app-brand-loader-lockup" motion="look" />
-          <div className="mt-[30px] flex min-h-[21px] items-center justify-center text-sm text-(--muted)" role="status" aria-live="polite">
-            {phase === 'opening' ? <span className="inline-flex items-center gap-2"><Loader2 size={16} className="animate-spin" />Opening Workspace&hellip;</span> : null}
-          </div>
-        </>
+        <div role="status" aria-label="Loading Overlay"><BrandLockup className="app-brand-loader-lockup" motion="look" /></div>
       ) : null}
 
       {phase === 'signed-out' ? (

@@ -87,6 +87,7 @@ export function buildFileListArgs(args: {
   limit?: number
   outputType?: string | null
   parentId?: string | null
+  query?: string | null
   summary?: boolean
   userId: string
   view?: ResourceView
@@ -106,6 +107,7 @@ export function buildFileListArgs(args: {
   if (args.summary) listArgs.summary = true
   assignIfPresent(listArgs, 'workspaceId', args.workspaceId)
   assignIfPresent(listArgs, 'view', args.view)
+  assignIfPresent(listArgs, 'query', args.query?.trim())
   return listArgs
 }
 
