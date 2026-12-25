@@ -48,7 +48,7 @@ A person can tell their agent "Set up Overlay for me: overlay.works/agents". `/a
 
 - **Signed out:** `/oauth/authorize` sends the person to sign in, and sign-in links to sign-up. Both keep the redirect and show "An AI app is connecting to Overlay", so a new person comes straight back. Agents can't sign up for anyone.
 - **Workspace:** the consent page lists the person's workspaces plus **New workspace…**, which creates one (on Free) before connecting. It says what the chosen workspace's plan lets an app do. Paid plans are chosen later from Billing, through `start_plan_change`, so payment never happens inside the connection flow. Approving the connection (or creating a personal token) also sets up the workspace's billing account on Free when the person manages it (`ensure-workspace-billing.ts`): without one, the app gets no tools.
-- **Admin:** shown only for workspaces where the person is an owner or admin, and enforced again by `McpAccessService` when the code is approved and the token created. A grant stays `admin` in its row, but each request reads the person's current role: someone no longer an owner or admin gets Everything.
+- **Admin:** never preselected. Apps that list every scope (Claude, the MCP SDK) start on Read and write, so the page says that setting up a workspace needs Admin and offers **Choose Admin**, and `/agents` tells the agent to say so before the person opens the page. It is shown only for workspaces where the person is an owner or admin, and enforced again by `McpAccessService` when the code is approved and the token created. A grant stays `admin` in its row, but each request reads the person's current role: someone no longer an owner or admin gets Everything.
 
 ### What each plan allows
 

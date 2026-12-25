@@ -34,7 +34,7 @@ Clients discover everything from a `401`:
 2. Protected-resource metadata (RFC 9728) is at `/.well-known/oauth-protected-resource/api/mcp`.
 3. Authorization-server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server` (also `/.well-known/openid-configuration`).
 4. Register dynamically (RFC 7591) at `/api/oauth/register`. Clients are public; there is no client secret.
-5. Send the person to `/oauth/authorize` with PKCE (`S256` is required). They choose a workspace (or create one) and an access level and approve. Ask for one level with `scope=mcp:read`, `mcp:write`, `mcp:full` or `mcp:admin`; the person can change it.
+5. Send the person to `/oauth/authorize` with PKCE (`S256` is required). They choose a workspace (or create one) and an access level and approve. Ask for one level with `scope=mcp:read`, `mcp:write`, `mcp:full` or `mcp:admin`; the person can change it. If you ask for several levels or none, the page starts on Read and write and offers Admin to people who can grant it.
 6. Exchange the code at `/api/oauth/token`.
 
 | Credential | Lifetime |

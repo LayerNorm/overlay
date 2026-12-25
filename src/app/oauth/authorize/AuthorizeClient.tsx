@@ -48,6 +48,14 @@ export function initialAccess(scope: string): McpAccessLevel {
   return requested.length === 1 ? requested[0]! : 'write'
 }
 
+/**
+ * Setting up a workspace needs Admin, which is never chosen for the person: without this line, someone who asked an
+ * agent to set Overlay up allows the middle level and only finds out when the agent is refused.
+ */
+export function shouldOfferAdmin(chosen: McpAccessLevel, role: string): boolean {
+  return chosen !== 'admin' && canGrantMcpAccess('admin', role)
+}
+
 export function AuthorizeClient() {
   const params = useSearchParams()
   const request = readRequest(new URLSearchParams(params.toString()))
@@ -165,6 +173,12 @@ export function AuthorizeClient() {
               onChange={setAccess}
             />
             <p className="mt-2 text-xs leading-5 text-(--muted)">{MCP_ACCESS_DESCRIPTION[chosen]}</p>
+            {shouldOfferAdmin(chosen, role) ? (
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-(--surface-subtle) py-2 pl-3 pr-2">
+                <p className="text-xs leading-5 text-(--foreground)">Setting up your workspace? Creating agents and inviting people need Admin.</p>
+                <Button variant="outline" size="sm" className="shrink-0" disabled={busy} onClick={() => setAccess('admin')}>Choose Admin</Button>
+              </div>
+            ) : null}
           </div>
           {error ? <p role="alert" className="text-xs text-red-500">{error}</p> : null}
           <div className="flex gap-2">
