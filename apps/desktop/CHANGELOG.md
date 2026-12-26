@@ -5,7 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-12-25
+
 - Skills and agents whose description is written over several lines import with that description. It used to come over as ">".
+- Quoted descriptions import without doubled apostrophes, so "it''s" reads "it's".
 
 ## [0.14.2] - 2026-12-21
 
