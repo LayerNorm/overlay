@@ -67,6 +67,14 @@ function responseCandidates(messages: readonly Message[]): ResponseCandidate[] {
   })
 }
 
+export function nativeChatFollowUp(messages: readonly Message[], exchange: ChatTranscriptExchangeView | undefined) {
+  if (exchange?.status !== 'completed' || exchange.generationMode !== 'text' || exchange.responses.length !== 1) return
+  const group = groupTranscriptMessages(messages).at(-1)
+  if (!group || group.turnId !== exchange.turnId) return
+  const selected = responseCandidates(group.assistants)[exchange.selectedResponseIndex]
+  if (selected?.ownsTopLevelFields) return selected.message.followUp
+}
+
 function responseVariantIndices(candidates: readonly ResponseCandidate[]): number[] {
   const reserved = new Map<string, Set<number>>()
   for (const candidate of candidates) {

@@ -6,6 +6,7 @@ import type { HarnessRunnerCheckpoint } from './ports'
 
 export type NativeHarnessWorkflowInput = {
   access: Omit<NativeHarnessAccess, 'workflowRunId'>
+  interactive?: boolean
   context: NativeHarnessContext
   definitions: PersonalChatWorkToolDefinition[]
   instructions: string

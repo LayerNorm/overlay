@@ -70,7 +70,7 @@ import { useTheme } from '../../hooks/useTheme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
 import { applyPageRequest, NO_TRANSCRIPT_PAGING, type TranscriptPageRequest } from '../../lib/transcriptPaging'
 import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTranscriptScrollIntent, type TrustedReplyTarget } from './NativePersonalChatTranscript'
-import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
+import { nativeChatFollowUp, toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
@@ -650,6 +650,7 @@ function ChatScreenOwner({
     return activeMessage?.turnId ? { activeTurnId: activeMessage.turnId, status: 'streaming' as const } : undefined
   }, [messages, runtimeError, runtimeStatus, runtimeTurnId])
   const transcriptView = useMemo(() => toNativeChatTranscriptView(messages, transcriptRuntime), [messages, transcriptRuntime])
+  const followUp = useMemo(() => nativeChatFollowUp(messages, transcriptView.exchanges.at(-1)), [messages, transcriptView])
   const referencedModelKey = useMemo(() => [...new Set(transcriptView.exchanges.flatMap((exchange) => [
     exchange.selectedModelId,
     ...exchange.responses.map((response) => response.modelId),
@@ -2400,6 +2401,7 @@ function ChatScreenOwner({
               onPlans={openDictationPlans}
               inputValue={inputValue}
               onChangeInput={(value) => { composerRevisionRef.current += 1; setInputValue(value) }}
+              followUp={showingCachedCopy || isTemporary ? undefined : followUp}
               onSend={() => void handleSend()}
               onStop={() => void handleStopGeneration()}
               onSteer={handleSteer}

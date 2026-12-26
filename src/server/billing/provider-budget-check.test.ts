@@ -45,6 +45,12 @@ beforeEach(() => {
   mocks.spendLimit.mockResolvedValue(null)
 })
 
+test('optional predictions stop below the budget threshold without topping up', async () => {
+  mocks.accountEntitlements.mockResolvedValue(balance(150))
+  expect(await check({ allowAutoTopUp: false })).toMatchObject({ ok: false, status: 402 })
+  expect(mocks.topUp).not.toHaveBeenCalled()
+})
+
 test('a workspace with 2% or more left runs without a top-up, an estimate or a hold', async () => {
   mocks.accountEntitlements.mockResolvedValue(balance(200)) // exactly 2% of $100
   expect(await check()).toMatchObject({ ok: true })

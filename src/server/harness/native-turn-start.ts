@@ -19,6 +19,7 @@ type NativeTurnStartInput = {
   workspaceId: string
   conversationId: string
   runId: string
+  interactive?: boolean
   memoryEnabled: boolean
   currentTab?: CurrentTab
   /** Tools the person chose for this message. They ask for a tool and never grant one. */
@@ -136,7 +137,7 @@ export async function prepareNativeHarnessTurn(
     generation: admitted.executionGeneration ?? 0, modelId: workflowInput.context.modelId,
   })
   if (!assertAdmissionCanStart(admitted)) return
-  return { workflowInput, admitted }
+  return { workflowInput: input.interactive ? { ...workflowInput, interactive: true } : workflowInput, admitted }
 }
 
 export async function startNativeHarnessTurn(

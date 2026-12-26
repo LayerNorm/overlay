@@ -131,7 +131,7 @@ const navigation = { setParams(params) {
 const { NO_TRANSCRIPT_PAGING } = require('../lib/transcriptPaging.ts')
 const originalLoad = Module._load
 Module._load = function (request, parent, isMain) {
-  const filename = parent?.filename || ''
+  const filename = (parent?.filename || '').replaceAll('\\', '/')
   if (request === 'react') return React
   if (request === 'react/jsx-runtime') return require('../../../node_modules/react/jsx-runtime')
   if (request === 'react-native') return rn

@@ -22,6 +22,9 @@ function load(file) {
       },
     }).outputText
     const localRequire = id => {
+      if (id === '@layernorm/overlay-agent-bridge-protocol/reply-suggestions') {
+        return loadFile('../../packages/overlay-agent-bridge-protocol/src/reply-suggestions.ts')
+      }
       if (id === '@overlay/chat-core') {
         return Object.assign(
           {},
@@ -75,6 +78,29 @@ const assistant = (id, turnId, extra = {}) => ({
   timestamp: 20,
   mode: 'act',
   ...extra,
+})
+
+test('takes follow-ups from the latest completed selected reply and keeps them out of transcript text', () => {
+  const { mapNativePersonalMessageRows } = load('lib/toNativeChatMessage.ts')
+  const { nativeChatFollowUp, toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
+  const followUpText = 'Compare maintenance costs for the two bids.'
+  const saved = mapNativePersonalMessageRows([{
+    message: { _id: 'answer', role: 'assistant', turnId: 'latest', createdAt: 22, status: 'completed', modelId: 'selected',
+      parts: [{ type: 'text', text: 'Here are the bids.' }, { type: 'overlay-follow-ups', text: JSON.stringify([followUpText]) }] },
+    outputs: [],
+  }])[0]
+  const messages = [
+    user('question', 'latest', { selectedModelId: 'selected' }),
+    saved,
+  ]
+  const variants = [...messages, assistant('other-model', 'latest', { modelId: 'other', status: 'completed', timestamp: 23 })]
+  assert.equal(nativeChatFollowUp(variants, toNativeChatTranscriptView(variants).exchanges.at(-1)), undefined)
+  const latest = toNativeChatTranscriptView(messages).exchanges.at(-1)
+  assert.deepEqual(clean(nativeChatFollowUp(messages, latest)), { id: 'answer', suggestions: [followUpText] })
+  assert.ok(!JSON.stringify(latest).includes(followUpText))
+
+  const newer = [...messages, user('next-question', 'next', { timestamp: 30 })]
+  assert.equal(nativeChatFollowUp(newer, toNativeChatTranscriptView(newer).exchanges.at(-1)), undefined)
 })
 
 test('groups explicit and legacy turns and gives assistant orphans an empty user', () => {

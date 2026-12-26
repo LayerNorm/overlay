@@ -189,7 +189,6 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
 
   return (
     <PromptInput>
-      {followUp.node}
       {props.replyContext && <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} />}
       {/* + and send stay in the bottom corners, and the text grows between them. */}
       <PromptInputBody className="flex items-end gap-1 p-1.5!">
@@ -237,12 +236,13 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
             onPaste={props.onPaste}
             onUploadFile={() => props.docInputRef.current?.click()}
             mentionCategories={props.mentionCategories}
-            placeholder={followUp.node ? undefined : composerPlaceholder(props)}
+            placeholder={composerPlaceholder(props)}
             className={undefined}
             onKeyDown={handleComposerKeyDown}
+            prediction={followUp.prediction}
           />
         </div>
-        <ComposerSend {...props} />
+        {followUp.dismissButton || <ComposerSend {...props} />}
       </PromptInputBody>
     </PromptInput>
   )

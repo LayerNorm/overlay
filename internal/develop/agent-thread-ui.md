@@ -229,7 +229,7 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
 
 Mac approval prompts name the action and app when available. Expand the prompt to inspect its parameters before deciding.
 
-For personal chats and one-on-one agent replies, ask for up to three prompts on the final line of the existing model response. Split the reserved follow-up block before streaming visible text and keep validated prompts in a separate message part. Missing or invalid metadata leaves the composer empty. This adds tokens but no new request or tool turn.
+For personal chats and one-on-one agent replies, ask for one short prompt on the final line of the existing model response. Split the reserved follow-up block before streaming visible text and keep validated prompts in a separate message part. For agent threads, only a signed-in user message opts into fallback generation. If an eligible private cloud reply on an Overlay-funded model completes without a prompt, try one Qwen 3.8 Flash request with a bounded excerpt of the final visible answer. The background model policy checks workspace access, retention requirements and available budget. The request uses existing credits without triggering a top-up or counting as a chat request. If generation fails or no useful prompt is returned, deliver the answer normally.
 
 ## Media completion
 

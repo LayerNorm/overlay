@@ -20,7 +20,11 @@ type Request = {
 type Usage = Pick<ActFinishedUsage, 'inputTokens' | 'outputTokens' | 'cachedInputTokens' | 'cacheWriteTokens'>
 const REFUSAL = 'Background model calls are unavailable.'
 
-export async function authorizeBackground(request: Request, operationId: string, toolName?: 'gmail_draft_automation') {
+export async function authorizeBackground(
+  request: Request, operationId: string,
+  options?: { toolName?: 'gmail_draft_automation'; privateConversationOnly?: boolean; allowAutoTopUp?: boolean },
+) {
+  const { toolName, privateConversationOnly } = options ?? {}
   const { actorUserId, conversationId, workspaceId } = request.scope
   const { modelId, billingProgrammaticSubjectId: programmaticSubjectId } = request
   const server = getOverlayServerContext()
@@ -32,6 +36,7 @@ export async function authorizeBackground(request: Request, operationId: string,
     actEntitlementService.gateModelPolicy({ effectiveModelId: modelId, userId: actorUserId, workspaceId, programmaticSubjectId }),
     toolName ? false : resolveSharedRoom({ actorUserId, conversationId, workspaceId }),
   ])
+  if (privateConversationOnly && workspaceOnly) return null
   await assertHarnessCapabilities({
     authorization: server.authorizationService, subject, modelId, toolName, memoryEnabled: false,
     refusal: REFUSAL, modelRefusal: REFUSAL,
@@ -42,6 +47,7 @@ export async function authorizeBackground(request: Request, operationId: string,
   if (!byok) {
     const budget = await server.chatUsagePolicy.ensureBudgetNotLow({
       entitlements: gate.runtimeEntitlements, modelId, operationId, userId: actorUserId, workspaceId, programmaticSubjectId,
+      allowAutoTopUp: options?.allowAutoTopUp,
     })
     if (!budget.ok) return null
   }
@@ -49,7 +55,7 @@ export async function authorizeBackground(request: Request, operationId: string,
 }
 
 export async function generateBackground(request: Request, call: {
-  prompt: string; maxOutputTokens: number; requiresZeroDataRetention: boolean
+  prompt: string; maxOutputTokens: number; requiresZeroDataRetention: boolean; signal?: AbortSignal
 }, instructions: string) {
   const { actorUserId, conversationId, workspaceId } = request.scope
   const [model, subscription, prepared] = await Promise.all([
@@ -65,7 +71,7 @@ export async function generateBackground(request: Request, call: {
     instructions,
     prompt: call.prompt,
     maxRetries: 0,
-    abortSignal: AbortSignal.timeout(120_000),
+    abortSignal: call.signal ?? AbortSignal.timeout(120_000),
     // Subscriptions reject an output limit.
     ...(subscription ? {} : { maxOutputTokens: call.maxOutputTokens }),
     ...(prepared.options.providerOptions ? { providerOptions: prepared.options.providerOptions } : {}),

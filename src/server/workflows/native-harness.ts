@@ -8,6 +8,8 @@ import { authorizeNativeHarnessExecution, renewNativeHarnessWait, createNativeHa
 import { createHarnessWaitPorts } from '@/server/harness/waits'
 import { admitNativeHarnessChild } from '@/server/harness/native-child-steps'
 import { buildNativeHarnessDelivery } from '@/server/harness/native-tool-metrics'
+import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up'
+import { needsComposerFollowUp } from '@/server/harness/composer-follow-up-eligibility'
 import {
   attachNativeHarnessDelivery, finishNativeHarnessDelivery, projectNativeHarnessWait, readNativeAssignmentResult, settleNativeAssignmentResult,
 } from '@/server/harness/native-delivery-steps'
@@ -179,6 +181,12 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
       ? await reconcileSettledHarnessTranscriptForDelivery(access, result, activeToolNames, journal)
       : undefined
     const delivery = buildNativeHarnessDelivery(result, activeToolNames, reconciledJournal)
+    if (needsComposerFollowUp({
+      interactive: input.interactive, sharedRoom: input.context.sharedRoom, status: current.status, modelId: input.context.modelId,
+    }, delivery)) {
+      delivery.parts = await prepareComposerFollowUp(access, delivery.parts, `agent:${access.agentId}`)
+        .catch(_error => delivery.parts)
+    }
     await finishNativeHarnessDelivery(access, delivery, { memoryEnabled: input.context.memoryEnabled }, activeToolNames)
     await settleNativeAssignmentResult(access)
     // Whatever the outcome, changes made in the copied folders are saved back to Files.

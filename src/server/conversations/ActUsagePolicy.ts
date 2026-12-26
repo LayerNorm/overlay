@@ -58,6 +58,7 @@ export interface ActUsagePolicy {
     userId: string
     workspaceId?: string
     programmaticSubjectId?: string
+    allowAutoTopUp?: boolean
   }): Promise<ActBudgetCheckResult>
   /** Charges the actual cost directly; `budgetLow` means the caller should take no further steps. */
   recordFinishedUsage(args: ActFinishedUsage): Promise<ActUsageRecordResult>
@@ -184,6 +185,7 @@ export class BillingBackedActUsagePolicy implements ActUsagePolicy {
     userId: string
     workspaceId?: string
     programmaticSubjectId?: string
+    allowAutoTopUp?: boolean
   }): Promise<ActBudgetCheckResult> {
     const check = await ensureProviderBudgetNotLow({ ...args, kind: 'agent' })
     if (check.ok) return { ok: true }

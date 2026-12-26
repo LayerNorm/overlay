@@ -11,6 +11,8 @@ import { admitPersonalHarnessExecution, authorizePersonalHarnessExecution, renew
 import { createPersonalHarnessWaitPorts } from '@/server/harness/personal-waits'
 import { admitPersonalHarnessChild } from '@/server/harness/personal-child-steps'
 import { buildPersonalHarnessDelivery } from '@/server/harness/personal-delivery'
+import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up'
+import { needsComposerFollowUp } from '@/server/harness/composer-follow-up-eligibility'
 import {
   finishPersonalHarnessDelivery,
 } from '@/server/harness/personal-delivery-steps'
@@ -251,6 +253,13 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
       const content = progress
       delivery.content = content
       delivery.parts = [{ type: 'text', text: content }]
+    }
+    const interactive = access.authentication.type === 'session' || access.authentication.type === 'access-token'
+    if (needsComposerFollowUp({
+      interactive, status: current.status, modelId: input.context.effectiveModelId,
+    }, delivery)) {
+      delivery.parts = await prepareComposerFollowUp(access, delivery.parts, input.context.billingProgrammaticSubjectId)
+        .catch(_error => delivery.parts)
     }
     await finishPersonalHarnessDelivery(access, delivery, { emitWebhook: input.delivery?.emitWebhook ?? false, turnId: input.context.turnId })
   } else {

@@ -20,6 +20,7 @@ type WorkspaceAgentTurnsArgs = {
   mentionedPrincipalIds: string[]
   initiatorPrincipalId: string
   prompt: string
+  interactive?: boolean
   memoryEnabled: boolean
   /** The browser tab the person shared with this message; the run drops it in a room others can read. */
   currentTab?: CurrentTab | null
@@ -133,6 +134,7 @@ export async function startWorkspaceAgentTurns(
         workspaceId: args.workspaceId,
         conversationId: args.conversationId,
         runId: turn.runId,
+        ...(args.interactive ? { interactive: true } : {}),
         memoryEnabled: args.memoryEnabled,
         ...(args.requestedToolIds?.length ? { requestedToolIds: args.requestedToolIds } : {}),
         ...(args.currentTab ? { currentTab: args.currentTab } : {}),
