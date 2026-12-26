@@ -55,8 +55,10 @@ export function allowancePeriod(data: SidebarEntitlements, used: number, now: nu
   return { label, end, elapsed: ahead ? elapsed : undefined }
 }
 
+export function periodDate(end: number) {
+  return new Date(end).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 export function periodLabel(period: ReturnType<typeof allowancePeriod>) {
-  if (!period) return null
-  const date = new Date(period.end).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-  return period.label + ' ' + date
+  return period ? period.label + ' ' + periodDate(period.end) : null
 }

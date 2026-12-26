@@ -7,7 +7,27 @@ import { DelayedTooltip } from '@overlay/ui/overlays'
 import { openSettings } from '@/shared/app/settings-location'
 import { StorageBar, type SidebarEntitlements } from './SidebarUsageMeters'
 import type { useGaugeDisplay } from './useGaugeDisplay'
-import { allowancePercent, allowanceTone, allowancePeriod, creditLabel, percentLabel, periodLabel, type GaugeMode } from './sidebarUsage'
+import { allowancePercent, allowanceTone, allowancePeriod, creditLabel, percentLabel, periodDate, periodLabel, type GaugeMode } from './sidebarUsage'
+
+function GaugeValue({ label }: { label: string }) {
+  return (
+    <span aria-hidden className="absolute flex items-baseline text-[10px] leading-none font-medium tracking-tight text-(--foreground) tabular-nums">
+      <span className={label.length > 3 ? 'text-[9px]' : undefined}>{label.slice(0, -1)}</span>
+      <span className="text-[8px]">%</span>
+    </span>
+  )
+}
+
+const rowStyle = 'h-10 px-2 text-xs normal-case tracking-normal text-(--muted) [&>svg]:size-4'
+
+function BalanceRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt>{label}</dt>
+      <dd className="text-right text-(--foreground) tabular-nums">{value}</dd>
+    </div>
+  )
+}
 
 const modes = [
   { value: 'used', label: 'Used' },
@@ -62,14 +82,13 @@ function useUsageTime() {
 function AllowanceGauge({ data, used, layout, display, closeMenus }: GaugeProps) {
   const now = useUsageTime()
   const period = allowancePeriod(data, used, now)
-  const date = periodLabel(period)
   const remaining = 100 - used
   const usedLabel = percentLabel(used)
   const leftLabel = percentLabel(used, true)
   const amount = display.mode === 'remaining' ? remaining : used
   const tone = allowanceTone(used)
   const colour = tone === 'exhausted' ? 'text-red-500' : tone === 'warning' ? 'text-amber-500' : 'text-(--foreground)'
-  const label = [usedLabel + ' of allowance used', leftLabel + ' left', date].filter(Boolean).join(' · ')
+  const label = [usedLabel + ' of allowance used', leftLabel + ' left', periodLabel(period)].filter(Boolean).join(' · ')
   const credits = creditLabel(data.budgetRemainingCents)
   const topUp = creditLabel(data.topUpBalanceCents)
   const minimal = display.mode === 'minimal'
@@ -85,38 +104,46 @@ function AllowanceGauge({ data, used, layout, display, closeMenus }: GaugeProps)
       <DelayedTooltip label={label} side={side} className="shrink-0">
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={label}
-            className="relative size-10 rounded-xl pointer-coarse:size-11">
-            <svg viewBox="0 0 40 40" aria-hidden className={minimal ? 'size-6' : 'size-9'} fill="none" strokeWidth={minimal ? 4 : 2.4}>
-              <circle cx="20" cy="20" r="17" stroke="var(--muted)" opacity="0.32" />
-              <circle cx="20" cy="20" r="17" stroke="currentColor" pathLength="100" strokeDasharray="100"
+            className="relative grid size-10 shrink-0 place-items-center rounded-xl">
+            <svg viewBox="0 0 40 40" aria-hidden className={minimal ? 'size-6' : 'size-8'} fill="none" strokeWidth={minimal ? 4 : 2}>
+              <circle cx="20" cy="20" r="16.5" stroke="var(--muted)" opacity="0.32" />
+              <circle cx="20" cy="20" r="16.5" stroke="currentColor" pathLength="100" strokeDasharray="100"
                 strokeDashoffset={100 - amount} strokeLinecap={amount === 0 ? 'butt' : 'round'} transform="rotate(-90 20 20)"
                 className={colour + ' motion-safe:transition-[stroke-dashoffset] motion-safe:duration-300'} />
             </svg>
-            {!minimal && <span aria-hidden className="absolute text-[11px] font-medium tracking-tight text-(--foreground) tabular-nums">{display.mode === 'remaining' ? leftLabel : usedLabel}</span>}
+            {!minimal && <GaugeValue label={display.mode === 'remaining' ? leftLabel : usedLabel} />}
           </Button>
         </PopoverTrigger>
       </DelayedTooltip>
-      <PopoverContent aria-label="Workspace usage" side={side} align="end" className="w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl p-1.5">
-        <div className="flex items-center justify-between pl-2.5">
+      <PopoverContent aria-label="Workspace usage" side={side} sideOffset={layout === 'rail' ? 14 : 10}
+        align={layout === 'rail' ? 'end' : 'center'} alignOffset={layout === 'rail' ? -9 : 0}
+        className="w-[264px] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl p-2">
+        <div className="flex h-9 items-center justify-between pl-2">
           <span className="text-sm font-medium">Workspace allowance</span>
           <PopoverClose asChild><Button variant="ghost" size="icon-sm" aria-label="Close usage"><X size={16} /></Button></PopoverClose>
         </div>
-        <div className="space-y-2 px-2.5 pt-1.5 pb-3 text-xs text-(--muted)">
-          <UsageMeterBar className="text-(--foreground) [&_span]:opacity-100" percent={used} primaryLabel={usedLabel + ' used'} secondaryLabel={leftLabel + ' left'} tone={tone} />
-          {date && <p>{date}</p>}
-          {period?.elapsed !== undefined && <p>{percentLabel(period.elapsed)} of the period has passed. Usage is ahead of pace.</p>}
-          {credits && <p className="text-(--foreground)">{credits} remaining</p>}
-          {topUp && (data.topUpBalanceCents ?? 0) > 0 && <p>Top-up balance · {topUp}</p>}
+        <div className="px-2 pt-1 pb-3 text-xs text-(--muted)">
+          <UsageMeterBar className="gap-2 text-(--foreground) [&_span]:text-xs [&_span]:opacity-100"
+            percent={used} primaryLabel={usedLabel + ' used'} secondaryLabel={leftLabel + ' left'} tone={tone} />
+          <dl className="mt-3 space-y-2">
+            {credits && <BalanceRow label="Remaining" value={credits} />}
+            {topUp && (data.topUpBalanceCents ?? 0) > 0 && <BalanceRow label="Top-up balance" value={topUp} />}
+            {period && <BalanceRow label={period.label} value={periodDate(period.end)} />}
+          </dl>
+          {period?.elapsed !== undefined && <p className="mt-2">Ahead of pace · {percentLabel(period.elapsed)} of cycle elapsed</p>}
         </div>
-        <CollapsibleSection label="Storage" headerClassName="min-h-10 text-xs normal-case tracking-normal text-(--muted)" className="border-t border-(--border)">
-          <div className="px-3 pb-1"><StorageBar entitlements={data} /></div>
+        <CollapsibleSection label="Storage" headerClassName={rowStyle} className="border-t border-(--border)">
+          <div className="px-2 pb-1"><StorageBar entitlements={data} /></div>
         </CollapsibleSection>
-        <CollapsibleSection label="Gauge display" collapsedSummary={modes.find(option => option.value === display.mode)?.label} headerClassName="min-h-10 text-xs normal-case tracking-normal text-(--muted)" className="border-t border-(--border)">
-          <SegmentedControl onChange={display.onChange} value={display.mode} options={modes} layout="stretch" ariaLabel="Gauge display" />
+        <CollapsibleSection label="Gauge display" collapsedSummary={modes.find(option => option.value === display.mode)?.label}
+          headerClassName={rowStyle} className="border-y border-(--border)">
+          <div className="px-2 pb-1">
+            <SegmentedControl onChange={display.onChange} value={display.mode} options={modes} layout="stretch" ariaLabel="Gauge display" />
+          </div>
         </CollapsibleSection>
         <PopoverClose asChild>
-          <Button variant="ghost" onClick={viewUsage} className="w-full justify-between px-2.5 text-xs">
-            View detailed usage <ChevronRight size={14} />
+          <Button variant="ghost" onClick={viewUsage} className="h-10 w-full justify-between px-2 text-xs">
+            View detailed usage <ChevronRight size={16} />
           </Button>
         </PopoverClose>
       </PopoverContent>
