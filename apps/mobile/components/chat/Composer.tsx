@@ -3,6 +3,7 @@ import { Pressable, View, type TextInput } from 'react-native'
 import { Feather } from '@expo/vector-icons'
 import { Image } from 'expo-image'
 import type { CapabilityCheck, ImageModel, VideoModel } from '@overlay/app-core'
+import type { FollowUp } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import type { Theme } from '../../constants/theme'
 import { useDictation } from '../../hooks/useDictation'
 import type { ChatToolRequestId } from '../../services/aiService'
@@ -44,6 +45,7 @@ interface ComposerProps {
   onPlans: () => void
   inputValue: string
   onChangeInput: (value: string) => void
+  followUp?: FollowUp
   onSend: () => void
   onStop: () => void
   /** While a reply runs, sends the typed message now: the reply stops and a new one starts. */
@@ -120,6 +122,7 @@ export function Composer({
   onPlans,
   inputValue,
   onChangeInput,
+  followUp,
   onSend,
   onStop,
   onSteer,
@@ -253,6 +256,7 @@ export function Composer({
       <MessageCapsule
         value={inputValue}
         onChangeText={onChangeInput}
+        followUp={!mentions.length && !generationKind && !selectedToolIds.length && !attachmentError && requestMode === 'chat' ? followUp : undefined}
         placeholder={isTemporary ? 'Nothing here is saved' : 'Ask anything'}
         accessibilityLabel="Message"
         // While a reply runs, Send stops it and sends this message now.

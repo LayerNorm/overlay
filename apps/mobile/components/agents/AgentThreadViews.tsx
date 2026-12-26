@@ -4,6 +4,7 @@ import { useHeaderHeight } from '@react-navigation/elements'
 import { hapticSelect } from '../../lib/haptics'
 import { Starters } from '../chat/Starters'
 import { MessageCapsule } from '../chat/MessageCapsule'
+import { completedReply } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
@@ -813,6 +814,7 @@ export function AgentThreadView({
           onSend={() => void send()}
           onStop={() => void stop()}
           onQueue={queue}
+          followUp={queued.length || awaitingKey || notice || failure ? undefined : completedReply(messages.at(-1))}
           generating={Boolean(generating)}
           sending={busy || stopping}
           attachments={attachments}

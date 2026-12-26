@@ -11,6 +11,9 @@ import { admitPersonalHarnessExecution, authorizePersonalHarnessExecution, renew
 import { createPersonalHarnessWaitPorts } from '@/server/harness/personal-waits'
 import { admitPersonalHarnessChild } from '@/server/harness/personal-child-steps'
 import { buildPersonalHarnessDelivery } from '@/server/harness/personal-delivery'
+import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up-step'
+import { finalReplySuggestions } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
+import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import {
   finishPersonalHarnessDelivery,
 } from '@/server/harness/personal-delivery-steps'
@@ -251,6 +254,12 @@ export async function personalHarnessWorkflow(input: PersonalHarnessWorkflowInpu
       const content = progress
       delivery.content = content
       delivery.parts = [{ type: 'text', text: content }]
+    }
+    const interactive = access.authentication.type === 'session' || access.authentication.type === 'access-token'
+    const externalModel = isByokModelId(input.context.effectiveModelId) || isByokModelId(delivery.routedModelId ?? '')
+    if (interactive && !externalModel && current.status === 'completed' && !finalReplySuggestions(delivery.parts).length) {
+      delivery.parts = await prepareComposerFollowUp(access, delivery.parts, input.context.billingProgrammaticSubjectId)
+        .catch(_error => delivery.parts)
     }
     await finishPersonalHarnessDelivery(access, delivery, { emitWebhook: input.delivery?.emitWebhook ?? false, turnId: input.context.turnId })
   } else {

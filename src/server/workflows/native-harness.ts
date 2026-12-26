@@ -8,6 +8,9 @@ import { authorizeNativeHarnessExecution, renewNativeHarnessWait, createNativeHa
 import { createHarnessWaitPorts } from '@/server/harness/waits'
 import { admitNativeHarnessChild } from '@/server/harness/native-child-steps'
 import { buildNativeHarnessDelivery } from '@/server/harness/native-tool-metrics'
+import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up-step'
+import { finalReplySuggestions } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
+import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import {
   attachNativeHarnessDelivery, finishNativeHarnessDelivery, projectNativeHarnessWait, readNativeAssignmentResult, settleNativeAssignmentResult,
 } from '@/server/harness/native-delivery-steps'
@@ -179,6 +182,11 @@ export async function nativeHarnessWorkflow(input: NativeHarnessWorkflowInput) {
       ? await reconcileSettledHarnessTranscriptForDelivery(access, result, activeToolNames, journal)
       : undefined
     const delivery = buildNativeHarnessDelivery(result, activeToolNames, reconciledJournal)
+    const externalModel = isByokModelId(input.context.modelId) || isByokModelId(delivery.routedModelId ?? '')
+    if (input.interactive && !input.context.sharedRoom && !externalModel && current.status === 'completed' && !finalReplySuggestions(delivery.parts).length) {
+      delivery.parts = await prepareComposerFollowUp(access, delivery.parts, `agent:${access.agentId}`)
+        .catch(_error => delivery.parts)
+    }
     await finishNativeHarnessDelivery(access, delivery, { memoryEnabled: input.context.memoryEnabled }, activeToolNames)
     await settleNativeAssignmentResult(access)
     // Whatever the outcome, changes made in the copied folders are saved back to Files.

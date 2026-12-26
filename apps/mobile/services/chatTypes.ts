@@ -11,6 +11,7 @@ import type {
   ChatTranscriptSourceView,
   SourceCitationMap,
 } from '@overlay/chat-core'
+import type { FollowUp } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 
 export type ChatModel = ServerChatModel
 
@@ -68,6 +69,7 @@ export type NativeMessageStatus = 'submitted' | 'generating' | 'completed' | 'er
 
 export interface Message {
   id: string
+  followUp?: FollowUp
   turnId?: string
   role: 'user' | 'assistant'
   content: string

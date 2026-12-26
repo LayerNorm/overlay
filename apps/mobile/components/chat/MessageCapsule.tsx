@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native'
+import type { FollowUp } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import { Image } from 'expo-image'
 import { useChatTextSize } from '../../hooks/useChatTextSize'
 import type { Attachments } from '../../hooks/useAttachments'
@@ -22,6 +23,7 @@ const HEIGHT = 46
 export function MessageCapsule({
   value,
   onChangeText,
+  followUp,
   placeholder,
   onSend,
   onStop,
@@ -40,6 +42,7 @@ export function MessageCapsule({
 }: {
   value: string
   onChangeText: (text: string) => void
+  followUp?: FollowUp
   placeholder: string
   onSend: () => void
   onStop?: () => void
@@ -61,6 +64,8 @@ export function MessageCapsule({
 }): React.ReactElement {
   const { theme, isDark } = useTheme()
   const size = useChatTextSize()
+  const localInput = useRef<TextInput>(null)
+  const editor = inputRef ?? localInput
   const items = attachments?.items ?? []
   const preparing = items.some((item) => item.status === 'uploading')
   const hasContent = value.trim().length > 0 || items.some((item) => item.status === 'ready')
@@ -68,6 +73,18 @@ export function MessageCapsule({
   const showStop = generating && Boolean(onStop) && !hasContent
   const listening = dictation?.state === 'listening'
   const writing = dictation?.state === 'writing'
+  const [dismissedReply, setDismissedReply] = useState<string>()
+  const spaceReply = useRef<string | undefined>(undefined)
+  const candidate = followUp?.suggestions[0]
+  const suggestion = candidate && candidate.length <= (maxLength ?? Infinity) && !value && !items.length && !reply && !disabled && !generating && !sending
+    && (!dictation || dictation.state === 'idle') && dismissedReply !== followUp?.id
+    ? candidate : undefined
+  function fillSuggestion() {
+    if (!suggestion) return
+    setDismissedReply(followUp?.id)
+    onChangeText(suggestion)
+    editor.current?.focus()
+  }
   const showMic = Boolean(dictation) && !disabled && !hasContent && !items.length && !showStop && !sending
   const filled = showStop || canSend || listening
   const danger = isDark ? '#f87171' : '#dc2626'
@@ -149,12 +166,19 @@ export function MessageCapsule({
             </View>
           ) : (
             <TextInput
-              ref={inputRef}
+              ref={editor}
               accessibilityLabel={accessibilityLabel ?? placeholder}
-              placeholder={placeholder}
+              accessibilityHint={suggestion ? `Suggested draft. ${suggestion} Press Space to accept.` : undefined}
+              placeholder={suggestion ?? placeholder}
               placeholderTextColor={theme.muted}
               value={value}
-              onChangeText={onChangeText}
+              onKeyPress={suggestion ? ({ nativeEvent }) => { spaceReply.current = nativeEvent.key === ' ' ? followUp?.id : undefined } : undefined}
+              onChangeText={(text) => {
+                const acceptSpace = text === ' ' && suggestion && spaceReply.current === followUp?.id
+                spaceReply.current = undefined
+                if (acceptSpace) fillSuggestion()
+                else onChangeText(text)
+              }}
               editable={!disabled}
               maxLength={maxLength}
               multiline
@@ -172,6 +196,12 @@ export function MessageCapsule({
               }}
             />
           )}
+          {suggestion ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Use suggestion" accessibilityHint={suggestion}
+              onPress={fillSuggestion} style={{ width: 44, height: HEIGHT, alignItems: 'center', justifyContent: 'center' }}>
+              <Image alt="" source="sf:arrow.right.to.line" style={{ width: 16, height: 16 }} contentFit="contain" tintColor={theme.muted as string} />
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={button.label}

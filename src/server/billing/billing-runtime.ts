@@ -106,6 +106,7 @@ export async function ensureProviderBudgetNotLow(params: {
   operationId: string
   workspaceId?: string
   programmaticSubjectId?: string
+  allowAutoTopUp?: boolean
   requireExecution?: typeof requireWorkspaceExecution
 }): Promise<{ ok: true; entitlements: Entitlements } | ProviderBudgetRefusal> {
   const execution = await (params.requireExecution ?? requireWorkspaceExecution)({
@@ -117,7 +118,7 @@ export async function ensureProviderBudgetNotLow(params: {
 
   const { entitlements, payer } = await resolveProviderBillingContext(params)
   const totals = getBudgetTotals(entitlements)
-  const budget = !workspaceBudgetLow(totals)
+  const budget = params.allowAutoTopUp === false || !workspaceBudgetLow(totals)
     ? { entitlements }
     : payer.scope === 'workspace'
       ? await ensureWorkspaceBudgetAvailable({

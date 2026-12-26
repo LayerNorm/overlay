@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Personal chats and one-on-one agent threads can suggest a follow-up more often after a completed cloud reply. Use the inline suggestion or press Space on mobile or desktop to put it in the draft and edit it before sending.
+
 - The test that a tampered AI app token is refused no longer fails at random, about once in a thousand runs, by leaving the signature unchanged. The check itself was always right.
 - The pages where you connect an AI app and approve its changes now show dark gray buttons and a dark workspace menu in dark mode. They used to stay light because they kept the light theme's colors.
 - Importing skills and agents into Overlay Desktop reads quoted descriptions correctly, so "it's" no longer shows as "it''s". It ships in Overlay Desktop 0.14.3.

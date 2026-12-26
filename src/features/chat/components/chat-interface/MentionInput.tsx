@@ -38,6 +38,7 @@ interface MentionInputProps {
   onChange: (text: string) => void
   onMentionsChange: (mentions: MentionItem[]) => void
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
+  prediction?: { descriptionId: string; node: React.ReactNode; accept(): boolean }
   onPaste?: (e: React.ClipboardEvent<HTMLDivElement>) => void
   onUploadFile: () => void
   /** Workspace-specific targets that supplement the normal resource mentions. */
@@ -110,6 +111,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
       onChange,
       onMentionsChange,
       onKeyDown,
+      prediction,
       onPaste,
       onUploadFile,
       mentionCategories = EMPTY_MENTION_CATEGORIES,
@@ -141,6 +143,19 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
      * than typed by the user; on close-without-select we strip that orphan @. */
     const buttonInsertedAtRef = useRef(false)
     const [isEditorEmpty, setIsEditorEmpty] = useState(() => isComposerTextEmpty(value))
+
+    const visiblePrediction = isEditorEmpty && !disabled && !showPopup ? prediction : undefined
+    const onInsertSpace = visiblePrediction?.accept
+    useEffect(() => {
+      const editor = editorRef.current
+      if (!editor || !onInsertSpace) return
+      function handleBeforeInput(event: InputEvent) {
+        if (event.cancelable && !event.defaultPrevented && !event.isComposing && !isComposingRef.current
+          && event.inputType === 'insertText' && event.data === ' ' && onInsertSpace?.()) event.preventDefault()
+      }
+      editor.addEventListener('beforeinput', handleBeforeInput)
+      return () => editor.removeEventListener('beforeinput', handleBeforeInput)
+    }, [onInsertSpace])
 
     const {
       availableTypes,
@@ -266,8 +281,9 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
     }, [onChange, onMentionsChange, searchRequestRef, setMentionSearching])
 
     return (
-      <div className="relative w-full">
-        {isEditorEmpty && placeholder ? (
+      <div className={visiblePrediction ? 'relative grid w-full' : 'relative w-full'}>
+        {visiblePrediction?.node}
+        {isEditorEmpty && !visiblePrediction && placeholder ? (
           <div
             className="pointer-events-none absolute inset-x-0 top-0 px-0.5 py-1 text-sm leading-6 text-(--muted-light) select-none whitespace-pre-wrap wrap-break-word"
             aria-hidden
@@ -279,7 +295,8 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
           ref={editorRef}
           contentEditable={!disabled}
           suppressContentEditableWarning
-          aria-label={typeof placeholder === 'string' ? placeholder : 'Message input'}
+          aria-describedby={visiblePrediction?.descriptionId}
+          aria-label={visiblePrediction ? 'Message input' : typeof placeholder === 'string' ? placeholder : 'Message input'}
           onInput={handleInput}
           onFocus={() => {
             syncEditorEmptyState()
@@ -293,7 +310,7 @@ export const MentionInput = forwardRef<MentionInputHandle, MentionInputProps>(
             handleInput()
           }}
           data-placeholder={placeholder}
-          className={`relative w-full min-h-8 max-h-40 resize-none overflow-hidden overscroll-contain whitespace-pre-wrap wrap-break-word border-0 bg-transparent px-0.5 py-1 text-sm leading-6 text-(--foreground) shadow-none outline-hidden ring-0 focus-visible:ring-0 [&_blockquote]:border-l-2 [&_blockquote]:border-(--border) [&_blockquote]:pl-3 [&_blockquote]:text-(--muted) [&_code]:rounded-sm [&_code]:bg-(--surface-subtle) [&_code]:px-1 [&_code]:font-mono [&_h1]:my-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-lg [&_h2]:font-semibold [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-0 [&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-(--surface-subtle) [&_pre]:px-3 [&_pre]:py-2 [&_pre]:font-mono [&_strong]:font-semibold [&_ul]:ml-5 [&_ul]:list-disc ${className || ''}`}
+          className={`relative col-start-1 row-start-1 w-full min-h-8 max-h-40 resize-none overflow-hidden overscroll-contain whitespace-pre-wrap wrap-break-word border-0 bg-transparent px-0.5 py-1 text-sm leading-6 text-(--foreground) shadow-none outline-hidden ring-0 focus-visible:ring-0 [&_blockquote]:border-l-2 [&_blockquote]:border-(--border) [&_blockquote]:pl-3 [&_blockquote]:text-(--muted) [&_code]:rounded-sm [&_code]:bg-(--surface-subtle) [&_code]:px-1 [&_code]:font-mono [&_h1]:my-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-lg [&_h2]:font-semibold [&_ol]:ml-5 [&_ol]:list-decimal [&_p]:my-0 [&_pre]:my-1 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-(--surface-subtle) [&_pre]:px-3 [&_pre]:py-2 [&_pre]:font-mono [&_strong]:font-semibold [&_ul]:ml-5 [&_ul]:list-disc ${className || ''}`}
           role="combobox"
           aria-expanded={showPopup}
           aria-activedescendant={activeOptionId ?? undefined}

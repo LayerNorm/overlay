@@ -7,6 +7,7 @@ import {
 import type { FunctionReturnType } from 'convex/server'
 import type { api } from '../services/convexApi'
 import type { ChatMentionItem, Message, ProviderResponse } from '../services/chatTypes'
+import { completedReply } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 
 export type NativePersonalMessageRow =
   FunctionReturnType<typeof api.chat.personal.messagePage>['messages'][number]
@@ -116,6 +117,7 @@ function mapNativePersonalMessage(message: NativePersonalMessage): Message {
 
   return {
     id: message._id,
+    followUp: completedReply({ id: message._id, role: message.role, status, parts }),
     turnId: message.turnId,
     role: message.role,
     content,

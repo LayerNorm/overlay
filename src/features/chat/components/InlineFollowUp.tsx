@@ -1,8 +1,8 @@
 'use client'
 
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
-import { useState, type KeyboardEvent } from 'react'
+import { useId, useState, type KeyboardEvent } from 'react'
 import type { ComposerViewProps } from './ChatComposerTypes'
 
 function canSuggest(props: ComposerViewProps) {
@@ -14,55 +14,56 @@ function canSuggest(props: ComposerViewProps) {
 }
 
 export function useInlineFollowUp(props: ComposerViewProps) {
-  const [choice, setChoice] = useState<{ id: string; index: number } | null>(null)
+  const [dismissed, setDismissed] = useState<string>()
+  const descriptionId = useId()
   const reply = props.followUp
-  const index = reply && choice?.id === reply.id ? choice.index : 0
-  const suggestions = reply?.suggestions ?? []
-  const visible = reply && suggestions[index] && canSuggest(props)
-  const dismiss = () => { if (reply) setChoice({ id: reply.id, index: -1 }) }
-  const accept = () => {
-    const editor = props.textareaRef.current
-    const text = suggestions[index]
-    if (!visible || !editor || !text || editor.getPlainText() || editor.getMentions().length) return
-    editor.setPlainText(text)
-    editor.focus()
+  const text = reply?.id !== dismissed && canSuggest(props) ? reply?.suggestions[0] : undefined
+
+  function dismiss() {
+    setDismissed(reply?.id)
+    props.textareaRef.current?.focus()
   }
 
-  function handleKey(event: KeyboardEvent) {
-    if (!visible || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
-    if (event.key === 'Escape') dismiss()
-    if (event.key !== 'Tab') return false
-    event.preventDefault()
-    accept()
+  function accept() {
+    const editor = props.textareaRef.current
+    if (!text || !editor || editor.getPlainText() || editor.getMentions().length) return false
+    editor.setPlainText(text)
+    dismiss()
     return true
   }
 
-  const node = visible && reply && <InlineFollowUp suggestions={suggestions} index={index}
-    onIndex={next => setChoice({ id: reply.id, index: next })} onAccept={accept} onDismiss={dismiss} />
-  return { node, handleKey }
-}
+  function handleKey(event: KeyboardEvent) {
+    if (!text || event.defaultPrevented || event.nativeEvent.isComposing || event.repeat
+      || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
+    if (event.key === 'Escape') {
+      dismiss()
+      event.preventDefault()
+      return true
+    }
+    if ((event.key === 'Tab' || event.key === ' ') && accept()) {
+      event.preventDefault()
+      return true
+    }
+    return false
+  }
 
-function InlineFollowUp({ suggestions, index, onIndex, onAccept, onDismiss }: {
-  suggestions: string[]
-  index: number
-  onIndex(index: number): void
-  onAccept(): void
-  onDismiss(): void
-}) {
-  const count = suggestions.length
-  return (
-    <div role="group" aria-label="Suggested follow-up" className="flex items-start gap-1 px-3 pt-2 text-(--muted)">
-      <Button variant="ghost" type="button" onClick={onAccept}
-        className="h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-1 py-1 text-left text-sm leading-5 font-normal whitespace-normal hover:bg-transparent hover:text-(--foreground)">
-        <span aria-live="polite">{suggestions[index]}</span>
-        <kbd className="hidden shrink-0 rounded border border-(--border) px-1 text-[10px] leading-4 sm:inline">Tab</kbd>
-      </Button>
-      <div className="flex shrink-0 items-center gap-0.5 text-xs">
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Previous suggestion" onClick={() => onIndex((index + count - 1) % count)}><ChevronLeft /></Button>
-        <span className="tabular-nums">{index + 1}/{count}</span>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Next suggestion" onClick={() => onIndex((index + 1) % count)}><ChevronRight /></Button>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label="Dismiss suggestions" onClick={onDismiss}><X /></Button>
+  const prediction = text ? {
+    descriptionId,
+    accept,
+    node: (
+      <div role="group" aria-label="Suggested follow-up" className="relative z-10 col-start-1 row-start-1 flex min-w-0 items-start pointer-events-none text-(--muted)">
+        <span id={descriptionId} className="sr-only" aria-live="polite">Suggested draft. {text} Press Space or Tab to accept, Escape to dismiss.</span>
+        <Button type="button" variant="ghost" tabIndex={-1} onClick={accept} aria-label={`Use suggestion: ${text}`}
+          className="block h-auto min-w-0 flex-1 rounded-none px-0.5 py-1 text-start text-sm leading-6 font-normal whitespace-pre-wrap text-(--muted) hover:bg-transparent hover:text-(--muted) wrap-break-word">
+          <span className="pointer-events-auto cursor-pointer">{text}</span>
+        </Button>
       </div>
-    </div>
+    ),
+  } : undefined
+
+  const dismissButton = text && (
+    <Button type="button" variant="ghost" size="icon-sm" className="shrink-0 rounded-full text-(--muted)"
+      aria-label="Dismiss suggestions" onClick={dismiss}><X /></Button>
   )
+  return { prediction, handleKey, dismissButton }
 }

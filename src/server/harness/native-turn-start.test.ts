@@ -52,11 +52,11 @@ beforeEach(() => {
   mocks.startWorkflow.mockResolvedValue({})
 })
 
-test('read-only native tool sets remain plan-optional and start with the built input', async () => {
+test.each([undefined, true])('read-only tools remain plan-optional and preserve interactive origin %s', async interactive => {
   const admit = vi.fn().mockResolvedValue({ runId: 'workspace:agent-run', status: 'running' })
   const startWorkflow = vi.fn()
   await startNativeHarnessTurn({
-    actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'agent-run', memoryEnabled: true,
+    interactive, actorUserId: 'user', workspaceId: 'workspace', conversationId: 'room', runId: 'agent-run', memoryEnabled: true,
   }, {
     buildInput: async () => workflowInput as never,
     getAgentRun: async () => run as never,
@@ -76,7 +76,7 @@ test('read-only native tool sets remain plan-optional and start with the built i
     source: { conversationId: 'room' },
     deliveryAgentRunId: 'agent-run',
   })
-  expect(startWorkflow).toHaveBeenCalledWith(mocks.workflow, [workflowInput])
+  expect(startWorkflow).toHaveBeenCalledWith(mocks.workflow, [interactive ? { ...workflowInput, interactive: true } : workflowInput])
 })
 
 test("a shared tab's title never becomes the run's goal", async () => {

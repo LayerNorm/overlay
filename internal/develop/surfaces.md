@@ -249,6 +249,7 @@ open in a new tab there.
 | Feature | Web / Desktop | Mobile | Chrome |
 | --- | --- | --- | --- |
 | Agents and agent threads | Yes | Yes | Yes |
+| Composer follow-ups in personal chats and one-on-one agent threads | Yes | Yes, first suggestion | Yes, in the framed web app |
 | Shared Workspace-agent threads: read others' threads, join by replying, leave | Yes | Yes (next build) | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |

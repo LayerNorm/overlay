@@ -196,6 +196,7 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         mentionedPrincipalIds,
         messageId: String(messageId),
         prompt: normalizedContent,
+        interactive: body.role === 'user' && auth.authType === 'session',
         memoryEnabled: body.memoryEnabled !== false,
         requestedToolIds: body.role === 'user' ? normalizeChatToolRequestIds(body.requestedToolIds) : [],
         currentTab,
