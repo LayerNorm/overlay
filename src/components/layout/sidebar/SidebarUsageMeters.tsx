@@ -2,11 +2,18 @@
 
 import { AlertCircle } from 'lucide-react'
 import { UsageMeterBar } from '@overlay/ui/primitives'
+import { allowancePercent, allowanceTone } from './sidebarUsage'
 import { formatBytes } from '@/shared/storage/storage-limits'
 
 export interface SidebarEntitlements {
   tier: 'free' | 'pro' | 'max'
   planKind?: 'free' | 'paid'
+  status?: string
+  paidPeriodStart?: number
+  paidPeriodEnd?: number
+  billingPeriodEnd?: string
+  cancelAtPeriodEnd?: boolean
+  trialEndsAt?: number
   creditsUsed: number
   creditsTotal: number
   budgetUsedCents?: number
@@ -25,27 +32,10 @@ function planKindOf(entitlements: SidebarEntitlements): 'free' | 'paid' {
   return entitlements.planKind ?? (entitlements.tier === 'free' ? 'free' : 'paid')
 }
 
-function allowanceUsedCentsOf(entitlements: SidebarEntitlements) {
-  return entitlements.allowanceUsedCents ?? entitlements.budgetUsedCents ?? entitlements.creditsUsed ?? 0
-}
-
-function allowanceTotalCentsOf(entitlements: SidebarEntitlements) {
-  return (
-    entitlements.allowanceTotalCents ?? entitlements.budgetTotalCents ??
-    (typeof entitlements.creditsTotal === 'number' ? Math.max(0, entitlements.creditsTotal * 100) : 0)
-  )
-}
-
 function AllowanceMeter({ entitlements }: { entitlements: SidebarEntitlements }) {
-  const allowanceUsedCents = allowanceUsedCentsOf(entitlements)
-  const allowanceTotalCents = allowanceTotalCentsOf(entitlements)
-
-  if (allowanceTotalCents <= 0) return <p className="text-[11px] text-[#aaa]">No allowance limit set</p>
-  const usedPctRaw = entitlements.allowancePercentUsed ?? Math.min(100, (allowanceUsedCents / allowanceTotalCents) * 100)
-  const remainingPctRaw = Math.max(0, 100 - usedPctRaw)
-  const exhausted = remainingPctRaw <= 0
-  const warning = usedPctRaw >= 80
-  const tone = exhausted ? 'exhausted' : warning ? 'warning' : 'default'
+  const usedPctRaw = allowancePercent(entitlements)
+  if (usedPctRaw === null) return <p className="text-[11px] text-(--muted)">No allowance limit set</p>
+  const tone = allowanceTone(usedPctRaw)
 
   return (
     <UsageMeterBar
@@ -54,7 +44,7 @@ function AllowanceMeter({ entitlements }: { entitlements: SidebarEntitlements })
       primaryLabel={
         <>{usedPctRaw.toFixed(1)}% allowance used</>
       }
-      trailingIcon={exhausted ? <AlertCircle size={11} /> : undefined}
+      trailingIcon={tone === 'exhausted' ? <AlertCircle size={11} /> : undefined}
     />
   )
 }

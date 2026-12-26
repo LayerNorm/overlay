@@ -8,6 +8,8 @@ import { CollapsibleSection } from '@overlay/ui/primitives'
 import { ShellAdapterProvider, SidebarAccountAvatar, SidebarAccountMenu, SidebarAccountProfile, TabbedSidebar, type PrimaryRailItem, type ShellAdapter, type SidebarCustomization } from '@overlay/shell-react'
 import { DEFAULT_SIDEBAR_MORE_PAGE_IDS, moveSidebarPage, resolveSidebarLayout } from '@overlay/app-core'
 import { NavigationFallbackButton } from './AppBreadcrumbProvider'
+import { useGaugeDisplay } from './sidebar/useGaugeDisplay'
+import { UsageAccount } from './sidebar/SidebarUsageGauge'
 import { StorageBar, UsageBar } from './sidebar/SidebarUsageMeters'
 import {
   DesktopAccountSlot,
@@ -58,6 +60,15 @@ function useSidebarCustomization(railItems: readonly PrimaryRailItem[], classicL
   } : undefined
   const pinnedHome = savedPinnedPageIds.length > 0 ? railItems.find((item) => item.id === sidebarLayout.pinned[0])?.href : undefined
   return { sidebarCustomization, brandHomeHref: pinnedHome ?? defaultHomeHref }
+}
+
+function useSidebarGauge(s: ReturnType<typeof useAppSidebarState>, railExpanded: boolean) {
+  return {
+    layout: railExpanded ? 'expanded' as const : 'rail' as const,
+    data: s.billingEnabled && s.user && !s.isGuestConfirmed ? s.entitlements : null,
+    workspaceId: s.activeWorkspaceId,
+    display: useGaugeDisplay(s.user?.id),
+  }
 }
 
 function useSidebarActivityFilter(panelKind: ReturnType<typeof useAppSidebarState>['routeState']['panelKind']) {
@@ -148,6 +159,7 @@ export default function AppSidebar({
     </>
   ) : null
   const accountMenuProps = { usageMeters }
+  const gauge = useSidebarGauge(s, railExpanded)
   const closeMobileAccountMenus = () => {
     s.closeAccountMenus()
     s.closeMobileDrawer()
@@ -302,7 +314,11 @@ export default function AppSidebar({
             s.setSidebarCollapsed(collapsed)
           }}
           onSearch={() => s.openGlobalSearch(null)}
-          account={desktopAccountSlot}
+          account={(
+            <UsageAccount {...gauge} closeMenus={s.closeAccountMenus}>
+              {desktopAccountSlot}
+            </UsageAccount>
+          )}
           setup={onboardingChecklist}
           className={classicLayout ? 'hidden md:flex' : `hidden h-full md:flex ${s.hideTemporaryChatChrome ? 'w-0 opacity-0 pointer-events-none' : 'opacity-100'}`}
         >
@@ -315,7 +331,11 @@ export default function AppSidebar({
         <TabbedSidebar
           {...sidebarProps}
           onSearch={() => { s.closeMobileDrawer(); s.openGlobalSearch(null) }}
-          account={mobileAccountSlot}
+          account={(
+            <UsageAccount {...gauge} layout="mobile" closeMenus={closeMobileAccountMenus}>
+              {mobileAccountSlot}
+            </UsageAccount>
+          )}
         >
           {panelChildren}
         </TabbedSidebar>
