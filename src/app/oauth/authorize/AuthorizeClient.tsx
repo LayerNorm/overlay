@@ -144,6 +144,8 @@ export function AuthorizeClient() {
             <p className="mb-1.5 text-xs font-medium text-(--foreground)">Workspace</p>
             <ListboxSelect
               aria-label="Workspace"
+              // Outside this page's wrapper the menu would lose the landing theme and stay light in dark mode.
+              portal={false}
               value={workspaceId}
               options={[
                 ...workspaces.map((workspace) => ({ value: workspace.id, label: workspace.name })),

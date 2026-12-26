@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The pages where you connect an AI app and approve its changes now show dark gray buttons and a dark workspace menu in dark mode. They used to stay light because they kept the light theme's colors.
 - Importing skills and agents into Overlay Desktop reads quoted descriptions correctly, so "it's" no longer shows as "it''s". It ships in Overlay Desktop 0.14.3.
 - The desktop check that closes the question card during an update no longer fails at random by reading a window that is already closing.
 - Agents can use ElevenLabs and other speech, music, sound, image and video APIs through Data and APIs, and give them files from Files. Overlay used to hide and refuse these because the provider keeps the finished file for a few days, so agents said they weren't available and asked people to sign in.

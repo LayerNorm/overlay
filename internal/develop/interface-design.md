@@ -361,7 +361,7 @@ at `z-50`, with Radix collision handling in both modes.
 
 ## Design tokens and button variants
 
-`@overlay/ui/styles.css` defines the palette once and aliases the shadcn token names to it (`--primary`, `--secondary`, `--muted-foreground`, `--destructive`, `--card`, `--popover`, `--input`, `--ring`, `--radius`), so theme presets carry through and shadcn components drop in unchanged. `globals.css` maps them to Tailwind colors (`bg-primary`, `text-muted-foreground`, ...). Pick a `Button` variant instead of restyling one:
+`@overlay/ui/styles.css` defines the palette once and aliases the shadcn token names to it (`--primary`, `--secondary`, `--muted-foreground`, `--destructive`, `--card`, `--popover`, `--input`, `--ring`, `--radius`), so theme presets carry through and shadcn components drop in unchanged. `globals.css` maps them to Tailwind colors (`bg-primary`, `text-muted-foreground`, ...). The browser resolves these aliases where they are declared, so a wrapper that sets its own palette must declare them again; the landing theme does it with `LANDING_TOKEN_ALIASES`. Pick a `Button` variant instead of restyling one:
 
 - `primary` (solid): at most one per page, the page's main create action.
 - `secondary` (bordered gray) or `outline` (bordered, transparent): other header actions.
