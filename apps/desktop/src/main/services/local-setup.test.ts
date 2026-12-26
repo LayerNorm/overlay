@@ -58,6 +58,12 @@ describe('local setup scan', () => {
     expect(scanLocalSetup(home, 'darwin')[0]!.items[0]).toMatchObject({ name: 'slideshow', detail: 'Author a slideshow, or a pitch deck.' })
   })
 
+  it('reads quoted descriptions without their escapes', () => {
+    write('.claude/skills/port/SKILL.md', "---\nname: port\ndescription: 'Port a composition''s source'\n---\nPort it.")
+    write('.claude/skills/quote/SKILL.md', '---\nname: quote\ndescription: "Say \\"hello\\" first"\n---\nSay it.')
+    expect(scanLocalSetup(home, 'darwin')[0]!.items.map((item) => item.detail)).toEqual(["Port a composition's source", 'Say "hello" first'])
+  })
+
   it('reads an item again with its contents only when it is imported', () => {
     fixture()
     const [claude] = scanLocalSetup(home, 'darwin')

@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Importing skills and agents into Overlay Desktop reads quoted descriptions correctly, so "it's" no longer shows as "it''s". From the next desktop release.
 - Agents can use ElevenLabs and other speech, music, sound, image and video APIs through Data and APIs, and give them files from Files. Overlay used to hide and refuse these because the provider keeps the finished file for a few days, so agents said they weren't available and asked people to sign in.
 - Agents now see every file they should: their person's own and everything shared with the workspace, newest first, and they can find one by name or search all of a long document. They are also told to look everywhere they can before saying something can't be done or asking for it.
 - Opening the app shows only the Overlay mark with its wandering eyes until it is ready, without the "Opening your workspace" text. On iPhone, from the next build.

@@ -84,6 +84,15 @@ function readText(path: string): string | null {
 const itemId = (app: string, kind: LocalSetupItemKind, name: string) =>
   `${app}:${kind}:${name}`.replace(/[^\w:.@-]+/g, '-').slice(0, 200)
 
+/** A one-line YAML value without its quotes: single quotes escape by doubling (`it''s`), double quotes as in JSON. */
+function yamlScalar(value: string): string {
+  if (/^'.*'$/.test(value)) return value.slice(1, -1).replaceAll("''", "'")
+  if (/^".*"$/.test(value)) {
+    try { return JSON.parse(value) as string } catch { return value.slice(1, -1) }
+  }
+  return value
+}
+
 /** `---` front matter of a SKILL.md or subagent file: `key: value` lines, and indented text under `key:`, `key: >` or `key: |`. */
 export function parseFrontMatter(text: string): { fields: Record<string, string>; body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text)
@@ -95,7 +104,7 @@ export function parseFrontMatter(text: string): { fields: Record<string, string>
     if (pair) {
       const key = pair[1]!.toLowerCase(), value = pair[2]!.trim()
       block = !value || /^[>|][+-]?\d?$/.test(value) ? key : null
-      fields[key] = block ? '' : value.replace(/^["']|["']$/g, '')
+      fields[key] = block ? '' : yamlScalar(value)
     } else if (block && /^\s+\S/.test(line)) {
       fields[block] = `${fields[block]} ${line.trim()}`.trim()
     }
