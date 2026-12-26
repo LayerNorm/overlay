@@ -1,7 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { FOLLOW_UP_PART } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import { needsComposerFollowUp } from './composer-follow-up-eligibility'
-import { addComposerFollowUp } from './composer-follow-up'
+import { prepareComposerFollowUp } from './composer-follow-up'
+import { chargeComposerFollowUp, generateComposerFollowUp } from './composer-follow-up-step'
 
 const { authorize, generate, charge } = vi.hoisted(() => ({
   authorize: vi.fn(),
@@ -17,7 +18,28 @@ vi.mock('@/server/ai/background-text', () => ({
   chargeBackground: charge,
 }))
 
-const access = { actorUserId: 'viewer', workspaceId: 'workspace', conversationId: 'chat', agentRunId: 'run' }
+vi.mock('./ConvexHarnessRepository', () => ({
+  ConvexHarnessRepository: class {
+    async get() {
+      return { status: 'completed', policy: access, workflowRunId: 'workflow', runId: 'harness' }
+    }
+  },
+}))
+vi.mock('@/server/conversations/ActConversationRepository', () => ({ asConversationId: String }))
+vi.mock('@/server/bootstrap', () => ({
+  getOverlayServerContext: () => ({
+    appData: { repositories: { conversations: {
+      getLatestAgentRun: async () => ({
+        id: 'run', userId: 'viewer', conversationId: 'chat', harnessRunId: 'harness', workflowRunId: 'workflow', status: 'running',
+      }),
+    } } },
+  }),
+}))
+
+const scope = { actorUserId: 'viewer', workspaceId: 'workspace', conversationId: 'chat', agentRunId: 'run' }
+const access = {
+  ...scope, workflowRunId: 'workflow', runId: 'harness', principalId: 'principal', authentication: { type: 'session' as const },
+}
 const answer = { type: 'text', text: 'The two bids differ on maintenance costs.' }
 const usage = { inputTokens: 100, outputTokens: 22 }
 const suggestion = { type: FOLLOW_UP_PART, text: '["Compare the yearly maintenance costs."]' }
@@ -30,12 +52,12 @@ beforeEach(() => {
 
 test('keeps an existing suggestion and skips inference when permission or budget is denied', async () => {
   const withSuggestion = [answer, suggestion]
-  expect(await addComposerFollowUp(withSuggestion, access)).toBe(withSuggestion)
+  expect(await prepareComposerFollowUp(access, withSuggestion)).toBe(withSuggestion)
   expect(authorize).not.toHaveBeenCalled()
 
   authorize.mockResolvedValue(null)
   const parts = [answer]
-  expect(await addComposerFollowUp(parts, access)).toBe(parts)
+  expect(await prepareComposerFollowUp(access, parts)).toBe(parts)
   expect(generate).not.toHaveBeenCalled()
   expect(charge).not.toHaveBeenCalled()
 })
@@ -43,7 +65,7 @@ test('keeps an existing suggestion and skips inference when permission or budget
 test('a later tool or step prevents earlier progress text from becoming the fallback prompt', async () => {
   for (const type of ['tool-invocation', 'step-start', 'data-native-agent-error']) {
     const parts = [answer, { type }]
-    expect(await addComposerFollowUp(parts, access)).toBe(parts)
+    expect(await prepareComposerFollowUp(access, parts)).toBe(parts)
   }
   expect(authorize).not.toHaveBeenCalled()
 })
@@ -51,10 +73,10 @@ test('a later tool or step prevents earlier progress text from becoming the fall
 test('sends a bounded answer excerpt only and meters the chosen model under the turn operation', async () => {
   const text = `Older text ${'x'.repeat(3000)} ${answer.text}`
   const parts = [{ type: 'tool-invocation', toolInvocation: { output: 'Excluded tool result' } }, { ...answer, text }]
-  expect(await addComposerFollowUp(parts, access, 'agent:one')).toEqual([...parts, suggestion])
+  expect(await prepareComposerFollowUp(access, parts, 'agent:one')).toEqual([...parts, suggestion])
 
   const [request, limit] = generate.mock.calls[0]!
-  expect(request).toEqual({ scope: access, modelId: 'alibaba/qwen3.8-flash', billingProgrammaticSubjectId: 'agent:one' })
+  expect(request).toEqual({ scope, modelId: 'alibaba/qwen3.8-flash', billingProgrammaticSubjectId: 'agent:one' })
   expect(authorize).toHaveBeenCalledWith(request, 'chat.composer-follow-up:run', {
     privateConversationOnly: true, allowAutoTopUp: false,
   })
@@ -63,16 +85,40 @@ test('sends a bounded answer excerpt only and meters the chosen model under the 
   expect(charge).toHaveBeenCalledWith(request, 'chat.composer-follow-up:run', usage)
 })
 
-test('provider failure, billing failure and invalid suggestions leave the reply usable', async () => {
+test('provider failure and invalid suggestions leave the reply usable', async () => {
   const parts = [answer]
   generate.mockRejectedValueOnce(new Error('Model timed out'))
-  expect(await addComposerFollowUp(parts, access)).toBe(parts)
+  expect(await prepareComposerFollowUp(access, parts)).toBe(parts)
   expect(charge).not.toHaveBeenCalled()
   generate.mockResolvedValueOnce({ text: '[]', finished: true, usage })
-  expect(await addComposerFollowUp(parts, access)).toBe(parts)
+  expect(await prepareComposerFollowUp(access, parts)).toBe(parts)
   expect(charge).toHaveBeenCalledTimes(1)
+})
+
+test('retries only the checkpointed charge with the same payer, usage and operation', async () => {
+  const generated = await generateComposerFollowUp(access, [answer], 'agent:one')
+  if (!generated) throw new Error('Expected a generated suggestion')
+  const { text, receipt } = generated
+  expect(text).toBe(suggestion.text)
+  expect(generateComposerFollowUp.maxRetries).toBe(0)
+  expect(chargeComposerFollowUp.maxRetries).toBeGreaterThan(0)
+  expect(charge).not.toHaveBeenCalled()
   charge.mockRejectedValueOnce(new Error('Usage could not be metered'))
-  expect(await addComposerFollowUp(parts, access)).toBe(parts)
+  await expect(chargeComposerFollowUp(receipt)).rejects.toThrow('Usage could not be metered')
+  await chargeComposerFollowUp(structuredClone(receipt))
+  expect(charge).toHaveBeenCalledTimes(2)
+  expect(charge.mock.calls[1]).toEqual(charge.mock.calls[0])
+  expect(charge).toHaveBeenCalledWith({ scope, modelId: 'alibaba/qwen3.8-flash', billingProgrammaticSubjectId: 'agent:one' },
+    'chat.composer-follow-up:run', usage)
+  expect(generate).toHaveBeenCalledTimes(1)
+  expect(authorize).toHaveBeenCalledTimes(1)
+})
+
+test('an unfinished generation is billed without saving partial output', async () => {
+  generate.mockResolvedValueOnce({ finished: false, text: 'partial output', usage })
+  const generated = await generateComposerFollowUp(access, [answer])
+  expect(generated?.text).toBeNull()
+  expect(generated?.receipt.usage).toEqual(usage)
 })
 
 test('only private interactive turns with a completed answer need a fallback', () => {

@@ -8,7 +8,7 @@ import { authorizeNativeHarnessExecution, renewNativeHarnessWait, createNativeHa
 import { createHarnessWaitPorts } from '@/server/harness/waits'
 import { admitNativeHarnessChild } from '@/server/harness/native-child-steps'
 import { buildNativeHarnessDelivery } from '@/server/harness/native-tool-metrics'
-import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up-step'
+import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up'
 import { needsComposerFollowUp } from '@/server/harness/composer-follow-up-eligibility'
 import {
   attachNativeHarnessDelivery, finishNativeHarnessDelivery, projectNativeHarnessWait, readNativeAssignmentResult, settleNativeAssignmentResult,

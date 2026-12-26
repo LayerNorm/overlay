@@ -11,7 +11,7 @@ import { admitPersonalHarnessExecution, authorizePersonalHarnessExecution, renew
 import { createPersonalHarnessWaitPorts } from '@/server/harness/personal-waits'
 import { admitPersonalHarnessChild } from '@/server/harness/personal-child-steps'
 import { buildPersonalHarnessDelivery } from '@/server/harness/personal-delivery'
-import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up-step'
+import { prepareComposerFollowUp } from '@/server/harness/composer-follow-up'
 import { needsComposerFollowUp } from '@/server/harness/composer-follow-up-eligibility'
 import {
   finishPersonalHarnessDelivery,

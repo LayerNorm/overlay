@@ -265,6 +265,13 @@ explicit test fixture. Do not change the rate independently during active billed
 work: the check and the charge must use the same policy. A future rate
 change requires a coordinated rollout of Next and Convex.
 
+For a cloud composer follow-up, the workflow saves the validated suggestion, payer
+scope and token usage before charging. Even an unusable suggestion incurs usage.
+Only the charge retries (up to three retries), always with the same
+`chat.composer-follow-up:<agentRunId>` operation ID. If all attempts fail, the
+original answer still arrives. Use the saved receipt in the workflow history
+to reconcile the failed charge without regenerating the suggestion.
+
 Background memory extraction charges SDK-reported token usage on structured-output
 validation failures using the same pricing as successful calls.
 Invalid output is never stored. A call with missing usage or unknown pricing charges

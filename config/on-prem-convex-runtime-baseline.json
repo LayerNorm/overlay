@@ -577,6 +577,7 @@
     "src/server/harness/ConvexHarnessRepository.ts",
     "src/server/harness/artifact-steps.ts",
     "src/server/harness/child-admission.ts",
+    "src/server/harness/composer-follow-up-step.ts",
     "src/server/harness/delivery-wait-projection.ts",
     "src/server/harness/harness-continuations.ts",
     "src/server/harness/harness-transcript.ts",

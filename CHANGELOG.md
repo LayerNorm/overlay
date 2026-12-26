@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Chat follow-ups now retry failed usage records without paying for a second model call.
+
 - Personal chats and one-on-one agent threads can suggest a follow-up more often after a completed cloud reply. Use the inline suggestion or press Space on mobile or desktop to put it in the draft and edit it before sending.
 
 - The test that a tampered AI app token is refused no longer fails at random, about once in a thousand runs, by leaving the signature unchanged. The check itself was always right.
