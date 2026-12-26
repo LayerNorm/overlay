@@ -1030,6 +1030,12 @@ Moves are one-way (Personal → Workspace), so `ScopeItemActions` and `ScopeBulk
 
 After a completed reply, an empty chat composer can show one inline follow-up at a time. Click or Tab inserts an editable draft. Escape dismisses it for this reply. Only display prompts the model supplied with the latest answer. Never fill a draft automatically or send on acceptance.
 
+## Sidebar usage
+
+Show the active workspace's allowance in a ring above the account on the narrow rail, or beside the account in the drawer and expanded sidebar. The ring follows live charges and honours reduced motion. The display preference stays in this browser. No allowance means no ring. The remaining credit balance includes top-ups and accounts for reservations.
+
+Only show a reset for a confirmed active, renewing paid period. Label trials and ending periods separately. Once a full day has passed, compare allowance used with elapsed time in the matching period. Show a pacing note at ten percentage points ahead until the allowance is spent. This information never changes spending limits.
+
 ## Media prices
 
 The picker and Settings use shared catalog price rows. Show provider USD per image, second, clip or million tokens, with ranges for tiers and a separate configured usage markup. Keep unavailable models visible and explain missing prices or incompatible video modes on hover.

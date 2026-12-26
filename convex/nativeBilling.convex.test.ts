@@ -106,6 +106,19 @@ test('entitlements show the live balance and follow charges; an unfunded workspa
   })
 })
 
+test('the live allowance identifies a planned cancellation or a trial without provider IDs', async () => {
+  const { t, as } = await fixture()
+  const trialEndsAt = Date.now() + DAY
+  await t.run(async ctx => {
+    const plan = await ctx.db.query('billingAccountSubscriptions').unique()
+    await ctx.db.patch(plan!._id, { status: 'trialing', cancelAtPeriodEnd: true, trialEndsAt })
+  })
+  const data = await as('mark').query(fn.entitlements, { workspaceId: 'ws' })
+  expect(data).toMatchObject({ status: 'trialing', cancelAtPeriodEnd: true, trialEndsAt })
+  expect(JSON.stringify(data)).not.toMatch(/SECRET/)
+  expect(await as('outsider').query(fn.entitlements, { workspaceId: 'ws' })).toBeNull()
+})
+
 test('a partly spent top-up stays spendable after the monthly allowance is used up', async () => {
   const { t, as } = await fixture()
   await t.run(async ctx => {
