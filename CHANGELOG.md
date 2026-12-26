@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
+- Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - The test that a tampered AI app token is refused no longer fails at random, about once in a thousand runs, by leaving the signature unchanged. The check itself was always right.
 - The pages where you connect an AI app and approve its changes now show dark gray buttons and a dark workspace menu in dark mode. They used to stay light because they kept the light theme's colors.
 - Importing skills and agents into Overlay Desktop reads quoted descriptions correctly, so "it's" no longer shows as "it''s". It ships in Overlay Desktop 0.14.3.
