@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { FOLLOW_UP_PART } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
+import { needsComposerFollowUp } from './composer-follow-up-eligibility'
 import { addComposerFollowUp } from './composer-follow-up'
 
 const { authorize, generate, charge } = vi.hoisted(() => ({
@@ -72,4 +73,16 @@ test('provider failure, billing failure and invalid suggestions leave the reply 
   expect(charge).toHaveBeenCalledTimes(1)
   charge.mockRejectedValueOnce(new Error('Usage could not be metered'))
   expect(await addComposerFollowUp(parts, access)).toBe(parts)
+})
+
+test('only private interactive turns with a completed answer need a fallback', () => {
+  const turn = { interactive: true, modelId: 'hosted', status: 'completed' }
+  const delivery = { parts: [answer] }
+  expect(needsComposerFollowUp(turn, delivery)).toBe(true)
+  for (const override of [{ interactive: undefined }, { sharedRoom: true }, { status: 'failed' }, { modelId: 'byok/key/model' }]) {
+    expect(needsComposerFollowUp({ ...turn, ...override }, delivery)).toBe(false)
+  }
+  expect(needsComposerFollowUp(turn, { ...delivery, routedModelId: 'byok/key/model' })).toBe(false)
+  expect(needsComposerFollowUp(turn, { parts: [answer, suggestion] })).toBe(false)
+  expect(needsComposerFollowUp(turn, { parts: [] })).toBe(false)
 })
