@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The private thread approval test now checks each command separately so simultaneous writes on Windows cannot hide a successful command.
+
 - Chat follow-ups now retry failed usage records without paying for a second model call.
 
 - Personal chats and one-on-one agent threads can suggest a follow-up more often after a completed cloud reply. Use the inline suggestion or press Space on mobile or desktop to put it in the draft and edit it before sending.
