@@ -127,7 +127,7 @@ export function workspaceOverviewTools(principal: McpPrincipal, deps: WorkspaceA
             }
           } else {
             cannotDo.push(`Manage the workspace (people, channels, agents, plan): this connection is ${MCP_ACCESS_LABEL[principal.access]}. ` +
-              'An owner or admin can reconnect with Admin access.')
+              'Ask your user to connect Overlay again and choose Admin under "What it can do". Only an owner or admin can.')
           }
           if (tier && !teams) cannotDo.push('Anything in Workspace scope, such as inviting people or workspace channels: that needs the Teams plan')
           if (tier === 'free') cannotDo.push('Cloud runs, such as scheduled automations running on their own, and hosted models: Free doesn\'t include them')

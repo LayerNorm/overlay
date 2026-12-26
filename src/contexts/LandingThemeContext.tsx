@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { LANDING_THEME_STORAGE_KEY } from "@/features/landing/lib/landingThemeConstants";
+import { LANDING_TOKEN_ALIASES } from "@/features/landing/lib/landingTokenAliases";
 
 export type LandingTheme = "light" | "dark";
 
@@ -207,6 +208,7 @@ export function LandingThemeProvider({ children }: { children: React.ReactNode }
         style={embeddedInApp ? undefined : {
           colorScheme: landingTheme,
           ...LANDING_CSS_VARS[landingTheme],
+          ...LANDING_TOKEN_ALIASES,
         }}
         className={`flex flex-col bg-(--background) text-(--foreground) ${embeddedInApp ? "min-h-full" : "min-h-screen"}`}
       >

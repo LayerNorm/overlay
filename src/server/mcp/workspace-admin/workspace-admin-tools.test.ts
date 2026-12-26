@@ -83,7 +83,7 @@ test('the overview says what each plan allows', async () => {
 
 test('below Admin, the overview says how to get Admin', async () => {
   const result = await setup('teams', 'full').run('workspace_overview')
-  assert.ok((result.cannotDo as string[]).some((line) => line.includes('reconnect with Admin')))
+  assert.ok((result.cannotDo as string[]).some((line) => line.includes('choose Admin')))
   assert.deepEqual(result.connection, { app: 'Claude Code', access: 'Everything' })
 })
 

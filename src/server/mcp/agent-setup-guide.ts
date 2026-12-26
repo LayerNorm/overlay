@@ -30,14 +30,18 @@ Your client opens Overlay in their browser (in Claude Code: run \`/mcp\`, pick o
 
 1. They sign in, or create an account. You can't do this for them.
 2. They choose a workspace, or make a new one. New workspaces start on Free.
-3. They choose what you can do: Read only, Read and write, Everything, or Admin. Admin lets you run the workspace: invite
-   people, create channels and agents, and send them links to connect apps and change the plan. Only owners and admins can
-   give Admin.
+3. They choose what you can do. **To set up the workspace you need Admin, and it isn't selected for them**, so tell them
+   before they open the page: "Choose Admin under What it can do." Admin lets you invite people, create channels and agents,
+   and send them links to connect apps and change the plan. Only owners and admins can give it. If they only want you to use
+   their notes, files and tasks, Read and write is enough.
 4. They click Allow and come back to you.
 
 ## 3. Call workspace_overview first
 
-It says what the workspace's plan allows and what this connection can do:
+It says what the workspace's plan allows and what this connection can do. If its access is lower than you need, ask your user
+to connect again and choose Admin (in Claude Code: \`/mcp\`, pick overlay, clear authentication, then Authenticate).
+
+The plans:
 
 - **Free**: Personal scope only. No cloud runs, so scheduled automations don't run on their own.
 - **Personal** (from $8 a month): Personal scope only, with cloud runs.

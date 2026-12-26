@@ -26,7 +26,8 @@ test('tampering with the payload or signature is rejected', () => {
   const [head, sig] = token.split('.')
   const forged = Buffer.from(JSON.stringify({ id: 'c1', uid: 'user-2', exp: Date.now() + 60_000 })).toString('base64url')
   assert.equal(openMcpValue('code', `ovcode_${forged}.${sig}`), null)
-  assert.equal(openMcpValue('code', `${head}.${sig!.slice(0, -2)}AA`), null)
+  // The first character always changes the bytes; the last ones may already decode to what replaces them.
+  assert.equal(openMcpValue('code', `${head}.${sig!.startsWith('A') ? 'B' : 'A'}${sig!.slice(1)}`), null)
   assert.equal(openMcpValue('code', 'ovcode_garbage'), null)
   assert.equal(openMcpValue('code', null), null)
 })
