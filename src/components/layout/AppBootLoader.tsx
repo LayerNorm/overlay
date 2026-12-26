@@ -7,7 +7,7 @@ const LEAVE_MS = 360
 
 /**
  * The boot screen. Several gates render it one after another while the app starts, so it holds still: no entrance and
- * no changing text, and its animations follow the page's clock, so one copy replacing another can't be seen. The last
+ * no text, and its animations follow the page's clock, so one copy replacing another can't be seen. The last
  * gate keeps its copy over the app and fades it out (`leaving`).
  */
 export function AppBootLoader({ leaving = false, onLeft }: { leaving?: boolean; onLeft?(): void }) {
@@ -28,7 +28,6 @@ export function AppBootLoader({ leaving = false, onLeft }: { leaving?: boolean; 
     <div ref={ref} data-leaving={leaving || undefined} aria-hidden={leaving || undefined}
       className="app-boot fixed inset-0 z-[200] flex flex-col items-center justify-center overflow-hidden bg-background text-foreground">
       <div role="status" aria-label="Loading Overlay"><BrandLockup className="app-brand-loader-lockup" motion="look" /></div>
-      <p className="app-boot-slow mt-[30px] min-h-[21px] text-sm text-muted">Opening your workspace&hellip;</p>
     </div>
   )
 }

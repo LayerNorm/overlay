@@ -23,10 +23,10 @@ function fakeFetch(responses: Array<{ status: number; body?: unknown; headers?: 
 const header = (call: Call, name: string) => new Headers(call.init?.headers).get(name)
 const body = (call: Call) => JSON.parse(String(call.init?.body))
 
-test('discover searches read-only endpoints with the bearer key', async () => {
+test('discover searches with the bearer key, read-only endpoints alone when asked', async () => {
   const { calls, fetch } = fakeFetch([{ status: 200, body: { items: [{ provider: 'apollo', endpoint: '/x' }], total: 1 } }])
   const client = createMonidClient({ apiKey: 'monid_live_test', fetch })
-  const result = await client.discover({ query: 'find leads', limit: 3, category: 'lead-generation' })
+  const result = await client.discover({ query: 'find leads', limit: 3, category: 'lead-generation', readOnly: true })
   assert.equal(result.total, 1)
   assert.equal(result.items[0]!.provider, 'apollo')
   assert.equal(calls[0]!.url, 'https://api.monid.ai/v1/discover/endpoints')
@@ -99,6 +99,23 @@ test('the side-effect catalog pages through every cursor', async () => {
   assert.deepEqual([...keys], ['agentmail/inboxes', 'lob/letters/send'])
   assert.match(calls[0]!.url, /\/public\/v1\/endpoints\?readonly=false&limit=100$/)
   assert.match(calls[1]!.url, /cursor=c\+2/)
+})
+
+test('endpoints that only store their own answer are not side effects', async () => {
+  const card = (provider: string, endpoint: string, ...categories: string[]) => ({ provider, endpoint, categories })
+  const { fetch } = fakeFetch([{ status: 200, body: { items: [
+    card('elevenlabs', '/text-to-speech', 'elevenlabs', 'speech'),
+    card('elevenlabs', '/v1/music', 'elevenlabs', 'music-generation'),
+    card('gemini', '/v1/image/nano-banana-pro-edit', 'gemini', 'image-generation'),
+    card('outbound.dev', '/people/enrich/email', 'people-enrichment'),
+    card('fishaudio', '/voices/clone', 'fishaudio', 'speech'),
+    card('heygen', '/voices/delete', 'heygen', 'speech'),
+    card('videonest', '/uploads/create', 'video-generation'),
+    card('agentmail', '/inboxes', 'email'),
+    card('newprovider', '/something'),
+  ] } }])
+  const keys = await createMonidClient({ apiKey: 'k', fetch }).listSideEffectEndpoints()
+  assert.deepEqual([...keys], ['fishaudio/voices/clone', 'heygen/voices/delete', 'videonest/uploads/create', 'agentmail/inboxes', 'newprovider/something'])
 })
 
 test('run ids are path-encoded', async () => {

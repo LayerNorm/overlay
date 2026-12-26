@@ -9,7 +9,8 @@ import { getOverlayCapabilities } from '@/server/capabilities'
 import { configuredUsageMarkupBasisPoints } from '@/server/env/usage-markup'
 import { fileService } from '@/server/files/http'
 import { createGuardedFetch } from '@/server/security/guarded-fetch'
-import type { ToolBillingContext } from './types'
+import { refusesRoomItem, ROOM_PERSONAL_ITEM_ERROR } from './room-scope'
+import type { OverlayToolsOptions, ToolBillingContext } from './types'
 
 /** What the Data and APIs tools need from the rest of Overlay; tests pass fakes. */
 export interface MonidToolDeps {
@@ -33,6 +34,8 @@ export interface MonidToolDeps {
   }): Promise<{ budgetLow: boolean }>
   /** The workspace price of a provider cost: markup applied, in cents. */
   billableCents(providerCostUsd: number): number
+  /** A short-lived link to an Overlay file the caller may read here, for a provider that takes a file by URL. */
+  fileLink(context: Pick<OverlayToolsOptions, 'userId' | 'sharedRoom' | 'includedItemIds'>, fileId: string): Promise<{ url: string } | { error: string }>
   download(url: string): Promise<{ bytes: Uint8Array; mimeType: string }>
   saveBytes(args: { bytes: Uint8Array; name: string; mimeType: string; userId: string; workspaceId?: string; scope: 'personal' | 'workspace'; byAgent: boolean }): Promise<string>
   sleep(ms: number, signal?: AbortSignal): Promise<void>
@@ -41,6 +44,7 @@ export interface MonidToolDeps {
 
 const SIDE_EFFECT_CACHE_MS = 10 * 60_000
 const MAX_OUTPUT_FILE_BYTES = 100 * 1024 * 1024
+const MAX_INPUT_FILE_BYTES = 100 * 1024 * 1024
 
 let sideEffectCache: { keys: Set<string>; fetchedAt: number } | null = null
 let sideEffectLoad: Promise<Set<string>> | null = null
@@ -89,6 +93,16 @@ export function defaultMonidToolDeps(): MonidToolDeps {
       })
     },
     billableCents: billableBudgetCentsFromProviderUsd,
+    async fileLink(context, fileId) {
+      if (context.sharedRoom) {
+        const file = await fileService.getOrListFiles({ fileId, userId: context.userId }).catch((_error) => null) as { scope?: string } | null
+        if (!file) return { error: 'File not found. Use list_files to find its id.' }
+        if (refusesRoomItem(context, { ...file, id: fileId })) return { error: ROOM_PERSONAL_ITEM_ERROR }
+      }
+      const source = await fileService.getUploadSource({ fileId, userId: context.userId, maximumBytes: MAX_INPUT_FILE_BYTES })
+      if ('error' in source) return source
+      return source.url ? { url: source.url } : { error: `${source.name} is plain text with no download link. Pass its text instead (read_file).` }
+    },
     async download(url) {
       const guardedFetch = createGuardedFetch({ maxResponseBytes: MAX_OUTPUT_FILE_BYTES, timeoutMs: 120_000 })
       const response = await guardedFetch(url)

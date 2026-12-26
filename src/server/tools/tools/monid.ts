@@ -16,6 +16,7 @@ import { waitForRun } from './monid-wait'
 import {
   MAX_INLINE_OUTPUT_CHARS,
   artifactFileName,
+  withFileLinks,
   describePrice,
   fileLinksIn,
   stringValuesIn,
@@ -30,7 +31,7 @@ import type { OverlayToolsOptions, ToolBillingContext } from './types'
 
 /**
  * Data and APIs tools (internal/develop/monid.md): find, inspect and run paid third-party endpoints through Monid.
- * Read-only endpoints only. Each run is checked against the workspace budget before it starts and charged at
+ * Never endpoints with side effects (`side-effects.ts`). Each run is checked against the workspace budget before it starts and charged at
  * Monid's reported cost plus Overlay's usage markup after it ends (workspace budget only, no reservation).
  */
 
@@ -40,10 +41,14 @@ export const MONID_TOOL_IDS = ['search_apis', 'inspect_api', 'run_api', 'save_ap
 const RUN_WAIT_MS = 10 * 60_000
 const MAX_SCHEMA_CHARS = 30_000
 const MAX_OUTPUT_FILES = 10
+/** Results Overlay does not run are dropped after the search, so it asks for more than it returns. */
+const SEARCH_OVERFETCH = 3
+
+const SIDE_EFFECT_REASON = 'acts outside its own answer or manages something kept in an account (phone numbers, inboxes, messages, bookings, cloned voices, browser sessions), which Overlay does not run'
 
 type Failure = { success: false; error: string; message: string }
 
-type ToolContext = Pick<OverlayToolsOptions, 'userId' | 'workspaceId' | 'agentId' | 'sharedRoom' | 'billing' | 'apiRunWaitMs'>
+type ToolContext = Pick<OverlayToolsOptions, 'userId' | 'workspaceId' | 'agentId' | 'sharedRoom' | 'includedItemIds' | 'billing' | 'apiRunWaitMs'>
 
 // ── search_apis ──────────────────────────────────────────────────────────────
 
@@ -55,14 +60,23 @@ export async function executeSearchApis(
   const client = await deps.client()
   if (!client) return unavailable()
   try {
-    const { items, total } = await client.discover({ query: input.query, limit: input.limit ?? 8, category: input.category })
+    const limit = input.limit ?? 8
+    const sideEffects = await deps.sideEffectEndpoints(client).catch((_error) => null)
+    // Without the side-effect list nothing can be filtered here, so only read-only endpoints are searched.
+    const found = await client.discover({
+      query: input.query, category: input.category,
+      ...(sideEffects ? { limit: limit * SEARCH_OVERFETCH } : { limit, readOnly: true }),
+    })
+    const items = found.items
+      .filter((card) => !sideEffects?.has(monidEndpointKey(card.provider, card.endpoint)))
+      .slice(0, limit)
     return {
       success: true as const,
-      total,
+      total: found.total,
       results: items.map(summarizeCard),
       next: items.length
         ? 'Call inspect_api on the best match for its input schema and notes, then run_api. Prices are what the workspace pays before Overlay\'s usage fee.'
-        : 'Nothing matched. Try plainer words for the data or result you need.',
+        : 'Nothing matched this wording, which does not mean it is missing. Search again with the provider\'s name, the task ("text to speech") or other words before deciding.',
     }
   } catch (error) {
     return monidFailure(error, 'search_apis')
@@ -104,8 +118,8 @@ export async function executeInspectApi(
       canRun: runnable,
       ...(runnable ? {} : {
         whyNot: sideEffects === null
-          ? 'Overlay could not confirm that this endpoint is read-only right now. Try again shortly.'
-          : 'This endpoint changes things outside its own answer (accounts, phone numbers, messages, bookings or stored resources), which Overlay does not run. Find a read-only alternative with search_apis.',
+          ? 'Overlay could not confirm that this endpoint has no side effects right now. Try again shortly.'
+          : `This endpoint ${SIDE_EFFECT_REASON}. Find another with search_apis.`,
       }),
     }
   } catch (error) {
@@ -127,7 +141,7 @@ function summarizeInspect(detail: MonidInspectResult) {
     input: schemaText.length > MAX_SCHEMA_CHARS
       ? { truncated: true, schema: schemaText.slice(0, MAX_SCHEMA_CHARS) }
       : schema,
-    inputHelp: 'Pass run_api input as { body, queryParams, pathParams }, each matching the JSON Schema above for that location.',
+    inputHelp: 'Pass run_api input as { body, queryParams, pathParams }, each matching the JSON Schema above for that location. Where it wants a file URL, you can pass an Overlay file as /api/v1/files/<fileId>/content.',
     price: describePrice(detail.price),
     priceDetail: detail.price,
     notes: detail.notes?.length ? detail.notes : undefined,
@@ -167,10 +181,10 @@ export async function executeRunApi(
     sideEffects = await deps.sideEffectEndpoints(client)
   } catch (error) {
     logger.error('[monid] could not load the side-effect catalog', { error: errorMessage(error) })
-    return failure('service_unavailable', 'Overlay could not confirm that this endpoint is read-only right now, so it did not run it. Try again shortly.')
+    return failure('service_unavailable', 'Overlay could not confirm that this endpoint has no side effects right now, so it did not run it. Try again shortly.')
   }
   if (sideEffects.has(key)) {
-    return failure('not_read_only', `${key} changes things outside its own answer (accounts, phone numbers, messages, bookings or stored resources). Overlay only runs read-only endpoints; find an alternative with search_apis.`)
+    return failure('has_side_effects', `${key} ${SIDE_EFFECT_REASON}. Find another with search_apis.`)
   }
 
   const budget = await deps.ensureBudgetNotLow({ billing, userId: context.userId, workspaceId: context.workspaceId, modelId })
@@ -182,13 +196,17 @@ export async function executeRunApi(
     return failure('insufficient_budget', 'The workspace has no budget left for this run. Tell the user to add budget in Settings → Billing.')
   }
 
+  // After the budget check, so a run that cannot happen never hands out a link to the file.
+  const linked = await withFileLinks(input.input, (fileId) => deps.fileLink(context, fileId))
+  if (!linked.ok) return failure('file_unavailable', linked.error)
+
   const idempotencyKey = `overlay-${call.toolCallId ?? globalThis.crypto.randomUUID()}`.slice(0, 255)
   let run: MonidRun
   try {
     run = await startRun(client, {
       provider: input.provider,
       endpoint: input.endpoint,
-      input: input.input,
+      input: linked.input,
       maxCost,
       tag: runTag(context),
       idempotencyKey,
@@ -199,6 +217,11 @@ export async function executeRunApi(
     }
     if (error instanceof MonidApiError && error.code === 'MAX_COST_EXCEEDED') {
       return failure('insufficient_budget', `This run could cost more than the workspace has left (about $${(maxCost ?? 0).toFixed(2)} before fees). Ask for fewer results, pick a cheaper endpoint, or tell the user to add budget.`)
+    }
+    if (error instanceof MonidApiError && error.code === 'IDEMPOTENCY_KEY_REUSED') {
+      // A retried step signs new file links, so its input no longer matches the run the first attempt started.
+      logger.error('[monid] retried run had a new input', { modelId, idempotencyKey, workspaceId: context.workspaceId, userId: context.userId })
+      return failure('already_started', 'An earlier attempt of this call already started this run, and its result was lost. Call run_api again if you still need it.')
     }
     return monidFailure(error, 'run_api')
   }

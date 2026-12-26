@@ -175,6 +175,7 @@ export async function executeSearchInFiles(
       {
         fileIds,
         query,
+        ...(options.sharedRoom ? { workspaceOnly: true, includedItemIds: options.includedItemIds ?? [] } : {}),
         ...toolAuthBody(options),
       },
       options.accessToken,

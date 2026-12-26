@@ -279,6 +279,8 @@ export class FileService {
     parentId?: string | null
     limit?: number
     paginated?: boolean
+    /** Best matches by file name (paginated lists only). */
+    query?: string | null
     summary?: boolean
     view?: ResourceView
     /** For a single file: return the full text of text kept in object storage, not its prefix. */
@@ -724,6 +726,7 @@ export class FileService {
     userId: string
   }): Promise<{ success: true; matches: SearchTextMatchRow[]; truncated: boolean }> {
     const searchRequest = parseSearchTextRequest(args.body)
+    const includedItemIds = new Set(Array.isArray(args.body.includedItemIds) ? args.body.includedItemIds.map(String) : [])
     const matches: SearchTextMatchRow[] = []
     let truncated = false
     let remainingSnippetBudget = searchRequest.maxTotalSnippetChars
@@ -743,8 +746,13 @@ export class FileService {
       if (!fileRow || (fileRow.userId !== args.userId && fileRow.scope !== 'workspace')) {
         serviceError({ error: 'Invalid or inaccessible file id', fileId }, 403)
       }
+      // A room others can read: only Workspace files, and the Personal ones the person included on purpose.
+      if (args.body.workspaceOnly === true && fileRow.scope !== 'workspace' && !includedItemIds.has(fileId)) {
+        serviceError({ error: 'That file is Personal, so it cannot be searched in a room others can read.', fileId }, 403)
+      }
 
-      const content = fileRow.content ?? ''
+      // The row holds only a prefix of text kept in object storage.
+      const content = await this.readObjectStoreText(fileRow, fileRow.userId) ?? fileRow.content ?? ''
       if (!content.trim() || isBinaryProxyContent(content)) {
         continue
       }

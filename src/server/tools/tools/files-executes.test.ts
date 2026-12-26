@@ -156,10 +156,29 @@ test('list_files pages past the endpoint\'s 100-row cap', async () => {
     return Response.json({ data, nextCursor: first ? 'c2' : null, hasMore: first })
   })
   try {
-    const result = await executeListFiles(options, {})
-    assert.equal('files' in result && result.files.length, 130)
+    const result = await executeListFiles(options, { scope: 'workspace' })
+    assert.equal('files' in result && result.files?.length, 130)
     assert.equal('truncated' in result, false)
     assert.deepEqual(cursors, [null, 'c2'])
+  } finally {
+    restore()
+  }
+})
+
+test('list_files without a scope merges Personal and Workspace, newest first, and passes the name searched for', async () => {
+  const queries: Array<string | null> = []
+  const restore = mockFetch((url) => {
+    queries.push(url.searchParams.get('query'))
+    const scope = url.searchParams.get('view') as string
+    const data = scope === 'workspace'
+      ? [{ _id: 'w1', name: 'clip.mp4', type: 'file', updatedAt: 5, scope }]
+      : [{ _id: 'p1', name: 'new clip.mp4', type: 'file', updatedAt: 9 }, { _id: 'p2', name: 'old clip.mp4', type: 'file', updatedAt: 1 }]
+    return Response.json({ data, nextCursor: null, hasMore: false })
+  })
+  try {
+    const result = await executeListFiles(options, { query: ' clip ' })
+    assert.deepEqual('files' in result && result.files?.map((file) => file.fileId), ['p1', 'w1', 'p2'])
+    assert.deepEqual(queries, ['clip', 'clip'])
   } finally {
     restore()
   }

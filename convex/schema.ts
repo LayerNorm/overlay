@@ -2322,7 +2322,7 @@ export default defineSchema({
     .index('by_shareToken', ['shareToken'])
     .searchIndex('search_name', {
       searchField: 'name',
-      filterFields: ['userId', 'workspaceId', 'deletedAt'],
+      filterFields: ['userId', 'workspaceId', 'scope', 'deletedAt'],
     }),
 
   webhookSubscriptions: defineTable({

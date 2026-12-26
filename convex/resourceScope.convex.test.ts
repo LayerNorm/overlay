@@ -243,6 +243,22 @@ describe('files (notes, uploads, outputs, folders)', () => {
     expect(personalPage.data).toEqual([])
   })
 
+  test('a file is found by name in either scope, never another member\'s Personal one', async () => {
+    const convex = convexTest(schema, modules)
+    await seed(convex)
+    const create = (userId: string, name: string, scope: 'personal' | 'workspace') =>
+      convex.mutation(m('files/files:create'), { ...auth, userId, name, kind: 'note', content: 'x', scope })
+    await create('alice', 'Launch video shared', 'workspace')
+    await create('alice', 'Launch video private', 'personal')
+    await create('bob', 'Launch video mine', 'personal')
+    await create('bob', 'Budget', 'personal')
+    const find = async (view?: string) => ((await convex.query(q('files/files:listPage'), { ...auth, userId: 'bob', query: 'launch', ...(view ? { view } : {}) })) as { data: Array<{ name: string }> })
+      .data.map((file) => file.name).sort()
+    expect(await find()).toEqual(['Launch video mine', 'Launch video shared'])
+    expect(await find('workspace')).toEqual(['Launch video shared'])
+    expect(await find('personal')).toEqual(['Launch video mine'])
+  })
+
   test('an owner can remove a member\'s workspace file; a member cannot remove another member\'s', async () => {
     const convex = convexTest(schema, modules)
     await seed(convex)
