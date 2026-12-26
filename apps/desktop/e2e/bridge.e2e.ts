@@ -127,7 +127,8 @@ test('the question card closes when a Mac update quits the app', async () => {
   test.skip(!isMac, 'Only the Mac updater closes windows before the app says it is quitting.')
   await page.goto(origin + '/app/work')
   await page.evaluate(() => window.overlayDesktop.call('attention.show', undefined))
-  const cards = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((win) => win.webContents.getURL().endsWith('/app/attention')).length)
+  // A window that is closing is still listed for a moment, and reading its address then throws.
+  const cards = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !win.webContents.isDestroyed() && win.webContents.getURL().endsWith('/app/attention')).length)
   await expect.poll(cards).toBe(1)
   const closeCard = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((win) => win.webContents.getURL().endsWith('/app/attention'))?.close())
   await closeCard()
