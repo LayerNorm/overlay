@@ -35,7 +35,7 @@ test('shared surface preserves the web files markup and controls', () => {
   assert.match(html, /Parity note/)
   assert.match(html, /overlay-knowledge-list/)
   assert.match(html, /aria-label="Search files"/)
-  assert.match(html, /aria-selected="true" aria-label="List layout"/)
+  assert.match(html, /aria-label="List" aria-pressed="true"/)
 })
 
 test('folder navigation exposes a screen-reader breadcrumb contract', () => {

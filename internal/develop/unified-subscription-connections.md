@@ -35,7 +35,11 @@ scope; the dialog says who can use it). Reconnects preserve the stored scope.
 Workspace agents may only run on hosted models and workspace connections
 (`assertAgentModelSelectable` with the agent's visibility, the agent pickers'
 `modelsForAgentVisibility`); `migrations/workspaceAgentModels` moved existing
-ones off personal connections. Requests pin the active workspace
+ones off personal connections. An agent on its owner's own plan or key can still
+move to the workspace: the move goes through, then `AgentModelChoiceDialog` asks for
+a model the workspace has or a workspace provider. Until one is chosen
+(`useAgentNeedsModel`), its thread, settings and sidebar row say it needs a model.
+This does not apply in a workspace with one person. Requests pin the active workspace
 through the workspace header, not a client-controlled body field.
 Model visibility does not grant execution access:
 existing paid-access requirements still apply to all models, including BYOK.

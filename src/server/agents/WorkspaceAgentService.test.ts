@@ -672,6 +672,29 @@ test('the creator moves a creator-only agent to the workspace', async () => {
   assert.equal(updated[0]?.updatedByPrincipalId, CREATOR_PRINCIPAL_ID)
 })
 
+test('an agent on its owner\'s own model still moves; choosing such a model afterwards is refused', async () => {
+  const modelId = 'byok/mine/claude-opus-5-6'
+  const checked: string[] = []
+  const { service, updated } = serviceFor(CREATOR_PRINCIPAL_ID, 'member', [
+    defaultAgentFixture(), agentFixture({ id: 'agent-private', visibility: 'creator', modelId }),
+  ], {}, {
+    assertModelSelectable: async (candidate) => {
+      checked.push(candidate)
+      throw new Error('personal model')
+    },
+  })
+  const update = (input: Parameters<typeof service.update>[0]['input']) => service.update({
+    actorUserId: 'user-creator', workspaceId: WORKSPACE_ID, agentId: 'agent-private', input,
+  })
+  const moved = await update({ visibility: 'workspace' })
+  assert.equal(moved.visibility, 'workspace')
+  assert.equal(moved.modelId, modelId)
+  assert.deepEqual(checked, [])
+  await assert.rejects(update({ modelId: 'byok/mine/other' }), /personal model/)
+  assert.deepEqual(checked, ['byok/mine/other'])
+  assert.equal(updated.length, 1)
+})
+
 test('listing ensures only the workspace chief unless the actor is in Personal', async () => {
   const { service, ensured } = serviceFor(CREATOR_PRINCIPAL_ID, 'member', [])
   await service.list({ actorUserId: 'user-creator', workspaceId: WORKSPACE_ID })

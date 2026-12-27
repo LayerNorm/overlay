@@ -19,6 +19,11 @@ import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { useMemories } from '@/hooks/use-memories'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { AgentAvatarPicker } from './AgentAvatarPicker'
+import { useByokModels } from '@/components/providers/useByokModels'
+import { agentNeedsModel } from '@/shared/agents/agent-needs-model'
+import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
+import { isSoloWorkspace } from '@/shared/workspaces/solo-workspace'
+import { openAgentModelChoice } from '../lib/agent-model-choice'
 import { moveAgentToWorkspace } from './use-agent-editor-actions'
 import { AgentComputerRecoveryNotice } from './AgentComputerRecoveryNotice'
 import { FieldLabel } from './InfoTip'
@@ -29,6 +34,8 @@ export type AgentModelFieldProps = Pick<
   'favoriteScope' | 'selectableTextModels' | 'textModelsLoading' | 'reasoningByModel' | 'onModelReasoningChange'
 > & {
   modelPickerLabel: string
+  /** A workspace agent still set to someone's own plan or key: it can't work until one is chosen. */
+  needsModel?: boolean
 }
 
 /**
@@ -276,15 +283,28 @@ export function AccessSelector({ value, onChange, agent, onMovedToWorkspace }: {
 }
 
 /** Asks before sharing a personal agent with the workspace, which can't be undone. */
-export function MoveToWorkspaceDialog({ agent, open, onClose, onMoved }: {
+export function MoveToWorkspaceDialog({ agent, open, onClose, onMoved }: MoveToWorkspaceProps & { open: boolean }) {
+  const [moving, setMoving] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next && !moving) onClose() }}>
+      {open ? <MoveToWorkspaceContent agent={agent} moving={moving} setMoving={setMoving} onClose={onClose} onMoved={onMoved} /> : null}
+    </Dialog>
+  )
+}
+
+type MoveToWorkspaceProps = {
   agent: WorkspaceAgentDirectoryItem
-  open: boolean
   onClose(): void
   onMoved?(agent: WorkspaceAgentDirectoryItem): void
+}
+
+function MoveToWorkspaceContent({ agent, moving, setMoving, onClose, onMoved }: MoveToWorkspaceProps & {
+  moving: boolean
+  setMoving(moving: boolean): void
 }) {
   const workspaceContext = useOptionalWorkspace()
   const activeWorkspaceId = workspaceContext?.activeWorkspaceId
-  const [moving, setMoving] = useState(false)
+  const { connections } = useByokModels({ enabled: isByokModelId(agent.modelId) })
   const workspace = workspaceContext?.activeWorkspace?.name || 'this workspace'
 
   async function move() {
@@ -294,7 +314,9 @@ export function MoveToWorkspaceDialog({ agent, open, onClose, onMoved }: {
       const moved = await moveAgentToWorkspace(activeWorkspaceId, agent.id)
       onClose()
       onMoved?.(moved)
-      toast.success(`${agent.name} moved to the workspace`)
+      // With one person in the workspace, their agents may go on using their own plan or key.
+      if (!isSoloWorkspace(workspaceContext?.activeWorkspace) && agentNeedsModel(moved, connections)) openAgentModelChoice(moved.id, true)
+      else toast.success(`${agent.name} moved to the workspace`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not move this agent.')
     } finally {
@@ -303,26 +325,22 @@ export function MoveToWorkspaceDialog({ agent, open, onClose, onMoved }: {
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next && !moving) onClose() }}>
-      {open ? (
-        <DialogContent>
-          <DialogHeader className="flex-col items-start gap-1 pr-6">
-            <DialogTitle>Move to workspace?</DialogTitle>
-            <DialogDescription>
-              Everyone in {workspace} will be able to see, chat with, and @-mention {agent.name}, and it joins the
-              workspace’s public channels. If it has a computer, everyone can use that too, including anything
-              signed in on it. You can’t move it back to Personal.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" disabled={moving} onClick={() => onClose()}>Cancel</Button>
-            <Button type="button" variant="secondary" disabled={moving} onClick={() => void move()}>
-              {moving ? 'Moving…' : 'Move to workspace'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      ) : null}
-    </Dialog>
+    <DialogContent>
+      <DialogHeader className="flex-col items-start gap-1 pr-6">
+        <DialogTitle>Move to workspace?</DialogTitle>
+        <DialogDescription>
+          Everyone in {workspace} will be able to see, chat with, and @-mention {agent.name}, and it joins the
+          workspace’s public channels. If it has a computer, everyone can use that too, including anything
+          signed in on it. You can’t move it back to Personal.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button type="button" variant="ghost" disabled={moving} onClick={() => onClose()}>Cancel</Button>
+        <Button type="button" variant="primary" disabled={moving} onClick={() => void move()}>
+          {moving ? 'Moving…' : 'Move to workspace'}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
   )
 }
 

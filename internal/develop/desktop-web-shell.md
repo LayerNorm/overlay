@@ -112,10 +112,10 @@ connected once, in Settings → Providers. With `threadMoves` (bundled host `ove
 cloud thread can move to this computer: `localThreads.create` takes `continues`, and the app reads the earlier messages
 itself from `/api/v1/private-threads/earlier`. `internal/develop/private-threads.md` has the contract and rules.
 
-Desktop first-run setup is the web's onboarding story (`src/app/_components/onboarding/story/`), with two chapters
-only the desktop app plays: importing other AI tools' settings (capability `localSetup`) and connecting this computer
-(`localComputer` and `agentHost`). An app without a capability skips its chapter. New provider connections made there are
-personal; local model keys stay in Keychain. Checkout opens in the browser while the story waits, and only billing
+Desktop first-run setup is the web's onboarding (`src/app/_components/onboarding/story/`), with two screens
+only the desktop app shows: importing other AI tools' settings (capability `localSetup`) and connecting this computer
+(`localComputer` and `agentHost`). An app without a capability skips its screen. New provider connections made there are
+personal; local model keys stay in Keychain. Checkout opens in the browser while setup waits, and only billing
 confirmation grants paid access.
 
 `localSetup.scan` lists Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI instructions, skills, subagents and

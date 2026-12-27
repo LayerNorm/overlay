@@ -182,8 +182,8 @@ for (const [path, pattern, message] of [
   ],
   [
     'packages/overlay-modules-react/src/knowledge/view-header.tsx',
-    /<SegmentedControl\s+value=\{layout\}/,
-    'shared layout controls must use the control that exposes its selected state',
+    /aria-pressed=\{layout === value\}/,
+    'shared layout controls must expose which one is selected',
   ],
   [
     'packages/overlay-ui/src/components/primitives/SegmentedControl.tsx',

@@ -13,7 +13,7 @@ import { BulkSelectMarker } from './selection'
  * Extra hover controls for a row (the web app puts Move to Workspace/Personal and Archive here, since they depend on who
  * is viewing). Absent means none.
  */
-export const KnowledgeRowActionsContext = createContext<((node: KnowledgeFileNode) => ReactNode) | null>(null)
+export const KnowledgeRowActionsContext = createContext<((node: KnowledgeFileNode, place?: 'row' | 'header') => ReactNode) | null>(null)
 
 export function KnowledgeFileList({
   nodes,

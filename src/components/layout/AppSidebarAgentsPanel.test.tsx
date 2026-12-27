@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   buildHref: (_id: string | null, path: string, _scope?: 'personal' | 'workspace'): string => path,
 }))
 vi.mock('@/hooks/use-agent-directory', () => ({ useAgentDirectory: mocks.directory, useEnsurePersonalChief: () => {} }))
+vi.mock('@/hooks/use-agent-needs-model', () => ({ useAgentNeedsModel: () => false }))
 vi.mock('@/hooks/use-solo-workspace', () => ({ useIsSoloWorkspace: () => true }))
 vi.mock('@/hooks/use-workspace-href', () => ({ useWorkspaceHref: () => mocks.buildHref }))
 vi.mock('@/contexts/WorkspaceContext', () => ({ useOptionalWorkspace: () => null }))

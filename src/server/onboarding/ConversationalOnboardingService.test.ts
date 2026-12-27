@@ -649,3 +649,29 @@ test('flow 5 tells the story: name, work, uses, memories, apps, the tour, then t
   result = await f.service.act('user-1', 'workspace-1', { action: 'draft_task', runId: result.session!.runId, revision: result.session!.revision, value: 'Plan my week' })
   assert.equal(result.session?.taskAgentId, 'overlay')
 })
+
+test('flow 5 goes back a step at a time, keeps earlier answers and asks the next question again', async () => {
+  const f = v5Fixture()
+  let result = await f.service.start('user-1', 'workspace-1')
+  const act = async (action: { action: 'answer'; value: string } | { action: 'advance' } | { action: 'back' } | { action: 'draft_task'; value: string }) => {
+    result = await f.service.act('user-1', 'workspace-1', { ...action, runId: result.session!.runId, revision: result.session!.revision })
+    return result.session!
+  }
+  await assert.rejects(act({ action: 'back' }), (error: unknown) => error instanceof Error && 'code' in error && error.code === 'invalid_step')
+  for (const value of ['Ada', 'Engineering', 'Coding & reviews']) await act({ action: 'answer', value })
+  assert.equal((await act({ action: 'back' })).step, 'daily')
+  assert.equal((await act({ action: 'back' })).step, 'about')
+  const reopened = await act({ action: 'answer', value: 'Design' })
+  assert.equal(reopened.step, 'daily')
+  assert.equal(reopened.profile.daily, 'Coding & reviews')
+  await act({ action: 'answer', value: 'Writing & content' })
+  for (const step of ['connections', 'tour', 'task']) assert.equal((await act({ action: 'advance' })).step, step)
+  await act({ action: 'draft_task', value: 'Plan my week' })
+  for (const step of ['tour', 'connections', 'memories']) assert.equal((await act({ action: 'back' })).step, step)
+  // The saved session still reads back, with the draft it holds.
+  const saved = await f.service.get('user-1', 'workspace-1')
+  assert.equal(saved.session?.step, 'memories')
+  assert.equal(saved.session?.taskDraft, 'Plan my week')
+  for (const step of ['connections', 'tour', 'task']) assert.equal((await act({ action: 'advance' })).step, step)
+  assert.ok(result.session?.suggestions.includes('Draft an update on what I am working on'))
+})

@@ -30,6 +30,7 @@
     "src/features/settings/lib/archived-actions.ts"
   ],
   "agents.update": [
+    "src/app/_components/agent-model-choice/AgentModelChoiceDialog.tsx",
     "src/features/agents/components/use-agent-computer.ts",
     "src/features/agents/components/use-agent-editor-actions.ts",
     "src/features/work/components/OrganizationAgentDetails.tsx"

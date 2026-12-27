@@ -15,6 +15,7 @@ import { useAppSettings } from '@/components/providers/AppSettingsProvider'
 import { useWorkspaceTextModelAccess } from '@/components/providers/useWorkspaceTextModelAccess'
 import { useAuth } from '@/contexts/AuthContext'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
+import { useAgentNeedsModel } from '@/hooks/use-agent-needs-model'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import {
   buildWorkspaceAgentInput,
@@ -109,11 +110,13 @@ export function useAgentEditorController({
     return getModelsByIntelligence()
       .filter((model) => model.id !== 'nvidia/nemotron-nano-9b-v2')
   }, [revision])
+  const needsModel = useAgentNeedsModel(agent)
   const modelField = useMemo(() => {
     // A workspace agent may only run on hosted models and the workspace's own providers.
     const selectableTextModels = modelsForAgentVisibility(modelAccess.pickerTextModels, agent?.visibility ?? form.visibility)
     return {
       favoriteScope: authUser?.id ?? null,
+      needsModel,
       modelPickerLabel: selectableTextModels.find((model) => model.id === form.modelId)?.name ?? allTextModels.find((model) => model.id === form.modelId)?.name ?? form.modelId,
       selectableTextModels,
       textModelsLoading: modelAccess.connectionsLoading,
@@ -122,6 +125,7 @@ export function useAgentEditorController({
     }
   }, [
     allTextModels,
+    needsModel,
     authUser?.id,
     form.modelId,
     modelAccess.pickerTextModels,

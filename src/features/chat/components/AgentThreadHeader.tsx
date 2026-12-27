@@ -12,6 +12,8 @@ export type AgentPanelControl = {
   agent: { name: string; avatarColor?: string; avatarShape?: string; isDefault?: boolean }
   panelOpen: boolean
   onTogglePanel(): void
+  /** Replaces the message box while the agent can't work, such as when it has no model the workspace can use. */
+  blocked?: ReactNode
 }
 
 /** A thread that opens at once never says it is syncing. */

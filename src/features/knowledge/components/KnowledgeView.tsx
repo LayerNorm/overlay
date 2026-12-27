@@ -97,8 +97,8 @@ export default function KnowledgeView({
   }), [scope])
 
   // Move and Archive on a hovered row. The live list drops the item; an open file closes when it leaves the list.
-  const renderRowActions = useCallback((node: KnowledgeFileNode) => (
-    <ScopeItemActions kind="content" resource="files" item={node} />
+  const renderRowActions = useCallback((node: KnowledgeFileNode, place?: 'row' | 'header') => (
+    <ScopeItemActions kind="content" resource="files" item={node} variant={place === 'header' ? 'header' : 'icons'} />
   ), [])
 
   const renderBulkActions = useCallback(({ nodes, afterChange }: KnowledgeBulkSelection) => (

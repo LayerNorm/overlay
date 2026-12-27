@@ -467,6 +467,7 @@ export function DirectMessageExperience({
                 onOpenAttachmentPreview: panels.openAttachmentPreview,
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
+                blocked: agentPanel?.blocked,
                 attachMenuExtra: threadFolderMenuItems,
                 queue: room.composerQueue,
                 followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),

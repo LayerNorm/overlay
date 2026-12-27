@@ -224,5 +224,10 @@ describe('where personal channels show up', () => {
     expect(byId['n-personal']).toMatchObject({ conversationType: 'channel', conversationScope: 'personal' })
     expect(byId['n-workspace']).toMatchObject({ conversationType: 'channel' })
     expect(byId['n-workspace']).not.toHaveProperty('conversationScope')
+    expect(byId['n-workspace']).not.toHaveProperty('agentThread')
+    // A reply in an agent's thread says so, so Chats never counts it.
+    await t.run((ctx) => ctx.db.patch(workspace.conversationId as never, { agentId: 'agent-1' } as never))
+    const after = await t.run((ctx) => listNotificationRows(ctx, { serverSecret: secret, workspaceId: W, actorUserId: 'alice' }))
+    expect(after.find((row) => row.id === 'n-workspace')).toMatchObject({ agentThread: true })
   })
 })

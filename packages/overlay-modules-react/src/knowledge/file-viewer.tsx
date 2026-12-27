@@ -433,7 +433,7 @@ function ImageViewer({ name, source }: { name: string; source: string }) {
   const mediaUrl = resolveSafeViewerUrl(source, 'media')
   if (!mediaUrl) return <UnavailablePreview name={name} />
   return (
-    <div className="overlay-file-viewer overlay-file-viewer--image flex flex-1 items-center justify-center overflow-auto bg-(--surface-subtle) p-8">
+    <div className="overlay-file-viewer overlay-file-viewer--image flex flex-1 items-center justify-center overflow-auto p-8">
       {/* Shared web/Electron viewer; Next's image runtime is intentionally unavailable here. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={mediaUrl} alt={name} className="max-h-full max-w-full rounded-lg object-contain shadow-xs" />

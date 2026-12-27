@@ -164,15 +164,6 @@
 
 .screen-bar-side :is([data-slot='button'], [data-slot$='-trigger'][data-variant])[data-icon]:not([data-segment]) { width: 38px; }
 
-/* A segmented control among the glass buttons. */
-.screen-bar-segments {
-  height: 38px;
-  padding: 3px;
-  border-radius: 19px;
-
-  button { height: 100%; border-radius: 15px; }
-}
-
 /* The field opens out of its button. */
 @media (prefers-reduced-motion: no-preference) {
   .header-search { animation: header-search-open var(--motion-move) var(--motion-ease); }
@@ -200,6 +191,9 @@ body:has([data-open-navigation]:not(.navigation-fallback)) .navigation-fallback 
 [data-theme='dark'] :is(.glass-group, .screen-bar-group:has([data-icon]):not(:has([data-segment], [data-variant]:not([data-icon], .overlay-pop-in *)))) {
   &, &:hover { background: color-mix(in srgb, color-mix(in srgb, var(--foreground) 10%, var(--background)) 72%, transparent); }
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 22px rgb(0 0 0 / 32%);
+
+  /* Lighter than the bubble it sits in, which the shell's own selected gray is not. */
+  & [data-slot][data-icon][aria-pressed='true']:not(.overlay-pop-in *) { background: #46464c; }
 }
 
 [data-theme='dark'] .floating-glass {

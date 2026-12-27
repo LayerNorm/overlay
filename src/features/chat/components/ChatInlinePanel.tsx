@@ -807,7 +807,8 @@ function ChatListBody({
                 : viewChats.length === 0 ? emptyLabel : 'No results'}
           </p>
         </SidebarMenuSubItem>
-        {hasMore ? (
+        {/* Older chats can only add to a search; an empty list or no activity has nothing more to show. */}
+        {hasMore && searchQuery.trim() ? (
           <SidebarMenuSubItem>
             <Button
               variant="ghost"

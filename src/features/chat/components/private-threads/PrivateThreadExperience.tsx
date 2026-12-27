@@ -376,9 +376,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
               </div>
             </div>
           </div>
-          {!model.loading && !model.resolved
-            ? <AddKeyNotice text={`${agent.name} uses ${model.modelName}. ${model.notice}`} />
-            : null}
+          <ModelNotice name={agent.name} model={model} hidden={Boolean(agentPanel.blocked)} />
           <ChatComposer
             mode="chat"
             surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?', mentionCategories }}
@@ -386,8 +384,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
             attachments={composer.attachments}
             runtime={{
               followUp: !running && status === 'ready' ? completedReply(messages.at(-1)) : undefined,
-              composerNotice: null, isSendBlocked: !turnSettings, isActiveLoading: running, isTemporaryChat: false,
-              blockedComposerContent: null, afterComposerContent: footer,
+              composerNotice: null, isSendBlocked: !turnSettings || Boolean(agentPanel.blocked), isActiveLoading: running, isTemporaryChat: false,
+              blockedComposerContent: agentPanel.blocked, afterComposerContent: footer,
             }}
             inputState={{
               replyContext: null, setReplyContext: NOOP, textareaRef, input, inputRevision,
@@ -485,6 +483,12 @@ function MovedFromCloud({ workspaceId, conversationId, hidden, agent, computerNa
       <MoveStatus text={movedToComputerText({ computerName, folderName: folder ? folderName(folder) : null, synced })} />
     </>
   )
+}
+
+/** Why this computer can't run the agent's model, unless the agent has no model at all and says so itself. */
+function ModelNotice({ name, model, hidden }: { name: string; model: ReturnType<typeof usePrivateModel>; hidden: boolean }) {
+  if (hidden || model.loading || model.resolved) return null
+  return <AddKeyNotice text={`${name} uses ${model.modelName}. ${model.notice}`} />
 }
 
 function AddKeyNotice({ text }: { text: string }) {

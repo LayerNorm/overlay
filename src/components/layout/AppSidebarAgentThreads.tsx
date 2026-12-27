@@ -6,9 +6,9 @@ import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
-import { ThreadActivityIndicator } from './sidebar/ThreadActivityIndicator'
+import { ThreadActivityIndicator, ThreadTip } from './sidebar/ThreadActivityIndicator'
 import { ThreadPullRequests } from './sidebar/ThreadPullRequests'
-import { hasThreadActivity, THREAD_ACTIVITY_LABELS, type ThreadActivity } from '@/shared/agents/thread-activity'
+import { hasThreadActivity, THREAD_ACTIVITY_LABELS, type ThreadActivity, type ThreadActivityStatus } from '@/shared/agents/thread-activity'
 import { useTranscriptPrefetchIntent } from '@/components/providers/transcript-cache-client'
 import {
   Button,
@@ -30,12 +30,14 @@ const SYMBOL = { size: 14, strokeWidth: 2.1 }
  * One row under an agent. The row is what highlights: it starts where the title does and holds every symbol on its
  * right. Its button covers the whole row, and only the symbols that do something sit above it.
  */
-function ThreadRow({ active = false, status, symbols, children, ...button }: {
+function ThreadRow({ active = false, status, tip, symbols, children, ...button }: {
   active?: boolean
-  status?: string
+  status?: ThreadActivityStatus
+  /** The card shown when the pointer rests on the row. */
+  tip?: { title: string; details?: string }
   symbols?: ReactNode
 } & ComponentProps<typeof SidebarMenuSubButton>) {
-  return (
+  const row = (
     <SidebarMenuSubItem className="agent-thread-row" data-active={active} data-status={status}>
       <SidebarMenuSubButton aria-current={active ? 'page' : undefined} className="agent-thread-button" {...button}>
         <span className="flex-1 truncate">{children}</span>
@@ -43,6 +45,7 @@ function ThreadRow({ active = false, status, symbols, children, ...button }: {
       {symbols ? <span className="agent-thread-symbols">{symbols}</span> : null}
     </SidebarMenuSubItem>
   )
+  return tip ? <ThreadTip {...tip} status={status}>{row}</ThreadTip> : row
 }
 
 export function AgentThreadRows({
@@ -122,7 +125,7 @@ export function AgentThreadRows({
             active={active}
             status={status}
             aria-label={status ? `${thread.title}, ${THREAD_ACTIVITY_LABELS[status]}` : thread.title}
-            title={[thread.title, status && THREAD_ACTIVITY_LABELS[status], location, starter && `Started by ${starter.displayName}`].filter(Boolean).join(' · ')}
+            tip={{ title: thread.title, details: [location, starter && `Started by ${starter.displayName}`].filter(Boolean).join(' · ') }}
             onClick={() => onOpenThread(agent, thread.conversationId)}
             onPointerEnter={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
             onPointerLeave={prefetch.cancel}

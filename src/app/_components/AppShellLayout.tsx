@@ -29,6 +29,7 @@ import { WorkspaceScopedContentBoundary } from '@/features/workspaces/components
 import { AppBreadcrumbProvider } from '@/components/layout/AppBreadcrumbProvider'
 import { SettingsDialogHost } from '@/app/_components/settings/SettingsDialog'
 import { CollaborationRealtimeProvider } from '@/features/chat/components/collaboration/CollaborationRealtimeProvider'
+import { AgentModelChoiceHost } from './agent-model-choice/AgentModelChoiceHost'
 import { NeedsYouBoundary, NeedsYouHost } from '@/features/attention/NeedsYouHost'
 import { PersonalChatProvider } from '@/components/providers/PersonalChatProvider'
 
@@ -113,7 +114,7 @@ async function AppShellContent({
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={<AppMainFallback />}>
                             <WorkspaceScopedContentBoundary fallback={<AppMainFallback />}>
-                              <AppBreadcrumbProvider><ChatFilesHostProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard><SettingsDialogHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
+                              <AppBreadcrumbProvider><ChatFilesHostProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard><SettingsDialogHost /><AgentModelChoiceHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
                             </WorkspaceScopedContentBoundary>
                           </Suspense>
                         </OnboardingShell>

@@ -10,9 +10,9 @@ import {
 import { useRouter } from 'next/navigation'
 import type { DesktopBridge, Handshake } from '@overlay/desktop-bridge'
 import { useAuth } from '@/contexts/AuthContext'
-import { Button } from '@overlay/ui/primitives'
 import { DESKTOP_HOME_PATH } from '@/shared/auth/desktop-home'
 import { loadDesktopBridgeContract } from './desktop-bridge-loader'
+import { DesktopUpdateCard } from './DesktopUpdateCard'
 
 import { watchChromeThreads, type ChromeThreads } from './chrome-threads'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
@@ -94,29 +94,11 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
   }, [desktop, router])
   return (
     <DesktopContext.Provider value={desktop}>
-      {updateReady && desktop ? (
-        <div
-          role="status"
-          className="fixed right-4 top-4 z-50 flex items-center gap-3 rounded-lg border bg-popover p-3 text-sm shadow-sm"
-        >
-          An Overlay update is ready.
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              void desktop.bridge.call('updates.install', undefined)
-            }
-          >
-            Restart to update
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setUpdateReady(false)}
-          >
-            Later
-          </Button>
-        </div>
+      {updateReady && desktop && desktop.info.surface !== 'panel' ? (
+        <DesktopUpdateCard
+          onRestart={() => desktop.bridge.call('updates.install', undefined)}
+          onLater={() => setUpdateReady(false)}
+        />
       ) : null}
       <ChromeContext.Provider value={chrome?.userId === user?.id ? chrome : null}>{children}</ChromeContext.Provider>
     </DesktopContext.Provider>

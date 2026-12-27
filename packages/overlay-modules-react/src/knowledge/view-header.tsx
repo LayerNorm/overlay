@@ -17,7 +17,7 @@ import type {
   KnowledgeTab as Tab,
 } from '@overlay/app-core'
 import { AppScreenHeader } from '@overlay/modules-react/shell'
-import { HeaderSearch, Button, Input, SegmentedControl } from '@overlay/ui/primitives'
+import { HeaderSearch, Button, Input } from '@overlay/ui/primitives'
 import { KnowledgeRowActionsContext } from './file-views'
 import { FilesCreateUploadControls, OutputFilterMenu } from './toolbar-menus'
 
@@ -117,6 +117,12 @@ function BulkSelectControls({
   )
 }
 
+const LAYOUTS = [
+  { value: 'list', label: 'List', icon: LayoutList },
+  { value: 'cards', label: 'Tiles', icon: LayoutGrid },
+] as const
+
+/** The two layouts as plain buttons sharing one bubble; the one in use is shaded. */
 function LayoutControls({
   layout,
   onUpdateQuery,
@@ -125,16 +131,14 @@ function LayoutControls({
   onUpdateQuery: (updates: Record<string, string | null | undefined>) => void
 }) {
   return (
-    <SegmentedControl
-      value={layout}
-      onChange={(next) => onUpdateQuery({ layout: next })}
-      ariaLabel="Layout"
-      options={[
-        { value: 'list', label: <span className="sr-only">List</span>, description: 'List layout', icon: LayoutList },
-        { value: 'cards', label: <span className="sr-only">Cards</span>, description: 'Cards layout', icon: LayoutGrid },
-      ]}
-      className="screen-bar-segments"
-    />
+    <>
+      {LAYOUTS.map(({ value, label, icon: Icon }) => (
+        <Button key={value} variant="ghost" size="icon" type="button" title={label} aria-label={label} aria-pressed={layout === value}
+          onClick={() => onUpdateQuery({ layout: value })}>
+          <Icon size={16} aria-hidden />
+        </Button>
+      ))}
+    </>
   )
 }
 
@@ -414,7 +418,7 @@ export function KnowledgeViewHeader({
           />
         )}
         metadata={isSavingFile ? 'Saving...' : undefined}
-        actions={renderRowActions?.(selectedFile)}
+        actions={renderRowActions?.(selectedFile, 'header')}
       />
     )
   }
@@ -449,12 +453,7 @@ export function KnowledgeViewHeader({
         />
       )}
       extras={selectMode ? undefined : (
-        <>
-          <Button variant="ghost" size="icon" type="button" title="Select items" aria-label="Select items" onClick={() => onSetSelectMode(true)}>
-            <SquareMousePointer size={15} />
-          </Button>
-          <LayoutControls layout={layout} onUpdateQuery={onUpdateQuery} />
-        </>
+        <LayoutControls layout={layout} onUpdateQuery={onUpdateQuery} />
       )}
       actions={selectMode ? (
         <BulkSelectControls
@@ -470,6 +469,9 @@ export function KnowledgeViewHeader({
         />
       ) : (
         <>
+          <Button variant="ghost" size="icon" type="button" title="Select items" aria-label="Select items" onClick={() => onSetSelectMode(true)}>
+            <SquareMousePointer size={15} />
+          </Button>
           {activeTab === 'outputs' ? (
             <OutputFilterMenu
               onCommit={onCommitOutputFilter}

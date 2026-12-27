@@ -1,35 +1,27 @@
-import type { ReactNode } from 'react'
-import { Bot, FileText, ListChecks, Puzzle, Workflow, type LucideIcon } from 'lucide-react'
+import { Bot, FileText, ListChecks, Puzzle, Workflow } from '@overlay/ui/icons'
 import type { PaidPlanTier } from '@/shared/billing/billing-pricing'
-import type { OnboardingSession } from '@/shared/onboarding/session'
+import type { OnboardingSession, OnboardingStep } from '@/shared/onboarding/session'
 import type { ToolSlug } from '../OnboardingTools'
 
-/** The onboarding story's fixed content and small helpers (see OnboardingStory). */
+/** Onboarding's fixed content and the order of its screens (see OnboardingStory). */
 
-export type RailKey = 'agents' | 'work' | 'files' | 'extensions' | 'automations'
-export const RAIL: Array<{ key: RailKey; label: string; Icon: LucideIcon; line: ReactNode }> = [
-  { key: 'agents', label: 'Agents', Icon: Bot, line: <>You can chat with me and the other employees in <b>Agents</b>.</> },
-  { key: 'work', label: 'Work', Icon: ListChecks, line: <>You can assign me tasks on the <b>Work</b> page.</> },
-  { key: 'files', label: 'Files', Icon: FileText, line: <>All of the files we make together will be in <b>Files</b>.</> },
-  { key: 'extensions', label: 'Extensions', Icon: Puzzle, line: <>You can connect any of your apps to me in <b>Extensions</b>.</> },
-  { key: 'automations', label: 'Automations', Icon: Workflow, line: <>Any automations we set up will be in <b>Automations</b>.</> },
-]
-export const CREW = [['cloud', '#7c3aed'], ['hexagon', '#16a34a'], ['blob', '#db2777'], ['squircle', '#ea580c'], ['triangle', '#0d9488'], ['droplet', '#2563eb']] as const
+export const PLACES = [
+  { key: 'agents', label: 'Agents', Icon: Bot, line: 'Talk to me and the rest of your AI team.' },
+  { key: 'work', label: 'Work', Icon: ListChecks, line: 'Give me tasks and follow them to done.' },
+  { key: 'files', label: 'Files', Icon: FileText, line: 'Everything we make together.' },
+  { key: 'extensions', label: 'Extensions', Icon: Puzzle, line: 'Connect the apps you use.' },
+  { key: 'automations', label: 'Automations', Icon: Workflow, line: 'Work that runs on its own.' },
+] as const
 export type Plan = 'free' | PaidPlanTier
-export const PLANS: Array<{ id: Plan; name: string; price: string; detail: string }> = [
-  { id: 'free', name: 'Free', price: '$0', detail: 'Just you, with your own model keys.' },
-  { id: 'personal', name: 'Personal', price: '$8+ / month', detail: 'Just you, with Overlay’s models and cloud computers.' },
-  { id: 'teams', name: 'Teams', price: '$50+ / month', detail: 'Invite people to work with you and your AI employees.' },
+export const PLANS: Array<{ id: Plan; name: string; price: string; per?: string; detail: string }> = [
+  { id: 'free', name: 'Free', price: '$0', detail: 'Just you, with your own AI plan or key' },
+  { id: 'personal', name: 'Personal', price: '$8+', per: '/month', detail: 'Just you, with Overlay’s models and cloud computers' },
+  { id: 'teams', name: 'Teams', price: '$50+', per: '/month', detail: 'You, your team and your AI employees' },
 ]
 export const STORY_APPS: ToolSlug[] = ['gmail', 'googlecalendar', 'slack', 'notion', 'github']
 export const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
 
-export type Control = 'name' | 'role' | 'uses' | 'providers' | 'memories' | 'context' | 'computer' | 'apps' | 'show' | 'task' | 'plan' | 'payment' | 'retry'
-export type Item = { id: number; kind: 'overlay' | 'user' | 'typing' | 'control'; body?: ReactNode; control?: Control; wide?: boolean }
-export type Waiting = { control: Control; run: number; resolve(value: string): void; reject(reason: unknown): void }
-export const STOP = Symbol('stop')
-
-export function invitesKey(workspaceId: string) { return `overlay:onboarding-invites:${workspaceId}` }
+function invitesKey(workspaceId: string) { return `overlay:onboarding-invites:${workspaceId}` }
 export function readInvites(workspaceId: string): string[] {
   try { return JSON.parse(window.sessionStorage.getItem(invitesKey(workspaceId)) ?? '[]') as string[] } catch { return [] }
 }
@@ -40,23 +32,22 @@ export function writeInvites(workspaceId: string, emails: string[]) {
   } catch { /* Blocked storage only loses the invites; the person can send them from Settings. */ }
 }
 
-/** The story in order. `context` and `computer` play only on Overlay Desktop; the first task then starts, or stays a draft. */
-export const CHAPTERS = ['hello', 'about', 'providers', 'memories', 'context', 'computer', 'apps', 'show', 'tour', 'task', 'plan'] as const
-export type Chapter = typeof CHAPTERS[number]
-export type Ending = 'start' | 'draft'
-export const reached = (from: Chapter | Ending, chapter: Chapter) =>
-  from === 'start' || from === 'draft' || CHAPTERS.indexOf(from) >= CHAPTERS.indexOf(chapter)
+/** The screens in order, each with the server step that saves its answer. A step can cover more than one screen. */
+const SCREENS = [
+  ['name', 'name'], ['role', 'about'], ['uses', 'daily'], ['ai', 'memories'], ['memories', 'memories'],
+  ['import', 'connections'], ['computer', 'connections'], ['apps', 'connections'], ['tour', 'tour'], ['task', 'task'], ['plan', 'task'],
+] as const satisfies ReadonlyArray<readonly [string, OnboardingStep]>
+export type Screen = typeof SCREENS[number][0]
 
-/** Where a saved session picks the story back up. */
-export function chapterFor(session: OnboardingSession, checkoutReturn: boolean): Chapter | Ending {
-  switch (session.step) {
-    case 'name': return 'hello'
-    case 'about': case 'daily': return 'about'
-    // The iPhone app knows only these server steps, so each one covers more than one chapter.
-    case 'memories': return 'providers'
-    case 'connections': return 'context'
-    case 'tour': return 'show'
-    case 'task': return session.taskId && (session.taskDraft || checkoutReturn) ? 'plan' : 'task'
-    default: return 'start'
-  }
+export const stepOf = (screen: Screen): OnboardingStep => SCREENS.find(([key]) => key === screen)![1]
+/** `import` and `computer` are only for Overlay Desktop, and only when it can do them. */
+export const screensFor = (can: { import: boolean; computer: boolean }): Screen[] =>
+  SCREENS.map(([key]) => key).filter((key) => (key === 'import' ? can.import : key === 'computer' ? can.computer : true))
+export const firstScreen = (screens: readonly Screen[], step: OnboardingStep): Screen => screens.find((screen) => stepOf(screen) === step) ?? 'task'
+export const lastScreen = (screens: readonly Screen[], step: OnboardingStep): Screen => screens.findLast((screen) => stepOf(screen) === step) ?? 'name'
+
+/** Where a saved session picks up again: a task that is already saved only needs its plan. */
+export function resumeScreen(session: Pick<OnboardingSession, 'step' | 'taskId' | 'taskDraft'>, screens: readonly Screen[], checkoutReturn: boolean): Screen {
+  if (session.step === 'task' && session.taskId && (session.taskDraft || checkoutReturn)) return 'plan'
+  return firstScreen(screens, session.step)
 }

@@ -349,7 +349,7 @@
 
 [data-theme='dark'] .agent-badge .status-mark[data-status='needs_input'] { color: #1c1917; }
 
-.agent-status-tip[data-slot='tooltip-content'] {
+.thread-tip[data-slot='tooltip-content'] {
   max-width: 290px;
   padding: 5px;
   border-radius: 14px;
@@ -359,7 +359,7 @@
 }
 
 /* The tooltip's arrow. */
-.agent-status-tip > span:has(> svg) { display: none; }
+.thread-tip > span:has(> svg) { display: none; }
 
 .page-dot {
   position: absolute;

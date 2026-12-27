@@ -2460,6 +2460,7 @@ export async function listNotificationRows(
   // Carried on each notification so opening it routes without looking the room up.
   const conversationTypeById = new Map<string, 'personal' | 'dm' | 'channel'>()
   const personalChannelIds = new Set<string>()
+  const agentThreadIds = new Set<string>()
   await Promise.all(conversationIds.map(async (conversationId) => {
     const [conversation, participant] = await Promise.all([
       ctx.db.get(conversationId),
@@ -2475,6 +2476,7 @@ export async function listNotificationRows(
     if (state) conversationStateById.set(String(conversationId), state)
     if (conversation) conversationTypeById.set(String(conversationId), conversation.conversationType ?? 'personal')
     if (isPersonalChannel(conversation)) personalChannelIds.add(String(conversationId))
+    if (conversation?.agentId) agentThreadIds.add(String(conversationId))
   }))
   return notifications.map((row) => ({
     id: row.notificationId,
@@ -2493,6 +2495,7 @@ export async function listNotificationRows(
     readAt: row.readAt,
     conversationType: conversationTypeById.get(String(row.conversationId)),
     ...(personalChannelIds.has(String(row.conversationId)) ? { conversationScope: 'personal' as const } : {}),
+    ...(agentThreadIds.has(String(row.conversationId)) ? { agentThread: true as const } : {}),
     conversationState: conversationStateById.get(String(row.conversationId)),
   }))
 }

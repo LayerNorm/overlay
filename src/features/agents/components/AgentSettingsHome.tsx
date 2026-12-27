@@ -11,6 +11,7 @@ import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { useConversationFiles } from '@/hooks/use-file-tree'
 import { useMemories } from '@/hooks/use-memories'
 import type { ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
+import { openAgentModelChoice } from '../lib/agent-model-choice'
 import { useThreadActivity } from '../lib/useThreadActivity'
 import type { AgentSettingsPageKind } from '../lib/thread-panel-pages'
 import { useAgentCheckIn } from './AgentCheckInSetting'
@@ -98,7 +99,12 @@ function EditableSettings({ editor, onOpen }: { editor: Editor; onOpen: OpenPage
   return (
     <>
       <SettingsGroup>
-        <SettingsRow icon={Cpu} label="Model" value={<span className="truncate">{modelField.modelPickerLabel}</span>} chevron onClick={() => onOpen('model')} />
+        {modelField.needsModel && agent ? (
+          <SettingsRow icon={Cpu} label="Model" chevron onClick={() => openAgentModelChoice(agent.id)}
+            value={<><span aria-hidden className="size-[7px] rounded-full bg-amber-500" />Choose a model</>} />
+        ) : (
+          <SettingsRow icon={Cpu} label="Model" value={<span className="truncate">{modelField.modelPickerLabel}</span>} chevron onClick={() => onOpen('model')} />
+        )}
         <SettingsRow icon={ScrollText} label="Instructions" chevron onClick={() => onOpen('instructions')}
           value={<span className="truncate">{form.instructions.trim().split('\n')[0] || 'None'}</span>} />
         <SettingsRow icon={Wrench} label="Tools" value={`${enabledToolCount(editor)} on`} chevron onClick={() => onOpen('tools')} />

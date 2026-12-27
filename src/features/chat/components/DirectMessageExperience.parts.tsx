@@ -928,6 +928,7 @@ export function RoomComposer({
   onOpenFilePreview,
   guided,
   footer,
+  blocked,
   attachMenuExtra,
   queue,
   currentTabScope,
@@ -948,6 +949,8 @@ export function RoomComposer({
   guided?: GuidedRoomComposer
   /** Shown under the message box instead of the disclaimer: an agent thread's computer and folder pickers. */
   footer?: ReactNode
+  /** In place of the message box while the thread's agent can't work. */
+  blocked?: ReactNode
   /** Rows for the + menu: an agent thread's folder on the web. */
   attachMenuExtra?: () => ReactNode
   queue?: ReturnType<typeof useRoomComposerQueue>
@@ -990,10 +993,10 @@ export function RoomComposer({
       runtime={{
         composerNotice: null,
         followUp,
-        isSendBlocked,
+        isSendBlocked: isSendBlocked || Boolean(blocked),
         isActiveLoading: activeQueue?.running ?? false,
         isTemporaryChat: false,
-        blockedComposerContent: null,
+        blockedComposerContent: blocked ?? null,
         ...(footer && !guided ? { afterComposerContent: footer } : {}),
       }}
       inputState={{

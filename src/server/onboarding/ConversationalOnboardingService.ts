@@ -64,6 +64,8 @@ export class OnboardingServiceError extends Error {
   }
 }
 
+const FLOW_5_STEPS: OnboardingStep[] = ['name', 'about', 'daily', 'memories', 'connections', 'tour', 'task']
+
 /** Flows 4 and 5 save the first task during the conversation and show it as it's saved. */
 function taskFlow(session: Pick<OnboardingSession, 'flowVersion'>) {
   return (session.flowVersion ?? 0) >= 4
@@ -230,7 +232,8 @@ export class ConversationalOnboardingService {
     const steps = onboardingProfileSteps(current)
     let nextIndex = steps.indexOf(current.step) + 1
     // An older session may already hold a later answer; it isn't asked again.
-    const answered = (next: OnboardingStep) => taskFlow(current)
+    // Someone who went back in flow 5 sees the next question again, with their answer picked.
+    const answered = (next: OnboardingStep) => current.flowVersion === 5 ? false : taskFlow(current)
       ? Boolean(profile[onboardingProfileKey(next)])
       : (next === 'team' && Boolean(profile.team)) || (next === 'website' && Boolean(profile.website))
     while (steps[nextIndex] && answered(steps[nextIndex]!)) nextIndex++
@@ -247,7 +250,8 @@ export class ConversationalOnboardingService {
 
   private async reduceBack(state: StoredState, userId: string) {
     const current = state.session
-    const steps = onboardingProfileSteps(current)
+    // Flow 5 shows Back on every screen, so all of its steps can be reopened; the others only their questions.
+    const steps: OnboardingStep[] = current.flowVersion === 5 ? FLOW_5_STEPS : onboardingProfileSteps(current)
     const index = steps.indexOf(current.step)
     if (index < 1 || current.createdAgentIds.length) throw new OnboardingServiceError('Previous answers can no longer be changed here', 409, 'invalid_step')
     const step = steps[index - 1] as OnboardingStep

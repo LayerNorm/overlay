@@ -15,6 +15,10 @@ const { create } = createRequire(import.meta.url)('react-test-renderer') as {
   }
 }
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
+// The test renderer has no browser, and a row's tooltip sets timers and listeners through one.
+const events = { addEventListener() {}, removeEventListener() {} }
+Object.defineProperty(globalThis, 'window', { configurable: true, value: { setTimeout, clearTimeout, ...events } })
+Object.defineProperty(globalThis, 'document', { configurable: true, value: events })
 
 const bundle = (ids: string[]): WorkspaceAgentBundle => ({
   threads: ids.map((id, index) => ({ conversationId: id, title: `Thread ${id}`, isMain: index === 0,

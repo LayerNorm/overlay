@@ -1,12 +1,9 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { DelayedTooltip } from '@overlay/ui/overlays'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@overlay/ui/primitives'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@overlay/ui/primitives'
 import { THREAD_ACTIVITY_LABELS, leadingThreadActivity, summarizeThreadActivity, type ThreadActivity, type ThreadActivityStatus } from '@/shared/agents/thread-activity'
-
-/** Threads named in an agent's tooltip; the rest are counted. */
-const TIP_THREADS = 6
 
 /** The sign itself: orange needs an answer, green is finished, a turning ring is working, red failed. */
 function Mark({ status, count }: { status: ThreadActivityStatus; count?: number }) {
@@ -44,9 +41,10 @@ export function ThreadActivityIndicator({ status, tooltip = true }: { status?: T
   return tooltip ? <DelayedTooltip label={label} side="right" className="shrink-0">{mark}</DelayedTooltip> : mark
 }
 
-/** What an agent's threads need, worn on the corner of its avatar like an app badge. */
-export function AgentStatusBadge({ activity, shape }: { activity?: ThreadActivity[]; shape?: string }) {
-  const lead = activity ? leadingThreadActivity(activity) : undefined
+/** What an agent's threads need, worn on the corner of its avatar like an app badge. `waiting`: the agent itself needs something first. */
+export function AgentStatusBadge({ activity, waiting = false, shape }: { activity?: ThreadActivity[]; waiting?: boolean; shape?: string }) {
+  const threads = activity ? leadingThreadActivity(activity) : undefined
+  const lead = waiting && threads?.status !== 'needs_input' ? { status: 'needs_input' as const, count: 0 } : threads
   const ref = usePopOnChange<HTMLSpanElement>(lead === undefined ? undefined : lead ? `${lead.status}:${lead.status === 'needs_input' ? lead.count : ''}` : null)
   if (!lead) return null
   return <span ref={ref} className="agent-badge" data-status={lead.status} data-shape={shape}><Mark status={lead.status} count={lead.count} /></span>
@@ -57,34 +55,53 @@ export function agentStatusText(activity?: ThreadActivity[]): string {
   return summarizeThreadActivity(activity ?? []).map((item) => `${item.count} ${item.label}`).join(', ')
 }
 
+/** How long the pointer rests on a thread before its card opens. */
+const TIP_REST_MS = 400
+
 /**
- * Hovering or focusing an agent names the threads its badge is about, beside the sidebar. `titleOf` returns null while
- * a title is still loading.
+ * Resting the pointer on a thread shows its full title and status beside the sidebar. Only a pointer that moved onto the
+ * row opens it: a row that appears or shifts under a still pointer (a thread just started) and keyboard focus never do.
  */
-export function AgentStatusTip({ activity, titleOf, children }: {
-  activity?: ThreadActivity[]
-  titleOf(conversationId: string): string | null
+export function ThreadTip({ title, status, details, children }: {
+  title: string
+  status?: ThreadActivityStatus
+  /** Where it runs and who started it. */
+  details?: string
   children: ReactElement
 }) {
   const [open, setOpen] = useState(false)
-  const lines = summarizeThreadActivity(activity ?? []).flatMap(({ status }) => (activity ?? []).filter((item) => item.status === status))
+  const timer = useRef<number | undefined>(undefined)
+  const close = () => {
+    clearTimeout(timer.current)
+    setOpen(false)
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const label = status && status !== 'idle' && status !== 'completed' ? THREAD_ACTIVITY_LABELS[status] : 'Read'
   return (
-    <Tooltip open={open && lines.length > 0} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="right" align="center" sideOffset={14} collisionPadding={8} className="agent-status-tip">
-        {lines.slice(0, TIP_THREADS).map((item) => (
-          <span key={item.conversationId} className="flex gap-2.5 px-2.5 pb-[7px] pt-1.5">
-            <span className="grid h-[18px] w-3 shrink-0 place-items-center"><Mark status={item.status} /></span>
-            <span className="min-w-0">
-              <span className="block max-w-[230px] truncate text-[13px] font-medium leading-[18px] text-(--foreground)">
-                {titleOf(item.conversationId) ?? <span className="ui-skeleton-line my-1 block h-2.5 w-32 rounded-sm" aria-label="Loading title" />}
-              </span>
-              <span className="block text-xs font-normal leading-4 text-(--muted)">{THREAD_ACTIVITY_LABELS[item.status]}</span>
-            </span>
+    <TooltipProvider>
+    <Tooltip open={open} onOpenChange={(next) => { if (!next) close() }}>
+      <TooltipTrigger
+        asChild
+        onPointerMove={(event) => {
+          if (open || event.pointerType === 'touch' || event.buttons || (event.movementX === 0 && event.movementY === 0)) return
+          clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => setOpen(true), TIP_REST_MS)
+        }}
+        onPointerLeave={close}
+        onPointerDown={close}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="right" align="center" sideOffset={14} collisionPadding={8} className="thread-tip pointer-events-none">
+        <span className="flex gap-2.5 px-2.5 pb-[7px] pt-1.5">
+          {label === 'Read' ? null : <span className="grid h-[18px] w-3 shrink-0 place-items-center"><Mark status={status!} /></span>}
+          <span className="min-w-0">
+            <span className="block wrap-anywhere text-[13px] font-medium leading-[18px] text-(--foreground)">{title}</span>
+            <span className="block text-xs font-normal leading-4 text-(--muted)">{[label, details].filter(Boolean).join(' · ')}</span>
           </span>
-        ))}
-        {lines.length > TIP_THREADS ? <span className="block px-2.5 pb-1.5 text-xs font-normal text-(--muted)">and {lines.length - TIP_THREADS} more</span> : null}
+        </span>
       </TooltipContent>
     </Tooltip>
+    </TooltipProvider>
   )
 }

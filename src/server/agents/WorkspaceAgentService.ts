@@ -219,8 +219,9 @@ export class WorkspaceAgentService {
   }
 
   /**
-   * An unchanged model is left alone so an agent whose model was withdrawn can still be edited, except when the agent
-   * moves to the workspace: then its model must be one a workspace agent may use (never a personal provider).
+   * An unchanged model is left alone, so an agent whose model was withdrawn can still be edited, and one on its owner's
+   * own plan or key can still move to the workspace. Runs others can read refuse that model, and the app asks for one the
+   * workspace has. Choosing a model is always checked against who the agent works for after the change.
    */
   private async assertUpdatedModelSelectable(
     agent: { modelId: string; visibility?: 'workspace' | 'creator' },
@@ -229,10 +230,9 @@ export class WorkspaceAgentService {
     workspaceId: string,
   ) {
     const nextVisibility = input.visibility ?? agent.visibility ?? 'workspace'
-    const movesToWorkspace = (agent.visibility ?? 'workspace') === 'creator' && nextVisibility === 'workspace'
     const modelChanges = input.modelId !== undefined && input.modelId.trim() !== agent.modelId
-    if (!modelChanges && !movesToWorkspace) return
-    await this.assertModelSelectable((input.modelId ?? agent.modelId).trim(), actorUserId, workspaceId, nextVisibility)
+    if (!modelChanges) return
+    await this.assertModelSelectable(input.modelId!.trim(), actorUserId, workspaceId, nextVisibility)
   }
 
   async update(args: {

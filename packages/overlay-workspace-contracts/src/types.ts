@@ -510,6 +510,8 @@ export type WorkspaceNotification = {
   conversationType?: 'personal' | 'dm' | 'channel'
   /** `personal` for a channel in its creator's Personal mode; absent for workspace rooms. */
   conversationScope?: 'personal'
+  /** A reply in an agent's thread. It is listed under its agent, never among direct messages. */
+  agentThread?: true
   /** Set when the related conversation is archived for this actor or deleted. */
   conversationState?: 'archived' | 'deleted'
 }

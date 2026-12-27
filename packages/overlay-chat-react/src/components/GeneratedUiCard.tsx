@@ -4,7 +4,7 @@ import { unstyledButton, unstyledInput, unstyledTextarea } from '@overlay/ui/con
 import { Button, Input, Textarea } from '@overlay/ui/primitives'
 import { usePlatformActions } from '@overlay/ui/platform-actions'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -13,7 +13,6 @@ import {
   Edit3,
   ExternalLink,
   Mail,
-  Maximize2,
   Plug,
   Save,
 } from 'lucide-react'
@@ -101,30 +100,25 @@ function ToolbarButton({
   )
 }
 
+/** Grows with its text, so the thread is the only thing that scrolls. */
 function AutoTextarea({
   value,
   onChange,
   onBlur,
   minRows = 6,
-  maxRows = 18,
 }: {
   value: string
   onChange: (value: string) => void
   onBlur?: () => void
   minRows?: number
-  maxRows?: number
 }) {
   const ref = useRef<HTMLTextAreaElement | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
-    const minHeight = minRows * 24
-    const maxHeight = Math.max(minHeight, maxRows * 24)
-    const nextHeight = Math.min(Math.max(el.scrollHeight, minHeight), maxHeight)
-    el.style.height = `${nextHeight}px`
-    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden'
-  }, [value, minRows, maxRows])
+    el.style.height = `${Math.max(el.scrollHeight, minRows * 24)}px`
+  }, [value, minRows])
 
   return (
     <Textarea
@@ -134,57 +128,66 @@ function AutoTextarea({
       onChange={(event) => onChange(event.target.value)}
       onBlur={onBlur}
       rows={minRows}
-      className={unstyledTextarea(`w-full resize-none overscroll-contain border-0 bg-transparent p-0 text-sm leading-6 text-(--foreground) outline-hidden placeholder:text-(--muted-light)`)}
+      className={unstyledTextarea(`w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-sm leading-6 text-(--foreground) outline-hidden placeholder:text-(--muted-light)`)}
     />
   )
 }
 
-/** A draft reads like the page it will become: message-sized text, a gap between paragraphs, and its own line breaks kept. */
-const DRAFT_TEXT = 'text-sm leading-6 [&_:is(p,li)]:whitespace-pre-line [&>*+*]:mt-3 [&_:is(h1,h2,h3,h4)]:text-[15px] [&_:is(h1,h2,h3,h4)]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-5 [&_a]:underline [&_a]:underline-offset-2'
+/**
+ * A draft reads like the page it will become: message-sized text, a gap between paragraphs, and its own line breaks kept.
+ * A list item keeps them only in the text it holds: the breaks around its paragraphs would push the text below its number.
+ */
+const DRAFT_TEXT = 'text-sm leading-6 [&_p]:whitespace-pre-line [&_li:not(:has(>p))]:whitespace-pre-line [&>*+*]:mt-3 [&_li>*+*]:mt-2 [&_li+li]:mt-1.5 [&_:is(h1,h2,h3,h4)]:text-[15px] [&_:is(h1,h2,h3,h4)]:font-semibold [&_ul]:list-disc [&_ol]:list-decimal [&_:is(ul,ol)]:pl-5 [&_a]:underline [&_a]:underline-offset-2'
 
-function ScrollableDraftBody({
-  value,
-  expanded,
-  streaming,
-  className,
-  onOverflow,
-}: {
-  value: string
-  expanded: boolean
-  streaming: boolean
-  className: string
-  /** Whether the draft is taller than the card, so expanding it would show more. */
-  onOverflow(overflows: boolean): void
-}) {
+/** A draft taller than this folds, unless it is only a little taller. */
+const FOLD_HEIGHT = 448
+const FOLD_SLACK = 96
+
+/**
+ * The draft at full height; a long one folds behind "Show more". It never scrolls on its own, so scrolling over it moves
+ * the thread.
+ */
+function DraftBody({ value, streaming }: { value: string; streaming: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const followTailRef = useRef(true)
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !streaming || !followTailRef.current) return
-    el.scrollTop = el.scrollHeight
-  }, [streaming, value])
+  const id = useId()
+  const [long, setLong] = useState(false)
+  // One written while you watch stays open when it finishes, so the thread doesn't jump.
+  const [open, setOpen] = useState(streaming)
 
   useLayoutEffect(() => {
     const el = ref.current
-    if (el && !expanded) onOverflow(el.scrollHeight > el.clientHeight + 1)
-  }, [expanded, onOverflow, value])
+    if (!el) return
+    const measure = () => setLong(el.offsetHeight > FOLD_HEIGHT + FOLD_SLACK)
+    measure()
+    // Its height changes with the panel's width as well as its text.
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
+  const foldable = long && !streaming
+  const folded = foldable && !open
   return (
-    <div
-      ref={ref}
-      onScroll={() => {
-        const el = ref.current
-        if (!el) return
-        followTailRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32
-      }}
-      className={classNames(
-        'overscroll-contain',
-        expanded ? 'max-h-[70vh] overflow-y-auto' : 'max-h-112 overflow-y-auto',
-        className,
-      )}
-    >
-      <FileMarkdown content={value} className={DRAFT_TEXT} />
+    <div className="px-5 pt-3 pb-5">
+      <div
+        id={id}
+        className={folded ? 'overflow-hidden mask-[linear-gradient(to_bottom,black_calc(100%-88px),transparent)]' : undefined}
+        style={folded ? { maxHeight: FOLD_HEIGHT } : undefined}
+        // Tabbing to a link in the hidden part opens the draft instead of scrolling inside it.
+        onFocusCapture={folded ? () => setOpen(true) : undefined}
+      >
+        <div ref={ref} className="flow-root">
+          <FileMarkdown content={value} className={DRAFT_TEXT} />
+        </div>
+      </div>
+      {foldable ? (
+        <Button variant="ghost" size="sm" type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((current) => !current)}
+          className="mt-2 -ml-3 rounded-full text-[13px] text-(--muted) hover:bg-(--soft-press) hover:text-(--foreground)">
+          {open ? 'Show less' : 'Show more'}
+          <ChevronDown aria-hidden className={open ? 'rotate-180' : undefined} />
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -251,8 +254,6 @@ export function GeneratedUiCard({
   const { copyText, downloadText } = usePlatformActions()
   const [data, setData] = useState<GeneratedUiData>(part.data)
   const [editing, setEditing] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-  const [overflows, setOverflows] = useState(false)
   const [copied, setCopied] = useState(false)
   const [downloadStatus, setDownloadStatus] = useState({ partId: part.id, pending: false, error: '' })
   const downloadRequestIdRef = useRef(0)
@@ -278,7 +279,6 @@ export function GeneratedUiCard({
     setPrevPart({ id: part.id, data: part.data, readOnly })
     setData(part.data)
     setEditing(false)
-    setExpanded(false)
   } else if (prevPart.data !== part.data) {
     setPrevPart({ id: part.id, data: part.data, readOnly })
     if (!editing) {
@@ -365,8 +365,6 @@ export function GeneratedUiCard({
           <GeneratedUiHeader data={data} editing={editing} streaming={streaming} />
           <DraftToolbar
             editing={editing}
-            expanded={expanded}
-            canExpand={overflows || editing}
             copied={copied}
             downloadPending={downloadPending}
             onEdit={canEdit ? () => {
@@ -375,7 +373,6 @@ export function GeneratedUiCard({
             } : undefined}
             onCopy={() => void handleCopy()}
             onDownload={() => void handleDownload()}
-            onExpand={() => setExpanded((value) => !value)}
           />
         </div>
         {downloadStatus.partId === part.id && downloadStatus.error ? <p role="alert" className="px-5 pt-1 text-xs text-(--danger)">{downloadStatus.error}</p> : null}
@@ -384,23 +381,19 @@ export function GeneratedUiCard({
             <TextDraftCardBody
               data={data}
               editing={editing}
-              expanded={expanded}
               streaming={streaming}
               onBlur={() => flush()}
               onChange={update}
-              onOverflow={setOverflows}
             />
           ) : (
             <EmailDraftCardBody
               data={data}
               editing={editing}
-              expanded={expanded}
               connectorActions={connectorActions}
               readOnly={readOnly}
               streaming={streaming}
               onBlur={() => flush()}
               onChange={update}
-              onOverflow={setOverflows}
             />
           )}
         </div>
@@ -409,17 +402,14 @@ export function GeneratedUiCard({
   )
 }
 
-function DraftToolbar({ editing, expanded, canExpand, copied, downloadPending, onEdit, onCopy, onDownload, onExpand }: {
+function DraftToolbar({ editing, copied, downloadPending, onEdit, onCopy, onDownload }: {
   editing: boolean
-  expanded: boolean
-  canExpand: boolean
   copied: boolean
   downloadPending: boolean
   /** Absent when the draft can't be changed. */
   onEdit?: () => void
   onCopy: () => void
   onDownload: () => void
-  onExpand: () => void
 }) {
   return (
     <div className="flex shrink-0 items-center">
@@ -434,11 +424,6 @@ function DraftToolbar({ editing, expanded, canExpand, copied, downloadPending, o
       <ToolbarButton label="Download" onClick={onDownload} disabled={downloadPending}>
         <Download size={15} strokeWidth={1.75} />
       </ToolbarButton>
-      {canExpand ? (
-        <ToolbarButton label={expanded ? 'Collapse' : 'Expand'} onClick={onExpand}>
-          {expanded ? <ChevronDown size={15} strokeWidth={1.75} /> : <Maximize2 size={15} strokeWidth={1.75} />}
-        </ToolbarButton>
-      ) : null}
     </div>
   )
 }
@@ -470,19 +455,15 @@ function GeneratedUiHeader({ data, editing, streaming }: {
 function TextDraftCardBody({
   data,
   editing,
-  expanded,
   streaming,
   onChange,
   onBlur,
-  onOverflow,
 }: {
   data: GeneratedTextDraftData
   editing: boolean
-  expanded: boolean
   streaming: boolean
   onChange: (data: GeneratedUiData) => void
   onBlur: () => void
-  onOverflow: (overflows: boolean) => void
 }) {
   if (editing) {
     return (
@@ -500,19 +481,12 @@ function TextDraftCardBody({
           onChange={(body) => onChange({ ...data, body })}
           onBlur={onBlur}
           minRows={10}
-          maxRows={expanded ? 28 : 18}
         />
       </div>
     )
   }
   return (
-    <ScrollableDraftBody
-      value={data.body}
-      expanded={expanded}
-      streaming={streaming}
-      className="px-5 pt-3 pb-5"
-      onOverflow={onOverflow}
-    />
+    <DraftBody value={data.body} streaming={streaming} />
   )
 }
 
@@ -578,12 +552,10 @@ function EmailVariantPicker({
 
 function EmailDraftEditor({
   data,
-  expanded,
   onChange,
   onBlur,
 }: {
   data: GeneratedEmailDraftData
-  expanded: boolean
   onChange: (data: GeneratedUiData) => void
   onBlur: () => void
 }) {
@@ -619,7 +591,6 @@ function EmailDraftEditor({
           onChange={(body) => onChange({ ...data, body })}
           onBlur={onBlur}
           minRows={10}
-          maxRows={expanded ? 28 : 18}
         />
       </div>
     </div>
@@ -658,23 +629,19 @@ function EmailGmailActions({
 function EmailDraftCardBody({
   data,
   editing,
-  expanded,
   connectorActions,
   readOnly,
   streaming,
   onChange,
   onBlur,
-  onOverflow,
 }: {
   data: GeneratedEmailDraftData
   editing: boolean
-  expanded: boolean
   connectorActions?: GeneratedUiConnectorActions
   readOnly: boolean
   streaming: boolean
   onChange: (data: GeneratedUiData, immediate?: boolean) => void
   onBlur: () => void
-  onOverflow: (overflows: boolean) => void
 }) {
   const [activeVariantId, setActiveVariantId] = useState<string | null>(null)
 
@@ -700,18 +667,11 @@ function EmailDraftCardBody({
       {editing ? (
         <EmailDraftEditor
           data={data}
-          expanded={expanded}
           onChange={onChange}
           onBlur={onBlur}
         />
       ) : (
-        <ScrollableDraftBody
-          value={data.body}
-          expanded={expanded}
-          streaming={streaming}
-          className="px-5 pt-3 pb-5"
-          onOverflow={onOverflow}
-        />
+        <DraftBody value={data.body} streaming={streaming} />
       )}
       {!readOnly && data.provider === 'gmail' ? (
         <EmailGmailActions data={data} connectorActions={connectorActions} />

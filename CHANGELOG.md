@@ -6,6 +6,13 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
+- Setting up a new account is now one short question per screen, with a Back button throughout, instead of an animated chat. Earlier answers are kept, and it still ends on Work with the first task.
+- A thread's hover card opens only when the pointer rests on that thread in the sidebar, and shows its full title. It used to open by itself when a new thread started.
+- The number beside Direct Messages counts only people you message there. It used to include every reply from agents' threads, and an empty list no longer offers "Load more".
+- When a desktop update is ready, a small card above the message box offers "Restart to update" or "Later", so it is easier to notice and to understand.
+- A file preview has the same background as its header, and List and Tiles in Files are two plain round buttons with the chosen one shaded.
+- A draft in a thread no longer scrolls inside its own card, which stopped the thread from scrolling. A long draft folds with "Show more", and list numbers sit beside their text.
+- Moving an agent from Personal to the workspace works even when it runs on your own AI plan. Overlay then asks for a model the workspace has, or lets you add a provider, and the agent says it needs a model until you choose. The move used to be refused.
 - The test that a tampered AI app token is refused no longer fails at random, about once in a thousand runs, by leaving the signature unchanged. The check itself was always right.
 - The pages where you connect an AI app and approve its changes now show dark gray buttons and a dark workspace menu in dark mode. They used to stay light because they kept the light theme's colors.
 - Importing skills and agents into Overlay Desktop reads quoted descriptions correctly, so "it's" no longer shows as "it''s". It ships in Overlay Desktop 0.14.3.

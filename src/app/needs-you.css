@@ -42,6 +42,19 @@
   .needs-you-dock:has(> .needs-you-count) { bottom: 144px; }
 }
 
+/* A desktop update waiting for a restart sits above the message box, and clear of whatever waits in the corner. */
+.desktop-update {
+  position: fixed;
+  right: 20px;
+  bottom: 144px;
+  z-index: 50;
+  width: min(328px, calc(100vw - 40px));
+  padding: 16px;
+  border-radius: 20px;
+}
+body:has(.needs-you-count) .desktop-update { bottom: 188px; }
+body:has(.needs-you-dock[data-open='true']) .desktop-update { right: min(404px, calc(100vw - 348px)); }
+
 @media (prefers-reduced-motion: no-preference) {
   .needs-you-pop {
     transform-origin: 100% 100%;
