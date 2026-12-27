@@ -66,8 +66,6 @@
 .sl .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--sl-muted); cursor: pointer; }
 .sl .icon-btn:hover { background: var(--sl-panel); color: var(--sl-text); }
 .sl .icon-btn .discord { width: 16px; height: 16px; fill: currentColor; }
-.sl .nav .login { font-size: 14px; color: var(--sl-muted); padding: 0 10px; }
-.sl .nav .login:hover { color: var(--sl-text); }
 
 /* Hero */
 .sl .hero { padding: 56px 40px 96px; text-align: center; }
@@ -265,7 +263,7 @@
   .sl .split { grid-template-columns: 1fr; gap: 32px; }
 }
 @media (max-width: 860px) {
-  .sl .nav-links, .sl .nav .login, .sl .nav .hide-sm { display: none; }
+  .sl .nav-links, .sl .nav .hide-sm { display: none; }
   .sl .sec { padding: 72px 24px; }
   .sl .hero { padding: 40px 24px 72px; }
   .sl .h1 { font-size: 40px; }

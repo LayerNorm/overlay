@@ -247,7 +247,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'window.setBadgeCount': ({ count }) => {
     setUnreadBadge(count)
   },
-  'auth.signIn': ({ force, signUp }) => startWebShellSignIn(force, signUp),
+  'auth.signIn': ({ force }) => startWebShellSignIn(force),
   'auth.signedOut': () => clearNativeSession(),
   'attention.show': async () => {
     await authenticated()

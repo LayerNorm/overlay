@@ -95,7 +95,8 @@ async function turnWork(ctx: MutationCtx, item: Doc<'agentConversationTurnQueue'
     const intent = await ctx.db.query('agentAssignmentLaunchIntents').withIndex('by_attemptId', q => q.eq('attemptId', item.attemptId!)).unique()
     return intent ? await assignmentWork(ctx, intent, serverSecret) : null
   }
-  return { kind: 'turn', actorUserId: item.requesterUserId, workspaceId: item.workspaceId,
+  const agent = await ctx.db.query('workspaceAgentDefinitions').withIndex('by_agentId', q => q.eq('agentId', item.agentId)).unique()
+  return { kind: 'turn', ...(agent ? { agentName: agent.name } : {}), actorUserId: item.requesterUserId, workspaceId: item.workspaceId,
     conversationId: item.conversationId, deliveryRunId: item.deliveryAgentRunId, memoryEnabled: item.memoryEnabled ?? false }
 }
 

@@ -18,7 +18,7 @@ export function StaticMarketingShell({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth()
   return (
     <div className="sl">
-      <LandingNav appHref={getMarketingAppHref(isAuthenticated)} />
+      <LandingNav appHref={getMarketingAppHref(isAuthenticated)} isAuthenticated={isAuthenticated} />
       <div className="frame">
         {children}
         <MarketingFooter />

@@ -12,7 +12,6 @@ import { ROOT_APP_DESTINATION } from '@/shared/auth/root-entry'
 type Phase = 'checking' | 'signed-out' | 'waiting' | 'opening'
 
 const SIGN_IN_HREF = `/auth/sign-in?redirect=${encodeURIComponent(ROOT_APP_DESTINATION)}`
-const SIGN_UP_HREF = `/auth/sign-up?redirect=${encodeURIComponent(ROOT_APP_DESTINATION)}`
 const POLL_MS = 2_000
 
 const signedIn = async () => (await requestSessionState().catch(() => null))?.status === 'authenticated'
@@ -53,8 +52,6 @@ export function ChromeHome() {
     }
   }, [check, phase])
 
-  const busy = phase === 'checking' || phase === 'opening'
-
   return (
     <div className="relative flex h-screen flex-col items-center justify-center overflow-hidden bg-background px-6 text-foreground">
       <BrandLockup className="app-brand-loader-lockup" motion="look" />
@@ -75,15 +72,6 @@ export function ChromeHome() {
           </Button>
           <p className="mt-4 text-center text-xs text-(--muted-light)">Opens in a new tab, then comes back here.</p>
         </div>
-      ) : null}
-
-      {!busy ? (
-        <p className="desktop-home-enter absolute inset-x-0 bottom-4 text-center text-[13px] text-(--muted)">
-          New to Overlay?{' '}
-          <Button asChild variant="link" className="text-[13px]">
-            <a href={SIGN_UP_HREF} target="_blank" rel="noopener noreferrer" onClick={() => setPhase('waiting')}>Create an account</a>
-          </Button>
-        </p>
       ) : null}
     </div>
   )

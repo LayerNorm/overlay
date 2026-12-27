@@ -60,8 +60,6 @@ export const capabilities = [
   "localFiles",
   "updates",
   "diagnostics",
-  /** `auth.signIn` takes `signUp`, which opens the browser on the sign-up page instead of sign-in. */
-  "authSignUp",
   /**
    * The question card floats over every app: `attention.show` opens it without taking focus, `attention.fit` sizes it
    * to its content, `attention.hide` puts it away and `attention.setCount` shows what still needs the person in the
@@ -93,7 +91,7 @@ export const methodSchemas = {
   "window.setBadgeCount": z
     .object({ count: z.number().int().min(0).max(99999) })
     .strict(),
-  "auth.signIn": z.object({ force: z.boolean().optional(), signUp: z.boolean().optional() }).strict(),
+  "auth.signIn": z.object({ force: z.boolean().optional() }).strict(),
   "auth.signedOut": empty,
   "attention.show": empty,
   "attention.hide": empty,

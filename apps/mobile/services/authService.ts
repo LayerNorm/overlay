@@ -237,10 +237,9 @@ export async function clearPkceVerifier(): Promise<void> {
 }
 
 export async function buildCustomAuthUrl(
-  mode: 'sign-in' | 'sign-up',
   options: { forceLogin?: boolean } = {},
 ): Promise<string> {
-  console.log('[Auth] buildCustomAuthUrl: mode=%s forceLogin=%s AUTH_BASE_URL=%s', mode, options.forceLogin, AUTH_BASE_URL)
+  console.log('[Auth] buildCustomAuthUrl: forceLogin=%s AUTH_BASE_URL=%s', options.forceLogin, AUTH_BASE_URL)
 
   // Reuse an existing verifier if one is already stored — this handles the case
   // where the app reloaded or crashed mid-flow and buildCustomAuthUrl is called
@@ -257,11 +256,11 @@ export async function buildCustomAuthUrl(
   const codeChallenge = await sha256Base64Url(verifier)
   console.log('[Auth] buildCustomAuthUrl: codeChallenge length=%d', codeChallenge.length)
 
-  const authUrl = new URL(`${AUTH_BASE_URL}${mode === 'sign-up' ? '/auth/sign-up' : '/auth/sign-in'}`)
+  const authUrl = new URL(`${AUTH_BASE_URL}/auth/sign-in`)
   authUrl.searchParams.set('redirect', '/auth/mobile-complete')
   authUrl.searchParams.set('codeChallenge', codeChallenge)
 
-  if (options.forceLogin && mode === 'sign-in') {
+  if (options.forceLogin) {
     authUrl.searchParams.set('force', 'true')
   }
 

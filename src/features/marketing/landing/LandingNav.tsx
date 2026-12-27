@@ -61,7 +61,7 @@ function ProductMenu({ appHref }: { appHref: string }) {
 }
 
 /** Sticky top bar with a translucent backdrop. */
-export function LandingNav({ appHref }: { appHref: string }) {
+export function LandingNav({ appHref, isAuthenticated }: { appHref: string; isAuthenticated: boolean }) {
   const { toggleLandingTheme, isLandingDark } = useLandingTheme()
   return (
     <header className="nav">
@@ -85,8 +85,7 @@ export function LandingNav({ appHref }: { appHref: string }) {
           <a className="icon-btn hide-sm" href={MARKETING_GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
             <GithubMark />
           </a>
-          <Link className="login" href="/auth/sign-in">Sign in</Link>
-          <Link className="btn primary sm" href={appHref}>Get started</Link>
+          <Link className="btn primary sm" href={appHref}>{isAuthenticated ? 'Open Overlay' : 'Sign in'}</Link>
         </div>
       </div>
     </header>

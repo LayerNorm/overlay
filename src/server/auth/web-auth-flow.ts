@@ -28,7 +28,7 @@ type NativeAuthorizationOptions = {
   forceSignIn?: boolean
 }
 
-type PasswordAuthResult = {
+export type PasswordAuthResult = {
   success: boolean
   user?: AuthUser
   error?: string
@@ -36,7 +36,13 @@ type PasswordAuthResult = {
   verificationTicket?: string
 }
 
-type SignUpResult = PasswordAuthResult
+export type EmailCodeResult = {
+  success: boolean
+  user?: AuthUser
+  /** The provider is failing, rather than refusing this address or code. */
+  unavailable?: boolean
+  error?: string
+}
 
 type EmailVerificationTicket = ReturnType<typeof workosAuth.readEmailVerificationTicket>
 
@@ -46,7 +52,8 @@ interface WebAuthFlowProvider {
   getNativeAuthorizationUrl(provider: NativeAuthProvider, options: NativeAuthorizationOptions): Promise<string>
   authenticateNativeWithCode(code: string, codeVerifier: string): Promise<AuthSession>
   signInWithPassword(email: string, password: string): Promise<PasswordAuthResult>
-  signUpWithPassword(email: string, password: string, firstName?: string, lastName?: string): Promise<SignUpResult>
+  sendSignInCode(email: string): Promise<EmailCodeResult>
+  signInWithEmailCode(email: string, code: string): Promise<EmailCodeResult>
   handleCallback(code: string): Promise<{ success: boolean; user?: AuthUser; error?: string }>
   sendPasswordResetEmail(email: string): Promise<{ success: boolean; error?: string }>
   resetPassword(token: string, newPassword: string): Promise<{ success: boolean; error?: string }>
@@ -70,6 +77,8 @@ const WORKOS_SSO_PROVIDERS: Array<{
   { id: 'apple', label: 'Continue with Apple', icon: 'apple', workosProvider: 'AppleOAuth' },
   { id: 'microsoft', label: 'Continue with Microsoft', icon: 'microsoft', workosProvider: 'MicrosoftOAuth' },
 ]
+
+const EMAIL_CODE_DISABLED = 'Emailed codes are disabled when AUTH_PROVIDER=better-auth. Use SSO.'
 
 class WorkOsWebAuthFlowProvider implements WebAuthFlowProvider {
   getOptions(): AuthUiOptions {
@@ -99,8 +108,12 @@ class WorkOsWebAuthFlowProvider implements WebAuthFlowProvider {
     return workosAuth.authenticateWithPassword(email, password)
   }
 
-  signUpWithPassword(email: string, password: string, firstName?: string, lastName?: string): Promise<SignUpResult> {
-    return workosAuth.createUser(email, password, firstName, lastName)
+  sendSignInCode(email: string): Promise<EmailCodeResult> {
+    return workosAuth.sendSignInCode(email)
+  }
+
+  signInWithEmailCode(email: string, code: string): Promise<EmailCodeResult> {
+    return workosAuth.signInWithEmailCode(email, code)
   }
 
   handleCallback(code: string): Promise<{ success: boolean; user?: AuthUser; error?: string }> {
@@ -220,11 +233,12 @@ class BetterAuthWebAuthFlowProvider implements WebAuthFlowProvider {
     return betterAuthPasswordDisabled()
   }
 
-  async signUpWithPassword(): Promise<SignUpResult> {
-    return {
-      success: false,
-      error: 'Email/password sign-up is disabled when AUTH_PROVIDER=better-auth. Use SSO.',
-    }
+  async sendSignInCode(): Promise<EmailCodeResult> {
+    return { success: false, error: EMAIL_CODE_DISABLED }
+  }
+
+  async signInWithEmailCode(): Promise<EmailCodeResult> {
+    return { success: false, error: EMAIL_CODE_DISABLED }
   }
 
   async handleCallback(): Promise<{ success: boolean; user?: AuthUser; error?: string }> {

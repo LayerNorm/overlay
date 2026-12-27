@@ -10,7 +10,8 @@ import {
 import { getOverlaySession } from '@/server/auth/session'
 import { logAuthDebug, summarizeSessionForLog } from '@/server/auth/auth-debug'
 import { convex as serverConvex } from '@/server/database/convex'
-import { getOverlayServerContext } from '@/server/bootstrap'
+import { recordSignedInUser } from '@/server/auth/record-signed-in-user'
+import { decodePendingLegalAcceptance, PENDING_LEGAL_ACCEPTANCE_COOKIE } from '@/server/legal/pending-legal-acceptance'
 import { createHash, randomBytes } from 'crypto'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 import { encryptSessionTransferPayload } from '@/server/auth/session-transfer-crypto'
@@ -54,52 +55,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(`${getBaseUrl()}/auth/sign-in?error=${errorMsg}`)
     }
 
-    // Sync user profile to the selected app-data backend.
+    const userRecorded = await recordSignedInUser(
+      request,
+      result.user,
+      decodePendingLegalAcceptance(request.cookies.get(PENDING_LEGAL_ACCEPTANCE_COOKIE)?.value),
+    )
     const session = await getOverlaySession(request)
     logAuthDebug('/api/auth/callback post-handleCallback session', summarizeSessionForLog(session))
 
-    const inspectAccessToken = async (accessToken: string, userId: string) => {
-      try {
-        return await serverConvex.query<Record<string, unknown>>('auth/authDebug:inspectAccessToken', {
-          serverSecret: getInternalApiSecret(),
-          accessToken,
-          userId,
-        })
-      } catch (inspectionError) {
-        return {
-          inspectionFailed: true,
-          error: inspectionError instanceof Error ? inspectionError.message : String(inspectionError),
-        }
-      }
-    }
-
-    let isNewUser = false
-    try {
-      if (session?.accessToken) {
-        logAuthDebug('/api/auth/callback userService.upsertFromSession start', {
-          callbackUserId: result.user.id,
-          session: summarizeSessionForLog(session),
-          convexInspection: await inspectAccessToken(session.accessToken, result.user.id),
-        })
-        const syncResult = await getOverlayServerContext().userService.upsertFromSession(session)
-        isNewUser = syncResult?.isNewUser ?? false
-        logAuthDebug('/api/auth/callback userService.upsertFromSession success', {
-          callbackUserId: result.user.id,
-          isNewUser,
-        })
-        logger.info('[Auth] User profile synced:', result.user.id, { isNewUser })
-      }
-    } catch (syncError) {
-      logAuthDebug('/api/auth/callback userService.upsertFromSession error', {
-        callbackUserId: result.user.id,
-        error: syncError instanceof Error ? syncError.message : String(syncError),
-        session: summarizeSessionForLog(session),
-        convexInspection: session?.accessToken
-          ? await inspectAccessToken(session.accessToken, result.user.id)
-          : null,
-      })
-      logger.error('[Auth] Failed to sync user profile:', syncError)
-      // Continue anyway - user can still use the app
+    const finish = (response: NextResponse) => {
+      if (userRecorded) response.cookies.delete(PENDING_LEGAL_ACCEPTANCE_COOKIE)
+      return response
     }
 
     const redirectTo = authState.redirectTo
@@ -138,18 +104,14 @@ export async function GET(request: NextRequest) {
           expiresAt,
         })
 
-        return NextResponse.redirect(`overlay://auth/transfer?token=${token}`)
+        return finish(NextResponse.redirect(`overlay://auth/transfer?token=${token}`))
       } catch (mobileError) {
         logger.error('[Auth] Failed to generate mobile transfer token:', mobileError)
         // Fall through to redirect to the page which shows a user-friendly error
       }
     }
 
-    const finalRedirect = new URL(redirectTo, getBaseUrl())
-    if (isNewUser) {
-      finalRedirect.searchParams.set('onboarding', '1')
-    }
-    return NextResponse.redirect(finalRedirect)
+    return finish(NextResponse.redirect(new URL(redirectTo, getBaseUrl())))
   } catch (error) {
     unstable_rethrow(error)
     logger.error('[Auth] Callback error:', error)

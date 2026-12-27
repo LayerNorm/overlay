@@ -17,7 +17,6 @@ const ROUTES = process.argv[2]
       '/self-hosting',
       '/blog',
       '/auth/sign-in',
-      '/auth/sign-up',
       '/app',
       '/app/chat',
       '/app/agents',

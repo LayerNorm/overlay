@@ -23,7 +23,7 @@ import { conversationIsWorkspaceContext } from '../harness/runs'
 import { stripTextualToolCalls, stripTextualToolCallsFromParts } from '../../src/shared/ai/textual-tool-calls'
 import { resolveIdentityDisplayName, versionedIdentityUrl } from '../../src/shared/workspaces/identity-resolution'
 import { mergeHarnessFailureTranscript } from '../lib/harnessFailureTranscript'
-import { enqueueNativeTurn } from './nativeTurnQueue'
+import { endRefusedTurn, enqueueNativeTurn, startFailurePatch } from './nativeTurnQueue'
 import { cleanupTerminalPublicStreams, readActivePublicStreams } from '../lib/publicStreamRead'
 import { forgetSummariesOf, forgetThreadSummaries } from '../lib/threadSummaries'
 import { assertPersonalChannelPrincipal, isPersonalChannel } from '../lib/personalChannels'
@@ -1208,21 +1208,9 @@ export const recordAgentStartFailure = mutation({
     const run = await ctx.db.query('conversationAgentRuns')
       .withIndex('by_assistantMessageId', q => q.eq('assistantMessageId', messageId)).unique()
     if (run) assertSupportedAgentExecution(run)
-    const now = Date.now()
-    await ctx.db.patch(messageId, {
-      content: args.content,
-      // The error part carries a short reason, replacing the generic
-      // "No failure reason is available" line under the reply.
-      parts: [
-        { type: 'text', text: args.content },
-        ...(failure ? [{
-          type: 'data-native-agent-error' as const,
-          data: { runId: args.turnId, code: failure.code, message: failure.message.slice(0, 2_000), retryable: failure.retryable, failedAt: now },
-        }] : []),
-      ],
-      status: 'error',
-      updatedAt: now,
-    })
+    await ctx.db.patch(messageId, startFailurePatch(args.turnId, args.content, failure))
+    // A failure that can be retried stays with recovery. A refusal ends here, or recovery would repeat it forever.
+    if (run && failure && !failure.retryable) await endRefusedTurn(ctx, run, failure)
     await recordConversationEvent(ctx, {
       conversationId: args.conversationId, workspaceId: args.workspaceId,
       userId: args.actorUserId, messageId, type: 'message.failed',

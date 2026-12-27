@@ -117,7 +117,7 @@ two shared-shell group opt-outs below are deleted with the layouts.
 39. `/privacy`, `/terms` (supersede Batch 1 items 1–2) plus newly inventoried
     `/acceptable-use`, `/cookies`, `/commercial-license`, `/dpa`,
     `/subprocessors`, `/refunds`, `/dmca` — pure static legal pages, no I/O.
-40. `/auth/sign-in`, `/auth/sign-up`, `/auth/forgot-password`,
+40. `/auth/sign-in`, `/auth/forgot-password`,
     `/auth/reset-password`, `/auth/mobile-complete` — client pages that bring
     their own `LandingAuthBoundary` Suspense. The group layout is a plain
     full-height surface that calls `connection()`, so the pages render per

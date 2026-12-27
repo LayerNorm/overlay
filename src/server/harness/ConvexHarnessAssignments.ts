@@ -33,6 +33,10 @@ export class ConvexHarnessAssignments {
     return await convex.mutation<boolean>('collaboration/nativeTurnQueue:acquire', { ...input, serverSecret: this.serverSecret }, { throwOnError: true })
   }
 
+  async refuseNativeTurn(input: { actorUserId: string; deliveryAgentRunId: string; content: string; failure: { code: string; message: string; retryable: boolean } }) {
+    await convex.mutation<boolean>('collaboration/nativeTurnQueue:refuse', { ...input, serverSecret: this.serverSecret }, { throwOnError: true })
+  }
+
   async readAssignmentIssues(input: { actorUserId: string; parentRunId: string }) {
     const issues = await convex.query<string[]>('collaboration/assignmentCoordination:issues', { ...input, serverSecret: this.serverSecret }, { throwOnError: true })
     if (!issues) throw new Error('Assignment obligations are unavailable.')

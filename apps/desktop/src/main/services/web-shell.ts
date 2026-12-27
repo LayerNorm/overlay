@@ -48,10 +48,9 @@ export function configureWebSession(): void {
   })
 }
 /** Keep hosting protection cookies in the same partition as the web window. */
-export function startWebShellSignIn(force = false, signUp = false): Promise<void> {
+export function startWebShellSignIn(force = false): Promise<void> {
   return startNativeSignIn(force, (url, init) =>
-    session.fromPartition(WEB_SHELL_PARTITION).fetch(url, { ...init, redirect: 'error' }),
-  signUp)
+    session.fromPartition(WEB_SHELL_PARTITION).fetch(url, { ...init, redirect: 'error' }))
 }
 export async function openExternally(url: string): Promise<void> {
   const target = new URL(url)

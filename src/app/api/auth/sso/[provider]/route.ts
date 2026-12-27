@@ -9,8 +9,7 @@ import {
 import { requireOverlayCapability } from '@/server/capabilities'
 import { isCurrentLegalAcceptance } from '@/shared/legal/legal-documents'
 import {
-  encodePendingLegalAcceptance,
-  PENDING_LEGAL_ACCEPTANCE_COOKIE,
+  setPendingLegalAcceptance,
 } from '@/server/legal/pending-legal-acceptance'
 
 // This GET is the OAuth entry point: its response is a 302 to the identity
@@ -29,17 +28,10 @@ export async function GET(
   const normalizedRedirectUri = normalizeAuthRedirect(redirectUri)
   const codeChallenge = normalizeCodeChallenge(searchParams.get('codeChallenge'))
   const forceSignIn = searchParams.get('force') === 'true'
-  const isSignUp = searchParams.get('intent') === 'signup'
   const legalAcceptanceCandidate = {
     acceptedLegalTerms: searchParams.get('acceptedLegalTerms') === 'true',
     termsVersion: searchParams.get('termsVersion'),
     privacyVersion: searchParams.get('privacyVersion'),
-  }
-  if (isSignUp && !isCurrentLegalAcceptance(legalAcceptanceCandidate)) {
-    return NextResponse.json(
-      { error: 'You must accept the current Terms of Service and Privacy Policy to continue.' },
-      { status: 400 },
-    )
   }
   const legalAcceptance = isCurrentLegalAcceptance(legalAcceptanceCandidate)
     ? legalAcceptanceCandidate
@@ -84,13 +76,7 @@ export async function GET(
 
     logger.info('[Auth] Generated auth URL, redirecting...')
     if (legalAcceptance) {
-      response.cookies.set(PENDING_LEGAL_ACCEPTANCE_COOKIE, encodePendingLegalAcceptance(legalAcceptance), {
-        httpOnly: true,
-        maxAge: 10 * 60,
-        path: '/',
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-      })
+      setPendingLegalAcceptance(response, legalAcceptance)
     }
     return response
   } catch (error) {

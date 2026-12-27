@@ -842,13 +842,6 @@
       "reason": "Framework entrypoint discovered by file-system routing or runtime hooks."
     },
     {
-      "file": "src/app/api/auth/sign-up/route.ts",
-      "layer": "src/app/api other",
-      "loc": 68,
-      "classification": "keep",
-      "reason": "Framework entrypoint discovered by file-system routing or runtime hooks."
-    },
-    {
       "file": "src/app/api/auth/sso/[provider]/route.ts",
       "layer": "src/app/api other",
       "loc": 98,
@@ -2404,13 +2397,6 @@
     },
     {
       "file": "src/app/auth/(shell)/sign-in/page.tsx",
-      "layer": "src/app routes",
-      "loc": 17,
-      "classification": "keep",
-      "reason": "Framework entrypoint discovered by file-system routing or runtime hooks."
-    },
-    {
-      "file": "src/app/auth/(shell)/sign-up/page.tsx",
       "layer": "src/app routes",
       "loc": 17,
       "classification": "keep",

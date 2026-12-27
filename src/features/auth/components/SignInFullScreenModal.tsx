@@ -4,7 +4,6 @@ import { Button } from '@overlay/ui/primitives'
 
 import { useLayoutEffect, useState } from 'react'
 import { Dialog, DialogContent } from '@overlay/ui'
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { SignInForm } from '@/features/auth/components/SignInForm'
 import type { GateReason } from '@/components/providers/GuestGateProvider'
@@ -72,16 +71,6 @@ export function SignInFullScreenModal({ reason, onClose, isClosing = false, ssoE
           >
             {REASON_TITLES[reason]}
           </h2>
-          <p className="mt-1.5 text-sm text-(--muted)">
-            By continuing, you agree to our{' '}
-            <Link
-              href='/terms'
-              className='underline underline-offset-2 hover:text-(--foreground) transition-colors'
-            >
-              terms of service
-            </Link>
-            .
-          </p>
         </div>
 
         <SignInForm redirectTo={redirectTo} onClose={onClose} ssoEnabled={ssoEnabled} />

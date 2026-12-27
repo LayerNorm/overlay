@@ -17,7 +17,7 @@ export interface AuthUiOptions {
   provider: string
   supportsSso: boolean
   supportsPasswordSignIn: boolean
-  supportsPasswordSignUp: boolean
+  supportsEmailCode: boolean
   supportsPasswordReset: boolean
   supportsEmailVerification: boolean
   ssoProviders: AuthSsoProviderOption[]

@@ -6,6 +6,12 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
+- A follow-up message to an agent working on a delegated task now ends with a clear reason when the workspace is out of budget. Overlay used to retry it every minute without end, and later messages in that thread waited behind it.
+- There is now one centered Welcome page everywhere and no separate Create account. Enter your email and the six-digit code we send you, or use Google, Apple or Microsoft; a new email gets an account and setup, and a known one goes straight in. Passwords still work for people who have one, and old sign-up links open the same page.
+- Setup no longer suggests your email address as your name when you join with an email code.
+- Setting a new password now asks for the 10 characters we really require, and says why a password was turned down instead of only "Failed to reset password".
+- Another website can no longer sign a visitor in to an account of its choosing: email code, password and email verification requests must come from Overlay itself.
+- New Google, Apple and Microsoft accounts now always keep a record of the terms accepted at sign-in. Before, only sign-ups that started on the Create account page did.
 - Setting up a new account is now one short question per screen, with a Back button throughout, instead of an animated chat. Earlier answers are kept, and it still ends on Work with the first task.
 - A thread's hover card opens only when the pointer rests on that thread in the sidebar, and shows its full title. It used to open by itself when a new thread started.
 - The number beside Direct Messages counts only people you message there. It used to include every reply from agents' threads, and an empty list no longer offers "Load more".

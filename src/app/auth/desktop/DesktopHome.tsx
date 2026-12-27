@@ -24,15 +24,13 @@ type Phase = 'checking' | 'signed-out' | 'waiting' | 'opening'
 
 /**
  * The desktop app's signed-out screen, on first launch and after signing out:
- * the agents, a welcome, and Create account or Sign in. Both happen in the
- * browser and return through the app's own sign-in handoff, which replaces this page.
+ * the agents, a welcome, and Sign in, which also creates an account. It happens in the
+ * browser and returns through the app's own sign-in handoff, which replaces this page.
  */
 export function DesktopHome() {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>('checking')
   const [bridge, setBridge] = useState<DesktopBridge | null>(null)
-  const [canSignUp, setCanSignUp] = useState(false)
-  const [signingUp, setSigningUp] = useState(false)
   const [version, setVersion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -50,7 +48,6 @@ export function DesktopHome() {
       }
       setBridge(desktop)
       setVersion(info.appVersion)
-      setCanSignUp(info.capabilities.includes('authSignUp'))
       const session = await requestSessionState()
       if (!active) return
       if (session.status === 'authenticated') {
@@ -63,13 +60,11 @@ export function DesktopHome() {
     return () => { active = false }
   }, [router])
 
-  const openBrowser = (signUp: boolean) => {
+  const openBrowser = () => {
     if (!bridge) return
     setError(null)
-    setSigningUp(signUp)
     setPhase('waiting')
-    // Older apps reject options they do not know, so sign-up is asked for only when the app supports it.
-    void bridge.call('auth.signIn', signUp && canSignUp ? { signUp: true } : {}).catch((error: unknown) => {
+    void bridge.call('auth.signIn', {}).catch((error: unknown) => {
       setPhase('signed-out')
       setError(error instanceof Error && error.message.includes('native_auth_secure_storage_unavailable')
         ? 'Secure storage is unavailable. Unlock your desktop keyring and restart Overlay.'
@@ -95,13 +90,12 @@ export function DesktopHome() {
           <h1 className="desktop-home-enter mt-7 text-[28px] font-semibold leading-[34px] tracking-[-0.02em]">Welcome to Overlay</h1>
           <p className="desktop-home-enter mt-2.5 max-w-[420px] text-[15px] leading-[22px] text-(--muted)">Your AI chief of staff, and the team of agents it runs for you.</p>
           <div className="desktop-home-enter mt-7 flex w-[280px] flex-col gap-2">
-            <Button variant="primary" className="w-full" onClick={() => openBrowser(true)}>Create account</Button>
-            <Button variant="secondary" className="w-full" onClick={() => openBrowser(false)}>Sign in</Button>
+            <Button variant="primary" className="w-full" onClick={openBrowser}>Sign in</Button>
           </div>
           {error ? (
             <p className="mt-3.5 text-xs text-destructive" role="alert">{error}</p>
           ) : (
-            <p className="desktop-home-enter mt-3.5 text-xs text-(--muted-light)">Both open your browser, then bring you back here.</p>
+            <p className="desktop-home-enter mt-3.5 text-xs text-(--muted-light)">Opens your browser, then brings you back here.</p>
           )}
         </>
       ) : null}
@@ -110,11 +104,11 @@ export function DesktopHome() {
         <>
           <OverlayMark size={48} motion="look" label="Overlay" />
           <h1 className="mt-[22px] text-[28px] font-semibold leading-[34px] tracking-[-0.02em]" role="status" aria-live="polite">
-            {signingUp ? 'Finish creating your account in your browser' : 'Finish signing in in your browser'}
+            Finish signing in in your browser
           </h1>
           <p className="mt-2.5 max-w-[420px] text-[15px] leading-[22px] text-(--muted)">We opened Overlay in your browser. When you&rsquo;re done, it brings you back here.</p>
           <div className="desktop-home-enter mt-7 flex w-[280px] flex-col gap-2">
-            <Button variant="secondary" className="w-full" onClick={() => openBrowser(signingUp)}>
+            <Button variant="secondary" className="w-full" onClick={openBrowser}>
               <SquareArrowOutUpRight size={16} strokeWidth={1.75} />Open browser again
             </Button>
             <Button variant="ghost" className="w-full" onClick={() => setPhase('signed-out')}>Cancel</Button>

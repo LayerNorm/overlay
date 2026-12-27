@@ -88,12 +88,15 @@ const nextConfig: NextConfig = {
     },
   },
   async redirects() {
-    if (!mintlifyDocsOrigin) return [];
+    // Signing in creates an account when there isn't one, so old sign-up links open the same page.
+    const signUp = { source: "/auth/sign-up", destination: "/auth/sign-in", permanent: true };
+    if (!mintlifyDocsOrigin) return [signUp];
 
     // The old and new docs subdomains both send readers to the docs on the main site.
     const docsHost = [{ type: "host" as const, value: "docs\\.(?:getoverlay\\.io|overlay\\.works)" }];
 
     return [
+      signUp,
       {
         source: "/docs",
         has: docsHost,

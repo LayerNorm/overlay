@@ -1,10 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), work: vi.fn(), acknowledge: vi.fn(), settle: vi.fn(), prepare: vi.fn(),
+const mocks = vi.hoisted(() => ({ get: vi.fn(), work: vi.fn(), acknowledge: vi.fn(), settle: vi.fn(), refuse: vi.fn(), prepare: vi.fn(),
   dispatch: vi.fn(), start: vi.fn(), cancel: vi.fn(), cancelSubtree: vi.fn(), finish: vi.fn(), transcript: vi.fn(), delivery: vi.fn(), notify: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('./ConvexHarnessRepository', () => ({ ConvexHarnessRepository: class {
-  get = mocks.get; getNativeRecoveryWork = mocks.work; acknowledgeNativeRecovery = mocks.acknowledge; settleAssignmentResult = mocks.settle
+  get = mocks.get; getNativeRecoveryWork = mocks.work; acknowledgeNativeRecovery = mocks.acknowledge; settleAssignmentResult = mocks.settle; refuseNativeTurn = mocks.refuse
 } }))
 vi.mock('./native-workflow-input-builder', () => ({ buildNativeHarnessWorkflowInput: mocks.prepare }))
 vi.mock('./native-tool-steps', () => ({ dispatchNativeHarnessAgentRequest: mocks.dispatch }))
@@ -81,4 +81,19 @@ test('failed fresh authorization cannot launch or publish anything', async () =>
   await expect(executeNativeRecoveryWork(assignment)).rejects.toThrow('Authorization revoked')
   expect(mocks.dispatch).not.toHaveBeenCalled()
   expect(mocks.finish).not.toHaveBeenCalled()
+})
+
+test('a queued turn refused for billing ends with its reason instead of being retried', async () => {
+  mocks.start.mockRejectedValue(Object.assign(new Error('budget_exhausted'), { name: 'ActConversationServiceError',
+    payload: { code: 'budget_exhausted', recovery: 'billing' } }))
+  await executeNativeRecoveryWork({ ...identity, kind: 'turn', agentName: 'Researcher' })
+  expect(mocks.refuse).toHaveBeenCalledWith({ actorUserId: identity.actorUserId, deliveryAgentRunId: identity.deliveryRunId,
+    content: expect.stringMatching(/^Researcher can't start because this workspace has less than 2%/),
+    failure: { code: 'budget_exhausted', message: 'Usage budget used up.', retryable: false } })
+})
+
+test('a queued turn that fails for any other reason is still retried', async () => {
+  mocks.start.mockRejectedValue(new Error('network unavailable'))
+  await expect(executeNativeRecoveryWork({ ...identity, kind: 'turn' })).rejects.toThrow('network unavailable')
+  expect(mocks.refuse).not.toHaveBeenCalled()
 })

@@ -9,7 +9,7 @@ type NativeRecoveryIdentity = {
 export type AssignmentCancellationRoot = { actorUserId: string; agentRunId: string; rootRunId: string }
 
 export type NativeRecoveryWork =
-  | (NativeRecoveryIdentity & { kind: 'turn' })
+  | (NativeRecoveryIdentity & { kind: 'turn'; agentName?: string })
   | (NativeRecoveryIdentity & { kind: 'publication'; runId: string; workflowRunId: string; executionGeneration: number })
   | (NativeRecoveryIdentity & { kind: 'assignment'; parentRunId: string; rootRunId: string;
       workflowRunId: string; executionGeneration: number; toolCallId: string; agentId: string;

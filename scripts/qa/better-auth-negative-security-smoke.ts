@@ -54,17 +54,6 @@ async function runHttpFailureChecks() {
   }, 'email/password sign-in should be disabled in Better Auth mode')
   assert.match(bodyError(disabledSignIn), /Email\/password sign-in is disabled/i)
 
-  const disabledSignUp = await expectStatus('/api/auth/sign-up', 400, {
-    method: 'POST',
-    body: JSON.stringify({
-      email,
-      password: 'correct-horse-battery-staple',
-      firstName: 'Test',
-      lastName: 'User',
-    }),
-  }, 'email/password sign-up should be disabled in Better Auth mode')
-  assert.match(bodyError(disabledSignUp), /If this email can be used/i)
-
   const nativeExchange = await expectStatus('/api/auth/native/exchange', 400, {
     method: 'POST',
     body: JSON.stringify({

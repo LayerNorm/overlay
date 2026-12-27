@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { passwordResetErrorMessage } from '@/server/auth/password-reset-error'
 import { createHmac, timingSafeEqual } from 'crypto'
 import { cookies } from 'next/headers'
 import { WorkOS } from '@workos-inc/node'
@@ -33,7 +34,7 @@ import {
   isTerminalRefreshTokenError,
   type RefreshSessionResult,
 } from './refresh-session-result'
-import { classifyPasswordResetFailure } from './password-reset-failure'
+import { classifyAuthEmailFailure } from './auth-email-failure'
 
 export type { AuthUser, AuthSession } from '@/shared/auth/session-types'
 export { WorkOSAuthProvider } from './providers/workos-auth-provider'
@@ -463,7 +464,7 @@ export async function authenticateWithPassword(
 
     return { success: true, user }
   } catch (error: unknown) {
-    const err = error as { code?: string; message?: string; rawData?: Record<string, unknown> }
+    const err = error as { code?: string; error?: string; message?: string; status?: number; rawData?: Record<string, unknown> }
     if ((err.code ?? err.rawData?.code) === 'email_verification_required') {
       const verificationTicket = await createPendingSignInVerificationTicket(email, err.rawData)
       return {
@@ -473,7 +474,50 @@ export async function authenticateWithPassword(
         ...(verificationTicket ? { verificationTicket } : {}),
       }
     }
+    if ((err.code ?? err.rawData?.code) === 'invalid_credentials') return { success: false, error: WRONG_PASSWORD_ERROR }
+    if (err.error === 'sso_required') return { success: false, error: SSO_REQUIRED_ERROR }
     return { success: false, error: err.message || 'Authentication failed' }
+  }
+}
+
+const WRONG_PASSWORD_ERROR = "That email and password don't match."
+const SSO_REQUIRED_ERROR = 'Your organization has its own sign-in for this email. Use one of the sign-in buttons instead.'
+
+/** Emails a six-digit code. WorkOS sends it, and an address it has not seen gets an account once the code is used. */
+export async function sendSignInCode(email: string): Promise<{ success: boolean; unavailable?: boolean; error?: string }> {
+  try {
+    await getWorkOS(true).userManagement.createMagicAuth({ email })
+    return { success: true }
+  } catch (error) {
+    const { serviceUnavailable, ...details } = classifyAuthEmailFailure(error)
+    logger.error('[Auth] Sign-in code could not be sent', details)
+    return serviceUnavailable
+      ? { success: false, unavailable: true, error: 'We could not send a code right now. Please try again in a few minutes.' }
+      : { success: false, error: 'We could not send a code to that email. Check the address and try again.' }
+  }
+}
+
+export async function signInWithEmailCode(
+  email: string,
+  code: string,
+): Promise<{ success: boolean; user?: AuthUser; unavailable?: boolean; error?: string }> {
+  try {
+    const response = await getWorkOS(true).userManagement.authenticateWithMagicAuth({ clientId, email, code })
+    const user = toAuthUser(response.user)
+    await createSignedInSession({
+      accessToken: response.accessToken,
+      refreshToken: response.refreshToken,
+      user,
+      expiresAt: Date.now() + SESSION_MAX_AGE * 1000,
+    })
+    return { success: true, user }
+  } catch (error) {
+    if ((error as { error?: string } | null)?.error === 'sso_required') return { success: false, error: SSO_REQUIRED_ERROR }
+    const { serviceUnavailable, ...details } = classifyAuthEmailFailure(error)
+    logger.warn('[Auth] Sign-in code was not accepted', details)
+    return serviceUnavailable
+      ? { success: false, unavailable: true, error: 'We could not sign you in right now. Please try again in a few minutes.' }
+      : { success: false, error: 'That code is wrong or has expired. Check the latest email, or resend it.' }
   }
 }
 
@@ -496,53 +540,6 @@ async function createPendingSignInVerificationTicket(
       message: error instanceof Error ? error.message : String(error),
     })
     return undefined
-  }
-}
-
-// Create a new user with email and password
-export async function createUser(
-  email: string,
-  password: string,
-  firstName?: string,
-  lastName?: string
-): Promise<{ success: boolean; user?: AuthUser; error?: string; pendingEmailVerification?: boolean; verificationTicket?: string }> {
-  try {
-    const workos = getWorkOS(true)
-    const user = await workos.userManagement.createUser({
-      email,
-      password,
-      firstName,
-      lastName,
-      emailVerified: false,
-    })
-
-    // Send verification email
-    await workos.userManagement.sendVerificationEmail({
-      userId: user.id,
-    })
-
-    return {
-      success: true,
-      pendingEmailVerification: true,
-      verificationTicket: createEmailVerificationTicket({
-        email: user.email,
-        userId: user.id,
-      }),
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.firstName || undefined,
-        lastName: user.lastName || undefined,
-        profilePictureUrl: user.profilePictureUrl || undefined,
-        emailVerified: user.emailVerified,
-      },
-    }
-  } catch (error: unknown) {
-    const err = error as { code?: string; message?: string }
-    if (err.code === 'user_already_exists') {
-      return { success: false, error: 'An account with this email already exists.' }
-    }
-    return { success: false, error: err.message || 'Failed to create account' }
   }
 }
 
@@ -600,7 +597,7 @@ export async function sendPasswordResetEmail(
     })
     return { success: true }
   } catch (error) {
-    const { serviceUnavailable, ...details } = classifyPasswordResetFailure(error)
+    const { serviceUnavailable, ...details } = classifyAuthEmailFailure(error)
     if (serviceUnavailable) {
       logger.error('[Auth] Password reset email could not be requested', details)
       return { success: false, error: 'We could not send a reset link right now. Please try again in a few minutes.' }
@@ -624,11 +621,7 @@ export async function resetPassword(
     })
     return { success: true }
   } catch (error: unknown) {
-    const err = error as { code?: string; message?: string }
-    if (err.code === 'password_reset_token_expired') {
-      return { success: false, error: 'Reset link has expired. Please request a new one.' }
-    }
-    return { success: false, error: err.message || 'Failed to reset password' }
+    return { success: false, error: passwordResetErrorMessage(error) }
   }
 }
 

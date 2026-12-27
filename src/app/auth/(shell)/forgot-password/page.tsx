@@ -1,15 +1,13 @@
 'use client'
-import { unstyledButton, unstyledInput } from '@overlay/ui/control-reset'
-import { Button, Input } from '@overlay/ui/primitives'
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { LandingAuthPageChrome } from '../../_components/AuthPageChrome'
-import {
-  marketingAuthMuted,
-  marketingPrimaryField,
-  marketingSubmitButton,
-} from '@/features/landing/lib/landingPageStyles'
+import { useRouter } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
+import { Input } from '@overlay/ui/primitives'
+import { StageButton, StageScreen, stageField } from '@/components/stage/Stage'
+import { LandingThemeProvider } from '@/contexts/LandingThemeContext'
+import { AuthStage } from '../../_components/AuthStage'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -17,9 +15,7 @@ export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const muted = marketingAuthMuted()
-  const field = marketingPrimaryField()
-  const submit = marketingSubmitButton()
+  const router = useRouter()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -48,99 +44,26 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  if (sent) {
-    return (
-      <LandingAuthPageChrome>
-        <div>
-          <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mb-6">
-            <svg
-              className="w-8 h-8 text-emerald-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-              />
-            </svg>
-          </div>
-          <h1 className="text-2xl font-serif mb-2">Check your email</h1>
-          <p className={`mb-4 text-sm ${muted}`}>
-            If an account exists for{' '}
-            <strong className='text-(--foreground)'>{email}</strong>,
-            you&apos;ll receive a password reset link shortly. It works for 15 minutes.
-          </p>
-          <p className={`mb-8 text-sm ${muted}`}>
-            Nothing after a few minutes? Check spam for an email from LayerNorm, or{' '}
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => setSent(false)}
-              className={unstyledButton('text-(--foreground) hover:underline font-medium')}
-            >
-              try another email
-            </Button>
-            . If you signed up with Apple or Google, use that button to sign in.
-          </p>
-          <Link
-            href="/auth/sign-in"
-            className={`${submit} inline-block text-center`}
-          >
-            Back to sign in
-          </Link>
-        </div>
-      </LandingAuthPageChrome>
-    )
-  }
-
   return (
-    <LandingAuthPageChrome>
-      <div>
-        <h1 className="text-2xl font-serif mb-2">Forgot password?</h1>
-        <p className={`text-sm mb-8 ${muted}`}>
-          Enter your email and we&apos;ll send you a reset link
-        </p>
-
-        {error && (
-          <div className="mb-6 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-400">
-            {error}
-          </div>
+    <LandingThemeProvider>
+      <AuthStage onBack={sent ? () => setSent(false) : () => router.push('/auth/sign-in')}>
+        {sent ? (
+          <StageScreen key="sent" title="Check your email" subtitle={<>If <b>{email}</b> has an account, a reset link is on its way. It works for 15 minutes.</>}>
+            <p className="mb-5 text-[13px] leading-5 text-(--muted)">
+              Nothing after a few minutes? Check spam for an email from LayerNorm, or go back and try another address. If you
+              use Apple or Google, sign in with that button instead.
+            </p>
+            <StageButton asChild variant="primary"><Link href="/auth/sign-in">Back to sign in</Link></StageButton>
+          </StageScreen>
+        ) : (
+          <StageScreen key="email" title="Forgot your password?" subtitle="I’ll email you a link to set a new one." error={error}>
+            <form onSubmit={handleSubmit}>
+              <Input type="email" aria-label="Email" autoComplete="email" autoFocus value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="Email address" className={stageField} />
+              <StageButton type="submit" variant="primary" disabled={loading}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : null}Send reset link</StageButton>
+            </form>
+          </StageScreen>
         )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium mb-2">
-              Email
-            </label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className={unstyledInput(field)}
-              placeholder="you@example.com"
-            />
-          </div>
-
-          <Button variant="ghost" type='submit' disabled={loading} className={unstyledButton(submit)}>
-            {loading ? 'Sending...' : 'Send reset link'}
-          </Button>
-        </form>
-
-        <p className={`mt-8 text-center text-sm ${muted}`}>
-          Remember your password?{' '}
-          <Link
-            href="/auth/sign-in"
-            className="text-(--foreground) hover:underline font-medium"
-          >
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </LandingAuthPageChrome>
+      </AuthStage>
+    </LandingThemeProvider>
   )
 }

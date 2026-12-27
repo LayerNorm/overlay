@@ -36,6 +36,11 @@ test('billing refusals say which billing problem stopped the agent and who can f
   assert.deepEqual(agentStartFailureReason(refusal('payment_pending', 'billing')), {
     code: 'payment_pending', message: 'Payment not confirmed yet.', retryable: false,
   })
+  // The model gate wraps the same refusal in its own error.
+  const gated = Object.assign(new Error('budget_exhausted'), { name: 'ActConversationServiceError', payload: { code: 'budget_exhausted', recovery: 'billing' } })
+  assert.deepEqual(agentStartFailureReason(gated), { code: 'budget_exhausted', message: 'Usage budget used up.', retryable: false })
+  const other = Object.assign(new Error('model_retired'), { name: 'ActConversationServiceError', payload: { error: 'model_retired' } })
+  assert.equal(agentStartFailureClass(other), 'start_failed')
   // The budget reservation's bare Convex error is the same refusal.
   const bare = new Error('[CONVEX M(platform/usage:reserveBudgetByServer)] Uncaught Error: workspace_execution_required')
   assert.match(agentStartFailureMessage('Overlay', bare), /doesn't have a paid plan\. Open Workspace Billing \(or ask a workspace owner\)/)

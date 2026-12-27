@@ -160,6 +160,7 @@ test('auth UI options are derived from the active auth provider', () => {
   const betterAuthOptions = getAuthUiOptionsForConfig(canonicalBetterAuthConfig())
   assert.equal(betterAuthOptions.provider, 'better-auth')
   assert.equal(betterAuthOptions.supportsPasswordSignIn, false)
+  assert.equal(betterAuthOptions.supportsEmailCode, false)
   assert.deepEqual(betterAuthOptions.ssoProviders, [
     { id: 'workspace', label: 'Continue with School Google', icon: 'google' },
     { id: 'microsoft', label: 'Continue with Microsoft Entra ID', icon: 'microsoft' },
@@ -168,6 +169,7 @@ test('auth UI options are derived from the active auth provider', () => {
   const workOsOptions = getAuthUiOptionsForConfig(baseConfig)
   assert.equal(workOsOptions.provider, 'workos')
   assert.equal(workOsOptions.supportsPasswordSignIn, true)
+  assert.equal(workOsOptions.supportsEmailCode, true)
   assert.deepEqual(workOsOptions.ssoProviders.map(({ id, icon }) => ({ id, icon })), [
     { id: 'google', icon: 'google' },
     { id: 'apple', icon: 'apple' },

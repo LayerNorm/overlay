@@ -28,6 +28,16 @@ export function currentLegalAcceptancePayload(): LegalAcceptancePayload {
   }
 }
 
+/** The same acceptance as query parameters, for SSO sign-in, which starts with a link. */
+export function legalAcceptanceQuery(): string {
+  const acceptance = currentLegalAcceptancePayload()
+  return new URLSearchParams({
+    acceptedLegalTerms: 'true',
+    termsVersion: acceptance.termsVersion,
+    privacyVersion: acceptance.privacyVersion,
+  }).toString()
+}
+
 export function isCurrentLegalAcceptance(value: unknown): value is LegalAcceptancePayload {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const input = value as Record<string, unknown>

@@ -5,16 +5,19 @@ type BillingRecovery = 'billing' | 'contact_owner' | 'unknown'
 
 const BILLING_STATES: readonly BillingState[] = ['subscription_required', 'payment_pending', 'budget_exhausted', 'billing_suspended']
 
+const REFUSAL_ERRORS = ['WorkspaceExecutionError', 'ActConversationServiceError']
+
 /**
  * Billing refusals reach this point in two forms:
- * - `WorkspaceExecutionError` from the admission gate, which carries the state and who can fix it.
+ * - `WorkspaceExecutionError` from the admission gate, or the same payload as `ActConversationServiceError` from the
+ *   model gate, which carries the state and who can fix it.
  * - Convex's bare `workspace_execution_required`, when a budget reservation finds no paid workspace account.
  * Both are detected by shape, so this module stays free of server-only imports.
  */
 function billingRefusal(error: unknown): { state: BillingState; recovery: BillingRecovery } | null {
   if (error && typeof error === 'object') {
     const payload = (error as { payload?: { code?: unknown; recovery?: unknown } }).payload
-    if ((error as { name?: unknown }).name === 'WorkspaceExecutionError' && payload
+    if (REFUSAL_ERRORS.includes(String((error as { name?: unknown }).name)) && payload
       && BILLING_STATES.includes(payload.code as BillingState)) {
       return {
         state: payload.code as BillingState,

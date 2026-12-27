@@ -3,6 +3,7 @@ import { mutation, type MutationCtx } from '../_generated/server'
 import type { Doc } from '../_generated/dataModel'
 import { requireServerSecret } from '../lib/auth'
 import { requireConversationAccess } from './directMessages'
+import { recordConversationEvent } from './events'
 
 const terminal = (status: string) => ['completed', 'failed', 'cancelled'].includes(status)
 const RECENT_RUN_SCAN = 50
@@ -83,6 +84,58 @@ export async function acquireNativeTurn(ctx: Pick<MutationCtx, 'db'>, delivery: 
     return true
   }
   return false
+}
+
+type StartFailure = { code: string; message: string; retryable: boolean }
+
+/**
+ * Ends a turn that was refused before any work began, so recovery stops retrying it and the thread's next turn can
+ * start. A delegated task's own turn is left to its launch intent, which ends with the run that asked for it.
+ */
+export async function endRefusedTurn(ctx: Pick<MutationCtx, 'db'>, delivery: Doc<'conversationAgentRuns'>, failure: StartFailure): Promise<boolean> {
+  if (terminal(delivery.status) || delivery.harnessRunId || delivery.workflowRunId) return false
+  const item = await ctx.db.query('agentConversationTurnQueue').withIndex('by_deliveryAgentRunId', q => q.eq('deliveryAgentRunId', delivery._id)).unique()
+  if (item?.attemptId) return false
+  const now = Date.now()
+  await ctx.db.patch(delivery._id, { status: 'failed', failedAt: now, updatedAt: now, terminalError: failure })
+  if (item && (item.state === 'pending' || item.state === 'claimed')) await ctx.db.patch(item._id, { state: 'settled', updatedAt: now })
+  return true
+}
+
+/** Recovery found that a waiting turn may not start. Its reply says why, unless the first attempt already did. */
+export const refuse = mutation({
+  args: { serverSecret: v.string(), actorUserId: v.string(), deliveryAgentRunId: v.id('conversationAgentRuns'), content: v.string(),
+    failure: v.object({ code: v.string(), message: v.string(), retryable: v.boolean() }) },
+  handler: async (ctx, args): Promise<boolean> => {
+    requireServerSecret(args.serverSecret)
+    const delivery = await ctx.db.get(args.deliveryAgentRunId)
+    if (!delivery || delivery.userId !== args.actorUserId) throw new Error('CONVERSATION_ACCESS_DENIED')
+    if (!await endRefusedTurn(ctx, delivery, args.failure)) return false
+    const message = await ctx.db.get(delivery.assistantMessageId)
+    if (message?.status !== 'generating') return true
+    await ctx.db.patch(message._id, startFailurePatch(delivery.turnId, args.content, args.failure))
+    const conversation = await ctx.db.get(delivery.conversationId)
+    if (conversation?.workspaceId) await recordConversationEvent(ctx, { conversationId: delivery.conversationId,
+      workspaceId: conversation.workspaceId, userId: args.actorUserId, messageId: message._id, type: 'message.failed' })
+    return true
+  },
+})
+
+/** The error part carries a short reason, replacing the generic "No failure reason is available" line under the reply. */
+export function startFailurePatch(turnId: string, content: string, failure?: StartFailure) {
+  const now = Date.now()
+  return {
+    content,
+    parts: [
+      { type: 'text' as const, text: content },
+      ...(failure ? [{
+        type: 'data-native-agent-error' as const,
+        data: { runId: turnId, code: failure.code, message: failure.message.slice(0, 2_000), retryable: failure.retryable, failedAt: now },
+      }] : []),
+    ],
+    status: 'error' as const,
+    updatedAt: now,
+  }
 }
 
 export const acquire = mutation({

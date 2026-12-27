@@ -33,7 +33,7 @@ export function legalAcceptanceMetadata(acceptance: LegalAcceptancePayload) {
 
 export async function recordLegalAcceptance(args: {
   acceptance: LegalAcceptancePayload
-  context: 'password_signup' | 'sso_signup' | 'subscription_checkout' | 'topup_checkout' | 'workspace_subscription_checkout' | 'workspace_topup_checkout'
+  context: 'account_signup' | 'subscription_checkout' | 'topup_checkout' | 'workspace_subscription_checkout' | 'workspace_topup_checkout'
   request: Request
   userId: string
   workspaceId?: string

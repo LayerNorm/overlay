@@ -32,12 +32,12 @@ export function SignInCornerPopover({ onDismiss, isClosing = false, ssoEnabled =
       style={{ opacity: visible ? 1 : 0, transform: visible ? 'translateY(0)' : 'translateY(6px)', transition: 'opacity 200ms ease, transform 200ms ease' }}
       className="fixed bottom-5 right-5 z-50 w-[320px] rounded-2xl border border-(--border) bg-(--surface-elevated) shadow-2xl"
       role="dialog"
-      aria-label="Sign in to overlay"
+      aria-label="Sign in to Overlay"
     >
       <div className="flex items-start justify-between gap-2 px-5 pt-5 pb-3">
         <div className="flex items-center gap-2.5">
           <OverlayMark size={16} label="" />
-          <p className="text-sm font-medium text-(--foreground)">Sign in or create an account</p>
+          <p className="text-sm font-medium text-(--foreground)">Sign in to Overlay</p>
         </div>
         <Button variant="ghost"
           type="button"

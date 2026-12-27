@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     if (pendingLegalAcceptance) {
       await recordLegalAcceptance({
         acceptance: pendingLegalAcceptance,
-        context: 'sso_signup',
+        context: 'account_signup',
         request,
         userId: session.user.id,
       })

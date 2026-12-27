@@ -20,6 +20,7 @@ import { OnboardingPaymentState } from '../OnboardingPayment'
 import { useOnboardingConnections } from '../OnboardingTools'
 import { navigateToOnboardingCheckout } from '../checkout-navigation'
 import { trackOnboarding } from '../onboarding-analytics'
+import { firstName as nameToUse } from '@/shared/workspaces/default-name'
 import { firstScreen, lastScreen, PLACES, readInvites, resumeScreen, screensFor, stepOf, STORY_APPS, writeInvites, type Plan, type Screen } from './story-content'
 import { StoryApps, StoryMemories, StoryPlans } from './StoryControls'
 import { StoryAgentContext, StoryComputer } from './StoryDesktop'
@@ -217,7 +218,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
     </StageScreen>
     switch (screen) {
       case 'name': return <StageScreen key="name" title="Hi, I’m Overlay" subtitle="I take work off your plate and get it done. What should I call you?" error={error}>
-        <NameForm initial={name || user?.firstName?.trim() || ''} busy={busy} onAnswer={(value) => answer('name', value)} />
+        <NameForm initial={name || nameToUse(user?.firstName) || ''} busy={busy} onAnswer={(value) => answer('name', value)} />
       </StageScreen>
       case 'role': return <StageScreen key="role" title={`Nice to meet you, ${name}`} subtitle="What do you do?" wide error={error}>
         <div className={styles.chips}>

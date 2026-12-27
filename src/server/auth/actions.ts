@@ -8,7 +8,9 @@ import {
   normalizeAuthRedirect,
   normalizeCodeChallenge,
   type AuthUiOptions,
+  type EmailCodeResult,
   type NativeAuthProvider,
+  type PasswordAuthResult,
   type PublicSsoProvider,
 } from '@/server/auth/web-auth-flow'
 import type { AuthSession, AuthUser } from '@/shared/auth/session-types'
@@ -61,17 +63,16 @@ export async function authenticateNativeWithCode(
 export async function authenticateWithPassword(
   email: string,
   password: string,
-): Promise<{ success: boolean; user?: AuthUser; error?: string; pendingEmailVerification?: boolean; verificationTicket?: string }> {
+): Promise<PasswordAuthResult> {
   return getWebAuthFlowProvider().signInWithPassword(email, password)
 }
 
-export async function createUser(
-  email: string,
-  password: string,
-  firstName?: string,
-  lastName?: string,
-): Promise<{ success: boolean; user?: AuthUser; error?: string; pendingEmailVerification?: boolean; verificationTicket?: string }> {
-  return getWebAuthFlowProvider().signUpWithPassword(email, password, firstName, lastName)
+export async function sendSignInCode(email: string): Promise<EmailCodeResult> {
+  return getWebAuthFlowProvider().sendSignInCode(email)
+}
+
+export async function signInWithEmailCode(email: string, code: string): Promise<EmailCodeResult> {
+  return getWebAuthFlowProvider().signInWithEmailCode(email, code)
 }
 
 export async function handleCallback(

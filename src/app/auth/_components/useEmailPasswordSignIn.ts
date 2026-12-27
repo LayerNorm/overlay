@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useAuth } from '@/contexts/AuthContext'
+import { useFinishSignIn } from './useFinishSignIn'
 import { postVerifyEmail, readAuthErrorMessage } from './EmailVerification'
 
 export function useEmailPasswordSignIn({
@@ -15,7 +15,7 @@ export function useEmailPasswordSignIn({
   redirectUrl: string;
   setError: (error: string | null) => void;
 }) {
-  const { refreshSession } = useAuth();
+  const finishSignIn = useFinishSignIn(redirectUrl);
   const [loading, setLoading] = useState(false);
   const [verificationTicket, setVerificationTicket] = useState<string | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
@@ -27,7 +27,7 @@ export function useEmailPasswordSignIn({
     const response = await fetch("/api/auth/sign-in", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: email.trim(), password }),
     });
 
     const data = await response.json().catch(() => null);
@@ -47,13 +47,7 @@ export function useEmailPasswordSignIn({
       return false;
     }
 
-    await refreshSession();
-
-    if (redirectUrl.startsWith("overlay://")) {
-      window.location.href = redirectUrl;
-    } else {
-      window.location.replace(redirectUrl);
-    }
+    await finishSignIn();
     return true;
   };
 
@@ -70,18 +64,18 @@ export function useEmailPasswordSignIn({
     }
   };
 
-  const handleVerifyCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!verificationTicket) return;
+  const verifyCode = async (code: string) => {
+    if (!verificationTicket || verifying) return;
     setVerifying(true);
     setError(null);
     try {
       const result = await postVerifyEmail(
-        { ticket: verificationTicket, code: verificationCode },
+        { ticket: verificationTicket, code },
         "Verification failed",
       );
       if (result.error) {
         setError(result.error);
+        setVerificationCode("");
         return;
       }
       setVerificationTicket(null);
@@ -115,9 +109,17 @@ export function useEmailPasswordSignIn({
           code: verificationCode,
           verifying,
           resending,
-          onCodeChange: setVerificationCode,
-          onVerify: handleVerifyCode,
+          // The last digit submits, as it does for the sign-in code.
+          onCodeChange: (code: string) => {
+            setVerificationCode(code);
+            if (code.length === 6) void verifyCode(code);
+          },
           onResend: handleResendCode,
+          onBack: () => {
+            setVerificationTicket(null);
+            setVerificationCode("");
+            setError(null);
+          },
         }
       : null,
   };

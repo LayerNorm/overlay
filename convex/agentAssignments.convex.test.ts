@@ -467,6 +467,55 @@ test('Phase 2: queued assignment follow-ups retain each requester and resume onl
   })
 })
 
+test.each(['refused at once', 'refused by recovery', 'already shown as failed', 'temporary failure'])('a follow-up turn that cannot start: %s', async scenario => {
+  const data = await fixture()
+  const first = await dispatched(data)
+  await childState(data, first, 'completed', true)
+  const followUp = async (key: string) => {
+    const userMessageId = await data.convex.run(ctx => ctx.db.insert('conversationMessages', { conversationId: first.conversationId, userId: 'alice',
+      turnId: key, role: 'user', authorKind: 'human', authorPrincipalId: 'alice', mode: 'act', content: key, contentType: 'text', createdAt: Date.now() }))
+    const turn = { serverSecret: secret, actorUserId: 'alice', workspaceId: 'workspace', conversationId: first.conversationId,
+      authorPrincipalId: 'target-principal', turnId: `${key}-target`, clientNonce: `${key}-target`, modelId: 'openrouter/free' }
+    const opened = await data.convex.mutation(mutation('collaboration/directMessages:startAgentTurn'), {
+      ...turn, agentId: 'target', userMessageId, executionEngine: 'overlay_harness' })
+    return { turn, opened }
+  }
+  const acquire = (deliveryAgentRunId: string) => data.convex.mutation(mutation('collaboration/nativeTurnQueue:acquire'), {
+    serverSecret: secret, actorUserId: 'alice', deliveryAgentRunId })
+  const due = async () => (await data.convex.query(query('collaboration/assignmentRecovery:listDue'), { now: Date.now() + 86_400_000 }))
+    .requests.filter((request: { kind: string }) => request.kind === 'turn')
+  const blocked = await followUp('blocked')
+  const next = await followUp('next')
+  expect(await acquire(blocked.opened.runId)).toBe(true)
+  expect(await acquire(next.opened.runId)).toBe(false)
+  expect(await due()).toHaveLength(2)
+
+  const failure = { code: 'budget_exhausted', message: 'Usage budget used up.', retryable: scenario === 'temporary failure' }
+  if (scenario === 'already shown as failed') await data.convex.run(ctx => ctx.db.patch(blocked.opened.messageId, { status: 'error', content: 'No budget' }))
+  if (scenario === 'refused at once' || scenario === 'temporary failure') {
+    await data.convex.mutation(mutation('collaboration/directMessages:recordAgentStartFailure'), { ...blocked.turn, content: 'No budget', failure })
+  } else {
+    const work = await Promise.all((await due()).map((request: { kind: string; id: string; generation: number }) =>
+      data.convex.mutation(mutation('collaboration/assignmentRecovery:work'), { serverSecret: secret, ...request })))
+    expect(work).toContainEqual(expect.objectContaining({ kind: 'turn', agentName: 'Target', deliveryRunId: blocked.opened.runId }))
+    const refuse = mutation('collaboration/nativeTurnQueue:refuse')
+    const args = { serverSecret: secret, deliveryAgentRunId: blocked.opened.runId, content: 'No budget', failure }
+    await expect(data.convex.mutation(refuse, { ...args, actorUserId: 'bob' })).rejects.toThrow('CONVERSATION_ACCESS_DENIED')
+    expect(await data.convex.mutation(refuse, { ...args, actorUserId: 'alice' })).toBe(true)
+    expect(await data.convex.mutation(refuse, { ...args, actorUserId: 'alice' })).toBe(false)
+  }
+  const [run, message] = await data.convex.run(async ctx => [await ctx.db.get(blocked.opened.runId), await ctx.db.get(blocked.opened.messageId)])
+  expect(message).toMatchObject({ status: 'error', content: 'No budget' })
+  if (scenario === 'temporary failure') {
+    expect(run).toMatchObject({ status: 'queued' })
+    expect(await due()).toHaveLength(2)
+    return
+  }
+  expect(run).toMatchObject({ status: 'failed', terminalError: failure })
+  expect(await due()).toHaveLength(1)
+  expect(await acquire(next.opened.runId)).toBe(true)
+})
+
 test('Phase 2: supplied queue principals remain bound to the delivery identity', async () => {
   const data = await fixture()
   const first = await dispatched(data)

@@ -74,10 +74,10 @@ export function AcceptWorkspaceInvitation({ invitationId }: { invitationId: stri
     }
   }
 
-  return <InvitationPreviewCard preview={preview} loadError={loadError} authLoading={authLoading} userEmail={user?.email} signedIn={Boolean(user)} busy={busy} error={error} accept={accept} switchAccount={switchAccount} invitePath={invitePath} signInHref={signInHref} />
+  return <InvitationPreviewCard preview={preview} loadError={loadError} authLoading={authLoading} userEmail={user?.email} signedIn={Boolean(user)} busy={busy} error={error} accept={accept} switchAccount={switchAccount} signInHref={signInHref} />
 }
 
-export function InvitationPreviewCard({ preview, loadError, authLoading, userEmail, signedIn, busy, error, accept, switchAccount, invitePath, signInHref }: {
+export function InvitationPreviewCard({ preview, loadError, authLoading, userEmail, signedIn, busy, error, accept, switchAccount, signInHref }: {
   preview?: WorkspaceInvitationPreviewResponse
   loadError?: string
   authLoading: boolean
@@ -87,7 +87,6 @@ export function InvitationPreviewCard({ preview, loadError, authLoading, userEma
   error: string | null
   accept(): Promise<void>
   switchAccount(): Promise<void>
-  invitePath: string
   signInHref: string
 }) {
   const pending = preview?.status === 'pending'
@@ -106,13 +105,10 @@ export function InvitationPreviewCard({ preview, loadError, authLoading, userEma
             <p className="my-[18px] break-words text-[13px]">{preview.invitedEmail}</p>
             {!pending ? <p role="status" className="text-sm text-(--muted)">{unavailableCopy[preview.status as keyof typeof unavailableCopy]}</p>
               : authLoading ? <p role="status" className="text-sm text-(--muted)">Checking your account...</p>
-              : !signedIn ? <div className="flex flex-col gap-2">
-                <Button variant="primary" asChild><Link href={`/auth/sign-up?redirect=${encodeURIComponent(invitePath)}&email=${encodeURIComponent(preview.invitedEmail)}`}>Create account<ArrowRight size={14} /></Link></Button>
-                <Button variant="ghost" asChild><Link href={signInHref}>I already have an account</Link></Button>
-              </div>
+              : !signedIn ? <Button className="w-full" variant="primary" asChild><Link href={`${signInHref}&email=${encodeURIComponent(preview.invitedEmail)}`}>Sign in to join<ArrowRight size={14} /></Link></Button>
               : matches ? <Button className="w-full" variant="primary" disabled={busy} onClick={() => void accept()}>{busy ? <Loader2 size={14} className="animate-spin" /> : null}Accept and continue<ArrowRight size={14} /></Button>
               : <><p className="mb-4 text-[13px] leading-relaxed text-(--muted)">This invitation was sent to {preview.invitedEmail}. You&apos;re signed in as {userEmail}.</p><Button className="w-full" variant="primary" disabled={busy} onClick={() => void switchAccount()}>Switch account</Button></>}
-            {pending && <p className="mt-[18px] text-xs leading-relaxed text-(--muted)">New to Overlay? You&apos;ll create your account with this email.</p>}
+            {pending && <p className="mt-[18px] text-xs leading-relaxed text-(--muted)">New to Overlay? Signing in with this email creates your account.</p>}
           </> : <><h1 id="invitation-title" className="text-lg font-medium">{loadError ?? 'Loading invitation...'}</h1>{!loadError && <Loader2 className="mx-auto mt-4 size-5 animate-spin text-(--muted)" aria-label="Loading invitation" />}</>}
           {error && <p role="alert" className="mt-4 text-sm text-red-500">{error}</p>}
         </section>

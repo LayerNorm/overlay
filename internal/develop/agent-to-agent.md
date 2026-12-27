@@ -61,6 +61,13 @@ and asking one that is away returns `status: working` with a `note` instead of w
 Overlay turn, so the chain it is in comes from the server (`OutsideAgentCall` in `AgentAskService`): the lineage of the
 agent message it was last shown within 10 minutes, otherwise a new chain. Its budget keys are per agent per hour and per day.
 
+## Follow-ups in a delegated task's thread
+
+These threads run one turn at a time (`agentConversationTurnQueue`), and recovery tries a waiting turn again every 30
+seconds. A billing refusal ends the turn (`endRefusedTurn` in `convex/collaboration/nativeTurnQueue.ts`): the reply says
+why, the person sends it again after fixing billing, and the next turn can start. Other failures are still retried,
+because they can pass on their own. The task's own first turn ends with the run that asked for it.
+
 ## Lineage and limits (`src/shared/agents/agent-lineage.ts`)
 
 - Lineage = root turn (the person's message), hop, and the chain of agent ids. It lives on the question message (`data-agent-lineage`); only an agent-authored message is trusted to carry one, and a person's message parts are restricted to text and files, so a lineage cannot be forged.

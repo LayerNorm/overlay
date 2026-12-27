@@ -22,9 +22,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (password.length < 8) {
+    if (password.length < 10) {
       return NextResponse.json(
-        { error: 'Password must be at least 8 characters' },
+        { error: 'Use at least 10 characters.' },
         { status: 400 }
       )
     }

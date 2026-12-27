@@ -508,6 +508,13 @@ A loading state looks like the thing that replaces it, so nothing moves when dat
   `src/features/chat/components/ChatSkeletons.tsx`, `src/app/app/_components/PageRouteSkeletons.tsx`,
   `src/features/marketing/components/MarketingSkeletons.tsx`, `AuthLoadingScreen`. Change a skeleton with its view.
 
+## One sign-in
+
+Every surface shows one **Sign in** button. `/auth/sign-in` is the only page: a new Google, Apple, Microsoft or email
+user gets an account there and goes on to onboarding. Email means an emailed six-digit code (WorkOS Magic Auth, which
+must be on under Authentication in each WorkOS environment); a password is only for people who already have one. Never add a separate "Create account" page or button. Old
+`/auth/sign-up` links redirect to it.
+
 ## Toggles are the only on/off control
 
 Nowhere in the web app do we render checkboxes (`<input type="checkbox">`).
@@ -516,7 +523,7 @@ inside `@overlay/modules-react` settings surfaces):
 
 - Agent tool grants are settings-style toggle rows (title + description, toggle right).
 - Multi-select lists (scopes, events, models, members, import rows) are toggle rows.
-- Legal acceptance (sign-up, checkout, billing) is a toggle next to the terms text.
+- Legal acceptance at checkout and billing is a toggle next to the terms text. Sign-in has none: `LegalFinePrint` says what continuing agrees to.
 - Dynamic agent elicitation booleans render as toggles.
 
 Rationale: one control means one learned behavior. Checkboxes varied per

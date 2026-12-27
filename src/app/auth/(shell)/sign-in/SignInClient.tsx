@@ -1,28 +1,28 @@
 "use client";
-import { unstyledButton, unstyledInput } from '@overlay/ui/control-reset'
-import { Button, Input } from '@overlay/ui/primitives'
+import { Input } from '@overlay/ui/primitives'
+import { Loader2 } from 'lucide-react'
 
 import { useState, useEffect } from "react";
 import { redirect, useSearchParams } from 'next/navigation'
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
-import { ConnectingAppNotice, LandingAuthPageChrome } from "../../_components/AuthPageChrome";
+import { StageButton, StageScreen, stageField } from "@/components/stage/Stage";
+import { ConnectingAppNotice } from "../../_components/AuthPageChrome";
+import { AuthDivider, AuthStage } from "../../_components/AuthStage";
 import { sanitizeClientAuthRedirect } from "@/shared/auth/auth-redirect";
 import {
   persistMobilePkceChallengeFromUrl,
   resolveCodeChallengeForSso,
 } from "@/shared/auth/mobile-auth-client";
-import {
-  marketingAuthMuted,
-  marketingPrimaryField,
-  marketingSsoButton,
-  marketingSubmitButton,
-} from "@/features/landing/lib/landingPageStyles";
 import { SsoProviderIcon } from "../../_components/useAuthUiOptions";
 import { CheckEmailScreen } from "../../_components/EmailVerification";
+import { useEmailCodeSignIn } from "../../_components/useEmailCodeSignIn";
 import { useEmailPasswordSignIn } from "../../_components/useEmailPasswordSignIn";
 import type { ClientAuthUiOptions } from "../../_components/useAuthUiOptions";
 import { shouldReuseExistingWebSession } from "@/shared/auth/desktop-auth-handoff";
+import { LegalFinePrint } from "@/features/auth/components/LegalFinePrint";
+import { SIGN_IN_EMAIL_KEY } from "@/features/auth/components/SignInForm";
+import { legalAcceptanceQuery } from "@/shared/legal/legal-documents";
 
 function useClearExistingSession(isDesktopAuth: boolean, forceLogin: boolean) {
   const [sessionCleared, setSessionCleared] = useState(false);
@@ -92,151 +92,87 @@ function useSsoSignIn({
     const pkceParam = codeChallenge
       ? `&codeChallenge=${encodeURIComponent(codeChallenge)}`
       : "";
-    const ssoUrl = `/api/auth/sso/${provider}?redirect=${encodeURIComponent(redirectUrl)}${forceParam}${pkceParam}`;
+    const ssoUrl = `/api/auth/sso/${provider}?redirect=${encodeURIComponent(redirectUrl)}${forceParam}${pkceParam}&${legalAcceptanceQuery()}`;
     window.location.href = ssoUrl;
   };
 
   return { ssoLoading, handleSSO };
 }
 
-function SignInErrorAlert({ error }: { error: string | null }) {
-  if (!error) return null;
-  return (
-    <div className="mb-6 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-400">
-      {error}
-    </div>
-  );
-}
+type AuthForm = { email: string; loading: boolean; error: string | null }
 
-function SsoProviderButtons({
-  providers,
-  ssoLoading,
-  onSelect,
-  className,
-}: {
-  providers: ClientAuthUiOptions["ssoProviders"];
-  ssoLoading: string | null;
-  onSelect: (provider: string) => void;
-  className: string;
+/** Everyone starts here, with an account or without one; the page never says which. */
+function StartScreen({ email, loading, error, redirectUrl, providers, ssoLoading, showEmail, onSso, onEmailChange, onSubmit, onUsePassword }: AuthForm & {
+  redirectUrl: string
+  providers: ClientAuthUiOptions['ssoProviders']
+  ssoLoading: string | null
+  showEmail: boolean
+  onSso(provider: string): void
+  onEmailChange(value: string): void
+  onSubmit(): void
+  onUsePassword?: () => void
 }) {
+  const busy = loading || ssoLoading !== null
   return (
-    <div className="space-y-3 mb-6">
+    <StageScreen title="Welcome to Overlay" subtitle="Your AI team is ready when you are." error={error} footer={<LegalFinePrint className="" />}>
+      <ConnectingAppNotice redirectUrl={redirectUrl} />
       {providers.map((provider) => (
-        <Button variant="ghost"
-          key={provider.id}
-          type="button"
-          onClick={() => onSelect(provider.id)}
-          disabled={ssoLoading !== null}
-          className={unstyledButton(className)}
-        >
-          <SsoProviderIcon icon={provider.icon} />
-          {ssoLoading === provider.id ? "Redirecting..." : provider.label}
-        </Button>
+        <StageButton key={provider.id} disabled={busy} onClick={() => onSso(provider.id)}>
+          {ssoLoading === provider.id ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <SsoProviderIcon icon={provider.icon} />}{provider.label}
+        </StageButton>
       ))}
-    </div>
-  );
+      {providers.length && showEmail ? <AuthDivider /> : null}
+      {showEmail ? <form onSubmit={(event) => { event.preventDefault(); onSubmit() }}>
+        <Input type="email" aria-label="Email" autoComplete="email" value={email} onChange={(event) => onEmailChange(event.target.value)} required placeholder="Email address" className={stageField} />
+        <StageButton type="submit" variant="primary" disabled={busy}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : null}Continue with email</StageButton>
+      </form> : null}
+      {/* A code that can't be sent must not keep out someone with a password. */}
+      {error && onUsePassword ? <StageButton variant="ghost" disabled={busy} onClick={onUsePassword}>Use a password instead</StageButton> : null}
+    </StageScreen>
+  )
 }
 
-function SsoEmailDivider() {
-  return (
-    <div className="relative my-6">
-      <div className="absolute inset-0 flex items-center">
-        <div className="w-full border-t border-(--border)" />
-      </div>
-      <div className="relative flex justify-center text-xs">
-        <span className="bg-(--background) px-4 text-(--muted)">
-          or continue with email
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function EmailPasswordForm({
-  email,
-  password,
-  loading,
-  supportsPasswordReset,
-  styles,
-  onEmailChange,
-  onPasswordChange,
-  onSubmit,
-}: {
-  email: string;
-  password: string;
-  loading: boolean;
-  supportsPasswordReset: ClientAuthUiOptions["supportsPasswordReset"];
-  styles: { labelText: string; linkMuted: string; field: string; submit: string };
-  onEmailChange: (value: string) => void;
-  onPasswordChange: (value: string) => void;
-  onSubmit: (e: React.FormEvent) => void;
+function PasswordScreen({ email, password, loading, error, canReset, onPasswordChange, onSubmit, onUseCode }: AuthForm & {
+  password: string
+  canReset: boolean
+  onPasswordChange(value: string): void
+  onSubmit(event: React.FormEvent): void
+  onUseCode?: () => void
 }) {
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="email" className={`block text-sm font-medium mb-2 ${styles.labelText}`}>
-          Email
-        </label>
-        <Input
-          id="email"
-          type="email"
-          value={email}
-          onChange={(e) => onEmailChange(e.target.value)}
-          required
-          className={unstyledInput(styles.field)}
-          placeholder="you@example.com"
-        />
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <label htmlFor="password" className={`block text-sm font-medium ${styles.labelText}`}>
-            Password
-          </label>
-          {supportsPasswordReset ? (
-          <Link href="/auth/forgot-password" className={`text-xs transition-colors ${styles.linkMuted}`}>
-            Forgot password?
-          </Link>
-          ) : null}
-        </div>
-        <Input
-          id="password"
-          type="password"
-          value={password}
-          onChange={(e) => onPasswordChange(e.target.value)}
-          required
-          className={unstyledInput(styles.field)}
-          placeholder="••••••••"
-        />
-      </div>
-
-      <Button variant="ghost" type="submit" disabled={loading} className={unstyledButton(styles.submit)}>
-        {loading ? "Signing in..." : "Sign in"}
-      </Button>
-    </form>
-  );
+    <StageScreen title="Enter your password" subtitle={email} error={error}>
+      <form onSubmit={onSubmit}>
+        {/* Lets a password manager match the account. */}
+        <Input type="email" name="email" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden className="sr-only" />
+        <Input type="password" name="password" aria-label="Password" autoComplete="current-password" autoFocus value={password} onChange={(event) => onPasswordChange(event.target.value)} required placeholder="Password" className={stageField} />
+        <StageButton type="submit" variant="primary" disabled={loading}>{loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : null}Continue</StageButton>
+      </form>
+      {onUseCode ? <StageButton variant="ghost" disabled={loading} onClick={onUseCode}>Email me a code instead</StageButton> : null}
+      {canReset ? <StageButton asChild variant="ghost" className="mt-0!"><Link href="/auth/forgot-password">Forgot password?</Link></StageButton> : null}
+    </StageScreen>
+  )
 }
 
-function SignUpPrompt({
-  redirectUrl,
-  muted,
-  createLink,
-}: {
-  redirectUrl: string;
-  muted: string;
-  createLink: string;
-}) {
-  return (
-    <p className={`mt-8 text-center text-sm ${muted}`}>
-      Don&apos;t have an account?{" "}
-      <Link
-        href={`/auth/sign-up${redirectUrl !== "/account" ? `?redirect=${encodeURIComponent(redirectUrl)}` : ""}`}
-        className={createLink}
-      >
-        Create one
-      </Link>
-    </p>
-  );
+/** An email typed into the app's sign-in popover already asked for a code. Taken once, so a reload sends nothing. */
+function takeRequestedEmail(): string {
+  try {
+    const requested = window.sessionStorage.getItem(SIGN_IN_EMAIL_KEY) ?? "";
+    window.sessionStorage.removeItem(SIGN_IN_EMAIL_KEY);
+    return requested;
+  } catch {
+    return "";
+  }
+}
+
+/** The email typed into the app's sign-in popover, or the address an invitation was sent to. */
+function initialEmail(searchParams: ReturnType<typeof useSearchParams>): string {
+  const invited = searchParams?.get("email")?.trim();
+  if (invited) return invited;
+  try {
+    return window.sessionStorage.getItem(SIGN_IN_EMAIL_KEY) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 export function SignInClient({
@@ -248,13 +184,10 @@ export function SignInClient({
 }) {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => initialEmail(searchParams));
   const [password, setPassword] = useState("");
+  const [passwordChosen, setPasswordChosen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const labelText = "text-(--foreground)";
-  const linkMuted = "text-(--muted) hover:text-(--foreground)";
-  const createLink = "text-(--foreground) hover:underline font-medium";
 
   // Auth params intentionally gate first paint; page is client-gated by (shell).
   // react-doctor-disable-next-line react-doctor/no-hydration-branch-on-browser-global
@@ -295,6 +228,15 @@ export function SignInClient({
     redirectUrl,
     setError,
   });
+  const emailCode = useEmailCodeSignIn({ redirectUrl, setError });
+  const { sendCode } = emailCode;
+  const supportsEmailCode = authUiOptions.supportsEmailCode === true;
+  // One request per email handed over by the popover; taking it clears it.
+  useEffect(() => {
+    if (!supportsEmailCode) return;
+    const requested = takeRequestedEmail();
+    if (requested) void sendCode(requested);
+  }, [supportsEmailCode, sendCode]);
   const { ssoLoading, handleSSO } = useSsoSignIn({
     ssoEnabled,
     isDesktopAuth,
@@ -303,90 +245,79 @@ export function SignInClient({
     searchParams,
   });
 
-  const muted = marketingAuthMuted();
-  const sso = marketingSsoButton();
-  const field = marketingPrimaryField();
-  const submit = marketingSubmitButton();
-  const ssoProviders = authUiOptions.ssoProviders;
-  const showSso = Boolean(ssoEnabled && authUiOptions.supportsSso && ssoProviders.length > 0);
-  const showPassword = authUiOptions.supportsPasswordSignIn === true;
+  const supportsPassword = authUiOptions.supportsPasswordSignIn === true;
+  const codeEntry = verification ? { ...verification, email } : emailCode.entry;
   const shouldReuseExistingSession = shouldReuseExistingWebSession({
     authLoading,
     isAuthenticated,
     forceLogin,
     isDirectDesktopCallback: isDesktopAuth,
   });
+  const choosePassword = (address = email) => {
+    emailCode.entry?.onBack();
+    setEmail(address.trim());
+    setError(null);
+    setPasswordChosen(true);
+  };
+  const leavePassword = () => {
+    setPasswordChosen(false);
+    setPassword("");
+    setError(null);
+  };
 
-  if (shouldReuseExistingSession) {
+  const screen = () => {
+    if (shouldReuseExistingSession) return <StageScreen key="opening" title="Welcome back" subtitle="Opening Overlay…" />;
+    if (codeEntry) {
+      return (
+        <CheckEmailScreen
+          key="code"
+          email={codeEntry.email}
+          code={codeEntry.code}
+          error={error}
+          verifying={codeEntry.verifying}
+          resending={codeEntry.resending}
+          onCodeChange={codeEntry.onCodeChange}
+          onResend={codeEntry.onResend}
+          onUsePassword={supportsPassword && !verification ? () => choosePassword(codeEntry.email) : undefined}
+        />
+      );
+    }
+    if (passwordChosen) {
+      return (
+        <PasswordScreen
+          key="password"
+          email={email}
+          password={password}
+          loading={loading || emailCode.sending}
+          error={error}
+          canReset={authUiOptions.supportsPasswordReset}
+          onPasswordChange={setPassword}
+          onSubmit={handleSubmit}
+          onUseCode={supportsEmailCode ? () => {
+            leavePassword();
+            void sendCode(email.trim());
+          } : undefined}
+        />
+      );
+    }
     return (
-      <LandingAuthPageChrome>
-        <div className="flex min-h-40 items-center justify-center">
-          <p className="text-sm text-(--muted)">Continuing to Overlay…</p>
-        </div>
-      </LandingAuthPageChrome>
-    );
-  }
-
-  if (verification) {
-    return (
-      <CheckEmailScreen
+      <StartScreen
+        key="start"
         email={email}
-        verificationCode={verification.code}
+        loading={emailCode.sending}
         error={error}
-        verifying={verification.verifying}
-        resending={verification.resending}
-        fieldClass={field}
-        labelClass={labelText}
-        mutedClass={muted}
-        submitClass={submit}
-        onCodeChange={verification.onCodeChange}
-        onVerify={verification.onVerify}
-        onResend={verification.onResend}
+        redirectUrl={redirectUrl}
+        providers={ssoEnabled && authUiOptions.supportsSso ? authUiOptions.ssoProviders : []}
+        ssoLoading={ssoLoading}
+        showEmail={supportsEmailCode || supportsPassword}
+        onSso={handleSSO}
+        onEmailChange={setEmail}
+        onSubmit={supportsEmailCode ? () => void sendCode(email.trim()) : () => choosePassword()}
+        onUsePassword={supportsEmailCode && supportsPassword && email.includes("@") ? () => choosePassword() : undefined}
       />
     );
-  }
+  };
+  const back = shouldReuseExistingSession ? undefined : codeEntry ? codeEntry.onBack : passwordChosen ? leavePassword : undefined;
 
-  return (
-    <LandingAuthPageChrome>
-      <div>
-        <ConnectingAppNotice redirectUrl={redirectUrl} />
-        <h1 className={`text-2xl font-serif mb-2 ${labelText}`}>
-          Welcome back
-        </h1>
-        <p className={`text-sm mb-8 ${muted}`}>
-          Sign in to your overlay account
-        </p>
-
-          <SignInErrorAlert error={error} />
-
-          {showSso ? (
-            <SsoProviderButtons
-              providers={ssoProviders}
-              ssoLoading={ssoLoading}
-              onSelect={handleSSO}
-              className={sso}
-            />
-          ) : null}
-
-          {showSso && showPassword ? <SsoEmailDivider /> : null}
-
-          {showPassword ? (
-            <EmailPasswordForm
-              email={email}
-              password={password}
-              loading={loading}
-              supportsPasswordReset={authUiOptions.supportsPasswordReset}
-              styles={{ labelText, linkMuted, field, submit }}
-              onEmailChange={setEmail}
-              onPasswordChange={setPassword}
-              onSubmit={handleSubmit}
-            />
-          ) : null}
-
-          {authUiOptions.supportsPasswordSignUp ? (
-            <SignUpPrompt redirectUrl={redirectUrl} muted={muted} createLink={createLink} />
-          ) : null}
-      </div>
-    </LandingAuthPageChrome>
-  );
+  return <AuthStage onBack={back}>{screen()}</AuthStage>;
 }

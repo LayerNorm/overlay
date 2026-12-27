@@ -9,6 +9,7 @@ import { finishNativeHarnessDelivery } from './native-delivery-steps'
 import { readHarnessTranscriptForDelivery } from './harness-transcript'
 import { buildNativeHarnessDelivery } from './native-tool-metrics'
 import { notifyHarnessAncestors } from './personal-wait-steps'
+import { agentStartFailureClass, agentStartFailureMessage, agentStartFailureReason } from '@/server/app-api/v1/conversations/message/agent-start-failure'
 import type { NativeRecoveryRequest, NativeRecoveryWork } from '@/shared/agents/assignment-recovery'
 import type { HarnessExecutionResult } from './runner'
 
@@ -30,8 +31,15 @@ export async function executeNativeRecoveryWork(work: NativeRecoveryWork) {
     return
   }
   if (work.kind === 'turn') {
-    await startNativeHarnessTurn({ actorUserId: work.actorUserId, workspaceId: work.workspaceId,
-      conversationId: work.conversationId, runId: work.deliveryRunId, memoryEnabled: work.memoryEnabled ?? false })
+    try {
+      await startNativeHarnessTurn({ actorUserId: work.actorUserId, workspaceId: work.workspaceId,
+        conversationId: work.conversationId, runId: work.deliveryRunId, memoryEnabled: work.memoryEnabled ?? false })
+    } catch (error) {
+      // Trying again can't fix billing: end the turn and say why, so it neither repeats nor holds up the thread.
+      if (agentStartFailureClass(error) !== 'billing') throw error
+      await new ConvexHarnessRepository().refuseNativeTurn({ actorUserId: work.actorUserId, deliveryAgentRunId: work.deliveryRunId,
+        content: agentStartFailureMessage(work.agentName ?? 'This agent', error), failure: agentStartFailureReason(error) })
+    }
     return
   }
   const repository = new ConvexHarnessRepository()

@@ -8,7 +8,7 @@ const WORKOS_UI_OPTIONS: AuthUiOptions = {
   provider: 'workos',
   supportsSso: true,
   supportsPasswordSignIn: true,
-  supportsPasswordSignUp: true,
+  supportsEmailCode: true,
   supportsPasswordReset: true,
   supportsEmailVerification: true,
   ssoProviders: [
@@ -28,7 +28,7 @@ export function getAuthUiOptionsForConfig(config: OverlayRuntimeConfig): AuthUiO
       provider: selected,
       supportsSso: false,
       supportsPasswordSignIn: false,
-      supportsPasswordSignUp: false,
+      supportsEmailCode: false,
       supportsPasswordReset: false,
       supportsEmailVerification: false,
       ssoProviders: [],
@@ -40,7 +40,7 @@ export function getAuthUiOptionsForConfig(config: OverlayRuntimeConfig): AuthUiO
     provider: 'better-auth',
     supportsSso: resolved.connections.length > 0,
     supportsPasswordSignIn: false,
-    supportsPasswordSignUp: false,
+    supportsEmailCode: false,
     supportsPasswordReset: false,
     supportsEmailVerification: false,
     ssoProviders: resolved.connections.map((connection) => ({

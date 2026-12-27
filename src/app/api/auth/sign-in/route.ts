@@ -2,8 +2,12 @@ import { logger } from '@/server/observability/logger'
 import { NextRequest, NextResponse } from 'next/server'
 import { authenticateWithPassword } from '@/server/auth/actions'
 import { enforceRateLimits, getClientIp, rateLimitByIp } from '@/server/security/rate-limit'
+import { rejectCrossSiteSignIn } from '@/server/security/browser-mutation-origin'
+import { getBaseUrl } from '@/server/web/app-url'
 
 export async function POST(request: NextRequest) {
+  const crossSite = rejectCrossSiteSignIn(request, getBaseUrl())
+  if (crossSite) return crossSite
   try {
     // First-line reject: per-IP limit (cheap, runs before body parse).
     const ipLimitResponse = await rateLimitByIp(request, 'auth:sign-in:ip', 10, 60_000)

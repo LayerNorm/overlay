@@ -24,6 +24,8 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   // Server-authenticated deployment policy projection, never session authority.
   '/api/auth/convex-policy': ['GET'],
   '/api/auth/desktop-link': ['GET', 'POST'],
+  // Sends or redeems an emailed sign-in code; limited per IP and per address.
+  '/api/auth/email-code': ['POST'],
   '/api/auth/forgot-password': ['POST'],
   // Signed-in entry redirect; reads the session and only ever answers with a same-origin 307.
   '/api/auth/landing': ['GET'],
@@ -37,7 +39,6 @@ const NON_V1_ROUTE_INVENTORY: Record<string, string[]> = {
   '/api/auth/session': ['GET'],
   '/api/auth/sign-in': ['POST'],
   '/api/auth/sign-out': ['POST'],
-  '/api/auth/sign-up': ['POST'],
   '/api/auth/sso/[provider]': ['GET'],
   '/api/auth/verify-email': ['POST'],
   '/api/better-auth/[...all]': [],

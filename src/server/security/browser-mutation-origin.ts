@@ -47,3 +47,14 @@ export function rejectCrossSiteBrowserMutation(
 
   return null
 }
+
+/**
+ * Signing in sets the session cookie, so another site must not be able to submit it with its own account's credentials.
+ * Requiring JSON keeps out plain cross-site forms; command-line callers send no Origin and pass.
+ */
+export function rejectCrossSiteSignIn(request: NextRequest, canonicalAppUrl?: string): NextResponse | null {
+  if (!/^application\/json\b/i.test(request.headers.get('content-type') ?? '')) {
+    return NextResponse.json({ error: 'Send this request as JSON' }, { status: 415, headers: { 'Cache-Control': 'no-store' } })
+  }
+  return rejectCrossSiteBrowserMutation(request, { authType: 'session' }, canonicalAppUrl)
+}

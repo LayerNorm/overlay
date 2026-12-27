@@ -8,6 +8,11 @@ import {
   useAuthUiOptions,
   type PublicSsoProvider,
 } from '@/features/auth/components/useAuthUiOptions'
+import { LegalFinePrint } from '@/features/auth/components/LegalFinePrint'
+import { legalAcceptanceQuery } from '@/shared/legal/legal-documents'
+
+/** Carries the typed email to the sign-in page, which sends the code, without putting it in the URL. */
+export const SIGN_IN_EMAIL_KEY = 'overlay_signin_email'
 
 interface SignInFormProps {
   redirectTo: string
@@ -23,12 +28,16 @@ export function SignInForm({ redirectTo, onClose, ssoEnabled = true }: SignInFor
   function handleSSO(provider: PublicSsoProvider) {
     if (!ssoEnabled) return
     setSsoLoading(provider)
-    window.location.assign(`/api/auth/sso/${provider}?redirect=${encodeURIComponent(redirectTo)}`)
+    window.location.assign(`/api/auth/sso/${provider}?redirect=${encodeURIComponent(redirectTo)}&${legalAcceptanceQuery()}`)
   }
 
   function handleEmailContinue() {
     if (email.trim()) {
-      sessionStorage.setItem('overlay_signin_email', email.trim())
+      try {
+        sessionStorage.setItem(SIGN_IN_EMAIL_KEY, email.trim())
+      } catch {
+        /* Blocked storage: they type the email again. */
+      }
     }
     const dest = `/auth/sign-in?redirect=${encodeURIComponent(redirectTo)}`
     window.location.assign(dest)
@@ -38,7 +47,7 @@ export function SignInForm({ redirectTo, onClose, ssoEnabled = true }: SignInFor
     'w-full flex items-center justify-center gap-3 whitespace-nowrap px-4 py-2.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 border bg-(--surface-elevated) border-(--border) text-(--foreground) hover:bg-(--surface-subtle)'
   const ssoProviders = authUiOptions?.ssoProviders ?? []
   const showSso = Boolean(ssoEnabled && authUiOptions?.supportsSso && ssoProviders.length > 0)
-  const showEmail = Boolean(authUiOptions?.supportsPasswordSignIn || authUiOptions?.supportsPasswordSignUp)
+  const showEmail = Boolean(authUiOptions?.supportsEmailCode || authUiOptions?.supportsPasswordSignIn)
 
   if (authUiOptions === null) {
     return (
@@ -110,6 +119,8 @@ export function SignInForm({ redirectTo, onClose, ssoEnabled = true }: SignInFor
         </Button>
       </div>
       ) : null}
+
+      <LegalFinePrint className="pt-2" />
 
       {onClose && (
         <div className="pt-1 text-center">

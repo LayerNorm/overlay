@@ -34,3 +34,15 @@
 }
 @media (prefers-reduced-motion: reduce) { .progress i, .field { transition: none; } }
 @keyframes enter { from { opacity: 0; transform: translateY(12px); } }
+
+.page { display: flex; height: 100dvh; background: var(--background); }
+.divider { display: flex; align-items: center; gap: 14px; margin: 20px 0; color: var(--muted-light); font-size: 12.5px; }
+.divider::before, .divider::after { content: ''; height: 1px; flex: 1; background: var(--border); }
+
+/* Six boxes drawn over one real field, so typing, pasting and the phone's code suggestion all work. */
+.code { position: relative; margin-bottom: 18px; }
+.code input { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: none; color: transparent; caret-color: transparent; font-size: 16px; opacity: 0; }
+.boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.boxes span { display: grid; height: 56px; place-items: center; border: 1px solid var(--border); border-radius: 15px; background: var(--surface-elevated); font-size: 21px; font-weight: 500; transition: border-color 140ms; }
+.code:focus-within .boxes span[data-next='true'] { border-color: var(--foreground); }
+.code[data-busy='true'] .boxes { opacity: .5; }

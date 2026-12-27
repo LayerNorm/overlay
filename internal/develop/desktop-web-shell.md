@@ -67,10 +67,9 @@ proxy redirects a signed-out `/w/…` or `/app…` request from the app's user a
 `/api/auth/landing` does the same for an expired session. The server redirect is what a
 relaunch relies on: the client redirect alone lost a race with `/app` → `/app/agents`. The user agent only
 picks the page; it grants nothing. The home is the same on first launch and after sign-out:
-the landing page's agents around the Overlay mark, "Welcome to Overlay", and **Create
-account** above **Sign in**, both calling `auth.signIn`, which opens the browser handoff. "Create an account" passes `signUp` when the app advertises `authSignUp`
-(older apps reject unknown options); the app adds `sign_up=1` to the `/account` handoff and
-the proxy sends a signed-out browser to `/auth/sign-up` with the same return path. Once the
+the landing page's agents around the Overlay mark, "Welcome to Overlay", and one
+**Sign in** button calling `auth.signIn`, which opens the browser handoff. The sign-in page creates an
+account when there isn't one, so there is no separate sign-up. Once the
 browser hands the session back, the tab shows "You're signed in" instead of the Account
 page. The home shows a waiting state with "Open browser again" until the transfer
 link replaces the page. Opened in a plain browser, or by an app without the `auth`

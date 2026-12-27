@@ -14,7 +14,7 @@ const FALLBACK_AUTH_UI_OPTIONS: ClientAuthUiOptions = {
   provider: 'unavailable',
   supportsSso: false,
   supportsPasswordSignIn: false,
-  supportsPasswordSignUp: false,
+  supportsEmailCode: false,
   supportsPasswordReset: false,
   supportsEmailVerification: false,
   ssoProviders: [],

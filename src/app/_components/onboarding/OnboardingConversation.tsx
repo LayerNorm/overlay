@@ -21,6 +21,7 @@ import { OnboardingTools } from './OnboardingTools'
 import { OnboardingDots } from './OnboardingDots'
 import { OnboardingSubscriptions } from './OnboardingSubscriptions'
 import { trackOnboarding } from './onboarding-analytics'
+import { firstName as nameToUse } from '@/shared/workspaces/default-name'
 import styles from './onboarding.module.css'
 
 const PLACEHOLDERS: Partial<Record<OnboardingSession['step'], string>> = {
@@ -174,7 +175,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
         : 'Set up your workspace first. Running tasks starts at $8/month.'
   const typing = [...onboardingProfileSteps(session), 'task'].includes(session.step) && !taskDraft
   const labels = onboardingChoices(session).map((choice) => choice.label)
-  const firstName = user?.firstName?.trim()
+  const firstName = nameToUse(user?.firstName)
   const controls = (): ReactNode => {
     switch (session.step) {
       case 'name': return <>{firstName ? <SingleChoices choices={[firstName]} disabled={busy} onPick={answer} /> : null}{session.flowVersion === 4 ? null : <p className="mt-3 text-xs text-muted-foreground">{nameHint}</p>}</>
