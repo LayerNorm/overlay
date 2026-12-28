@@ -39,11 +39,14 @@ export function useThreadMoves({ enabled, workspaceId: given, conversationId, ag
     router.replace(`${pathname}?${params.toString()}`)
   }, [openId, pathname, router])
   const earlier = moves?.earlier ?? null
+  const importId = moves?.importId ?? null
   return useMemo(() => ({
     // A thread that moved here started on the computer, so its folder and where it runs are already set.
-    started: messageCount > 0 || Boolean(earlier),
+    started: messageCount > 0 || Boolean(earlier || importId),
     cloudNeedsPlan: cloudAllowed === false,
-    earlier: earlier && workspaceId && agent ? (
+    earlier: importId && workspaceId && agent ? (
+      <EarlierParts workspaceId={workspaceId} last={{ kind: 'import', id: importId }} agent={agent} />
+    ) : earlier && workspaceId && agent ? (
       <>
         <EarlierParts workspaceId={workspaceId} last={{ kind: 'computer', id: earlier.copyId }} agent={agent} />
         <MoveStatus text={movedToCloudText(earlier.folderName)} />
@@ -52,7 +55,7 @@ export function useThreadMoves({ enabled, workspaceId: given, conversationId, ag
     movedAway: movedTo && !openId
       ? <MoveStatus text={`Moved to ${movedTo.computerName ?? 'your computer'}. Continue it there.`} />
       : null,
-  }), [agent, cloudAllowed, earlier, messageCount, movedTo, openId, workspaceId])
+  }), [agent, cloudAllowed, earlier, importId, messageCount, movedTo, openId, workspaceId])
 }
 
 /** The message box, or where the thread went when it moved to a computer. */

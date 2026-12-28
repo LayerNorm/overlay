@@ -3,7 +3,7 @@ import test from 'node:test'
 import { CHECKLIST_ITEMS, checklistDone, checklistVisible, parseChecklistState } from './onboarding-checklist-state'
 
 test('the checklist has seven steps and starts hidden', () => {
-  assert.equal(CHECKLIST_ITEMS.length, 7)
+  assert.equal(CHECKLIST_ITEMS.length, 8)
   assert.equal(checklistVisible(parseChecklistState(null)), false)
   assert.equal(checklistVisible(parseChecklistState('not json')), false)
 })

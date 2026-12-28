@@ -95,9 +95,9 @@ export class ConvexThreadWorkRepository implements ThreadWorkRepository {
     await call<null>('mutation', 'agents/threadWork:allowComputerByServer', input)
   }
 
-  /** The synced thread from someone's computer that this cloud thread continues, if any. */
+  /** The synced thread from someone's computer, or the chat from another app, that this cloud thread continues, if any. */
   continuedFrom(conversationId: string) {
-    return call<{ title: string; computerName: string | null; text: string } | null>(
+    return call<{ title: string; computerName: string | null; importedFrom: string | null; text: string } | null>(
       'query', 'agents/localThreadCopies:transcriptByServer', { conversationId })
   }
 

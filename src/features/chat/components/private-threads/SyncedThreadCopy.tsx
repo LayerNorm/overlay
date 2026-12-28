@@ -57,7 +57,7 @@ export function SyncedThreadCopy({ workspaceId, threadId, agent, agentPanel, pan
 
 function CopyView({ workspaceId, copy, agent, agentPanel, panel }: {
   workspaceId: string
-  copy: { copyId: string; title: string; computerName: string | null; agentId: string; continuesConversationId?: string | null }
+  copy: { copyId: string; title: string; computerName: string | null; agentId: string; continuesConversationId?: string | null; continuesImportId?: string | null }
   agent: WorkspaceAgentLike
   agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
@@ -106,7 +106,9 @@ function CopyView({ workspaceId, copy, agent, agentPanel, panel }: {
           <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
             <div className={`min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${FLOATING_BAR_INSET}`}>
               <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 pb-6 pt-2">
-                {copy.continuesConversationId ? (
+                {copy.continuesImportId ? (
+                  <EarlierParts workspaceId={workspaceId} last={{ kind: 'import', id: copy.continuesImportId }} agent={agent} />
+                ) : copy.continuesConversationId ? (
                   <>
                     <EarlierParts workspaceId={workspaceId} last={{ kind: 'cloud', id: copy.continuesConversationId }} agent={agent} />
                     <MoveStatus text={movedToComputerText({ computerName: copy.computerName, synced: true })} />

@@ -158,3 +158,17 @@ test('billing request email identifies requester and workspace and links to work
   assert.match(email.text, /\/app\/w\/team-a\/settings\?section=workspace&workspace_tab=billing/)
   assert.doesNotMatch(email.text, /[—–]/)
 })
+
+test('the export reminder names the apps the person asked and opens Import', () => {
+  const reminder = (sources: string) => renderLifecycleEmail({
+    name: 'chats.export_reminder', userId: 'user_1', idempotencyKey: 'k', resource: {},
+    attributes: { sources, requestedAt: Date.UTC(2026, 11, 27), workspaceId: 'ws_1' },
+  }, 'https://overlay.works')
+  const one = reminder('chatgpt')
+  assert.equal(one.subject, 'Is your ChatGPT export ready?')
+  assert.match(one.text, /You asked ChatGPT for your chats on December 27\. Look for an email from them/)
+  assert.match(one.text, /\/app\/w\/ws_1\/settings\?section=import/)
+  assert.match(one.text, /only reminder/)
+  assert.match(reminder('chatgpt,claude').text, /You asked ChatGPT and Claude for your chats/)
+  assert.doesNotMatch(one.text, /[—–]/)
+})

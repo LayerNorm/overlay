@@ -1,4 +1,5 @@
 import 'server-only'
+import { importedChatInstructions } from '@overlay/desktop-bridge/imported-chats'
 import { withCurrentTab, type CurrentTab } from '@/shared/chat/current-tab'
 import { agentToolRequestsPrompt, type ChatToolRequestId } from '@/shared/chat/tool-requests'
 import { includedItemsOfMessage, includedItemsPrompt } from '@/shared/agents/included-items'
@@ -219,8 +220,9 @@ export async function buildNativeHarnessWorkflowInput(args: NativeInputArgs): Pr
   return await buildNativeWorkflowInput(args, run, prepared, inheritedSharedRoom, work, workBlock)
 }
 
-/** A cloud thread that continues a synced thread from the person's computer starts from what was said there. */
-function continuedThreadInstructions(continued: { title: string; computerName: string | null; text: string }): string {
+/** A cloud thread that continues a synced thread, or a chat from another app, starts from what was said there. */
+function continuedThreadInstructions(continued: { title: string; computerName: string | null; importedFrom: string | null; text: string }): string {
+  if (continued.importedFrom) return importedChatInstructions({ title: continued.title, app: continued.importedFrom, text: continued.text })
   const where = continued.computerName ? `on their computer “${continued.computerName}”` : 'on their computer'
   return [
     `This thread continues “${continued.title}”, a thread the person had with you ${where}. Here is what was said there.`,

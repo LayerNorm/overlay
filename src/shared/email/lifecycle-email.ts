@@ -12,6 +12,7 @@ export type LifecycleEmailEvent = {
     | 'workspace.mention'
     | 'workspace.dm_received'
     | 'billing.auto_topup_limit_reached'
+    | 'chats.export_reminder'
   resource: Record<string, unknown>
   userId: string
 }
@@ -67,6 +68,7 @@ function contentForEvent(event: LifecycleEmailEvent, appUrl: string): EmailConte
     case 'workspace.mention': return mentionContent(event, appUrl)
     case 'workspace.dm_received': return dmContent(event, appUrl)
     case 'billing.auto_topup_limit_reached': return topUpLimitContent(event, appUrl)
+    case 'chats.export_reminder': return chatExportContent(event, appUrl)
   }
 }
 
@@ -315,6 +317,38 @@ function dmContent(event: LifecycleEmailEvent, appUrl: string): EmailContent {
     reason: 'You received this because someone sent you a direct message.',
     showPreferences: true,
     subject: `${fromName} sent you a message on Overlay`,
+  }
+}
+
+const EXPORT_APPS: Record<string, { name: string; from: string; note: string }> = {
+  chatgpt: { name: 'ChatGPT', from: 'ChatGPT', note: 'It works for 24 hours.' },
+  claude: { name: 'Claude', from: 'Claude', note: 'It works for 24 hours, and may work only once.' },
+  gemini: { name: 'Gemini', from: 'Google', note: 'It works for 7 days.' },
+}
+
+/** One reminder that the chats they asked another app for may be ready (internal/develop/chat-import.md). */
+function chatExportContent(event: LifecycleEmailEvent, appUrl: string): EmailContent {
+  const apps = String(event.attributes.sources ?? '').split(',').flatMap(source => EXPORT_APPS[source] ?? [])
+  const names = apps.length ? new Intl.ListFormat('en', { type: 'conjunction' }).format(apps.map(app => app.name)) : 'your other app'
+  const requestedAt = Number(event.attributes.requestedAt)
+  const day = Number.isFinite(requestedAt) && requestedAt > 0
+    ? ` on ${new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(requestedAt)}` : ''
+  const only = apps.length === 1 ? apps[0]! : null
+  const workspaceId = stringAttribute(event.attributes.workspaceId)
+  const heading = only ? `Is your ${only.name} export ready?` : 'Are your chat exports ready?'
+  return {
+    body: [
+      only
+        ? `You asked ${only.name} for your chats${day}. Look for an email from ${only.from === only.name ? 'them' : only.from} with a download link. ${only.note}`
+        : `You asked ${names} for your chats${day}. Look for an email from each of them with a download link. Most links work for 24 hours.`,
+      'Once you have the file, add it to Overlay and choose the chats to keep.',
+    ].join('\n\n'),
+    ctaLabel: 'Add my file',
+    ctaUrl: appPath(appUrl, `${workspaceId ? `/app/w/${encodeURIComponent(workspaceId)}` : '/app'}/settings?section=import`),
+    heading,
+    reason: 'This is the only reminder we’ll send.',
+    showPreferences: true,
+    subject: heading,
   }
 }
 

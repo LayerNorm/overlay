@@ -6,15 +6,15 @@ const web = screensFor({ import: false, computer: false })
 const desktop = screensFor({ import: true, computer: true })
 
 test('the desktop app adds its two screens before the apps', () => {
-  assert.deepEqual(web, ['name', 'role', 'uses', 'ai', 'memories', 'apps', 'tour', 'task', 'plan'])
-  assert.deepEqual(desktop, ['name', 'role', 'uses', 'ai', 'memories', 'import', 'computer', 'apps', 'tour', 'task', 'plan'])
+  assert.deepEqual(web, ['name', 'role', 'uses', 'ai', 'memories', 'exports', 'apps', 'tour', 'task', 'plan'])
+  assert.deepEqual(desktop, ['name', 'role', 'uses', 'ai', 'memories', 'exports', 'import', 'computer', 'apps', 'tour', 'task', 'plan'])
 })
 
 test('a step opens on its first screen, and Back lands on the last screen of the step before', () => {
   assert.equal(firstScreen(web, 'memories'), 'ai')
   assert.equal(lastScreen(web, 'memories'), 'memories')
-  assert.equal(firstScreen(web, 'connections'), 'apps')
-  assert.equal(firstScreen(desktop, 'connections'), 'import')
+  assert.equal(firstScreen(web, 'connections'), 'exports')
+  assert.equal(firstScreen(desktop, 'connections'), 'exports')
   assert.equal(lastScreen(desktop, 'connections'), 'apps')
 })
 

@@ -23,13 +23,13 @@ test('the Get started checklist counts only what the member really did', async (
   // A message saved for them (an automation, an API key) and a memory an agent saved are not theirs.
   await message({})
   await t.run(ctx => ctx.db.insert('memories', { workspaceId: 'ws', userId: 'alice', content: 'Likes tea', source: 'chat', createdAt: 1, updatedAt: 1 } as never))
-  expect(await as.query(progress, { workspaceId: 'ws' })).toEqual({ firstTask: false, invite: false, memories: false })
+  expect(await as.query(progress, { workspaceId: 'ws' })).toEqual({ firstTask: false, invite: false, memories: false, chats: false, waitingFor: null })
 
   await message({ sentDirectly: true })
   await t.run(ctx => ctx.db.insert('memories', { workspaceId: 'ws', userId: 'alice', content: 'Prefers short replies', source: 'manual', createdAt: 1, updatedAt: 1 } as never))
   await t.run(ctx => ctx.db.insert('workspaceInvitations', {
     invitationId: 'inv', workspaceId: 'ws', email: 'bob@example.test', role: 'member', status: 'pending', invitedByPrincipalId: 'p-alice', createdAt: 3, expiresAt: 10_000_000_000_000, updatedAt: 3,
   } as never))
-  expect(await as.query(progress, { workspaceId: 'ws' })).toEqual({ firstTask: true, invite: true, memories: true })
+  expect(await as.query(progress, { workspaceId: 'ws' })).toEqual({ firstTask: true, invite: true, memories: true, chats: false, waitingFor: null })
   expect(await t.withIdentity({ subject: 'stranger' }).query(progress, { workspaceId: 'ws' })).toBeNull()
 })

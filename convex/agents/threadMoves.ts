@@ -6,6 +6,8 @@ import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireServerSecret } from '../lib/auth'
 import { workspacePlanTierFor } from '../billing/planTier'
 import { localThreadCopyTranscript } from '../../src/shared/agents/local-thread-copy'
+import { ownImportedChat, personalChief } from '../lib/importedChats'
+import { IMPORTED_CHAT_SOURCE_NAMES, importedChatInstructions } from '@overlay/desktop-bridge/imported-chats'
 import { namedFolderChanges, type StoredWorkChange } from '../../src/shared/agents/folder-changes'
 import { chainBodies, earlierPlaces, inThread, latestPlace, type Place } from './threadChain'
 
@@ -95,6 +97,8 @@ export const forConversation = query({
     const latest = await latestPlace(ctx, { kind: 'cloud', conversation }, viewer.userId)
     return {
       agentId: conversation.agentId ?? null,
+      /** The chat imported from another AI app that this thread continues, shown above it. */
+      importId: conversation.continuedFromImport ?? null,
       movedToComputer: conversation.movedToComputer
         ? {
           at: conversation.movedToComputer.at,
@@ -133,6 +137,12 @@ async function historyPart(ctx: Pick<QueryCtx, 'db'>, place: Place) {
       folderChanges: namedFolderChanges(conversation.folderChanges as StoredWorkChange[] | undefined),
     }
   }
+  if (place.kind === 'import') {
+    return {
+      kind: 'import' as const, id: place.chat._id as string, source: place.chat.source, title: place.chat.title,
+      computerName: null, folderName: place.chat.folder ?? null,
+    }
+  }
   const { copy } = place
   return {
     kind: 'computer' as const, id: copy._id as string, computerName: await environmentName(ctx, copy.environmentId),
@@ -148,7 +158,7 @@ async function historyPart(ctx: Pick<QueryCtx, 'db'>, place: Place) {
  * next, for the status line under it. Only the person whose thread it is.
  */
 export const history = query({
-  args: { workspaceId: v.string(), kind: v.union(v.literal('cloud'), v.literal('computer')), id: v.string() },
+  args: { workspaceId: v.string(), kind: v.union(v.literal('cloud'), v.literal('computer'), v.literal('import')), id: v.string() },
   handler: async (ctx, args) => {
     let viewer
     try {
@@ -162,6 +172,9 @@ export const history = query({
       const conversation = id ? await ctx.db.get(id) : null
       if (conversation && conversation.workspaceId === args.workspaceId && conversation.userId === viewer.userId
         && conversation.deletedAt === undefined && conversation.agentId) place = { kind: 'cloud', conversation }
+    } else if (args.kind === 'import') {
+      const chat = await ownImportedChat(ctx, { workspaceId: args.workspaceId, userId: viewer.userId }, args.id)
+      if (chat) place = { kind: 'import', chat }
     } else {
       const id = ctx.db.normalizeId('localThreadCopies', args.id)
       const copy = id ? await ctx.db.get(id) : null
@@ -175,12 +188,22 @@ export const history = query({
 
 /**
  * For the desktop app, through Overlay's server, when the person moves a cloud thread to their computer: its words,
- * for the agent there. Only the person whose thread it is.
+ * for the agent there. The same for a chat they imported from an export file and continue there, with their chief. Only
+ * the person whose thread or chat it is.
  */
 export const earlierTextByServer = query({
   args: { serverSecret: v.string(), workspaceId: v.string(), userId: v.string(), conversationId: v.string() },
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
+    const chat = await ownImportedChat(ctx, args, args.conversationId)
+    if (chat) {
+      const chief = await personalChief(ctx, args)
+      if (!chief) return null
+      return { agentId: chief.agentId, title: chat.title, text: importedChatInstructions({
+        title: chat.title, app: IMPORTED_CHAT_SOURCE_NAMES[chat.source],
+        text: localThreadCopyTranscript(await chainBodies(ctx, [{ kind: 'import', chat }], EARLIER_MESSAGES)),
+      }) }
+    }
     const id = ctx.db.normalizeId('conversations', args.conversationId)
     const conversation = id ? await ctx.db.get(id) : null
     if (!conversation || conversation.deletedAt !== undefined || conversation.workspaceId !== args.workspaceId

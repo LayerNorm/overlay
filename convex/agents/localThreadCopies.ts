@@ -11,6 +11,8 @@ import { FREE_PLAN_SYNCED_THREAD_LIMIT } from '../../src/shared/billing/billing-
 import { FREE_SYNC_LIMIT } from '../../src/shared/billing/free-plan-limit-errors'
 import { CLOUD_THREADS_NEED_PLAN } from '../../src/shared/agents/thread-work'
 import { chainBodies, earlierPlaces } from './threadChain'
+import { releaseImportedChat } from '../lib/importedChats'
+import { IMPORTED_CHAT_SOURCE_NAMES } from '@overlay/desktop-bridge/imported-chats'
 import {
   LOCAL_THREAD_COPY_MAX_BODY_CHARACTERS,
   LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL,
@@ -46,6 +48,7 @@ function summary(copy: Doc<'localThreadCopies'>, computer: string | null) {
     folderName: copy.folderName ?? null, filesFolderId: copy.filesFolderId ?? null,
     messageCount: copy.messageCount, updatedAt: copy.updatedAt,
     continuesConversationId: copy.continuesConversationId ?? null, movedTo: copy.movedTo ?? null,
+    continuesImportId: copy.continuesImportId ?? null,
   }
 }
 
@@ -205,6 +208,16 @@ async function deleteCopy(ctx: MutationCtx, copyId: Id<'localThreadCopies'>) {
   if (copy) await ctx.db.delete(copyId)
 }
 
+/** For a deleted account: discards the next copies. Returns how many. */
+export async function discardCopiesOf(ctx: MutationCtx, userId: string, limit: number): Promise<number> {
+  const copies = await ctx.db.query('localThreadCopies').withIndex('by_userId_localThreadId', q => q.eq('userId', userId)).take(limit)
+  for (const copy of copies) {
+    await ctx.db.patch(copy._id, { userId: `deleted:${userId}` })
+    await ctx.scheduler.runAfter(0, internal.agents.localThreadCopies.finishDeleting, { copyId: copy._id })
+  }
+  return copies.length
+}
+
 /**
  * Turning Sync off, or deleting the thread on its computer: the copy is gone everywhere. A cloud thread that continued
  * it keeps its own messages. The folder's copy in Overlay Files stays, as any other file does.
@@ -217,6 +230,7 @@ export const stop = mutation({
     if (copy.movedTo) return null
     // Other devices stop showing it at once, even while its messages are still being deleted.
     await ctx.db.patch(copy._id, { userId: `deleted:${copy.userId}` })
+    if (copy.continuesImportId) await releaseImportedChat(ctx, copy.continuesImportId)
     await deleteCopy(ctx, copy._id)
     return null
   },
@@ -277,19 +291,25 @@ export const moveToCloud = mutation({
   },
 })
 
-/** For a cloud thread that continues a synced one: that thread's text, for the agent's instructions. */
+/** For a cloud thread that continues a synced one or an imported chat: that text, for the agent's instructions. */
 export const transcriptByServer = query({
   args: { serverSecret: v.string(), conversationId: v.string() },
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
     const id = ctx.db.normalizeId('conversations', args.conversationId)
     const conversation = id ? await ctx.db.get(id) : null
+    if (conversation?.continuedFromImport) {
+      const chat = await ctx.db.get(conversation.continuedFromImport)
+      if (!chat || chat.userId !== conversation.userId) return null
+      const bodies = await chainBodies(ctx, [{ kind: 'import', chat }], 400)
+      return { title: chat.title, computerName: null, importedFrom: IMPORTED_CHAT_SOURCE_NAMES[chat.source], text: localThreadCopyTranscript(bodies) }
+    }
     if (!conversation?.continuedFrom) return null
     const copy = await ctx.db.get(conversation.continuedFrom)
     // Only for the person whose thread it was, and never once they turned Sync off.
     if (!copy || copy.userId !== conversation.userId) return null
     // Everything said before, wherever it ran: a thread that moved more than once carries all of it.
     const bodies = await chainBodies(ctx, await earlierPlaces(ctx, { kind: 'cloud', conversation }, copy.userId), 400)
-    return { title: copy.title, computerName: await computerName(ctx, copy), text: localThreadCopyTranscript(bodies) }
+    return { title: copy.title, computerName: await computerName(ctx, copy), importedFrom: null, text: localThreadCopyTranscript(bodies) }
   },
 })

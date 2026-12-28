@@ -2,7 +2,7 @@
 
 // One settings section's content. The settings dialog (SettingsDialog) frames it.
 import { DesktopSettings } from '@/features/settings/components/DesktopSettings'
-import { DesktopImportSettings } from '@/features/settings/components/DesktopImportSettings'
+import { ImportSettings } from '@/features/chat-import/components/ImportSettings'
 import { ChromeBrowserSettings } from '@/features/settings/components/ChromeBrowserSettings'
 import type { ReactNode } from 'react'
 import { Link2, ListCollapse, Mail, Moon, Sun, Play, Palette, PanelsLeftBottom, ShieldCheck } from 'lucide-react'
@@ -318,7 +318,7 @@ export function SettingsSectionContent({
   if (section === 'providers') return <ProviderConnectionsSetting />
   if (section === 'desktop') return <DesktopSettings />
   if (section === 'browser') return <ChromeBrowserSettings />
-  if (section === 'import') return <DesktopImportSettings />
+  if (section === 'import') return <ImportSettings />
   if (section === 'webhooks') return <WebhookSettings />
   if (section === 'agent-accounts') return <AgentsSettingsSection settings={settings} busy={busy} updateSettings={updateSettings} />
   if (section === 'connected-apps') return <ConnectedAppsHub />

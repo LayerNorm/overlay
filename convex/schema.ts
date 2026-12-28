@@ -1494,6 +1494,8 @@ export default defineSchema({
     folderChanges: v.optional(v.array(threadFolderChangeValidator)),
     /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
     continuedFrom: v.optional(v.id('localThreadCopies')),
+    /** A thread that continues a chat imported from another AI app (internal/develop/chat-import.md). */
+    continuedFromImport: v.optional(v.id('importedChats')),
     /**
      * The person moved this cloud thread to their computer (internal/develop/private-threads.md). It continues there and
      * runs no more cloud turns; its messages stay, as the start of the thread.
@@ -1529,6 +1531,7 @@ export default defineSchema({
     .index('by_workspaceId_agentId', ['workspaceId', 'agentId'])
     .index('by_workspaceId_channelSlug', ['workspaceId', 'channelSlug'])
     .index('by_workspaceId_dmIdentityKey', ['workspaceId', 'dmIdentityKey'])
+    .index('by_continuedFromImport', ['continuedFromImport'])
     .index('by_surfaceBindingId_externalThreadId', ['surfaceBindingId', 'externalThreadId'])
     .searchIndex('search_title', {
       searchField: 'title',
@@ -3159,16 +3162,62 @@ export default defineSchema({
     messageCount: v.number(), createdAt: v.number(), updatedAt: v.number(),
     /** The cloud thread this one continues, after the person moved it to their computer. */
     continuesConversationId: v.optional(v.id('conversations')),
+    /** The imported chat this thread continues. */
+    continuesImportId: v.optional(v.id('importedChats')),
     /** The cloud thread it moved to. The copy then belongs to that thread, as its start, and stays until it is deleted. */
     movedTo: v.optional(v.id('conversations')),
   }).index('by_workspaceId_userId_updatedAt', ['workspaceId', 'userId', 'updatedAt'])
     .index('by_userId_localThreadId', ['userId', 'localThreadId'])
-    .index('by_continuesConversationId', ['continuesConversationId']),
+    .index('by_continuesConversationId', ['continuesConversationId'])
+    .index('by_continuesImportId', ['continuesImportId']),
 
   /** One message of a synced thread, as the desktop app stores it (an AI SDK UI message, serialized). */
   localThreadCopyMessages: defineTable({
     copyId: v.id('localThreadCopies'), position: v.number(), messageId: v.string(), body: v.string(),
   }).index('by_copyId_position', ['copyId', 'position']),
+
+  /**
+   * A chat the person imported from another AI app (internal/develop/chat-import.md). Read-only, and only they can see
+   * it. `saving` chats are still arriving and not listed yet. `thread` chats aren't listed either: they are only the
+   * start of a thread that continued them, and go when it does.
+   */
+  importedChats: defineTable({
+    workspaceId: v.string(), userId: v.string(),
+    source: v.union(v.literal('chatgpt'), v.literal('claude'), v.literal('gemini'), v.literal('claude-code'), v.literal('codex')),
+    /** The chat's id in the app it came from. */
+    sourceId: v.string(),
+    title: v.string(), folder: v.optional(v.string()),
+    /** When it was started and last used in that app. */
+    createdAt: v.number(), updatedAt: v.number(), importedAt: v.number(),
+    messageCount: v.number(), sizeBytes: v.number(),
+    state: v.union(v.literal('saving'), v.literal('ready'), v.literal('thread')),
+  }).index('by_userId', ['userId'])
+    .index('by_owner_state_updatedAt', ['workspaceId', 'userId', 'state', 'updatedAt'])
+    .index('by_owner_state_source_updatedAt', ['workspaceId', 'userId', 'state', 'source', 'updatedAt'])
+    .index('by_owner_source_sourceId', ['workspaceId', 'userId', 'source', 'sourceId'])
+    .searchIndex('search_title', { searchField: 'title', filterFields: ['userId', 'workspaceId', 'state', 'source'] }),
+
+  importedChatMessages: defineTable({
+    chatId: v.id('importedChats'), userId: v.string(), workspaceId: v.string(), source: v.string(),
+    position: v.number(), role: v.union(v.literal('user'), v.literal('assistant')), text: v.string(),
+    at: v.union(v.number(), v.null()), actions: v.optional(v.array(v.string())), files: v.optional(v.array(v.string())),
+  }).index('by_chatId_position', ['chatId', 'position'])
+    .searchIndex('search_text', { searchField: 'text', filterFields: ['userId', 'workspaceId', 'source'] }),
+
+  /** How many chats a person imported from each app and the storage they use, so neither is counted row by row. */
+  importedChatTotals: defineTable({
+    workspaceId: v.string(), userId: v.string(), source: v.string(), chats: v.number(), sizeBytes: v.number(),
+  }).index('by_owner_source', ['workspaceId', 'userId', 'source'])
+    .index('by_userId', ['userId']),
+
+  /** The person asked another app for their chats. That takes hours or days, so one email reminds them. */
+  chatExportRequests: defineTable({
+    workspaceId: v.string(), userId: v.string(), source: v.union(v.literal('chatgpt'), v.literal('claude'), v.literal('gemini')),
+    requestedAt: v.number(), remindAt: v.number(), remindedAt: v.optional(v.number()),
+    /** Its chats arrived, or the person dismissed the reminder. */
+    doneAt: v.optional(v.number()),
+  }).index('by_owner_source', ['workspaceId', 'userId', 'source'])
+    .index('by_userId', ['userId']),
 
   agentLocalToolCalls: defineTable({
     callId: v.string(), workspaceId: v.string(), environmentId: v.string(), requestedByUserId: v.string(),

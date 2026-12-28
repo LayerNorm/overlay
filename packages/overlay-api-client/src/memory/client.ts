@@ -35,6 +35,11 @@ export class MemoryClient {
     return this.http.request('/api/v1/memory', this.http.jsonRequest(body, { ...init, method: 'POST' }))
   }
 
+  /** Memories the person could save, read from their imported chats. Nothing is saved. */
+  suggestFromImports(init?: RequestInit) {
+    return this.http.json<{ suggestions: string[] }>('/api/v1/memory/suggestions', this.http.jsonRequest({}, { ...init, method: 'POST' }))
+  }
+
   update(body: UpdateMemoryRequest, init?: RequestInit) {
     return this.http.json<{ success: boolean; memory?: MemoryRow | null; error?: string }>(
       '/api/v1/memory',

@@ -72,17 +72,20 @@ export function legacyWorkspaceScopeForRoute(surface: string, params: URLSearchP
 /** The mode a Chats view belongs to: direct messages, workspace channels and workspace chats are Workspace. */
 export function chatViewScope(view: string | null | undefined): PanelScope | null {
   if (view === 'dms' || view === 'channels' || view === 'workspace-chats') return 'workspace'
-  if (view === 'personal' || view === 'personal-channels') return 'personal'
+  if (view === 'personal' || view === 'personal-channels' || view === 'imported') return 'personal'
   return null
 }
 
 const legacyScopeFromSearch = legacyWorkspaceScopeForRoute
 
-/** `personal-channels` lists the person's own channels in Personal mode; `channels` the workspace's. */
-export type ChatRouteView = 'personal' | 'personal-channels' | 'workspace-chats' | 'dms' | 'channels'
+/**
+ * `personal-channels` lists the person's own channels in Personal mode; `channels` the workspace's. `imported` has the
+ * chats they brought from other AI apps, which are only ever in Personal.
+ */
+export type ChatRouteView = 'personal' | 'personal-channels' | 'imported' | 'workspace-chats' | 'dms' | 'channels'
 
 export function normalizeChatViewForScope(scope: PanelScope, view: string | null | undefined): ChatRouteView {
-  if (scope === 'personal') return view === 'personal-channels' ? view : 'personal'
+  if (scope === 'personal') return view === 'personal-channels' || view === 'imported' ? view : 'personal'
   return view === 'dms' || view === 'channels' ? view : 'workspace-chats'
 }
 
@@ -496,7 +499,7 @@ function workspaceSwitchParams(search: string, surface: string, scope: PanelScop
   for (const key of [
     'id', 'agent', 'agentId', 'agent_id', 'task', 'taskId', 'file', 'fileId',
     'folder', 'folderId', 'note', 'noteId', 'automation', 'automationId',
-    'outputId', 'toolId', 'memory', 'conversationId', 'chatId', 'thread', 'threadId', 'scope',
+    'outputId', 'toolId', 'memory', 'conversationId', 'chatId', 'thread', 'threadId', 'imported', 'scope',
   ]) params.delete(key)
   return params
 }

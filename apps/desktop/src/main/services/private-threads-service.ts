@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { app, session } from 'electron'
 import {
+  LOCAL_IMPORT_PREFIX,
   localModelProviders,
   type Events,
   type Input,
@@ -20,6 +21,7 @@ import { safeStorageService } from './security/safe-storage-service'
 import { ensureLocalComputerWorkFolder } from './local-computer'
 import { LocalMcpStore, type LocalMcpInput, type LocalMcpLaunch } from './local-mcp-servers'
 import { requestAccess, requestEarlierThread, TurnRenewals, type Access, type AccessKind, type AccessServer } from './private-threads-access'
+import { localChatsService } from './local-chats-service'
 import { hasPages, legacyInput, wholeList, wholeThread } from './private-threads-legacy'
 import { loginShellPath } from './login-shell'
 import { getWebShellOrigin, WEB_SHELL_PARTITION } from './web-shell'
@@ -340,9 +342,13 @@ class PrivateThreadsService {
     let title = 'New thread'
     if (input.continues) {
       if (!this.supportsMoves()) throw new Error('Update Overlay to move a thread to this computer. Nothing was changed.')
+      const chatId = input.continues.startsWith(LOCAL_IMPORT_PREFIX) ? input.continues.slice(LOCAL_IMPORT_PREFIX.length) : null
+      const exported = chatId ? /^(?:chatgpt|claude|gemini):(.+)$/.exec(chatId)?.[1] : undefined
+      const imported = chatId && !exported ? await localChatsService.earlier(input.owner, chatId) : null
       // Read with this app's own session, so the words come from Overlay and the person's own thread, never the page.
-      const earlier = await requestEarlierThread({ workspaceId: input.owner.workspaceId, conversationId: input.continues }, accessServer)
-      if (earlier.agentId !== input.agentId) throw new Error('This thread belongs to another agent. Nothing was changed.')
+      const earlier = imported ?? await requestEarlierThread({ workspaceId: input.owner.workspaceId, conversationId: exported ?? input.continues }, accessServer)
+      // A chat imported on this computer has no agent yet.
+      if (!imported && 'agentId' in earlier && earlier.agentId !== input.agentId) throw new Error('This thread belongs to another agent. Nothing was changed.')
       continues = { conversationId: input.continues, earlier: earlier.text }
       title = earlier.title.trim().slice(0, 200) || title
     }
@@ -441,8 +447,16 @@ class PrivateThreadsService {
     })
   }
 
-  delete(input: Input<'localThreads.delete'>) {
-    return this.request<Results['localThreads.delete']>({ method: 'delete', owner: input.owner, threadId: input.threadId })
+  async delete(input: Input<'localThreads.delete'>) {
+    const deleted = await this.request<Results['localThreads.delete']>({ method: 'delete', owner: input.owner, threadId: input.threadId })
+    await localChatsService.forgetUnused(input.owner, () => this.continuedFrom(input.owner)).catch(() => undefined)
+    return deleted
+  }
+
+  /** What this person's threads here continue, such as an imported chat. */
+  async continuedFrom(owner: Input<'localThreads.list'>['owner']): Promise<Set<string>> {
+    const { threads } = await this.list({ owner })
+    return new Set(threads.flatMap(thread => thread.continues ?? []))
   }
 
   async deleteTurn(input: Input<'localThreads.deleteTurn'>): Promise<Results['localThreads.deleteTurn']> {
@@ -578,7 +592,7 @@ function approvedHostFolders(): string[] | 'all' {
   }
 }
 
-function folderAllowed(folder: string): boolean {
+export function folderAllowed(folder: string): boolean {
   const within = (root: string) => folder === root || folder.startsWith(`${root.endsWith(sep) ? root : root + sep}`)
   const approved = approvedHostFolders()
   if (approved === 'all') return within(homedir())

@@ -37,7 +37,7 @@ import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
-import { EarlierParts, MoveStatus, movedToComputerText, FolderChangeLine } from './MovedThreadParts'
+import { EarlierForLocalThread, movedToComputerText, FolderChangeLine } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, joinedReply, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
@@ -345,7 +345,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
             <div ref={listRef} onScroll={onScroll} onClickCapture={(event) => openLocalFileLink(event, openFiles ? bridge : null)}
               className={`h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${FLOATING_BAR_INSET}`}>
               <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 pb-6 pt-2 ${started ? '' : 'justify-center'}`}>
-                <MovedFromCloud workspaceId={owner.workspaceId} conversationId={thread.continues} hidden={hasOlder} agent={agent}
+                <EarlierPart workspaceId={owner.workspaceId} continues={thread.continues} hidden={hasOlder} agent={agent}
                   computerName={thisComputer.name} folder={thread.folder} synced={sync.synced} />
                 {started ? null : (
                   <ConversationEmptyHero
@@ -472,10 +472,10 @@ function threadStarted(messageCount: number, thread: { continues?: string | null
   return messageCount > 0 || Boolean(thread.continues)
 }
 
-/** The cloud part of a thread that moved here, and the line that marks the move, above its first message here. */
-function MovedFromCloud({ workspaceId, conversationId, hidden, agent, computerName, folder, synced }: {
+/** What the thread continues, a cloud thread that moved here or an imported chat, above its first message here. */
+function EarlierPart({ workspaceId, continues, hidden, agent, computerName, folder, synced }: {
   workspaceId: string
-  conversationId: string | null | undefined
+  continues: string | null | undefined
   /** Older messages here aren't loaded yet. */
   hidden: boolean
   agent: WorkspaceAgentLike
@@ -483,12 +483,10 @@ function MovedFromCloud({ workspaceId, conversationId, hidden, agent, computerNa
   folder: string | null
   synced: boolean | null
 }) {
-  if (!conversationId || hidden) return null
+  if (!continues || hidden) return null
   return (
-    <>
-      <EarlierParts workspaceId={workspaceId} last={{ kind: 'cloud', id: conversationId }} agent={agent} />
-      <MoveStatus text={movedToComputerText({ computerName, folderName: folder ? folderName(folder) : null, synced })} />
-    </>
+    <EarlierForLocalThread workspaceId={workspaceId} continues={continues} agent={agent}
+      moved={movedToComputerText({ computerName, folderName: folder ? folderName(folder) : null, synced })} />
   )
 }
 

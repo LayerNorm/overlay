@@ -1,13 +1,17 @@
+import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 
 export function ChatSurfaceEmptyState({
   icon: Icon,
   title,
   description,
+  action,
 }: {
   icon?: LucideIcon
   title: string
   description: string
+  /** A button under the text. */
+  action?: ReactNode
 }) {
   return (
     <div className="flex h-full min-h-72 w-full items-center justify-center px-6 pb-16 text-center">
@@ -17,6 +21,7 @@ export function ChatSurfaceEmptyState({
         </span> : null}
         <h2 className="text-base font-medium text-foreground">{title}</h2>
         {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+        {action ? <div className="mt-4 flex justify-center">{action}</div> : null}
       </div>
     </div>
   )

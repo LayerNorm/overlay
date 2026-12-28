@@ -17,7 +17,7 @@ async function compose(rule: Claim, operationId: string, prompt: string) {
     modelId: agent.modelId, billingProgrammaticSubjectId: 'agent:' + agentId,
     scope: { actorUserId, workspaceId, conversationId: operationId },
   }
-  const policy = await authorizeBackground(request, operationId, 'gmail_draft_automation')
+  const policy = await authorizeBackground(request, operationId, { toolName: 'gmail_draft_automation' })
   if (!policy) return { text: '', modelId: agent?.modelId }
   const result = await generateBackground(request, { ...policy, prompt, maxOutputTokens: 3000 }, [
     'Write only the plain text body of a proposed email reply for the owner to review. Never include headers.',

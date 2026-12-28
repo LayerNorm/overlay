@@ -36,6 +36,11 @@ export const OWNER_FUNDED_OPERATIONS = [
     method: 'POST',
     path: '/api/v1/knowledge/search',
   },
+  {
+    id: 'memory.suggestions',
+    method: 'POST',
+    path: '/api/v1/memory/suggestions',
+  },
 ] as const
 
 export type OwnerFundedOperation = (typeof OWNER_FUNDED_OPERATIONS)[number]

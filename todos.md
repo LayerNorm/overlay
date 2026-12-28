@@ -1,5 +1,14 @@
 # Todos
 
+## Importing chats from other AI apps
+
+Background: `internal/develop/chat-import.md`.
+
+- [ ] **Open a real export from ChatGPT, Claude and Gemini** (added 2026-12-27). The readers were tested only on made-up files. Check edited messages in ChatGPT, exports split over several files, and whether Gemini keeps chats together.
+- [ ] **Release the desktop side** (added 2026-12-27). Coding chats need a Desktop release, after the owner tries a local build. No Agent Host release is needed.
+- [ ] **Try a multi-gigabyte export in a browser tab** (added 2026-12-27). Files are read a piece at a time, but nothing that large has been tried.
+- [ ] **Summarize very long chats before Continue, and add Cursor and OpenCode** (added 2026-12-27). Today the agent gets the newest part of a very long chat.
+
 ## Agent speed
 
 - [ ] **Find out why each cloud Computer call takes about 4 seconds** (added 2026-11-30). On a preview, a 2 ms command started about 4 seconds after the one before it. Measure each part: access checks (`authorized-tools.ts`, `native-tool-steps.ts`), the Workflow step, the Computer lease, and the provider starting the command and checking for its result (Box checks every 750 ms, `packages/overlay-sandbox-runtime/src/box.ts`). Don't weaken access checks. Background: Phase 4 in `internal/plans/CODING_TOOLS_PLAN.md`.

@@ -1,7 +1,7 @@
 'use client'
 
 import { Hash, Mail } from 'lucide-react'
-import { useEffect, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import ChatExperience from './ChatExperience'
@@ -32,6 +32,11 @@ import {
 
 const DirectMessageExperience = dynamic(
   () => import('./DirectMessageExperience').then((module) => ({ default: module.DirectMessageExperience })),
+  { loading: () => <ConversationRouteSkeleton /> },
+)
+
+const ImportedPages = dynamic(
+  () => import('@/features/chat-import/components/ImportedPages').then((module) => ({ default: module.ImportedPages })),
   { loading: () => <ConversationRouteSkeleton /> },
 )
 
@@ -69,6 +74,30 @@ function parseBrowserChatRoute(search: string | null): (SoftChatRoute & { draft:
     draft: params.get('draft') === '1',
     title: params.get('title') ?? undefined,
   }
+}
+
+/** The page for a chat route: imported chats, a direct message, a channel, or the person's own chat. */
+function ConversationContent({ view, conversationId, draft, draftTitle, workspaceId, chat }: {
+  view: string | null
+  conversationId: string | null
+  draft: boolean
+  draftTitle: string | undefined
+  workspaceId: string | null | undefined
+  chat: ComponentProps<typeof ChatExperience>
+}) {
+  if (view === 'imported') return <ImportedPages workspaceId={workspaceId} />
+  const channel = isChannelView(view)
+  if (view !== 'dms' && !channel) return <ChatExperience {...chat} />
+  if (!conversationId) return <CollaborationViewEmptyState view={channel ? 'channels' : 'dms'} />
+  return (
+    <DirectMessageExperience
+      key={`${channel ? 'channel' : 'dm'}:${conversationId}`}
+      conversationId={conversationId}
+      {...(channel ? { conversationType: 'channel' as const } : {})}
+      draft={draft}
+      draftTitle={draftTitle}
+    />
+  )
 }
 
 function CollaborationViewEmptyState({ view }: { view: 'dms' | 'channels' }) {
@@ -149,33 +178,6 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
   const channelView = isChannelView(view)
   const roomView = view === 'dms' || channelView
 
-  let content: ReactNode
-  if (view === 'dms' && conversationId) {
-    content = (
-      <DirectMessageExperience
-        key={`dm:${conversationId}`}
-        conversationId={conversationId}
-        draft={draft}
-        draftTitle={draftTitle}
-
-      />
-    )
-  } else if (channelView && conversationId) {
-    content = (
-      <DirectMessageExperience
-        key={`channel:${conversationId}`}
-        conversationId={conversationId}
-        conversationType="channel"
-        draft={draft}
-        draftTitle={draftTitle}
-
-      />
-    )
-  } else if (roomView) {
-    content = <CollaborationViewEmptyState view={channelView ? 'channels' : 'dms'} />
-  } else {
-    content = <ChatExperience {...props} />
-  }
   return (
     <ConversationDetailScopeGate
       routeKey={resourceRouteKey}
@@ -189,7 +191,8 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
         />
       )}
     >
-      {content}
+      <ConversationContent view={view} conversationId={conversationId} draft={draft} draftTitle={draftTitle}
+        workspaceId={personalChat.workspaceId} chat={props} />
     </ConversationDetailScopeGate>
   )
 }

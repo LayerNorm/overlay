@@ -2,6 +2,7 @@ export const CHECKLIST_ITEMS = [
   { id: 'first-task', label: 'Start your first task', href: '/app/agents' },
   { id: 'invite', label: 'Invite a teammate', href: '/app/settings?section=workspace' },
   { id: 'memories', label: 'Import memories from ChatGPT or Claude', href: '/app/settings?section=memories' },
+  { id: 'chats', label: 'Import your chats', href: '/app/settings?section=import' },
   { id: 'subscription', label: 'Connect your AI subscription', href: '/app/settings?section=providers' },
   { id: 'tools', label: 'Connect tools (Gmail, Calendar…)', href: '/app/integrations' },
   { id: 'slack', label: 'Connect Slack', href: '/app/settings?section=connected-apps&app=slack' },

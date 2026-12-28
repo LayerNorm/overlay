@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useConvex, useConvexAuth, useMutation, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
 import { toast } from '@overlay/ui/primitives'
-import type { DesktopBridge } from '@overlay/desktop-bridge'
+import { LOCAL_IMPORT_PREFIX, type DesktopBridge } from '@overlay/desktop-bridge'
+import type { ImportedMessage } from '@overlay/desktop-bridge/imported-chats'
+import { chatPieces } from '@/features/chat-import/lib/upload'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
 import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
@@ -60,6 +62,25 @@ async function readFrom(
   return { messages, restarted: true }
 }
 
+/** What the thread continues, as Sync records it. An imported chat is sent with the messages instead. */
+function continuedPlace(continues: string | null | undefined) {
+  return !continues || continues.startsWith(LOCAL_IMPORT_PREFIX) ? {} : { continuesConversationId: continues as Id<'conversations'> }
+}
+
+/** The imported chat on this computer a thread continues, whole. Null when it was removed here. */
+async function readLocalImport(bridge: DesktopBridge, owner: LocalThreadOwner, id: string) {
+  const messages: ImportedMessage[] = []
+  for (let from: number | null = 0; from !== null;) {
+    const page: Awaited<ReturnType<typeof bridge.call<'localChats.get'>>> = await bridge.call('localChats.get', { owner, id, from })
+    if (!page) return null
+    messages.push(...page.messages)
+    if (page.next !== null) { from = page.next; continue }
+    const { source, title, folder, createdAt, updatedAt } = page.chat
+    return { source, sourceId: id.slice(source.length + 1), title, createdAt, updatedAt, ...(folder ? { folder } : {}), messages }
+  }
+  return null
+}
+
 export function useLocalThreadSync(args: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
@@ -76,6 +97,7 @@ export function useLocalThreadSync(args: {
     enabled && isAuthenticated && !isLoading ? { workspaceId, localThreadId: thread.id } : 'skip')
   const start = useMutation(api.agents.localThreadCopies.start)
   const append = useMutation(api.agents.localThreadCopies.append)
+  const attach = useMutation(api.chat.importedChats.attach)
   const stop = useMutation(api.agents.localThreadCopies.stop)
   const setFilesFolder = useMutation(api.agents.localThreadCopies.setFilesFolder)
   const moveCopyToCloud = useMutation(api.agents.localThreadCopies.moveToCloud)
@@ -88,10 +110,29 @@ export function useLocalThreadSync(args: {
 
   const convex = useConvex()
 
+  // Copies whose imported chat is already sent: it never changes once a thread continues it.
+  const importSent = useRef(new Set<string>())
+  /** Sends the imported chat this thread continues, so other devices and the cloud have the whole thread. */
+  const sendLocalImport = useCallback(async (current: NonNullable<typeof copy>, continues: string) => {
+    if (importSent.current.has(current.copyId)) return
+    const chat = await readLocalImport(bridge, owner, continues.slice(LOCAL_IMPORT_PREFIX.length))
+    if (!chat) return
+    const saved = current.continuesImportId
+      ? await convex.query(api.chat.importedChats.get, { workspaceId, chatId: current.continuesImportId }) : null
+    const sent = saved?.messageCount ?? 0
+    if (!saved || sent < chat.messages.length) {
+      for (const piece of chatPieces(chat, sent)) {
+        await attach({ workspaceId, copyId: current.copyId as Id<'localThreadCopies'>, chat: piece })
+      }
+    }
+    importSent.current.add(current.copyId)
+  }, [attach, bridge, convex, owner, workspaceId])
+
   /** Copies what is new since the last upload, and mirrors the folder with "Thread and folder". */
   const uploadOnce = useCallback(async (current: NonNullable<typeof copy>) => {
     const { thread: currentThread, environmentId: computer } = latest.current
     const copyId = current.copyId as Id<'localThreadCopies'>
+    if (currentThread.continues?.startsWith(LOCAL_IMPORT_PREFIX)) await sendLocalImport(current, currentThread.continues)
     const { messages, restarted } = await readFrom(bridge, { owner, threadId: currentThread.id }, current.lastMessageId)
     const first = restarted ? 0 : Math.max(0, current.messageCount - 1)
     for (let index = 0; index < messages.length; index += LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL) {
@@ -114,7 +155,7 @@ export function useLocalThreadSync(args: {
         toast(`${mirrored.skipped.length} ${mirrored.skipped.length === 1 ? 'file wasn’t' : 'files weren’t'} uploaded: they are too large, or the folder is over its limit.`)
       }
     }
-  }, [append, bridge, owner, setFilesFolder, workspaceId])
+  }, [append, bridge, owner, sendLocalImport, setFilesFolder, workspaceId])
 
   const upload = useCallback(async () => {
     if (running.current) { again.current = true; return }
@@ -156,7 +197,7 @@ export function useLocalThreadSync(args: {
         ...(environmentId ? { environmentId } : {}),
         folderMode: withFolder ? 'folder' : 'thread',
         ...(thread.folder ? { folderName: folderName(thread.folder) } : {}),
-        ...(thread.continues ? { continuesConversationId: thread.continues as Id<'conversations'> } : {}),
+        ...continuedPlace(thread.continues),
       })
       toast('Syncing. You can read this thread on any device.')
     } catch (error) {
@@ -195,7 +236,7 @@ export function useLocalThreadSync(args: {
           ...(environmentId ? { environmentId } : {}),
           folderMode: withFolder ? 'folder' : 'thread',
           ...(thread.folder ? { folderName: folderName(thread.folder) } : {}),
-          ...(thread.continues ? { continuesConversationId: thread.continues as Id<'conversations'> } : {}),
+          ...continuedPlace(thread.continues),
         })
       }
       const current = await convex.query(api.agents.localThreadCopies.forThread, { workspaceId, localThreadId: thread.id })

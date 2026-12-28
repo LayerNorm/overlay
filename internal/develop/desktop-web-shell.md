@@ -126,8 +126,8 @@ servers import onto this computer, not the workspace, when the bundled host runs
 `private-threads.md`); older apps list them as coming later. Each import request's idempotency key is a hash of what it
 sends, so retries never duplicate, and the app records what it imported per workspace (`local-setup-imports.json`):
 `localSetup.scan({ workspaceId })` marks items already imported with the same contents, and importing them again sends
-nothing. An edited file is offered again and imports as a new item. Settings → Import (desktop only, section `import`
-from `desktopSettingsSections`) runs the same scan and import with the same list (`LocalSetupList`,
+nothing. An edited file is offered again and imports as a new item. Settings → Import (on every surface, see
+`chat-import.md`; this part only in the desktop app) runs the same scan and import with the same list (`LocalSetupList`,
 `src/components/desktop/`). Unpackaged builds may set `OVERLAY_DESKTOP_DEV_SETUP_HOME` to scan a fixture
 folder for QA. Desktop `src/main/services/local-setup*.ts`;
 `internal/plans/DESKTOP_ONBOARDING_PLAN.md` has the plan.

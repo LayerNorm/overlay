@@ -286,7 +286,8 @@ open in a new tab there.
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
 | This computer, private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected. Setup stays in Desktop. |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
-| Local (command) MCP servers in private threads, Settings → Import | Desktop only | No | No |
+| Local (command) MCP servers in private threads; importing other AI tools' settings and coding chats | Desktop only | No | No |
+| Chats imported from ChatGPT, Claude and Gemini exports (`chat-import.md`) | Yes: Settings → Import and Chats → Imported | No | Yes, as on the web |
 | Create a workspace | Yes | Yes | Yes |
 | First-run setup conversation, plans and checkout | Yes | Yes, native; plans through Apple In-App Purchase | Yes (checkout in a new tab) |
 

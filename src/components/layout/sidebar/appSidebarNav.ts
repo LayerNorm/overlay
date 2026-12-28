@@ -7,6 +7,7 @@ import {
   Bot,
   Brain,
   Cloud,
+  Import,
   Keyboard,
   Laptop,
   Plug,
@@ -65,6 +66,7 @@ export const SETTINGS_SECTION_ICONS: Record<string, LucideIcon> = {
   archived: Archive,
   desktop: Laptop,
   browser: Chrome,
+  import: Import,
 }
 
 /** Sidebar navigation chords stay inert while typing and ignore key repeat. */

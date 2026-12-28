@@ -35,7 +35,7 @@ export function writeInvites(workspaceId: string, emails: string[]) {
 /** The screens in order, each with the server step that saves its answer. A step can cover more than one screen. */
 const SCREENS = [
   ['name', 'name'], ['role', 'about'], ['uses', 'daily'], ['ai', 'memories'], ['memories', 'memories'],
-  ['import', 'connections'], ['computer', 'connections'], ['apps', 'connections'], ['tour', 'tour'], ['task', 'task'], ['plan', 'task'],
+  ['exports', 'connections'], ['import', 'connections'], ['computer', 'connections'], ['apps', 'connections'], ['tour', 'tour'], ['task', 'task'], ['plan', 'task'],
 ] as const satisfies ReadonlyArray<readonly [string, OnboardingStep]>
 export type Screen = typeof SCREENS[number][0]
 

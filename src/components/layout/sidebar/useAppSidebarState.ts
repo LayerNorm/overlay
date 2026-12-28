@@ -267,6 +267,7 @@ function useSidebarPanelChrome(args: {
   isGuestConfirmed: boolean
   cumulativeChatUnread: number
   setPendingNav: Dispatch<SetStateAction<{ href: string; fromPath: string } | null>>
+  importedChats: number
 }) {
   const {
     routeState,
@@ -297,6 +298,7 @@ function useSidebarPanelChrome(args: {
     isGuestConfirmed,
     cumulativeChatUnread,
     setPendingNav,
+    importedChats,
   } = args
 
   const contextualAction = resolveSidebarActionForPath(
@@ -358,6 +360,7 @@ function useSidebarPanelChrome(args: {
     beginSecondaryNavigation,
     solo,
     findRooms,
+    importedChats,
   })
 
   const { access: createAccess, viewer: createViewer, canCreate } = useWorkspaceCreateAccess()
@@ -469,6 +472,7 @@ function useSidebarDerivedPanels(args: {
   setMobileMenuOpen: Dispatch<SetStateAction<boolean>>
   setAccountMenuOpen: Dispatch<SetStateAction<boolean>>
   mobileMenuOpen: boolean
+  importedChats: number
 }) {
   const {
     pathname,
@@ -656,6 +660,7 @@ function useSidebarDerivedPanels(args: {
     isGuestConfirmed,
     cumulativeChatUnread,
     setPendingNav,
+    importedChats: args.importedChats,
   })
 
   const closeAccountMenus = () => {
@@ -694,7 +699,8 @@ export function useAppSidebarState({
   collaborationNotifications = EMPTY_COLLABORATION_NOTIFICATIONS,
 
   workspace,
-}: Pick<AppSidebarProps, 'collaborationNotifications' | 'workspace'>) {
+  importedChats = 0,
+}: Pick<AppSidebarProps, 'collaborationNotifications' | 'workspace' | 'importedChats'>) {
   const pathname = usePathname() ?? ''
   const router = useRouter()
   const routeSearchParams = useSearchParams()
@@ -825,6 +831,7 @@ export function useAppSidebarState({
     setMobileMenuOpen,
     setAccountMenuOpen,
     mobileMenuOpen,
+    importedChats,
   })
 
   return {

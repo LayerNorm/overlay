@@ -86,7 +86,7 @@ Update the matching doc in `internal/develop/` when its area changes:
 | Web, desktop, mobile, Chrome and admin | `surfaces.md` (including feature parity), `desktop-web-shell.md`, `mobile-push.md`, `chrome-extension.md`, `admin-console.md` |
 | UI, agent threads, agent memory and citations | `interface-design.md`, `agent-thread-ui.md`, `long-threads.md`, `thread-memory.md`, `source-citations.md` |
 | Agents, tools and outside apps | `tool-catalog.md`, `agent-to-agent.md`, `mcp-access.md`, `monid.md`, `slack-integration.md`, `unified-subscription-connections.md`, `overlay-free.md` |
-| Computers, folders and private threads | `thread-folders.md`, `local-computer.md`, `private-threads.md`, `computer-desktop-driver.md`, `agent-machine-idle.md`, `retire-overlay-cloud-agents.md` |
+| Computers, folders and private threads | `thread-folders.md`, `local-computer.md`, `private-threads.md`, `chat-import.md`, `computer-desktop-driver.md`, `agent-machine-idle.md`, `retire-overlay-cloud-agents.md` |
 | Workspaces and billing | `workspace-and-personal.md`, `workspace-handle-rollout.md`, `workspace-billing.md`, `billing-holds-and-machine-metering.md`, `paid-first-rollout.md` |
 | Docs hosting, integrations and finding past agent sessions | `docs-hosting.md`, `docs/developer/contribute/local-integrations.mdx`, `traversing-agent-conversations.md` |
 

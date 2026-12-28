@@ -1,4 +1,4 @@
-import { Hash, MessageSquare } from '@overlay/ui/icons'
+import { Archive, Hash, MessageSquare } from '@overlay/ui/icons'
 import { getLastChatForView } from '@/shared/chat/last-chat-by-view'
 import { selectConversationForView } from '@/shared/chat/chat-view-navigation'
 import type { ChatListConversation } from '@/shared/chat/chat-list-conversation'
@@ -73,6 +73,8 @@ const PERSONAL_ITEMS = [
   { id: 'personal', label: 'Recents', icon: MessageSquare },
   { id: 'personal-channels', label: 'Channels', icon: Hash },
 ]
+/** Shown once the person has imported a chat, with how many. */
+const IMPORTED_ITEM = { id: 'imported', label: 'Imported', icon: Archive }
 const WORKSPACE_CHAT_IDS = new Set(['dms', 'channels'])
 
 function scopedChatPendingId(id: string | null): string | null {
@@ -92,6 +94,7 @@ export function buildChatPanelNav({
   beginSecondaryNavigation,
   solo,
   findRooms,
+  importedChats = 0,
 }: {
 
   chatsView: string
@@ -104,6 +107,8 @@ export function buildChatPanelNav({
   beginSecondaryNavigation: (id: string) => void
   solo: boolean
   findRooms?: FindRooms
+  /** How many chats the person imported from other AI apps. */
+  importedChats?: number
 }): SecondaryPanelNav {
   const chatItems = (chatsInlineItems).map((item) => ({ ...item, badgeCount: chatUnreadBadges[item.id] }))
   const flat: SecondaryPanelNav = {
@@ -153,7 +158,10 @@ export function buildChatPanelNav({
     // Workspace AI chats, direct messages and channels have sub-rows; so do personal chats and personal channels.
     subItems: {
       workspace: [...([WORKSPACE_CHATS_ITEM]), ...workspaceChatItems],
-      personal: PERSONAL_ITEMS.map((item) => ({ ...item, badgeCount: item.id === 'personal-channels' ? chatUnreadBadges[item.id] : undefined })),
+      personal: [
+        ...PERSONAL_ITEMS.map((item) => ({ ...item, badgeCount: item.id === 'personal-channels' ? chatUnreadBadges[item.id] : undefined })),
+        ...(importedChats > 0 ? [{ ...IMPORTED_ITEM, badgeCount: importedChats }] : []),
+      ],
     },
     // Chat records the view being opened (`dms`); the scoped rows are named `workspace:dms`.
     pendingId: scopedChatPendingId(effectivePendingSecondaryNavId),

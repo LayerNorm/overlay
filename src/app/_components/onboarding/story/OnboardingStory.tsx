@@ -23,7 +23,8 @@ import { trackOnboarding } from '../onboarding-analytics'
 import { firstName as nameToUse } from '@/shared/workspaces/default-name'
 import { firstScreen, lastScreen, PLACES, readInvites, resumeScreen, screensFor, stepOf, STORY_APPS, writeInvites, type Plan, type Screen } from './story-content'
 import { StoryApps, StoryMemories, StoryPlans } from './StoryControls'
-import { StoryAgentContext, StoryComputer } from './StoryDesktop'
+import { StoryComputer } from './StoryDesktop'
+import { StoryAgentContext, StoryExports } from './StoryImports'
 import { StoryProviders, StoryRow } from './StoryProviders'
 import { saveContext } from './story-memories'
 import styles from './story.module.css'
@@ -238,6 +239,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
           await move({ action: 'advance', ...(memoryIds ? { memoryIds } : {}) })
         })} />
       </StageScreen>
+      case 'exports': return <StoryExports key="exports" workspaceId={session.workspaceId} onAnswer={goOn} />
       case 'import': return bridgeReady ? <StoryAgentContext key="import" workspaceId={session.workspaceId} onAnswer={goOn} /> : <Waiting onSkip={goOn} />
       case 'computer': return bridgeReady ? <StageScreen key="computer" title="Can I work on this computer?" subtitle="I only use what you allow, and I ask before anything important." wide>
         <StoryComputer workspaceId={session.workspaceId} onAnswer={goOn} />

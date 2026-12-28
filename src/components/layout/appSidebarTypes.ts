@@ -46,6 +46,8 @@ export interface AppSidebarProps {
   /** One Work sidebar section (`needs-you`, `mine`, `all`) and its tasks. */
   renderWorkSection?: (context: AppSidebarNavigateContext & { filter: string }) => ReactNode
   workspace?: AppSidebarWorkspaceAdapter
+  /** How many chats the person imported from other AI apps; Chats shows Imported once there is one. */
+  importedChats?: number
 }
 
 export const EMPTY_COLLABORATION_NOTIFICATIONS: NonNullable<AppSidebarProps['collaborationNotifications']> = []

@@ -245,7 +245,8 @@
   ],
   "memory.create": [
     "src/app/_components/onboarding/OnboardingConversation.tsx",
-    "src/app/_components/onboarding/story/story-memories.ts"
+    "src/app/_components/onboarding/story/story-memories.ts",
+    "src/features/chat-import/components/LearnFromChats.tsx"
   ],
   "memory.createResponse": [
     "src/features/knowledge/components/MemoriesView.tsx"
@@ -254,6 +255,9 @@
     "src/features/agents/components/AgentEditorForm.tsx",
     "src/features/agents/components/AgentSettingsPages.tsx",
     "src/features/knowledge/components/MemoriesView.tsx"
+  ],
+  "memory.suggestFromImports": [
+    "src/features/chat-import/components/LearnFromChats.tsx"
   ],
   "notes.create": [
     "src/hooks/use-notebook-repository.ts"

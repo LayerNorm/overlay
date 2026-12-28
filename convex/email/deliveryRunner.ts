@@ -219,6 +219,7 @@ function parseEvent(payloadJson: string): LifecycleEmailEvent {
     'workspace.mention',
     'workspace.dm_received',
     'billing.auto_topup_limit_reached',
+    'chats.export_reminder',
   ]
   if (!allowed.includes(String(value.name))) throw new Error('Unsupported lifecycle email event')
   return {

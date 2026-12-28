@@ -18,7 +18,7 @@ export function DesktopImportSettings() {
   const count = picked.size;
   return (
     <DesktopSection
-      title="Import from other AI tools"
+      title="Settings from other AI tools"
       description="Instructions, skills, subagents and MCP servers from Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI on this computer. Servers that run commands stay on this computer."
     >
       {!scan ? (

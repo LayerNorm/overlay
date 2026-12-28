@@ -899,10 +899,12 @@ function useChatPanelRoute({
     new URLSearchParams(searchParams?.toString() ?? ''),
   )
   const routeScope = readWorkspacePathScope(pathname) ?? legacyScope ?? rememberedScope
+  const routeView = normalizeChatViewForScope(routeScope, requestedView)
   const chatView: ChatView = sectionView ?? (
     requestedView === 'all' && !readWorkspacePathScope(pathname) && !legacyScope
       ? 'all'
-      : normalizeChatViewForScope(routeScope, requestedView)
+      // Imported has its own list (features/chat-import); beside it this one shows Recents.
+      : routeView === 'imported' ? 'personal' : routeView
   )
   const viewScope = chatViewScope(chatView) ?? 'personal'
   const scopedBaseHref = buildWorkspaceHref(workspaceId ?? null, baseHref, viewScope)

@@ -10,7 +10,10 @@ import {
   type LocalThreadResults,
 } from "./local-threads";
 
+import { localChatSchemas, type LocalChatEvents, type LocalChatResults } from "./local-chats";
+
 export * from "./local-threads";
+export * from "./local-chats";
 export { isLocalPath } from "./local-paths";
 export { localMcpEnvName, parseEnvironmentLines, splitCommandLine, type LocalMcpServer } from "./local-mcp";
 
@@ -27,6 +30,8 @@ export const capabilities = [
   "localThreads",
   "chromeLocal",
   "localSetup",
+  /** Codex and Claude Code chats on this computer can be imported, read and continued. */
+  "localChats",
   "localMcp",
   /** Private threads can call Overlay's models and provider connections through Overlay's servers. */
   "modelRelay",
@@ -139,6 +144,7 @@ export const methodSchemas = {
   /** Opens the system's folder dialog. Choosing a folder is the person's consent to let agents work in it. */
   "localComputer.chooseFolder": empty,
   ...localThreadSchemas,
+  ...localChatSchemas,
   /**
    * Names and counts of the AI tools' settings on this computer (Claude Code, Codex…); never contents or secrets.
    * With a workspace, items already imported into it are marked.
@@ -251,7 +257,7 @@ export type UpdateStatus = {
   percent?: number;
   message?: string;
 };
-export type Results = LocalThreadResults & {
+export type Results = LocalThreadResults & LocalChatResults & {
   handshake: Handshake;
   "window.openDataFolder": void;
   "window.openExternal": void;
@@ -287,7 +293,7 @@ export type Results = LocalThreadResults & {
   "updates.check": UpdateStatus;
   "updates.install": void;
 };
-export type Events = LocalThreadEvents & {
+export type Events = LocalThreadEvents & LocalChatEvents & {
   "window.focus": boolean;
   "notifications.click": string;
   /** The person opened the question card from the menu bar: show everything again, closed cards included. */

@@ -100,12 +100,14 @@ export default function AppSidebar({
   renderAgentsPanel,
   renderWorkSection,
   workspace,
+  importedChats,
 }: AppSidebarProps) {
   recordRender('AppSidebar')
   const s = useAppSidebarState({
     collaborationNotifications,
 
     workspace,
+    importedChats,
   })
   const { activityOnly, onToggleActivity } = useSidebarActivityFilter(s.routeState.panelKind)
   // Workspace mode is Teams-only: without it there is nothing to switch to.

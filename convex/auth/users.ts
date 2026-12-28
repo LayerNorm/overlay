@@ -1,4 +1,6 @@
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
+import { discardCopiesOf } from '../agents/localThreadCopies'
+import { discardImportsOf } from '../lib/importedChats'
 import { messageBytes } from '../lib/messagePages'
 import { forgetThreadSummaries } from '../lib/threadSummaries'
 import { hasLiveClosingPlan } from '../billing/lib/closingPlans'
@@ -378,10 +380,11 @@ export const setChatStartersByServer = mutation({
  */
 /** Enough to finish quickly, and few enough that a batch of the largest messages stays within Convex's limits. */
 const DELETE_MESSAGES_BATCH = 100
+const DELETE_CHATS_BATCH = 100
 const DELETE_MESSAGES_BATCH_BYTES = 4 * 1024 * 1024
 
 /**
- * Deletes the next batch of a person's messages. Call until `done`, then `deleteUserAccountByServer`, which could never
+ * Deletes the next batch of a person's messages, imported chats and synced thread copies. Call until `done`, then `deleteUserAccountByServer`, which could never
  * read them all at once. Each batch is saved on its own, so a deletion that was cut off continues where it stopped.
  */
 export const deleteUserMessagesByServer = mutation({
@@ -410,6 +413,13 @@ export const deleteUserMessagesByServer = mutation({
     let deletedRowCount = batch.length
     // Their messages are also in rooms that stay, so those rooms' summaries go too.
     for (const id of new Set(batch.map(message => message.conversationId))) deletedRowCount += await forgetThreadSummaries(ctx, id)
+    // Their text is deleted right after, by jobs of their own; nobody can read it from here on.
+    if (done) {
+      const imports = await discardImportsOf(ctx, userId, DELETE_CHATS_BATCH)
+      const copies = await discardCopiesOf(ctx, userId, DELETE_CHATS_BATCH)
+      deletedRowCount += imports + copies
+      done = imports < DELETE_CHATS_BATCH && copies < DELETE_CHATS_BATCH
+    }
     return { deletedRowCount, done }
   },
 })
@@ -602,6 +612,8 @@ export const deleteUserAccountByServer = mutation({
         .withIndex('by_userId', (q) => q.eq('userId', userId))
         .collect(),
     )
+    await deleteIndexed(() => ctx.db.query('importedChatTotals').withIndex('by_userId', q => q.eq('userId', userId)).collect())
+    await deleteIndexed(() => ctx.db.query('chatExportRequests').withIndex('by_userId', q => q.eq('userId', userId)).collect())
     await deleteIndexed(() =>
       ctx.db
         .query('knowledgeChunks')

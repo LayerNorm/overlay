@@ -276,6 +276,7 @@ export function resolveSecondaryPanelNav({
   beginSecondaryNavigation,
   solo,
   findRooms,
+  importedChats,
 }: {
   panelKind: SidebarRouteState['panelKind']
 
@@ -296,6 +297,7 @@ export function resolveSecondaryPanelNav({
   solo: boolean
   /** The live DM/channel list, for opening the most relevant room when a subview is chosen. */
   findRooms?: FindRooms
+  importedChats?: number
 }): SecondaryPanelNav | undefined {
   if (panelKind === 'chat') {
     const chatUnreadBadges: Record<(typeof chatsInlineItems)[number]['id'] | 'personal-channels', number> = {
@@ -316,6 +318,7 @@ export function resolveSecondaryPanelNav({
       beginSecondaryNavigation,
       solo,
       findRooms,
+      importedChats,
     })
   }
   if (panelKind === 'files' || panelKind === 'notes') {

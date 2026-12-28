@@ -6,14 +6,10 @@ export function chromeSettingsSections(inSidePanel: boolean): Array<{ id: string
   return inSidePanel ? [{ id: 'browser', label: 'Browser', icon: 'chrome', order: 100 }] : []
 }
 
-/**
- * Settings sections only the desktop app has: Desktop, and Import (the same scan as desktop setup's "Bring your
- * setup" step) when the app can scan this computer.
- */
+/** Desktop, only in the desktop app, and Import everywhere: export files on any surface, this computer's chats in the app. */
 export function desktopSettingsSections(capabilities: readonly Capability[] | undefined): Array<{ id: string; label: string; icon: OverlayIconName; order: number }> {
-  if (!capabilities) return []
   return [
-    { id: 'desktop', label: 'Desktop', icon: 'laptop', order: 100 },
-    ...(capabilities.includes('localSetup') ? [{ id: 'import', label: 'Import', icon: 'import' as const, order: 101 }] : []),
+    ...(capabilities ? [{ id: 'desktop', label: 'Desktop', icon: 'laptop' as const, order: 100 }] : []),
+    { id: 'import', label: 'Import', icon: 'import', order: 101 },
   ]
 }

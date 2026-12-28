@@ -51,7 +51,8 @@ import {
 import { cancelPendingNativeAuth } from './security/native-auth-service'
 import { safeStorageService } from './security/safe-storage-service'
 import { localSetupService } from './local-setup-service'
-import { privateThreadsService, rememberChosenFolder } from './private-threads-service'
+import { localChatsService } from './local-chats-service'
+import { folderAllowed, privateThreadsService, rememberChosenFolder } from './private-threads-service'
 import { openLocalFile } from './local-file-open'
 import { configureDiagnostics } from './sentry'
 import { settingsService } from './settings-service'
@@ -218,6 +219,21 @@ export function initializeUpdates(): void {
   setTimeout(check, 3000)
   setInterval(check, 10 * 60 * 1000).unref()
 }
+async function chooseFolder(why?: string): Promise<{ path: string } | null> {
+  const { dialog } = await import('electron')
+  const options: Electron.OpenDialogOptions = {
+    title: 'Choose a folder',
+    message: why ?? 'Agents can read and change files in this folder. Nothing is uploaded.',
+    buttonLabel: 'Use this folder',
+    defaultPath: localComputerHome(),
+    properties: ['openDirectory', 'createDirectory']
+  }
+  const parent = getMainWindow()
+  const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+  const path = result.canceled ? undefined : result.filePaths[0]
+  if (path) rememberChosenFolder(path)
+  return path ? { path } : null
+}
 const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Results[M] } = {
   handshake: () => ({
     bridgeVersion: BRIDGE_VERSION,
@@ -236,6 +252,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'threadUndo' || privateThreadsService.supportsUndo()) &&
         (capability !== 'threadComposer' || privateThreadsService.supportsComposer()) &&
         (capability !== 'threadMoves' || privateThreadsService.supportsMoves()) &&
+        // Continuing one needs a thread that can start from earlier words.
+        (capability !== 'localChats' || privateThreadsService.supportsMoves()) &&
         (capability !== 'threadTurnActions' || privateThreadsService.supportsTurnActions())
     )
   }),
@@ -332,22 +350,7 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
     await requestLocalComputerPermission(localComputerSystem(), permission)
     return localComputerStatus()
   },
-  'localComputer.chooseFolder': async () => {
-    await authenticated()
-    const { dialog } = await import('electron')
-    const options: Electron.OpenDialogOptions = {
-      title: 'Choose a folder',
-      message: 'Agents can read and change files in this folder. Nothing is uploaded.',
-      buttonLabel: 'Use this folder',
-      defaultPath: localComputerHome(),
-      properties: ['openDirectory', 'createDirectory']
-    }
-    const parent = getMainWindow()
-    const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
-    const path = result.canceled ? undefined : result.filePaths[0]
-    if (path) rememberChosenFolder(path)
-    return path ? { path } : null
-  },
+  'localComputer.chooseFolder': async () => { await authenticated(); return chooseFolder() },
   'localComputer.setKeepAvailable': async ({ enabled }) => {
     await authenticated()
     localComputerPreference().keepAvailable = enabled
@@ -379,6 +382,34 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localSetup.scan': async (input) => { await authenticated(); return localSetupService.scan(input) },
   'localSetup.import': async (input) => { await authenticated(); return localSetupService.import(input) },
   'localSetup.useShellKey': async (input) => { await authenticated(); return localSetupService.useShellKey(input) },
+  'localChats.scan': async (input) => { await authenticated(); return localChatsService.scan(input) },
+  'localChats.import': async (input) => { await authenticated(); return localChatsService.import(input) },
+  'localChats.list': async (input) => { await authenticated(); return localChatsService.list(input) },
+  'localChats.get': async (input) => { await authenticated(); return localChatsService.get(input) },
+  'localChats.keep': async (input) => { await authenticated(); return localChatsService.keep(input) },
+  'localChats.search': async (input) => { await authenticated(); return localChatsService.search(input) },
+  'localChats.remove': async (input) => {
+    await authenticated()
+    await localChatsService.remove(input, () => privateThreadsService.continuedFrom(input.owner))
+  },
+  'localChats.useFolder': async (input) => {
+    await authenticated()
+    const folder = await localChatsService.folder(input)
+    if (folder && folderAllowed(folder)) return { path: folder }
+    const { dialog } = await import('electron')
+    const parent = getMainWindow()
+    if (folder) {
+      const options: Electron.MessageBoxOptions = {
+        type: 'question', message: `Let Overlay work in “${folder}”?`,
+        detail: 'This chat was about that folder. Agents can read and change files in it. Nothing is uploaded.',
+        buttons: ['Allow', 'Choose another folder', 'Cancel'], defaultId: 0, cancelId: 2
+      }
+      const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options)
+      if (response === 2) return null
+      if (response === 0) { rememberChosenFolder(folder); return { path: folder } }
+    }
+    return chooseFolder(folder ? undefined : 'The folder this chat was about is no longer on this computer. Choose another one.')
+  },
   'localMcp.list': async () => { await authenticated(); return privateThreadsService.mcpList() },
   'localMcp.add': async (input) => {
     await authenticated()

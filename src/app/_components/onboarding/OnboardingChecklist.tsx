@@ -8,6 +8,8 @@ import { Button, Popover, PopoverContent, PopoverTrigger } from '@overlay/ui/pri
 import { useByokModels } from '@/components/providers/useByokModels'
 import { isApiKeySubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
 import { isOverlayDesktopUserAgent } from '@/shared/auth/desktop-home'
+import { useLocalImports } from '@/features/chat-import/hooks/useImports'
+import { IMPORTED_CHAT_SOURCE_NAMES, type ExportFileSource } from '@overlay/desktop-bridge/imported-chats'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import type { FunctionReturnType } from 'convex/server'
 import { api } from '../../../../convex/_generated/api'
@@ -23,7 +25,7 @@ function ProgressRing({ value }: { value: number }) {
   </svg>
 }
 
-/** "Get started n/7" above the mode switch, shown once setup is finished or skipped, until done or dismissed. */
+/** "Get started n/8" above the mode switch, shown once setup is finished or skipped, until done or dismissed. */
 export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate }: {
   workspaceId: string | null
   expanded: boolean
@@ -41,7 +43,7 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
     return () => { window.removeEventListener('overlay:onboarding-checklist', sync); window.removeEventListener('storage', sync) }
   }, [workspaceId])
   const shown = Boolean(state && checklistVisible(state))
-  const seen = useChecklistProgress(workspaceId, shown)
+  const { seen, waitingFor } = useChecklistProgress(workspaceId, shown)
   const done = useMemo(() => state ? checklistDone(state, seen) : new Set<ChecklistItemId>(), [seen, state])
   const visible = Boolean(state && checklistVisible(state, done))
   const update = useCallback((change: (current: ChecklistState) => ChecklistState) => {
@@ -92,7 +94,9 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
                 <span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${done.has(item.id) ? 'border-transparent bg-(--foreground) text-(--background)' : 'border-(--border)'}`}>
                   {done.has(item.id) ? <Check size={10} strokeWidth={3} /> : null}
                 </span>
-                <span className={done.has(item.id) ? 'text-muted-foreground line-through' : ''}>{item.label}</span>
+                {item.id === 'chats' && waitingFor && !done.has(item.id) ? (
+                  <span>Add your {IMPORTED_CHAT_SOURCE_NAMES[waitingFor]} chats<span className="block text-xs text-muted-foreground">Check your email for the export</span></span>
+                ) : <span className={done.has(item.id) ? 'text-muted-foreground line-through' : ''}>{item.label}</span>}
               </Button>
             </li>)}
           </ul>
@@ -112,7 +116,7 @@ export function OnboardingChecklist({ workspaceId, expanded, buildHref, navigate
  * an active AI subscription, a connected app, Slack installed, and the desktop app in use. Read only while the
  * checklist shows; connected apps are read again when the window regains focus (they connect in another tab).
  */
-function useChecklistProgress(workspaceId: string | null, enabled: boolean): ChecklistItemId[] {
+function useChecklistProgress(workspaceId: string | null, enabled: boolean): { seen: ChecklistItemId[]; waitingFor: ExportFileSource | null } {
   const { isAuthenticated, isLoading } = useConvexAuth()
   // Errors come back as values rather than thrown, so a failed read leaves a step unchecked instead of breaking the shell.
   const queries = useMemo(() => {
@@ -140,17 +144,19 @@ function useChecklistProgress(workspaceId: string | null, enabled: boolean): Che
     return () => { live = false; window.removeEventListener('focus', load) }
   }, [enabled])
   const desktop = typeof navigator !== 'undefined' && isOverlayDesktopUserAgent(navigator.userAgent)
+  const onComputer = Boolean(useLocalImports(enabled ? workspaceId : null)?.length)
   return useMemo(() => {
     const seen: ChecklistItemId[] = []
     if (progress?.firstTask) seen.push('first-task')
     if (progress?.invite) seen.push('invite')
     if (progress?.memories) seen.push('memories')
+    if (progress?.chats || onComputer) seen.push('chats')
     if (subscribed) seen.push('subscription')
     if (tools) seen.push('tools')
     if (slack?.installation) seen.push('slack')
     if (desktop) seen.push('desktop')
-    return seen
-  }, [desktop, progress, slack, subscribed, tools])
+    return { seen, waitingFor: progress?.waitingFor ?? null }
+  }, [desktop, onComputer, progress, slack, subscribed, tools])
 }
 
 function valueOf<T>(result: unknown): T | undefined {

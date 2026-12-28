@@ -16,6 +16,9 @@ import { chromium, expect, test, type Browser, type Page } from '@playwright/tes
  * computer trusts (the smoke scripts make one on CI).
  */
 const windows = process.platform === 'win32'
+const CODEX_CHAT = '0199aaaa-0000-7000-8000-000000000001'
+/** What the model was sent, as text. */
+const relayed: string[] = []
 const owner = { userId: 'user-1', workspaceId: 'ws-1' }
 const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
 type RelayOptions = { prompt: { role: string }[]; tools?: { name: string }[] }
@@ -74,6 +77,13 @@ test.beforeAll(async () => {
   mkdirSync(join(home, '.cursor'), { recursive: true })
   const newline = windows ? '\r\n' : '\n'
   writeFileSync(join(home, '.claude', 'skills', 'notes', 'SKILL.md'), ['---', 'name: Release notes', 'description: Writes release notes', '---', 'Write one line per change.'].join(newline))
+  const chats = join(home, '.codex', 'sessions', '2026', '12', '10')
+  mkdirSync(chats, { recursive: true })
+  const said = (role: string, text: string) => ({ timestamp: '2026-12-10T10:00:00.000Z', type: 'response_item', payload: { type: 'message', role, content: [{ type: role === 'user' ? 'input_text' : 'output_text', text }] } })
+  writeFileSync(join(chats, `rollout-2026-12-10T10-00-00-${CODEX_CHAT}.jsonl`), [
+    { timestamp: '2026-12-10T10:00:00.000Z', type: 'session_meta', payload: { id: CODEX_CHAT, timestamp: '2026-12-10T10:00:00.000Z', cwd: folder, source: 'cli' } },
+    said('user', 'Name the release'), said('assistant', 'Call it Bluebird.')
+  ].map((line) => JSON.stringify(line)).join(newline))
   const mcpFile = join(base, 'mcp server.cjs')
   writeFileSync(mcpFile, MCP_SERVER)
   writeFileSync(join(home, '.cursor', 'mcp.json'), `${windows ? '\uFEFF' : ''}${JSON.stringify({ mcpServers: { fixture: { command: 'node', args: [mcpFile], env: { FIXTURE_VALUE: 'imported value' } } } })}`)
@@ -97,6 +107,7 @@ test.beforeAll(async () => {
         return json(200, { token: 'ovmcu_m_fixture', expiresAt: Date.now() + 600_000, model: { id: 'fixture-model', contextWindow: 200_000 } })
       }
       if (url === '/api/private-threads/model') {
+        relayed.push(text)
         if (body.mode === 'generate') return json(200, { content: [{ type: 'text', text: 'Fixture thread' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] })
         response.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
         return response.end(modelParts(body.options as RelayOptions).map((part) => `${JSON.stringify(part)}\n`).join(''))
@@ -157,7 +168,7 @@ test.afterEach(() => {
 test('the app offers threads, local MCP servers, import and updates on this computer', async () => {
   const { capabilities, platform } = await page.evaluate(() => window.overlayDesktop.handshake())
   expect(platform).toBe(process.platform)
-  for (const capability of ['agentHost', 'localComputer', 'localFiles', 'localThreads', 'localSetup', 'localMcp', 'updates'] as const) {
+  for (const capability of ['agentHost', 'localComputer', 'localFiles', 'localThreads', 'localSetup', 'localChats', 'localMcp', 'updates'] as const) {
     expect(capabilities).toContain(capability)
   }
 })
@@ -207,4 +218,36 @@ test('a thread runs a command in its folder and calls the local MCP server', asy
   expect(readFileSync(join(folder, 'made here.txt'), 'utf8').trim()).toBe(windows ? 'from powershell' : 'from the shell')
   const { threads } = await page.evaluate((input) => window.overlayDesktop.call('localThreads.list', input), { owner })
   expect(threads.map((listed) => listed.id)).toEqual(['thread-1'])
+})
+
+test('a Codex chat is imported without sending it anywhere, and a thread that continues it knows what was said', async () => {
+  const id = `codex:${CODEX_CHAT}`
+  const sent = relayed.length + posted.length
+  const { chats } = await page.evaluate((input) => window.overlayDesktop.call('localChats.scan', input), { owner })
+  expect(chats).toMatchObject([{ id, title: 'Name the release', imported: false }])
+  expect(await page.evaluate((input) => window.overlayDesktop.call('localChats.import', input), { owner, ids: [id] })).toEqual({ imported: 1, failed: 0 })
+  expect((await page.evaluate((input) => window.overlayDesktop.call('localChats.search', input), { owner, words: 'bluebird' })).ids).toEqual([id])
+  expect(relayed.length + posted.length).toBe(sent)
+
+  const thread = { owner, threadId: 'thread-2' }
+  await page.evaluate((input) => window.overlayDesktop.call('localThreads.create', input), { ...thread, agentId: 'agent-1', folder: null, continues: `local-import:${id}` })
+  const state = await page.evaluate(async (input) => {
+    let finish: (value: string) => void
+    const ended = new Promise<string>((resolve) => { finish = resolve })
+    const off = window.overlayDesktop.on('localThreads.turn', (event) => { if (event.threadId === 'thread-2' && event.state !== 'running') finish(event.error ?? 'done') })
+    await window.overlayDesktop.call('localThreads.send', input)
+    const last = await ended
+    off()
+    return last
+  }, {
+    ...thread, turnId: 'turn-2', approvalMode: 'auto' as const, model: { provider: 'overlay' as const, modelId: 'fixture-model' },
+    agent: { name: 'Atlas' }, input: { message: { id: 'message-2', text: 'What was the name?' } }
+  })
+  expect(state).toBe('done')
+  expect(relayed.some((text) => text.includes('Call it Bluebird.'))).toBe(true)
+
+  // The thread still needs the chat, so removing it only takes it off the list.
+  await page.evaluate((input) => window.overlayDesktop.call('localChats.remove', input), { owner, ids: [id] })
+  expect((await page.evaluate((input) => window.overlayDesktop.call('localChats.list', input), { owner })).chats).toEqual([])
+  expect((await page.evaluate((input) => window.overlayDesktop.call('localChats.get', input), { owner, id }))?.messages).toHaveLength(2)
 })

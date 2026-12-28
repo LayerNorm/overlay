@@ -208,11 +208,13 @@ export const auditByServer = query({
 export const getBackfillSnapshotInternal = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const [files, subscriptions] = await Promise.all([
+    const [files, subscriptions, importedChats] = await Promise.all([
       ctx.db.query('files').collect(),
       ctx.db.query('subscriptions').collect(),
+      ctx.db.query('importedChatTotals').collect(),
     ])
     return {
+      importedChats: importedChats.map((total) => ({ userId: total.userId, sizeBytes: total.sizeBytes })),
       files: files.map((file) => ({
         _id: file._id,
         _creationTime: file._creationTime,
@@ -362,6 +364,10 @@ export const backfillStorageUsageByServer = action({
       if (file.type === 'file') {
         userStorageTotals.set(file.userId, (userStorageTotals.get(file.userId) ?? 0) + sizeBytes)
       }
+    }
+
+    for (const { userId, sizeBytes } of snapshot.importedChats) {
+      userStorageTotals.set(userId, (userStorageTotals.get(userId) ?? 0) + sizeBytes)
     }
 
     const allUsers = new Set<string>([

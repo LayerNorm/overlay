@@ -507,6 +507,8 @@ export const AUTHORIZATION_ROUTE_POLICIES: readonly AuthorizationRoutePolicyRule
       DELETE: capability('memory.use'),
     },
   },
+  // Reads the caller's own imported chats with their agent's model.
+  { path: '/api/v1/memory/suggestions', methods: { POST: capability('memory.use', 'models.use') } },
   { path: '/api/v1/knowledge/search', methods: { POST: capability('files.read') } },
   {
     path: '/api/v1/automations',

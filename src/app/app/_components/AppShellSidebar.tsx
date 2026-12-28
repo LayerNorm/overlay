@@ -7,6 +7,8 @@ import { ChatInlinePanel, sectionChatView } from '@/features/chat/components/Cha
 import {
   ActivityInlinePanel,
 } from '@/features/chat/components/ChatSubviewInlinePanels'
+import { useImportedCount } from '@/features/chat-import/hooks/useImports'
+import { ImportedSidebarSection } from '@/features/chat-import/components/ImportedSidebarSection'
 import { AutomationsInlinePanel } from '@/features/automations/components/AutomationsInlinePanel'
 import { useEffect } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -34,6 +36,7 @@ export function AppShellSidebar() {
   }, [legacyArchived, router])
   const { activeWorkspaceId } = useWorkspace()
   const buildWorkspaceHref = useWorkspaceHref()
+  const importedChats = useImportedCount(activeWorkspaceId) ?? 0
   const { notifications: collaborationNotifications } = useCollaborationRealtime()
   const savedScope = useSavedPanelScope()
   const currentScope = usePanelScope()
@@ -52,6 +55,7 @@ export function AppShellSidebar() {
     <AppSidebar
       key={activeWorkspaceId ?? 'no-workspace'}
       collaborationNotifications={collaborationNotifications}
+      importedChats={importedChats}
       workspace={{
         activeWorkspaceId,
         buildHref: buildWorkspaceHref,
@@ -71,6 +75,7 @@ export function AppShellSidebar() {
       renderChatPanel={({ onNavigate, view, section, activityOnly }) => (
         // Activity is its own route with its own list; only the conversation subviews render the chat list.
         view === 'activity' ? <ActivityInlinePanel onNavigate={onNavigate} />
+        : view === 'imported' ? (activeWorkspaceId && !activityOnly ? <ImportedSidebarSection workspaceId={activeWorkspaceId} onNavigate={onNavigate} /> : null)
         : (
           <ChatInlinePanel
             searchQuery=""
