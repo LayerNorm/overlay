@@ -103,6 +103,14 @@ There is one Stripe price ($1 × quantity). The tier is the subscription's `over
 
 Plans change in Overlay, not the Stripe portal: **Change plan** (`billing/plan`) updates the subscription's quantity and metadata, so the tier and amount can't drift. It uses `proration_behavior: always_invoice`: an upgrade is charged at once (that invoice has proration lines, so it never funds a period) and a downgrade becomes customer balance. Nothing stays pending, so the next renewal is a single plan line, and `paidInvoiceFunding` counts balance Stripe applied to it as paid. A subscription from before workspace billing has no `billingAccountId` in its metadata; Change plan adds it. The portal only cancels and updates the card; `scripts/db/stripe-variable-pricing-setup.ts` turns off its quantity changes.
 
+### Coupons and gifted plans
+
+Checkout accepts Stripe promotion codes, and there is no admin screen: create the coupon and its code in the Stripe dashboard. `paidInvoiceFunding` counts what the coupon took off as covered, so the plan starts with its full monthly credit and renews at the normal price unless it is canceled. A code that covers the whole month still asks for a card.
+
+- **Use a fixed amount off, not a percentage.** The credit follows the plan amount, so a 100% code on a $500 plan gives away $500 of usage. To gift a month, use $8 off (Personal) or $50 off (Teams), in USD, for one use.
+- **Set the duration to once** and limit redemptions. A repeating coupon gives the credit away again at each renewal.
+- **Changing the plan during a gifted month charges for the new amount** for the rest of the month. It never turns the gift into customer balance.
+
 ## Plans bought on iPhone (Apple In-App Purchase)
 
 App Review requires plans that unlock the iPhone app to be sold there with In-App Purchase (guideline 3.1.1), so the iPhone app sells fixed plans in the App Store subscription group "Overlay Workspace": `com.layernorm.overlay_mobile.personal.monthly` funds $8 of Personal credit and `…teams.monthly` funds $50 of Teams credit (`src/shared/billing/apple-plans.ts`). Apple sets the price people pay; it is higher than the web price to cover Apple's commission, and the credit is the same.

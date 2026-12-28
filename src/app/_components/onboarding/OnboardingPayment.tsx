@@ -62,7 +62,7 @@ function BillingActions({ workspaceId, ready, pending, needsRecovery, canManage,
   onRefresh(): void
   onEdit(): void
 }) {
-  return <div className="flex flex-wrap items-center gap-2">
+  return <div data-actions className="flex flex-wrap items-center gap-2">
     {ready ? <Button variant="primary" size="sm" disabled={locked} onClick={onStart}><Play size={13} />Start task</Button>
       : pending ? <Button variant="primary" size="sm" disabled={locked} onClick={onRefresh}>Check payment</Button>
         : needsRecovery ? canManage ? <Button variant="primary" size="sm" disabled={locked} onClick={() => window.location.assign(`/app/w/${encodeURIComponent(workspaceId)}/settings?section=workspace&workspace_tab=billing`)}>Open billing</Button> : null
@@ -106,7 +106,7 @@ function MemberBillingControls({ summary, ready, workspaceName, billingContactNa
   const memberRequest = !summary.canManage && summary.executionAccess?.state === 'subscription_required'
   const contact = billingContactName || 'An admin'
   return <>
-    <div className="flex flex-wrap items-center gap-2">
+    <div data-actions className="flex flex-wrap items-center gap-2">
       {memberRequest ? <Button variant="primary" size="sm" disabled={locked || requested} onClick={onRequest}>{requested ? 'Request sent' : billingContactName ? `Ask ${billingContactName} to subscribe` : 'Ask an admin to subscribe'}</Button> : null}
       {children}
       {!ready && !summary.canManage && onFinishSetup ? <Button variant="secondary" size="sm" disabled={locked} onClick={onFinishSetup}>Finish setup</Button> : null}

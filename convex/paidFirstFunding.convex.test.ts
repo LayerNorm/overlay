@@ -116,6 +116,23 @@ test('unpaid and foreign-product invoices never grant funding', async () => {
   expect((await snapshot(t)).balance).toBeNull()
 })
 
+test('a Stripe coupon gives the whole plan credit for its month, and the next month needs payment again', async () => {
+  const t = await fixture()
+  await t.mutation(processEvent, { event: lifecycle('evt-created') })
+  const gift = paid('evt-gift')
+  Object.assign(gift.data.object, { amount_paid: 0, total: 0, amount_due: 0, billing_reason: 'subscription_create', total_discount_amounts: [{ amount: 800, discount: 'di_gift' }] })
+  await t.mutation(processEvent, { event: gift })
+  const funded = await snapshot(t)
+  expect(funded.subscription).toMatchObject({ status: 'active', paidPeriodStart: start * 1000, paidPeriodEnd: (start + month) * 1000 })
+  expect(funded.balance?.includedMicros).toBe(8_000_000)
+  const unpaid = paid('evt-renewal-unpaid', start + month)
+  Object.assign(unpaid.data.object, { amount_paid: 0, total: 800, amount_due: 800, total_discount_amounts: [] })
+  await t.mutation(processEvent, { event: unpaid })
+  expect((await snapshot(t)).subscription?.paidPeriodEnd).toBe((start + month) * 1000)
+  await t.mutation(processEvent, { event: paid('evt-renewal-paid', start + month) })
+  expect((await snapshot(t)).subscription?.paidPeriodStart).toBe((start + month) * 1000)
+})
+
 test('payment evidence must match the current subscription amount', async () => {
   const t = await fixture()
   await t.mutation(processEvent, { event: lifecycle('evt-created') })

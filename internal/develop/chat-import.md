@@ -32,7 +32,7 @@ reasoning, sub-agent sessions and the contents of attached files. Unknown record
 ## Where it shows
 
 - **Onboarding:** `StoryImports.tsx`. Exports take hours or days, so setup only opens each app's export page. In the
-  desktop app the next screen offers coding chats from the last 30 days beside the other tools' settings.
+  desktop app the next step offers coding chats from the last 30 days beside the other tools' settings.
 - **Checklist and one email:** opening an export page records a `chatExportRequests` row. The checklist names the app
   while it waits, and one reminder email is sent per person, ever. Overlay can't see when an export is ready, so the
   reminder is timed.

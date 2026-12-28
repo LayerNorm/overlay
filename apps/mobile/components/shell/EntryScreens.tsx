@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import { Image } from 'expo-image'
 import Svg, { Path } from 'react-native-svg'
@@ -62,15 +63,18 @@ export function BootScreen({ theme, animate = true }: { theme: Theme; animate?: 
   )
 }
 
-/** Floating around the welcome words, each looking about. */
+/** Two rows with the name between them (positions in fractions of the space above the words). */
 const TEAM = [
-  { shape: 'circle', color: '#14b8a6', size: 74, x: 0.06, y: 0.12 },
-  { shape: 'droplet', color: '#ea580c', size: 58, x: 0.74, y: 0.1 },
-  { shape: 'cloud', color: '#7c3aed', size: 64, x: 0.75, y: 0.34 },
-  { shape: 'hexagon', color: '#db2777', size: 70, x: 0.08, y: 0.36 },
-  { shape: 'squircle', color: '#f59e0b', size: 50, x: 0.45, y: 0.14 },
-  { shape: 'blob', color: '#2563eb', size: 48, x: 0.46, y: 0.38 },
+  { shape: 'circle', color: '#14b8a6', size: 74, x: 0.06, y: 0.21 },
+  { shape: 'droplet', color: '#ea580c', size: 58, x: 0.74, y: 0.18 },
+  { shape: 'cloud', color: '#7c3aed', size: 64, x: 0.75, y: 0.74 },
+  { shape: 'hexagon', color: '#db2777', size: 70, x: 0.08, y: 0.76 },
+  { shape: 'squircle', color: '#f59e0b', size: 50, x: 0.45, y: 0.22 },
+  { shape: 'blob', color: '#2563eb', size: 48, x: 0.46, y: 0.8 },
 ] as const
+
+/** The wordmark is this many times wider than its size. */
+const WORDMARK_ASPECT = 3.961
 
 /** The first screen: what Overlay is in two lines, and three plain ways in. */
 export function SignInScreen({ theme, busy, error, onSignIn }: {
@@ -79,16 +83,32 @@ export function SignInScreen({ theme, busy, error, onSignIn }: {
   error?: string | null
   onSignIn: (provider: 'AppleOAuth' | 'GoogleOAuth' | 'authkit') => void
 }) {
+  const { width } = useWindowDimensions()
+  const [teamHeight, setTeamHeight] = useState(0)
+  // A small iPhone, or an error under the words, leaves less room: the agents shrink so they never touch the name.
+  const fit = Math.min(1, teamHeight / 400)
+  const team = TEAM.map((spot) => ({ ...spot, size: spot.size * fit }))
   const mark = (icon: React.ReactNode, label: string, provider: 'AppleOAuth' | 'GoogleOAuth' | 'authkit', variant: 'primary' | 'secondary' | 'plain') => (
     <PillButton label={label} icon={icon} variant={variant} disabled={busy} onPress={() => onSignIn(provider)} />
   )
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <CreatureField spots={TEAM} />
-      <View style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingBottom: 56 }}>
-        <View accessible accessibilityRole="image" accessibilityLabel="Overlay" style={{ marginBottom: 14 }}>
-          <BrandWordmark color={theme.foreground} size={30} />
-        </View>
+      <View style={{ flex: 1 }} onLayout={(event) => setTeamHeight(event.nativeEvent.layout.height)}>
+        {teamHeight > 0 ? (
+          <>
+            <CreatureField spots={team} height={teamHeight} />
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Overlay"
+              style={{ position: 'absolute', left: 0, right: 0, top: teamHeight * 0.35, bottom: teamHeight * 0.25, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <BrandWordmark color={theme.foreground} size={Math.min(width * 0.76, 440, teamHeight) / WORDMARK_ASPECT} />
+            </View>
+          </>
+        ) : null}
+      </View>
+      <View style={{ alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingBottom: 56 }}>
         <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 34, lineHeight: 39, fontFamily: 'GeistSemibold', letterSpacing: -1.2, textAlign: 'center' }}>
           {'Meet the team\nthat never clocks out'}
         </T>

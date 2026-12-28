@@ -42,18 +42,19 @@
   .needs-you-dock:has(> .needs-you-count) { bottom: 144px; }
 }
 
-/* A desktop update waiting for a restart sits above the message box, and clear of whatever waits in the corner. */
+/* A desktop update waiting for a restart takes the bottom-right corner. What waits on the person comes first: its count
+   moves above the update, and the update waits while its card is open. */
 .desktop-update {
   position: fixed;
-  right: 20px;
-  bottom: 144px;
+  right: 12px;
+  bottom: 12px;
   z-index: 50;
-  width: min(328px, calc(100vw - 40px));
+  width: min(328px, calc(100vw - 24px));
   padding: 16px;
   border-radius: 20px;
 }
-body:has(.needs-you-count) .desktop-update { bottom: 188px; }
-body:has(.needs-you-dock[data-open='true']) .desktop-update { right: min(404px, calc(100vw - 348px)); }
+body:has(.desktop-update) .needs-you-dock:has(> .needs-you-count) { bottom: 144px; }
+body:has(.needs-you-dock[data-open='true']) .desktop-update { display: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .needs-you-pop {
@@ -77,10 +78,17 @@ body:has(.needs-you-dock[data-open='true']) .desktop-update { right: min(404px, 
 /* An open card takes the corner, so the message box gives up as much of its right edge as the card would cover.
    In a narrower window the card starts folded and lies over the page when opened (NeedsYouHost). */
 @media (min-width: 1180px) {
-  .composer-dock { transition: padding-right var(--motion-move) var(--motion-ease); }
-
   body:has(.needs-you-dock[data-open='true']) [data-slot='app-screen-shell']:not(:has([data-slot='app-screen-right-panel'][aria-hidden='false'])) .composer-dock {
     padding-right: max(0px, calc(392px - max(0px, (100% - 56rem) / 2)));
+  }
+}
+
+/* A waiting update is smaller, so the message box can move aside for it in narrower windows too. */
+@media (min-width: 1024px) {
+  .composer-dock { transition: padding-right var(--motion-move) var(--motion-ease); }
+
+  body:has(.desktop-update):not(:has(.needs-you-dock[data-open='true'])) [data-slot='app-screen-shell']:not(:has([data-slot='app-screen-right-panel'][aria-hidden='false'])) .composer-dock {
+    padding-right: max(0px, calc(340px - max(0px, (100% - 56rem) / 2)));
   }
 }
 
@@ -89,8 +97,10 @@ body:has(.needs-you-dock[data-open='true']) .desktop-update { right: min(404px, 
   body:has(.needs-you-dock[data-open='true']) [data-slot='app-screen-right-panel'] .settings-page { padding-bottom: 132px; }
 }
 
-/* Notices stack above the waiting pill, or an open card, instead of over it. */
+/* Notices stack above the waiting pill, a waiting update or an open card, instead of over it. */
 body:has(.needs-you-dock) [data-sonner-toaster][data-y-position='bottom'] { bottom: 64px !important; }
+body:has(.desktop-update) [data-sonner-toaster][data-y-position='bottom'] { bottom: 144px !important; }
+body:has(.desktop-update):has(.needs-you-count) [data-sonner-toaster][data-y-position='bottom'] { bottom: 188px !important; }
 body:has(.needs-you-dock[data-open='true']) [data-sonner-toaster][data-y-position='bottom'] { bottom: 150px !important; }
 
 /* In a narrow window a panel covers the page, so the pill waits until it closes. */

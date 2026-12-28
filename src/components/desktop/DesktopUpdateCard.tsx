@@ -6,8 +6,8 @@ import { Button } from '@overlay/ui/primitives'
 import { OverlayMark } from '@/components/brand/OverlayMark'
 
 /**
- * A downloaded desktop update, waiting for a restart. It sits above the message box in the bottom-right corner: the top of
- * the window is its drag strip, which takes the clicks meant for anything under it.
+ * A downloaded desktop update, waiting for a restart. It sits in the bottom-right corner, and the message box makes room
+ * for it (needs-you.css). The top of the window is its drag strip, which takes the clicks meant for anything under it.
  */
 export function DesktopUpdateCard({ onRestart, onLater }: { onRestart(): Promise<unknown>; onLater(): void }) {
   const [restarting, setRestarting] = useState(false)

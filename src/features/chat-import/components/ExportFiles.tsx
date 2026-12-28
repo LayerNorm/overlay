@@ -27,7 +27,7 @@ export function ImportRow({ icon, title, detail, alert = false, end, children }:
   return (
     <div>
       <div className="flex min-h-[58px] items-center gap-3 px-3.5 py-2.5 text-left">
-        <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-(--surface-subtle) text-(--muted)">{icon}</span>
+        <span data-row-icon className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-(--surface-subtle) text-(--muted)">{icon}</span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-(--foreground)">{title}</p>
           <div role={alert ? 'alert' : undefined} className={cn('text-[12.5px] leading-[17px] text-(--muted)', alert && 'text-destructive')}>{detail}</div>

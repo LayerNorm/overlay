@@ -55,11 +55,23 @@ test('a configured historical fixed-price subscription can prove its existing pa
   assert.equal(paidInvoiceFunding(legacy, { ...expected, unitAmountCents: -2000 }), null)
 })
 
-test('a renewal paid partly from customer balance (credit from a downgrade) funds the period; a discount does not', () => {
+test('a renewal paid partly from customer balance (credit from a downgrade) funds the period', () => {
   const covered = { ...invoice(), amount_paid: 300, total: 800, amount_due: 300 }
   assert.equal(paidInvoiceFunding(covered, expected)?.amountCents, 800)
   const fullyCovered = { ...invoice(), amount_paid: 0, total: 800, amount_due: 0 }
   assert.equal(paidInvoiceFunding(fullyCovered, expected)?.amountCents, 800)
-  const discounted = { ...invoice(), amount_paid: 400, total: 400, amount_due: 400 }
-  assert.equal(paidInvoiceFunding(discounted, expected), null)
+})
+
+test('a Stripe coupon funds the full plan, but only for what it took off', () => {
+  const free = { ...invoice(), amount_paid: 0, total: 0, amount_due: 0, total_discount_amounts: [{ amount: 800 }] }
+  assert.equal(paidInvoiceFunding(free, expected)?.amountCents, 800)
+  const half = { ...invoice(), amount_paid: 400, total: 400, amount_due: 400, total_discount_amounts: [{ amount: 400 }] }
+  assert.equal(paidInvoiceFunding(half, expected)?.amountCents, 800)
+  const withBalance = { ...half, amount_paid: 100, amount_due: 100 }
+  assert.equal(paidInvoiceFunding(withBalance, expected)?.amountCents, 800)
+  assert.equal(paidInvoiceFunding({ ...half, status: 'open', amount_paid: 0 }, expected), null)
+  assert.equal(paidInvoiceFunding({ ...half, amount_paid: 399 }, expected), null)
+  for (const total_discount_amounts of [null, [], [{ amount: 399 }]]) {
+    assert.equal(paidInvoiceFunding({ ...half, total_discount_amounts }, expected), null)
+  }
 })

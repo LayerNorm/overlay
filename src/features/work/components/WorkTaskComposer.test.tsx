@@ -25,33 +25,27 @@ function mockTooltipGlobals() {
   }
 }
 
-test('compact pickers preserve accessible labels, avatars and counts, including empty and disabled states', async () => {
+test('the box is laid out like chat, and its pickers keep their labels, avatars and counts, also when disabled', async () => {
   const restoreGlobals = mockTooltipGlobals()
   const people: WorkPerson[] = [{ principalId: 'agent', type: 'agent', userId: null, displayName: 'Research agent', isDefault: true }]
   const props = { scope: 'personal' as const, principalId: 'me', people, tasks: [], createTask: async () => null, search: async () => [] }
   let renderer: ReactTestRenderer | undefined
   const button = (label: string) => renderer!.root.findAllByType('button').find(node => node.props['aria-label'] === label)!
-  const badges = (label: string) => button(label).findAll(node => node.type === 'span' && node.props['aria-hidden'] === 'true')
   try {
     await act(async () => { renderer = create(<WorkTaskComposerForm {...props} />) })
-    const footer = renderer!.root.findAll(node => node.type === 'div' && node.props['data-slot'] === 'prompt-input-footer')[0]
-    assert.match(footer.props.className, /flex-nowrap/)
-    assert.doesNotMatch(footer.props.className, /\bflex-wrap\b/)
-    assert.equal(renderer!.root.findAllByType('div').some(node => node.props.className?.includes('@container/work-composer')), true)
-    for (const label of ['Assignee', 'Schedule', 'Depends on']) {
-      assert.match(button(label).props.className, /@max-\[520px\]\/work-composer:w-8/)
-      assert.match(button(label).props.className, /@max-\[520px\]\/work-composer:px-0/)
-      assert.equal(button(label).findAllByType('span').some(node => node.props.className?.includes('@max-[520px]/work-composer:sr-only') && node.props.children === label), true)
-      assert.equal(badges(label).length, 0)
-    }
+    const slot = (name: string) => renderer!.root.find(node => node.type === 'div' && node.props['data-slot'] === name)
+    const inBox = slot('prompt-input-body').findAllByType('button').map(node => node.props['aria-label'])
+    assert.deepEqual(inBox, ['Add context', 'Add task'])
+    const below = renderer!.root.find(node => node.type === 'div' && node.props['data-composer-below'])
+    assert.deepEqual(below.findAllByType('button').map(node => node.props['aria-label']), ['Assignee', 'Schedule', 'Depends on', 'Task settings'])
     await act(async () => {
       renderer!.root.findByType(ComposerAssignee).props.onChange('agent')
       renderer!.root.findByType(ComposerSchedule).props.onChange({ startDate: '2026-11-01', dueDate: '2026-11-03' })
       renderer!.root.findByType(ComposerDependencies).props.onChange(['a', 'b', 'c'])
     })
-    assert.equal(button('Research agent').findByType(Avatar).props.size, 16)
-    assert.equal(badges('Schedule (2)')[0].props.children, 2)
-    assert.equal(badges('Depends on (3)')[0].props.children, 3)
+    assert.equal(button('Research agent').findByType(Avatar).props.size, 14)
+    assert.ok(button('Schedule (2)'))
+    assert.ok(button('Depends on (3)'))
     const hint = renderer!.root.findAllByType('span').find(node => node.props.children === 'Starts when dependencies finish')!
     assert.match(hint.props.className, /@max-\[520px\]\/work-composer:hidden/)
     await act(async () => { renderer!.update(<WorkTaskComposerForm {...props} disabled />) })
