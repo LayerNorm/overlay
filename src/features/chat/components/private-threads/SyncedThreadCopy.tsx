@@ -14,14 +14,13 @@ import { AgentThreadHeader, type AgentPanelControl } from '../AgentThreadHeader'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import type { WorkspaceAgentLike } from './private-thread-types'
-import { joinedReply, privateTranscript, replyGroups } from './private-thread-view'
-import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
-import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
+import { privateTranscript } from './private-thread-view'
+import { LoadMessages } from './PrivateThreadRows'
+import { EarlierParts, MoveStatus, ReadOnlyMessages, movedToComputerText } from './MovedThreadParts'
 import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
 import type { PrivateThreadPanel } from './PrivateThreadExperience'
 
 const PAGE = 100
-const NOOP = () => {}
 
 /**
  * A synced thread from someone's computer, opened anywhere else (internal/develop/private-threads.md). It runs on that
@@ -113,14 +112,7 @@ function CopyView({ workspaceId, copy, agent, agentPanel, panel }: {
                     <MoveStatus text={movedToComputerText({ computerName: copy.computerName, synced: true })} />
                   </>
                 ) : null}
-                {replyGroups(messages).map(joinedReply).map((message, index) => (
-                  <div key={`${message.id}:${index}`}>
-                    {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
-                      <PrivateAgentMessage message={message} agent={agent}
-                        streaming={false} latest={false} onApprove={NOOP} onAnswer={NOOP} />
-                    )}
-                  </div>
-                ))}
+                <ReadOnlyMessages messages={messages} agent={agent} />
                 {status === 'CanLoadMore' || status === 'LoadingMore'
                   ? <LoadMessages label="newer" loading={status === 'LoadingMore'} onLoad={() => loadMore(PAGE)} />
                   : null}

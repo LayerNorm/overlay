@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { folderLabel, localWorkBase, type ThreadWork } from '@/shared/agents/thread-work'
+import { folderLabel, localWorkBase, type ChosenThreadWork } from '@/shared/agents/thread-work'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { directoryNames, folderLocation } from './thread-work-service'
 
@@ -10,9 +10,9 @@ const WINDOWS_SHELL = 'It runs Windows: commands run in Windows PowerShell 5.1, 
  * Tells the agent where its thread runs and where each chosen folder is (internal/develop/thread-folders.md).
  * Returns an empty string for a thread that chose neither a computer nor folders.
  */
-export async function threadWorkInstructions(args: { work: ThreadWork | undefined; workspaceId: string; actorUserId: string }): Promise<string> {
+export async function threadWorkInstructions(args: { work: ChosenThreadWork | undefined; workspaceId: string; actorUserId: string }): Promise<string> {
   const work = args.work
-  if (!work || (!work.computer && work.folders.length === 0)) return ''
+  if (!work || (!work.computer && work.folders.length === 0 && !work.folderChanged && !work.computerChanged)) return ''
   const computer = work.computer ?? { kind: 'cloud' as const }
   let computerLine = 'This thread runs on your cloud Computer. Computer tools run there unless you name another target.'
   let macBase: string | undefined
@@ -36,5 +36,13 @@ export async function threadWorkInstructions(args: { work: ThreadWork | undefine
     }
     return `- **${folderLabel(folder)}** (on the user's computer): \`${path}\`, edited in place.`
   })
-  return ['## Where you work', computerLine, ...(lines.length ? ['Folders chosen for this thread:', ...lines] : [])].join('\n')
+  const moved = work.computerChanged
+    ? ['The person changed which computer this thread uses during the conversation. Files and programs from before the change may be on the other computer; check what is here instead of assuming.']
+    : []
+  const changed = work.folderChanged
+    ? [`The person changed this thread's folder during the conversation. ${lines.length
+      ? 'Work in the folder below from now on; a folder named in earlier messages is no longer this thread’s.'
+      : 'It has no folder now; a folder named in earlier messages is no longer this thread’s.'}`]
+    : []
+  return ['## Where you work', computerLine, ...moved, ...changed, ...(lines.length ? ['Folders chosen for this thread:', ...lines] : [])].join('\n')
 }

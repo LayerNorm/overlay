@@ -62,6 +62,7 @@ export function usePrivateThreadFeatures(paged: boolean) {
     localMcp: capabilities.includes('localMcp'),
     questions: paged && capabilities.includes('threadQuestions'),
     canUndo: paged && capabilities.includes('threadUndo'),
+    canChangeFolder: paged && capabilities.includes('threadTurnActions'),
     // The whole message box: images, documents in Overlay Files, and the Memory switch.
     fullComposer: paged && capabilities.includes('threadComposer'),
     // Links in replies to files on this computer open in their app, or show in Finder.

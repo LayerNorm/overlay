@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
-import { useMutation, useQuery } from 'convex/react'
+import { useMutation, useQueries, useQuery, type RequestForQueries } from 'convex/react'
 import { toast } from '@overlay/ui/primitives'
 import type { GitHubRepositoryResource } from '@overlay/api-client'
 import { api } from '../../../../../convex/_generated/api'
@@ -10,22 +10,33 @@ import { useThisComputer } from '@/components/desktop/useThisComputer'
 import {
   applyComputerChoice, applyFolderChoice, threadWorkErrorText, type ThreadComputer, type ThreadFolder, type ThreadWork,
 } from '@/shared/agents/thread-work'
+import type { TimedFolderChange } from '@/shared/agents/folder-changes'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
 
 /**
  * A cloud thread's computer and the folder it works in (internal/develop/thread-folders.md). A thread on this computer
- * is a private thread instead (internal/develop/private-threads.md). A cloud thread may use one of the person's own
- * computers, chosen before it started (threads from before computers were asked for) or allowed when the agent asks;
- * it can be continued on any device.
+ * is a private thread instead (internal/develop/private-threads.md). Both can change between replies, and the thread
+ * says so (`folderChanges`). A cloud thread may use one of the person's own computers, chosen here or allowed when the
+ * agent asks; it can be continued on any device.
  */
 
 const CLOUD_COMPUTER: ThreadComputer = { kind: 'cloud' }
 
-export function useThreadWork(args: { workspaceId: string | null; agentId: string | null; conversationId: string; started: boolean; enabled: boolean }) {
+/** The lines saying where a thread's folder or computer changed. Failing to read them leaves them out, not the thread. */
+function useThreadFolderChanges(scope: { workspaceId: string; agentId: string } | null, conversationId: string): TimedFolderChange[] | undefined {
+  const queries = useMemo((): RequestForQueries => (scope
+    ? { changes: { query: api.agents.threadWork.folderChanges, args: { ...scope, conversationId } } }
+    : {}), [conversationId, scope])
+  const changes: unknown = useQueries(queries).changes
+  return Array.isArray(changes) ? changes : undefined
+}
+
+export function useThreadWork(args: { workspaceId: string | null; agentId: string | null; conversationId: string; started: boolean; busy: boolean; enabled: boolean }) {
   const { workspaceId, agentId, conversationId, started } = args
   const enabled = args.enabled && Boolean(workspaceId && agentId)
   const scope = useMemo(() => (enabled && workspaceId && agentId ? { workspaceId, agentId } : null), [agentId, enabled, workspaceId])
   const work = useQuery(api.agents.threadWork.get, scope ? { ...scope, conversationId: conversationId as never } : 'skip')
+  const folderChanges = useThreadFolderChanges(started ? scope : null, conversationId)
   const options = useQuery(api.agents.threadWork.options, scope ?? 'skip')
   const save = useMutation(api.agents.threadWork.set)
   const thisComputer = useThisComputer(enabled ? workspaceId : null)
@@ -48,8 +59,8 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
     })
   }, [conversationId, save, scope])
 
-  const chooseCloud = useCallback(() => {
-    if (current) update(applyComputerChoice(current, { kind: 'cloud' }))
+  const chooseComputer = useCallback((next: ThreadComputer) => {
+    if (current) update(applyComputerChoice(current, next))
   }, [current, update])
 
   const chooseFolder = useCallback((next: ThreadFolder | null) => {
@@ -72,6 +83,9 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
     /** False until the thread's choice and its options have loaded. */
     ready: Boolean(current && options),
     started,
+    /** A reply is being written; it copied the folder when it began, so the folder and computer wait for it. */
+    busy: args.busy,
+    folderChanges,
     work: current,
     computer,
     folder,
@@ -81,7 +95,7 @@ export function useThreadWork(args: { workspaceId: string | null; agentId: strin
     options: options ?? null,
     repositories,
     thisComputer,
-    chooseCloud,
+    chooseComputer,
     chooseFolder,
     loadRepositories,
     connectGitHub,

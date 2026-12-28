@@ -9,6 +9,7 @@ import { SettingsGroup, SettingsToggle } from '@overlay/modules-react/settings'
 import { SlackMark } from '@/components/brand/AppMarks'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { SettingsAppRow } from './SettingsAppRow'
+import { SlackCodeDialog } from './SlackCodeDialog'
 import { api } from '../../../../../convex/_generated/api'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
 import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
@@ -49,12 +50,14 @@ export function SlackSettings() {
   const setPersonAccess = useMutation(api.integrations.slack.setPersonAccess)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [linking, setLinking] = useState<'code' | 'wrong_account' | null>(null)
 
   const result = params?.get('slack')
   const error = params?.get('slackError')
   useEffect(() => {
     if (!result && !error) return
-    if (result) toast.success(RESULT_MESSAGES[result] ?? 'Done.')
+    if (error === 'different_account') setLinking('wrong_account')
+    else if (result) toast.success(RESULT_MESSAGES[result] ?? 'Done.')
     else toast.error(ERROR_MESSAGES[error!] ?? 'Slack couldn’t finish. Try again.')
     navigate(RETURN_TO)
   }, [result, error, navigate])
@@ -109,6 +112,7 @@ export function SlackSettings() {
           title="Your account"
           description={link ? 'Linked as ' + (link.slackUserName ?? link.slackUserId) : 'Link your Slack account to ask Overlay in Slack.'}
         >
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setLinking('code')}>{link ? 'Use another account' : 'Use a code'}</Button>
           {link
             ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => unlink({ workspaceId: activeWorkspaceId }), 'Couldn’t unlink your account.')}>Unlink</Button>
             : <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowUrl('link', activeWorkspaceId))}>Link</Button>}
@@ -167,6 +171,14 @@ export function SlackSettings() {
             })}
         </SettingsGroup>
         </section>
+      ) : null}
+      {linking ? (
+        <SlackCodeDialog
+          workspaceId={activeWorkspaceId}
+          wrongAccount={linking === 'wrong_account'}
+          linkedAt={link?.linkedAt ?? null}
+          onClose={() => setLinking(null)}
+        />
       ) : null}
       <ConfirmDialog
         isOpen={confirming}

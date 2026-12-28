@@ -488,6 +488,8 @@ export function AgentThreadView({
   /** Messages on their way, shown at once. Each goes when the saved one arrives. */
   const [sendingNow, setSendingNow] = useState<RoomMessageRecord[]>([])
   const messages = useMemo(() => withLocalMessages(savedMessages, sendingNow), [savedMessages, sendingNow])
+  const savedNonces = useRef(new Set<string | undefined>())
+  useEffect(() => { savedNonces.current = new Set(savedMessages.map((message) => message.clientNonce)) }, [savedMessages])
   useEffect(() => {
     if (!sendingNow.length) return
     const arrived = new Set(savedMessages.map((message) => message.clientNonce))
@@ -636,6 +638,8 @@ export function AgentThreadView({
       await onSend(message, id, agents)
       setSendingNow((items) => items.map((item) => item.clientNonce === id ? { ...item, delivery: undefined } : item))
     } catch (reason) {
+      // It is in the thread, so it was sent: only the answer about it was lost.
+      if (savedNonces.current.has(id)) return
       setSendingNow((items) => items.filter((item) => item.clientNonce !== id))
       setAwaiting(null)
       throw reason

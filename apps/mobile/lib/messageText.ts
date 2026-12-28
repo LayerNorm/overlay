@@ -10,9 +10,16 @@ export function messageText(message: RoomMessageRecord): string {
   return text.join('\n\n') || message.content.trim()
 }
 
+/** The note the server saves for attachments, as `summarizeAttachmentParts` writes it: always last, and never words a person typed in passing. */
+const ATTACHMENT_NOTE = /\s*\[Attached (?:documents|\d+ (?:image|video|file)s?(?:, \d+ (?:image|video|file)s?)*(?:: .*)?)\]\s*$/
+
+export function withoutAttachmentNote(content: string): string {
+  return content.replace(ATTACHMENT_NOTE, '')
+}
+
 /** What a person typed, without the note the server adds for attachments. */
 export function personText(content: string): string {
-  return splitUserDisplayText(content.replace(/\[Attached [^\]]*\]/g, '')).bodyText.trim()
+  return splitUserDisplayText(withoutAttachmentNote(content)).bodyText.trim()
 }
 
 export function attachedFileNames(content: string): string[] {

@@ -1,3 +1,4 @@
+import { sendAgain } from '../lib/sendAgain'
 import type { OutgoingMessage } from '../lib/outgoingMessage'
 import type {
   ChannelCreateInput, ChannelSummary, ConversationParticipantStateInput,
@@ -112,7 +113,7 @@ export async function sendRoomMessage(input: {
   memoryEnabled: boolean
   threadRootMessageId?: string
 } & OutgoingMessage): Promise<void> {
-  await mobileOverlayAppClient.conversations.addMessage({
+  await sendAgain(() => mobileOverlayAppClient.conversations.addMessage({
     conversationId: input.conversationId,
     turnId: input.turnId,
     role: 'user',
@@ -129,7 +130,7 @@ export async function sendRoomMessage(input: {
     ...(input.replyToTurnId
       ? { replyToTurnId: input.replyToTurnId, replySnippet: input.replySnippet ?? '' }
       : {}),
-  }, { idempotencyKey: `room:${input.clientNonce}` })
+  }, { idempotencyKey: `room:${input.clientNonce}` }))
 }
 
 

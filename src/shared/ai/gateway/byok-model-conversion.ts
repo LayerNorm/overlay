@@ -17,7 +17,7 @@ import {
   isApiKeySubscriptionConnection,
   isSubscriptionProviderId,
   isSubscriptionConnection,
-} from '@/shared/ai/gateway/subscription-providers'
+} from './subscription-providers'
 
 /** Prefix for all BYOK-namespaced model IDs: `byok/{connectionId}/{rawModelId}`. */
 export const BYOK_MODEL_PREFIX = 'byok/'

@@ -122,6 +122,15 @@ export async function branchAgentThread(ctx: MutationCtx, args: TurnArgs) {
     sourceId: conversation._id, branchId: branch.conversationId, userId: args.userId, kind: 'agent',
     newest: { ...messagePosition(message), inclusive: true },
   })
-  await ctx.db.patch(branch.conversationId, { lastModified: now, updatedAt: now })
+  // It starts on the computer and in the folder the thread had at that message, with the changes made before it.
+  const changes = conversation.folderChanges ?? []
+  const later = changes.find(change => change.at > message.createdAt)
+  const computer = changes.find(change => change.at > message.createdAt && change.computer)?.computer?.from ?? conversation.work?.computer
+  const kept = changes.filter(change => change.at <= message.createdAt)
+  await ctx.db.patch(branch.conversationId, {
+    lastModified: now, updatedAt: now,
+    ...(conversation.work ? { work: { ...(computer ? { computer } : {}), folders: later ? later.from : conversation.work.folders } } : {}),
+    ...(kept.length ? { folderChanges: kept } : {}),
+  })
   return branch
 }

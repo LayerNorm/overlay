@@ -2122,6 +2122,9 @@ body {
   .-ml-1 {
     margin-left: calc(var(--spacing) * -1);
   }
+  .-ml-3 {
+    margin-left: calc(var(--spacing) * -3);
+  }
   .ml-0 {
     margin-left: 0px;
   }
@@ -2169,6 +2172,9 @@ body {
   }
   .flex {
     display: flex;
+  }
+  .flow-root {
+    display: flow-root;
   }
   .grid {
     display: grid;
@@ -2303,6 +2309,9 @@ body {
   .h-32 {
     height: calc(var(--spacing) * 32);
   }
+  .h-52 {
+    height: calc(var(--spacing) * 52);
+  }
   .h-80 {
     height: calc(var(--spacing) * 80);
   }
@@ -2366,8 +2375,8 @@ body {
   .max-h-80 {
     max-height: calc(var(--spacing) * 80);
   }
-  .max-h-112 {
-    max-height: calc(var(--spacing) * 112);
+  .max-h-96 {
+    max-height: calc(var(--spacing) * 96);
   }
   .max-h-\[60vh\] {
     max-height: 60vh;
@@ -3467,6 +3476,9 @@ body {
   }
   .\[mask-image\:linear-gradient\(to_bottom\,\#000_55\%\,transparent\)\] {
     mask-image: linear-gradient(to bottom,#000 55%,transparent);
+  }
+  .mask-\[linear-gradient\(to_bottom\,black_calc\(100\%-88px\)\,transparent\)\] {
+    mask-image: linear-gradient(to bottom,black calc(100% - 88px),transparent);
   }
   .fill-\(--border\) {
     fill: var(--border);
@@ -5869,9 +5881,6 @@ body {
     --tw-font-weight: var(--font-weight-semibold);
     font-weight: var(--font-weight-semibold);
   }
-  .\[\&_\:is\(p\,li\)\]\:whitespace-pre-line :is(p, li) {
-    white-space: pre-line;
-  }
   .\[\&_\:is\(ul\,ol\)\]\:pl-5 :is(ul, ol) {
     padding-left: calc(var(--spacing) * 5);
   }
@@ -5901,6 +5910,15 @@ body {
   .\[\&_img\]\:object-cover img {
     object-fit: cover;
   }
+  .\[\&_li\+li\]\:mt-1\.5 li + li {
+    margin-top: calc(var(--spacing) * 1.5);
+  }
+  .\[\&_li\:not\(\:has\(\>p\)\)\]\:whitespace-pre-line li:not(:has( > p)) {
+    white-space: pre-line;
+  }
+  .\[\&_li\>\*\+\*\]\:mt-2 li > * + * {
+    margin-top: calc(var(--spacing) * 2);
+  }
   .\[\&_ol\]\:list-decimal ol {
     list-style-type: decimal;
   }
@@ -5910,6 +5928,9 @@ body {
   .\[\&_p\]\:leading-relaxed p {
     --tw-leading: var(--leading-relaxed);
     line-height: var(--leading-relaxed);
+  }
+  .\[\&_p\]\:whitespace-pre-line p {
+    white-space: pre-line;
   }
   .\[\&_p\:last-child\]\:mb-0 p:last-child {
     margin-bottom: 0px;
@@ -6441,7 +6462,7 @@ body {
   --chat-mine: #3a3a41;
   --chat-mine-text: #f5f5f5;
 }
-[data-chat-transcript] .reply-column div:has(> .markdown-content > :not(:empty):not(.overlay-stream-marker)) {
+[data-chat-transcript] .reply-column div:has(> .markdown-content > :not(.overlay-stream-marker) > *) {
   width: fit-content;
   max-width: 100%;
   min-width: 0;
@@ -6495,6 +6516,9 @@ body {
   border-radius: 21px;
   padding: 10px 15px;
   font-size: inherit;
+}
+[data-chat-transcript] .markdown-content :is(ul, ol) {
+  list-style-position: outside;
 }
 @property --tw-translate-x {
   syntax: "*";

@@ -1,3 +1,4 @@
+import { MONOCHROME_CONNECTOR_LOGOS } from '@overlay/app-core'
 import type { MentionItem, MentionType } from '@/shared/knowledge/mention-types'
 import { composerLinkLabel, splitComposerChipSegments, trimComposerUrl } from './composer-chips'
 import { composerAnchorToMarkdown, joinComposerMarkdownSegments } from './composer-markdown'
@@ -623,6 +624,19 @@ function createPersonChipLead(item: MentionItem): HTMLSpanElement {
   return lead
 }
 
+/** A connector's own logo, as the @ menu shows it; its type icon when there is none or it does not load. */
+function createMentionSymbol(item: MentionItem): Element {
+  const symbol = createChipSymbol(MENTION_ICON_PATHS[item.type])
+  if (item.type !== 'connector' || !item.logoUrl) return symbol
+  const image = document.createElement('img')
+  image.src = item.logoUrl
+  image.alt = ''
+  image.draggable = false
+  image.className = `size-3.5 shrink-0 object-contain ${MONOCHROME_CONNECTOR_LOGOS.has(item.id) ? 'dark:invert' : ''}`
+  image.addEventListener('error', () => image.replaceWith(symbol), { once: true })
+  return image
+}
+
 export function createMentionChip(item: MentionItem): HTMLSpanElement {
   const chip = document.createElement('span')
   chip.contentEditable = 'false'
@@ -633,7 +647,7 @@ export function createMentionChip(item: MentionItem): HTMLSpanElement {
     ? `${CHIP_CLASS} rounded-full pl-[3px] pr-2`
     : `${CHIP_CLASS} rounded-md px-1.5`
   chip.append(
-    item.type === 'person' ? createPersonChipLead(item) : createChipSymbol(MENTION_ICON_PATHS[item.type]),
+    item.type === 'person' ? createPersonChipLead(item) : createMentionSymbol(item),
     createChipLabel(item.name),
   )
   // Store full item data

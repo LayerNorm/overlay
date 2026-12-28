@@ -3,7 +3,7 @@ import { getOverlayServerContext } from '@/server/bootstrap'
 import { getOverlaySession } from '@/server/auth/session'
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
-import { sanitizeSlackReturnTo, sealSlackConnectState, slackAppConfig, slackLinkUrl } from '@/server/integrations/slack/slack-app'
+import { openSlackAsker, sanitizeSlackReturnTo, sealSlackConnectState, slackAppConfig, slackLinkUrl } from '@/server/integrations/slack/slack-app'
 import {
   SLACK_NO_STORE, slackBack, slackLinkRedirectUri, slackRateLimited, slackSignInRedirect,
 } from '@/server/integrations/slack/slack-routes'
@@ -29,8 +29,12 @@ export async function GET(request: NextRequest) {
       serverSecret: getInternalApiSecret(), workspaceId: access.workspace.id,
     }, { throwOnError: true })
     if (!installation) return slackBack(returnTo, { slackError: 'not_installed' })
+    const askerParam = params.get('asker')
+    const asker = openSlackAsker(askerParam)
+    if (askerParam && asker?.teamId !== installation.teamId) return slackBack(returnTo, { slackError: 'expired' })
     const state = sealSlackConnectState({
       kind: 'link', userId: session.user.id, workspaceId: access.workspace.id, ...(returnTo ? { returnTo } : {}),
+      ...(asker ? { slackUserId: asker.slackUserId } : {}),
     })
     return NextResponse.redirect(slackLinkUrl(config, state, slackLinkRedirectUri(), installation.teamId), { headers: SLACK_NO_STORE })
   } catch (_error) {

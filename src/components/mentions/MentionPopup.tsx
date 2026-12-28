@@ -1,4 +1,5 @@
 'use client'
+import { MONOCHROME_CONNECTOR_LOGOS } from '@overlay/app-core'
 import { Avatar, AvatarFallback, AvatarImage, Button } from '@overlay/ui/primitives'
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -297,7 +298,7 @@ function ItemRow({
         </Avatar>
       ) : item.logoUrl ? (
         /* eslint-disable-next-line @next/next/no-img-element */
-        <img src={item.logoUrl} alt="" className="h-4 w-4 shrink-0 rounded-sm object-contain" />
+        <img src={item.logoUrl} alt="" className={`h-4 w-4 shrink-0 rounded-sm object-contain ${MONOCHROME_CONNECTOR_LOGOS.has(item.id) ? 'dark:invert' : ''}`} />
       ) : (
         <CategoryIcon icon={item.icon || fallbackIcon} className="shrink-0" />
       )}

@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, useWindowDimensions } from 'react-native'
+import { View } from 'react-native'
+import { useContentWidth } from '../../hooks/useContentWidth'
 import { Button, ContextMenu, Host } from '@expo/ui/swift-ui'
 import { HostedView } from '../ui/HostedView'
 import { useTheme } from '../../hooks/useTheme'
@@ -12,7 +13,7 @@ export type RowAction = { label: string; icon: string; destructive?: boolean; on
  */
 export function RowMenu({ actions, children }: { actions: RowAction[]; children: React.ReactNode }) {
   const { theme, isDark } = useTheme()
-  const { width } = useWindowDimensions()
+  const width = useContentWidth()
   if (!actions.length) return <>{children}</>
   return (
     <Host matchContents={{ vertical: true }} style={{ width }} colorScheme={isDark ? 'dark' : 'light'} ignoreSafeArea="keyboard">

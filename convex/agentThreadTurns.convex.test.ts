@@ -102,3 +102,26 @@ test('a branch of a private thread stays private; a branch of a shared thread is
   expect(openRow?.privateToStarter).toBeUndefined()
   expect(closedRow?.privateToStarter).toBe(true)
 })
+
+test('a branch starts in the folder the thread had at that reply', async () => {
+  const { t, as, conversationId, exchange } = await fixture()
+  const first = await exchange(10, 'Fix the table')
+  const second = await exchange(30, 'Also the footer')
+  const folder = (name: string) => ({ source: 'overlay' as const, fileId: name, name })
+  await t.run(async ctx => {
+    await ctx.db.patch(conversationId, {
+      work: { computer: { kind: 'cloud' }, folders: [folder('docs')] },
+      folderChanges: [{ at: 20, from: [folder('web')], to: [folder('docs')] }],
+    })
+  })
+  const read = async (messageId: Id<'conversationMessages'>) => {
+    const made = await as('alice').mutation(branch, { ...shared, conversationId, messageId }) as { conversationId: Id<'conversations'> }
+    return await t.run(ctx => ctx.db.get(made.conversationId))
+  }
+  const early = await read(first.reply)
+  expect(early?.work?.folders).toEqual([folder('web')])
+  expect(early?.folderChanges).toBeUndefined()
+  const late = await read(second.reply)
+  expect(late?.work?.folders).toEqual([folder('docs')])
+  expect(late?.folderChanges).toHaveLength(1)
+})

@@ -44,7 +44,7 @@ import {
   RoomTranscript,
 } from './DirectMessageExperience.parts'
 import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
-import { ThreadFolderMenuItems, ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
+import { ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
 import { useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
@@ -285,14 +285,15 @@ export function DirectMessageExperience({
   const pathname = usePathname()
   const agentId = roomAgentId(vm)
   const slackOrigin = useSlackThreadOrigin(conversationId)
-  // Where an agent thread runs and its folder: chosen before the first message, fixed after it.
+  // Where an agent thread runs and its folder, which can both change between replies.
   const threadWorkEnabled = Boolean(agentId && activeWorkspaceId && !guided)
   const moves = useThreadMoves({
     enabled: threadWorkEnabled, workspaceId: activeWorkspaceId, conversationId, agent: roomReplyAgent(vm), messageCount: vm.mainMessages.length,
   })
   const threadWork = useThreadWork({
     workspaceId: activeWorkspaceId ?? null, agentId: agentId ?? null, conversationId,
-    started: moves.started, enabled: threadWorkEnabled,
+    started: moves.started, busy: vm.mainMessages.some((message) => message.status === 'generating' || message.delivery === 'sending'),
+    enabled: threadWorkEnabled,
   })
   // Stable while the thread's work settings are unchanged, so a streamed reply does not re-render the composer.
   const threadWorkControls = useForwardedHandlers(threadWork, NO_RENDER_FUNCTIONS)
@@ -312,12 +313,6 @@ export function DirectMessageExperience({
           onMoveToComputer={moveToComputer} cloudNeedsPlan={moves.cloudNeedsPlan} switching={privateSwitch.switching} />
       : undefined,
     [makePrivate, moveToComputer, moves.cloudNeedsPlan, privateSwitch.switching, threadWorkControls, threadWorkEnabled],
-  )
-  const threadFolderMenuItems = useMemo(
-    () => threadWorkEnabled
-      ? () => <ThreadFolderMenuItems controls={threadWorkControls} />
-      : undefined,
-    [threadWorkControls, threadWorkEnabled],
   )
   const agentHref = agentConversationRedirect({ pathname: pathname ?? '', workspaceId: activeWorkspaceId, agentId, conversationId, guided: Boolean(guided),  })
   useEffect(() => { if (agentHref) router.replace(agentHref) }, [agentHref, router])
@@ -447,6 +442,7 @@ export function DirectMessageExperience({
               hideScrollbar={Boolean(guided)}
               guided={Boolean(guided)}
               earlier={moves.earlier}
+              folderChanges={threadWork.folderChanges}
             />
             <MovedAwayOr note={moves.movedAway}><RoomComposerArea
               safety={room.nativeThreadSafety}
@@ -468,7 +464,6 @@ export function DirectMessageExperience({
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
                 blocked: agentPanel?.blocked,
-                attachMenuExtra: threadFolderMenuItems,
                 queue: room.composerQueue,
                 followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),
                 currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),

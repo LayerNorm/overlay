@@ -136,7 +136,7 @@ function toUiMessages(messages: ChatMessage[]) {
     role: message.role,
     parts: [
       ...(message.imageData
-        ? [{ type: 'file' as const, url: message.imageData, mediaType: 'image/jpeg' }]
+        ? [{ type: 'file' as const, url: message.imageData, mediaType: message.imageData.match(/^data:([^;]+);/)?.[1] ?? 'image/jpeg' }]
         : []),
       ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
     ],
@@ -219,6 +219,9 @@ export async function* chatStream(
       }, workspaceId, options.signal)
       if (options.signal?.aborted) throw Object.assign(new Error('The operation was cancelled.'), { name: 'AbortError' })
       body.conversationId = submitted.conversationId
+      // The saved chat is already open live, so the reply is read from there. A long reply then never depends on one
+      // request staying open, which phones cut whenever the app leaves the screen or the network changes.
+      body.liveTransport = 'convex'
       delete body.conversationClientId
       yield { type: 'start', content: '', metadata: { conversationId: submitted.conversationId } }
     }

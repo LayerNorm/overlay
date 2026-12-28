@@ -1,33 +1,19 @@
 'use client'
 
 import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
-import { useEffect, useState, type ReactNode } from 'react'
-import { Folder, Github, Laptop, X } from 'lucide-react'
-import { Button, toast } from '@overlay/ui/primitives'
-import { folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
+import { useEffect, useState } from 'react'
+import { toast } from '@overlay/ui/primitives'
+import { effectiveAgentEnvironmentStatus } from '@/shared/agents/environment-status'
+import { localPathName } from '@/shared/agents/local-paths'
+import { MAC_WORK_FOLDER, folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
 import type { ThreadWorkControls } from './useThreadWork'
-import { ComposerMenuRow, FolderMenu, FolderRows, folderPlace, RunsOnMenu } from '../ComposerMenus'
+import { FolderMenu, folderPlace, RunsOnMenu } from '../ComposerMenus'
 
 /**
- * A cloud thread's place and folder (internal/develop/thread-folders.md). The desktop app shows both under the message
- * box, where This computer turns the new thread into one on this computer. The web has no row there: its folder is
- * chosen from the + menu. Both are fixed once the thread has a message, and shown as plain labels.
+ * A cloud thread's place and folder, under the message box (internal/develop/thread-folders.md). Both can change between
+ * replies. Cloud and the person's connected computers are offered everywhere; in the desktop app, This computer turns a
+ * new thread into one that runs here, or moves a started one.
  */
-
-/** A choice that can no longer change. */
-function Fixed({ children }: { children: ReactNode }) {
-  return (
-    <span title="Set when the thread started" className="inline-flex h-6 min-w-0 max-w-[220px] items-center gap-1.5 px-1.5 text-[11px] text-(--muted-light)">
-      {children}
-    </span>
-  )
-}
-
-function FolderIcon({ folder, size }: { folder: ThreadFolder | null; size: number }) {
-  if (folder?.source === 'github') return <Github size={size} strokeWidth={1.75} aria-hidden className="shrink-0" />
-  if (folder?.source === 'mac') return <Laptop size={size} strokeWidth={1.75} aria-hidden className="shrink-0" />
-  return <Folder size={size} strokeWidth={1.75} aria-hidden className={`shrink-0 ${folder ? '' : 'opacity-60'}`} />
-}
 
 const GITHUB_RESULTS: Record<string, string> = {
   not_configured: 'GitHub isn’t set up on this Overlay server yet.',
@@ -54,9 +40,9 @@ function useGitHubConnectResult() {
   }, [])
 }
 
-/** The folders a cloud thread may work in: Overlay Files and GitHub. */
+/** The folders a cloud thread may work in: Overlay Files, GitHub, and those approved on the computer it uses. */
 function folderRowsFor(controls: ThreadWorkControls) {
-  const { options, repositories, folder } = controls
+  const { options, folder, computer, local } = controls
   const row = (choice: ThreadFolder, title: string) => ({
     key: folderKey(choice),
     title,
@@ -65,26 +51,31 @@ function folderRowsFor(controls: ThreadWorkControls) {
     selected: Boolean(folder && folderKey(folder) === folderKey(choice)),
     onSelect: () => controls.chooseFolder(choice),
   })
+  const roots = computer.kind === 'mac' ? options?.macs.find((mac) => mac.environmentId === computer.environmentId)?.roots ?? [] : []
+  // The work folder only holds copies; a thread with no folder already works there.
+  const paths = new Set(roots.filter((path) => localPathName(path) !== MAC_WORK_FOLDER))
+  if (folder?.source === 'mac') paths.add(folder.path)
+  const own = computer.kind === 'mac'
+    ? [...paths].map((path) => row({ source: 'mac', environmentId: computer.environmentId, path }, localPathName(path))) : []
   const overlay = (options?.folders ?? []).map((option) => ({
     ...row({ source: 'overlay', fileId: option.fileId, name: option.name }, option.path),
     path: `${option.path} · ${option.scope === 'workspace' ? 'Workspace files' : 'Personal files'}`,
   }))
-  const github = (repositories ?? []).map(({ repository, installationId }) => (
+  // Repositories are cloned in the cloud only.
+  const github = local ? [] : (controls.repositories ?? []).map(({ repository, installationId }) => (
     row({ source: 'github', repository, installationId }, repository.split('/')[1] ?? repository)
   ))
   const connected = Boolean(options?.githubConnected)
   return {
     items: [
       { key: 'none', title: 'No folder', selected: !folder, onSelect: () => controls.chooseFolder(null) },
-      ...overlay, ...github,
+      ...own, ...overlay, ...github,
     ],
-    loading: connected && repositories === null ? 'Loading repositories…' : undefined,
-    onGitHub: controls.connectGitHub,
+    loading: !local && connected && controls.repositories === null ? 'Loading repositories…' : undefined,
+    onGitHub: local ? undefined : controls.connectGitHub,
     gitHubLabel: connected ? 'Connect GitHub again…' : 'Connect GitHub…',
   }
 }
-
-const NOOP = () => {}
 
 export function ThreadWorkFooter({ controls, onMakePrivate, onMoveToComputer, cloudNeedsPlan = false, switching = false }: {
   controls: ThreadWorkControls
@@ -96,109 +87,49 @@ export function ThreadWorkFooter({ controls, onMakePrivate, onMoveToComputer, cl
   cloudNeedsPlan?: boolean
   switching?: boolean
 }) {
-  const folderRows = folderRowsFor(controls)
+  // When the menu opened, to tell which computers are online.
+  const [now, setNow] = useState(() => Date.now())
   useGitHubConnectResult()
   const { computer, folder, started, thisComputer, options } = controls
-  const desktop = thisComputer.available
-  const canRunHere = Boolean(options?.localComputer && onMakePrivate)
   if (!controls.ready) return null
-  const usesComputer = computer.kind === 'mac' ? controls.computerName ?? 'your computer' : null
-
-  const chooseCloud = () => {
-    if (cloudNeedsPlan) openSettings(UPGRADE_SETTINGS)
-    else controls.chooseCloud()
-  }
-
-  if (started || controls.readOnly) {
-    // On the web a started thread shows only its folder and computer; the desktop app also shows where it runs, and
-    // can move it to this computer.
-    if (!desktop && !folder && !usesComputer) return null
-    const canMove = Boolean(options?.localComputer && onMoveToComputer && !controls.readOnly)
-    return (
-      <>
-        {desktop ? (
-          <RunsOnMenu
-            label={switching ? 'Moving…' : 'Cloud'}
-            local={false}
-            disabled={switching || !canMove}
-            computerName={thisComputer.name}
-            canRunHere={canMove}
-            hasCloud
-            onThisComputer={() => onMoveToComputer?.()}
-            onCloud={NOOP}
-            onSettings={() => openSettings('/app/settings?section=computers')}
-          />
-        ) : null}
-        {usesComputer ? <Fixed><Laptop size={12} strokeWidth={1.75} className="shrink-0" /><span className="truncate">Uses {usesComputer}</span></Fixed> : null}
-        {folder || desktop ? <Fixed><FolderIcon folder={folder} size={12} /><span className="truncate">{folder ? folderLabel(folder) : 'No folder'}</span></Fixed> : null}
-        <span className="flex-1" />
-      </>
-    )
-  }
-
-  if (!desktop) {
-    // Nothing sits under the message box until a folder is chosen from the + menu.
-    if (!folder) return null
-    return (
-      <>
-        <span className="inline-flex h-6 max-w-[260px] items-center gap-1.5 pl-1.5 text-[11px] text-(--muted)">
-          <FolderIcon folder={folder} size={12} />
-          <span className="truncate">{folderLabel(folder)}</span>
-        </span>
-        <Button variant="ghost" size="xs" aria-label={`Stop working in ${folderLabel(folder)}`} className="size-6 p-0 text-(--muted-light)" onClick={() => controls.chooseFolder(null)}>
-          <X size={11} />
-        </Button>
-      </>
-    )
-  }
-
+  const allowed = Boolean(options?.localComputer)
+  const onThisComputer = started ? onMoveToComputer : onMakePrivate
+  const plans = () => openSettings(UPGRADE_SETTINGS)
+  const computers = (options?.macs ?? [])
+    // In the desktop app, This computer has its own row.
+    .filter((mac) => !(thisComputer.available && mac.environmentId === thisComputer.environmentId))
+    .map((mac) => ({
+      id: mac.environmentId,
+      name: mac.name,
+      online: effectiveAgentEnvironmentStatus(mac, now) === 'online',
+      selected: computer.kind === 'mac' && computer.environmentId === mac.environmentId,
+      onSelect: () => (cloudNeedsPlan ? plans() : controls.chooseComputer({ kind: 'mac', environmentId: mac.environmentId })),
+    }))
   return (
     <>
       <RunsOnMenu
-        label={switching ? 'Moving…' : 'Cloud'}
-        local={false}
-        disabled={switching}
-        computerName={thisComputer.name}
-        canRunHere={canRunHere}
-        hasCloud={Boolean(options?.cloud)}
+        label={switching ? 'Moving…' : computer.kind === 'mac' ? controls.computerName ?? 'Another computer' : 'Cloud'}
+        local={computer.kind === 'mac'}
+        disabled={switching || controls.busy}
+        onOpen={() => setNow(Date.now())}
+        thisComputer={thisComputer.available
+          ? { name: thisComputer.name, selected: false, canRun: allowed && Boolean(onThisComputer), onSelect: () => onThisComputer?.() }
+          : undefined}
+        computers={computers}
+        computersAllowed={allowed}
+        hasCloud={started || Boolean(options?.cloud)}
         cloudNeedsPlan={cloudNeedsPlan}
-        onThisComputer={() => onMakePrivate?.()}
-        onCloud={chooseCloud}
+        onCloud={() => (cloudNeedsPlan ? plans() : controls.chooseComputer({ kind: 'cloud' }))}
         onSettings={() => openSettings('/app/settings?section=computers')}
       />
       <FolderMenu
         label={folder ? folderLabel(folder) : 'No folder'}
         github={folder?.source === 'github'}
-        disabled={switching}
+        disabled={switching || controls.busy}
         onOpen={controls.loadRepositories}
-        {...folderRows}
+        {...folderRowsFor(controls)}
       />
       <span className="flex-1" />
-    </>
-  )
-}
-
-/**
- * In the + menu on the web: the folder a new cloud thread works in. The desktop app chooses it under the message box.
- */
-export function ThreadFolderMenuItems({ controls }: { controls: ThreadWorkControls }) {
-  const [open, setOpen] = useState(false)
-  const { folder } = controls
-  if (!controls.ready || controls.started || controls.local || controls.thisComputer.available) return null
-  return (
-    <>
-      <ComposerMenuRow
-        Icon={Folder}
-        label="Work in a folder"
-        note={folder ? folderLabel(folder) : undefined}
-        expanded={open}
-        keepOpen
-        onSelect={() => {
-          setOpen((value) => !value)
-          controls.loadRepositories()
-        }}
-      />
-      {open ? <div role="group" aria-label="Folders" className="pl-3"><FolderRows {...folderRowsFor(controls)} /></div> : null}
     </>
   )
 }

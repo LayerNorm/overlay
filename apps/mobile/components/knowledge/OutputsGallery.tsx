@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   FlatList,
   StyleSheet,
   Text,
@@ -13,6 +12,7 @@ import {
 import { Image } from 'expo-image'
 import { Feather } from '@expo/vector-icons'
 import { useFocusEffect } from 'expo-router'
+import { useContentWidth } from '../../hooks/useContentWidth'
 import { useTheme } from '../../hooks/useTheme'
 import { useRouter } from 'expo-router'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
@@ -34,8 +34,6 @@ function resolveOutputUri(rawUrl: string | undefined): string {
 type OutputFilter = 'all' | 'image' | 'video' | 'files'
 type OutputHeaderAction = 'selectOutputs' | 'outputAll' | 'outputImage' | 'outputVideo' | 'outputFiles'
 
-const { width } = Dimensions.get('window')
-const IMAGE_SIZE = (width - 48 - 16) / 2
 
 function OutputImageThumb({
   url,
@@ -97,6 +95,7 @@ export function OutputsGallery({
   topInset?: number
 }): React.ReactElement {
   const { theme } = useTheme()
+  const imageSize = (useContentWidth() - 48 - 16) / 2
   const router = useRouter()
   const { session } = useAuth()
   const accessToken = session?.accessToken ?? null
@@ -324,7 +323,7 @@ export function OutputsGallery({
                     {
                       borderColor: isSelected ? theme.foreground : theme.border,
                       backgroundColor: theme.surfaceMuted,
-                      height: IMAGE_SIZE,
+                      height: imageSize,
                     },
                   ]}
                 >

@@ -17,6 +17,16 @@ export const threadWorkValidator = v.object({
   folders: v.array(threadFolderValidator),
 })
 
+/** A change after the thread's first message: when, the folders before and after, and the computers if those changed. */
+export const threadFolderChangeValidator = v.object({
+  at: v.number(),
+  from: v.array(threadFolderValidator),
+  to: v.array(threadFolderValidator),
+  computer: v.optional(v.object({
+    from: threadComputerValidator, to: threadComputerValidator, fromName: v.string(), toName: v.string(),
+  })),
+})
+
 /** One file copied onto a computer: where it came from and what it held, to tell what changed afterwards. */
 export const folderCopyEntryValidator = v.object({
   path: v.string(),

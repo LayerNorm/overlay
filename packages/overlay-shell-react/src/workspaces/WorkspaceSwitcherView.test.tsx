@@ -3,7 +3,8 @@ import test from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactNode } from 'react'
-import { getFooterWorkspaceMenuSide, subscribeToWorkspaceMenuViewport, WorkspaceSwitcherView } from './WorkspaceSwitcherView'
+import type { ShellWorkspace } from '../types'
+import { getFooterWorkspaceMenuSide, subscribeToWorkspaceMenuViewport, WorkspaceList, WorkspaceSwitcherView } from './WorkspaceSwitcherView'
 
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
@@ -85,4 +86,14 @@ test('footer account trigger uses the supplied user avatar before workspaces loa
   assert.match(html, /data-user-avatar/)
   assert.match(html, /Profile avatar/)
   assert.doesNotMatch(html, /Workspace avatar/)
+})
+
+test('the menu opens on four workspaces, the current one first, and offers the rest', () => {
+  const workspaces = Array.from({ length: 9 }, (_, index) => ({ id: `w${index}`, name: `Workspace ${index}` }) as ShellWorkspace)
+  const html = renderToStaticMarkup(
+    <WorkspaceList status="ready" workspaces={workspaces} activeWorkspaceId="w7" switchingWorkspaceId={null} error={null}
+      renderAvatar={() => null} onRetry={noop} onSelectWorkspace={noop} onCreateRequest={noop} />,
+  )
+  assert.deepEqual(html.match(/>Workspace \d/g), ['>Workspace 7', '>Workspace 0', '>Workspace 1', '>Workspace 2'])
+  assert.match(html, /Show more/)
 })

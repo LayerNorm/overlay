@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MarkdownConnectorActionsContext } from './connector-actions-context'
+import { MarkdownConnectorActionsContext, ReplyTimeContext } from './connector-actions-context'
 import { stripEmojiBeforeConnectLinks } from './normalization'
 import { ConnectServiceCard } from './renderers'
 
@@ -19,7 +19,7 @@ function render(actions?: React.ContextType<typeof MarkdownConnectorActionsConte
 test('connect cards show the app logo and a Connect action', () => {
   const markup = render({ getLogoUrl: () => 'https://logos.example/gmail.svg', isConnected: () => false, connect: () => undefined })
   assert.match(markup, /src="https:\/\/logos.example\/gmail.svg"/)
-  assert.match(markup, /data-state="disconnected"/)
+  assert.match(markup, /data-state="idle"/)
   assert.match(markup, />Connect</)
 })
 
@@ -45,4 +45,22 @@ test('connect cards keep the original link when the action cannot handle this se
   const markup = render({ canConnect: () => false, connect: () => { throw new Error('Unavailable action') } })
   assert.match(markup, /href="https:\/\/example.com\/oauth"/)
   assert.doesNotMatch(markup, /<button/)
+})
+
+test('an old link says it expired, and offers a new one only when Overlay can make it', () => {
+  const old = (actions?: React.ContextType<typeof MarkdownConnectorActionsContext>) => renderToStaticMarkup(
+    <ReplyTimeContext.Provider value={Date.now() - 11 * 60_000}>
+      <MarkdownConnectorActionsContext.Provider value={actions}>
+        <ConnectServiceCard serviceName="PostHog" href="https://example.com/oauth" />
+      </MarkdownConnectorActionsContext.Provider>
+    </ReplyTimeContext.Provider>,
+  )
+  assert.match(old({ connect: () => undefined }), /data-state="expired".*This link expired.*Get new link/)
+  assert.doesNotMatch(old(), /href=/)
+  assert.match(old({ isConnected: () => true }), /data-state="connected"/)
+})
+
+test('a sign-in in progress or refused shows on the card', () => {
+  assert.match(render({ connect: () => undefined, connectProgress: () => 'connecting' }), /Finish in the tab.*Open again/)
+  assert.match(render({ connect: () => undefined, connectProgress: () => 'failed' }), /Could not connect.*Try again/)
 })

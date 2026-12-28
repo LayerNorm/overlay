@@ -388,6 +388,18 @@
       "loc": 1259,
       "complexity": 16,
       "recordedAt": "2026-09-11T05:17:27.991Z"
+    },
+    {
+      "file": "packages/overlay-agent-host/src/private-threads-store.ts",
+      "loc": 591,
+      "complexity": 157,
+      "recordedAt": "2026-12-27T19:36:14.333Z"
+    },
+    {
+      "file": "packages/overlay-agent-host/src/private-threads.ts",
+      "loc": 524,
+      "complexity": 127,
+      "recordedAt": "2026-12-27T19:36:14.333Z"
     }
   ],
   "complexFunctionCounts": {

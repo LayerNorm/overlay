@@ -217,7 +217,7 @@ export const localThreadSchemas = {
       .strict(),
   ]),
   "localThreads.stop": z.object(thread).strict(),
-  /** Renames a thread, or changes its folder before the first message. */
+  /** Renames a thread or changes its folder. After the first message, changing the folder needs `threadTurnActions`. */
   "localThreads.update": z
     .object({
       ...thread,
@@ -226,6 +226,17 @@ export const localThreadSchemas = {
     })
     .strict(),
   "localThreads.delete": z.object(thread).strict(),
+  /**
+   * Needs `threadTurnActions`: deletes the exchange a message belongs to. `keepRequest` keeps the person's message, and
+   * the page then sends it again.
+   */
+  "localThreads.deleteTurn": z
+    .object({ ...thread, messageId: id, keepRequest: z.literal(true).optional() })
+    .strict(),
+  /** Needs `threadTurnActions`: a new thread on this computer with a copy of this one up to and including a message. */
+  "localThreads.branch": z
+    .object({ ...thread, messageId: id, branchId: id })
+    .strict(),
   /** Which providers have a key on this computer. Keys never leave the desktop app. */
   "localThreads.keys": empty,
   /** Checks the key with the provider, then stores it in the system keychain; null removes it. */
@@ -374,6 +385,8 @@ export type LocalThreadResults = {
   "localThreads.stop": { stopped: boolean };
   "localThreads.update": { thread: LocalThread };
   "localThreads.delete": { deleted: boolean };
+  "localThreads.deleteTurn": { deletedMessageIds: string[] };
+  "localThreads.branch": { thread: LocalThread };
   "localThreads.keys": LocalModelKeys;
   "localThreads.setKey": LocalModelKeys;
   "localThreads.models": { models: { id: string; name: string }[] };

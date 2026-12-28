@@ -152,6 +152,10 @@ export class PrivateThreadService {
         return this.update(request)
       case 'delete':
         return await this.delete(request)
+      case 'deleteTurn':
+        return this.deleteTurn(request)
+      case 'branch':
+        return this.branch(request)
       case 'models':
         return { models: await (this.options.listModels ?? listProviderModels)(request.provider, request.apiKey) }
       case 'mcpCheck':
@@ -185,14 +189,13 @@ export class PrivateThreadService {
 
   private update(request: Request<'update'>): PrivateResults['update'] {
     const { store } = this.options
-    this.owned(request)
-    if (request.folder !== undefined && store.hasMessages(request.threadId)) {
-      throw new Error('The folder is fixed once the thread has a message.')
+    let thread: PrivateThread | null = this.owned(request)
+    if (request.folder !== undefined && request.folder !== thread.folder) {
+      this.settled(thread.id)
+      if (waitsForPerson(store.latest(thread.id))) throw new Error('Answer the agent’s request first, then change the folder.')
+      thread = store.changeFolder(request.owner, thread.id, request.folder)
     }
-    const thread = store.update(request.owner, request.threadId, {
-      ...(request.title ? { title: request.title } : {}),
-      ...(request.folder !== undefined ? { folder: request.folder } : {}),
-    })
+    if (request.title) thread = store.update(request.owner, request.threadId, { title: request.title })
     if (!thread) throw new Error('This private thread is not on this computer.')
     this.options.emit({ kind: 'threads', owner: request.owner })
     return { thread }
@@ -209,6 +212,31 @@ export class PrivateThreadService {
     this.openReplies.delete(request.threadId)
     if (deleted) this.options.emit({ kind: 'threads', owner: request.owner, deletedThreadId: request.threadId })
     return { deleted }
+  }
+
+  private deleteTurn(request: Request<'deleteTurn'>): PrivateResults['deleteTurn'] {
+    const { id } = this.owned(request)
+    this.settled(id)
+    const deletedMessageIds = this.options.store.deleteTurn(id, request.messageId, request.keepRequest)
+    this.options.emit({ kind: 'threads', owner: request.owner })
+    return { deletedMessageIds }
+  }
+
+  private branch(request: Request<'branch'>): PrivateResults['branch'] {
+    const { store } = this.options
+    const source = this.owned(request)
+    this.settled(source.id)
+    if (store.get(request.owner, request.branchId)) throw new Error('A thread with this id already exists.')
+    const thread = store.branch(source, request.messageId, {
+      id: request.branchId, title: `${source.title.slice(0, 190)} branch`, now: Date.now(),
+    })
+    this.options.emit({ kind: 'threads', owner: request.owner })
+    return { thread }
+  }
+
+  /** A running reply keeps saving, so what it is part of can't change under it. */
+  private settled(threadId: string): void {
+    if (this.runs.has(threadId)) throw new Error('Wait for the reply to finish first.')
   }
 
   private owned(request: { owner: PrivateThreadOwner; threadId: string }): PrivateThread {
@@ -324,7 +352,7 @@ export class PrivateThreadService {
       await this.reply({
         threadId, contextWindow, signal, plan, model,
         instructions: instructionsFor({
-          request, overlay, localMcp, project, runTools,
+          request, overlay, localMcp, project, runTools, folderChanged: store.folderChanged(threadId),
           tools: Object.keys(tools).filter(name => !runTools.includes(name)),
         }),
         tools,

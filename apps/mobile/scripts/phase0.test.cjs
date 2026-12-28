@@ -19,6 +19,7 @@ function load(file, dependencies = {}) {
     if (id === './filesService') return {}
     if (id === './settingsNativeService') return {}
     if (id === './modeState') return { getCurrentMode: () => 'workspace' }
+    if (id === '../lib/sendAgain') return { sendAgain: (send) => send() }
     assert.ok(Object.hasOwn(dependencies, id), 'Unexpected dependency: ' + id)
     return dependencies[id]
   }

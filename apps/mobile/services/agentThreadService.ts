@@ -1,3 +1,4 @@
+import { sendAgain } from '../lib/sendAgain'
 import type { FunctionReturnType } from 'convex/server'
 import { api, mutateConvex, subscribeConvex, type Id } from './convexClient'
 import { mobileOverlayAppClient } from './overlayClient'
@@ -208,7 +209,7 @@ export async function sendAgentMessage(
   mentionedPrincipalIds: readonly string[] = [],
 ) {
   if (!message.content.trim() && !message.parts?.length) throw new Error('Write a message first.')
-  const result = await mobileOverlayAppClient.conversations.addMessage(
+  const result = await sendAgain(() => mobileOverlayAppClient.conversations.addMessage(
     {
       conversationId,
       ...message,
@@ -222,7 +223,7 @@ export async function sendAgentMessage(
       memoryEnabled: true,
     },
     { ...currentWorkspace(workspaceId), idempotencyKey: `agent:${nonce}` },
-  )
+  ))
   if (!result.success) throw new Error('Could not send message.')
 }
 

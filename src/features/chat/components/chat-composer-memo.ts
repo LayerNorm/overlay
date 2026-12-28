@@ -8,12 +8,8 @@ import { toComposerViewProps, type ChatComposerProps, type ComposerViewProps } f
 
 type Handler = (...args: unknown[]) => unknown
 
-/** Functions the composer calls while rendering; a new one must re-render it. Every other function is an event handler. */
-const RENDER_FUNCTIONS = new Set<string>(['attachMenuExtra'])
-
-function forwards(key: string, value: unknown): value is Handler {
-  return typeof value === 'function' && !RENDER_FUNCTIONS.has(key)
-}
+/** Every function the composer takes is an event handler, so none has to re-render it. */
+const NO_RENDER_FUNCTIONS: ReadonlySet<string> = new Set()
 
 function sameShallow(left: object, right: object, same: (key: string, a: unknown, b: unknown) => boolean): boolean {
   const leftRecord = left as Record<string, unknown>
@@ -38,7 +34,7 @@ function sameNode(left: unknown, right: unknown): boolean {
 
 function sameComposerValue(key: string, left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
-  if (forwards(key, left) && forwards(key, right)) return true
+  if (typeof left === 'function' && typeof right === 'function') return true
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false
   if (isValidElement(left) || isValidElement(right)) return sameNode(left, right)
   if (Array.isArray(left) !== Array.isArray(right)) return false
@@ -68,7 +64,7 @@ export function sameChatComposerProps(prev: ChatComposerProps, next: ChatCompose
  * and calls the latest committed function. Functions called while rendering must stay in `renderFunctions`.
  * While nothing else changes, the previous object is returned, so it can be passed on as a memoizable prop.
  */
-export function useForwardedHandlers<T extends object>(value: T, renderFunctions: ReadonlySet<string> = RENDER_FUNCTIONS): T {
+export function useForwardedHandlers<T extends object>(value: T, renderFunctions: ReadonlySet<string> = NO_RENDER_FUNCTIONS): T {
   const latest = useRef(value)
   useLayoutEffect(() => { latest.current = value })
   const handlers = useRef(new Map<string, Handler>()).current

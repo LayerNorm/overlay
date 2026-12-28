@@ -23,6 +23,7 @@ function load(file, mocks) {
     clearTimeout,
   })(
     (id) => {
+      if (id === '../../hooks/useContentWidth' && !Object.hasOwn(mocks, id)) return { useContentWidth: () => 390 }
       assert.ok(Object.hasOwn(mocks, id), 'Unexpected import ' + id)
       return mocks[id]
     },

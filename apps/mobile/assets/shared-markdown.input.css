@@ -150,8 +150,9 @@ body {
   --chat-mine-text: #f5f5f5;
 }
 
-/* Only once there are words: a reply that is still thinking has no bubble. */
-[data-chat-transcript] .reply-column div:has(> .markdown-content > :not(:empty):not(.overlay-stream-marker)) {
+/* Only once there are words: a reply that is still thinking has no bubble. Not :empty, which Safari doesn't recheck
+   inside :has() as the words arrive. */
+[data-chat-transcript] .reply-column div:has(> .markdown-content > :not(.overlay-stream-marker) > *) {
   width: fit-content;
   max-width: 100%;
   min-width: 0;
@@ -221,4 +222,9 @@ body {
   border-radius: 21px;
   padding: 10px 15px;
   font-size: inherit;
+}
+
+/* A wrapped line in a list starts under the words above it, not under the bullet. */
+[data-chat-transcript] .markdown-content :is(ul, ol) {
+  list-style-position: outside;
 }

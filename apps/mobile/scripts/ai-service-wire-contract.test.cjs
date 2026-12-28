@@ -134,6 +134,8 @@ test('ordinary and temporary chat retain current fields without legacy Act flags
     memoryEnabled: true,
   })
   const normalBody = state.requests[0].options.json
+  // A saved chat reads its live reply from Convex, so the request ends once the run is accepted.
+  assert.equal(state.requests[0].options.json.liveTransport, 'convex')
   assert.equal(normalBody.mode, 'chat')
   assert.equal(normalBody.automationMode, undefined)
   assert.equal(normalBody.automationExecution, undefined)
@@ -149,6 +151,8 @@ test('ordinary and temporary chat retain current fields without legacy Act flags
     requestMode: 'chat',
   })
   const temporaryBody = state.requests[0].options.json
+  // Nothing about a temporary chat is saved, so its reply can only come over the request.
+  assert.equal(state.requests[0].options.json.liveTransport, undefined)
   assert.equal(temporaryBody.mode, 'chat')
   assert.equal(temporaryBody.temporaryChat, true)
   assert.equal(temporaryBody.automationMode, undefined)

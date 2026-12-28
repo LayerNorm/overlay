@@ -58,6 +58,8 @@ const THREAD_UNDO_FEATURE = 'overlay-private-thread-undo'
 const THREAD_FILES_FEATURE = 'overlay-private-thread-files'
 /** The bundled host names this when a thread can continue one of the person's cloud threads. */
 const THREAD_MOVES_FEATURE = 'overlay-private-thread-moves'
+/** The bundled host names this when a turn can be deleted, retried and branched, and the folder changed at any point. */
+const THREAD_TURN_ACTIONS_FEATURE = 'overlay-private-thread-turn-actions'
 const MAX_PROTOCOL_VERSION = 2
 const START_TIMEOUT_MS = 15_000
 /** This app's own server, with its own signed-in session. */
@@ -124,6 +126,11 @@ class PrivateThreadsService {
   /** Moving a cloud thread to this computer: `create` with `continues`. */
   supportsMoves(): boolean {
     return this.supportsPages() && this.hostHas(THREAD_MOVES_FEATURE)
+  }
+
+  /** Deleting, retrying and branching a turn, and changing the folder after the first message. */
+  supportsTurnActions(): boolean {
+    return this.supportsPages() && this.hostHas(THREAD_TURN_ACTIONS_FEATURE)
   }
 
   /** Read from the bundled file, because the page asks before the host starts. */
@@ -436,6 +443,20 @@ class PrivateThreadsService {
 
   delete(input: Input<'localThreads.delete'>) {
     return this.request<Results['localThreads.delete']>({ method: 'delete', owner: input.owner, threadId: input.threadId })
+  }
+
+  async deleteTurn(input: Input<'localThreads.deleteTurn'>): Promise<Results['localThreads.deleteTurn']> {
+    this.requireTurnActions()
+    return await this.request({ method: 'deleteTurn', ...input })
+  }
+
+  async branch(input: Input<'localThreads.branch'>): Promise<Results['localThreads.branch']> {
+    this.requireTurnActions()
+    return await this.request({ method: 'branch', ...input })
+  }
+
+  private requireTurnActions(): void {
+    if (!this.supportsTurnActions()) throw new Error('Update Overlay to do this. Nothing was changed.')
   }
 
   keys(): LocalModelKeys {

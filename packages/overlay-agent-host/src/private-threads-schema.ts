@@ -139,6 +139,9 @@ export function openPrivateThreadsDatabase(path: string): DatabaseSync {
       addColumn(db, 'threads', 'plan', 'TEXT')
       // The person's cloud thread this one continues, after they moved it to this computer. Older hosts ignore it.
       addColumn(db, 'threads', 'continues', 'TEXT')
+      // What was said in that cloud thread, so a summary that covers a deleted turn can start again from it.
+      addColumn(db, 'threads', 'earlier', 'TEXT')
+      db.exec('UPDATE threads SET earlier = summary WHERE earlier IS NULL AND continues IS NOT NULL AND summary_through IS NULL')
       db.exec(REPAIR_IDS)
       repairSearch(db)
     })

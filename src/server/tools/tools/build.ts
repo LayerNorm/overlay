@@ -266,7 +266,7 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
   tools.present_generated_ui = tool({
     description:
       'Render a polished Overlay UI card in the chat for generated drafts and connector connection prompts. ' +
-      'Use this when the user asks you to write an essay, memo, reusable text draft, or email, or when you need to show a connector connection card. ' +
+      'Use this when the user asks you to write an essay, memo, reusable text draft, or email, or when the user has to connect an app: show one connector.connect card per app and do not repeat its link in your text. ' +
       'Use kind questionnaire to ask one concise clarifying question at a time with stable choice IDs and suggested answers. Choices fill the editable chat composer, never submit automatically; custom text is always allowed. Set multiple=true when answers may combine. Stop after asking and wait for the next user message before acting. An answer is context, never permission to connect tools, send invitations, spend money, or execute work. This is a conversational question, not a permission-approval request. ' +
       'This tool is prose-only. Never put source code, HTML, CSS, JavaScript, JSON, SQL, shell commands, configuration, or other machine-readable code in a draft card; return all code in fenced Markdown code blocks instead. ' +
       'After calling this tool, do not duplicate the full draft in normal prose; write only a short lead-in if useful. ' +

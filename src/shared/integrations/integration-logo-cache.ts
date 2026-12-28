@@ -1,133 +1,75 @@
-/**
- * Client-side cache for Composio integration logo URLs.
- *
- * This lives in shared because chat, onboarding, and integrations surfaces all
- * need the same logo lookup without importing across feature folders.
- */
+/** Connector names and logos, looked up from the catalog as they are needed and shared by every surface. */
 
-const cache = new Map<string, string | null>()
-let inflight: Promise<void> | null = null
+import { connectKey } from '@overlay/chat-core/connect-cards'
 
-const NAME_TO_SLUG: Record<string, string> = {
-  'gmail': 'gmail',
-  'google calendar': 'googlecalendar',
-  'google sheets': 'googlesheets',
-  'google drive': 'googledrive',
-  'google meet': 'googlemeet',
-  'notion': 'notion',
-  'outlook': 'outlook',
-  'x (twitter)': 'twitter',
-  'twitter': 'twitter',
-  'asana': 'asana',
-  'linkedin': 'linkedin',
-  'github': 'github',
-  'slack': 'slack',
-  'discord': 'discord',
-  'dropbox': 'dropbox',
-  'zoom': 'zoom',
-  'jira': 'jira',
-  'trello': 'trello',
-  'salesforce': 'salesforce',
-  'hubspot': 'hubspot',
-  'airtable': 'airtable',
-  'cal.com': 'calcom',
-  'calcom': 'calcom',
-  'linear': 'linear',
-  'microsoft excel': 'excel',
-  'excel': 'excel',
-  'microsoft word': 'word',
-  'word': 'word',
-  'microsoft powerpoint': 'powerpoint',
-  'powerpoint': 'powerpoint',
-  'microsoft teams': 'msteams',
-  'teams': 'msteams',
-  'onedrive': 'onedrive',
-  'sharepoint': 'sharepoint',
-  'instagram': 'instagram',
-  'instagram business': 'instagram',
-  'facebook': 'facebook',
-  'whatsapp': 'whatsapp',
-  'whatsapp business': 'whatsapp',
-  'youtube': 'youtube',
-  'tiktok': 'tiktok',
-  'pinterest': 'pinterest',
-  'reddit': 'reddit',
-  'stripe': 'stripe',
-  'shopify': 'shopify',
-  'woocommerce': 'woocommerce',
-  'wordpress': 'wordpress',
-  'telegram': 'telegram',
-  'spotify': 'spotify',
-  'netflix': 'netflix',
-  'twitch': 'twitch',
-  'paypal': 'paypal',
-  'square': 'square',
-  'quickbooks': 'quickbooks',
-  'freshbooks': 'freshbooks',
-  'zapier': 'zapier',
-  'make': 'make',
-  'n8n': 'n8n',
-  'clickup': 'clickup',
-  'monday.com': 'monday',
-  'monday': 'monday',
-  'basecamp': 'basecamp',
-  'gitlab': 'gitlab',
-  'bitbucket': 'bitbucket',
-  'docker': 'docker',
-  'aws': 'aws',
-  'google cloud': 'googlecloud',
-  'azure': 'azure',
-  'heroku': 'heroku',
-  'vercel': 'vercel',
-  'cloudflare': 'cloudflare',
-  'digitalocean': 'digitalocean',
-  'mongodb': 'mongodb',
-  'firebase': 'firebase',
-  'supabase': 'supabase',
-  'planetscale': 'planetscale',
-  'neon': 'neon',
-  'turso': 'turso',
-  'prisma': 'prisma',
+type CatalogItem = { slug: string; name?: string; logoUrl?: string | null }
+
+const logos = new Map<string, string | null>()
+const slugs = new Map<string, string>([['x', 'twitter'], ['xtwitter', 'twitter']])
+const lookups = new Map<string, Promise<void>>()
+const listeners = new Set<() => void>()
+let version = 0
+
+export function subscribeIntegrationLogos(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
 }
 
-export function resolveSlugFromName(name: string): string | null {
-  const normalized = name.toLowerCase().trim()
-  return NAME_TO_SLUG[normalized] ?? null
+/** Changes whenever a name or logo is learned, so a card drawn before that draws again. */
+export const integrationLogosVersion = () => version
+
+function changed() {
+  version += 1
+  for (const listener of listeners) listener()
 }
 
 export function getIntegrationLogoUrl(slug: string): string | null {
-  return cache.get(slug) ?? null
+  return logos.get(slug) ?? null
 }
 
 export function setIntegrationLogoUrl(slug: string, url: string | null): void {
-  cache.set(slug, url)
+  if (logos.get(slug) === url) return
+  logos.set(slug, url)
+  changed()
 }
 
-export function hasIntegrationLogo(slug: string): boolean {
-  return cache.has(slug)
+/** The connector an app's written name stands for, once `lookUpIntegration` has found it. */
+export function resolveSlugFromName(name: string): string | null {
+  return slugs.get(connectKey(name)) ?? null
 }
 
-export async function warmIntegrationLogoCache(): Promise<void> {
-  if (inflight) return inflight
-  if (cache.size > 0) return
+/** The catalog entry a written name means: the same name or slug, or the one with its maker's name left out ("Search Console"). */
+export function matchIntegration<T extends CatalogItem>(items: readonly T[], name: string): T | null {
+  const key = connectKey(name)
+  const names = (item: T) => [item.slug, item.name ?? ''].map(connectKey)
+  return items.find((item) => names(item).includes(key))
+    ?? items.find((item) => names(item).some((value) => value === `google${key}` || value === `microsoft${key}`))
+    ?? null
+}
 
-  inflight = (async () => {
+/** Finds an app's connector and logo once; later calls for the same app do nothing. */
+export function lookUpIntegration(name: string, slug?: string): Promise<void> {
+  const key = connectKey(slug || resolveSlugFromName(name) || name)
+  const known = slug || resolveSlugFromName(name)
+  if (!key || (known && logos.has(known))) return Promise.resolve()
+  const running = lookups.get(key)
+  if (running) return running
+  const lookup = (async () => {
     try {
-      const res = await fetch('/api/v1/integrations?action=search&limit=100')
-      if (!res.ok) return
-      const data = (await res.json()) as { items?: Array<{ slug: string; logoUrl?: string | null }> }
-      const items = Array.isArray(data?.items) ? data.items : []
-      for (const item of items) {
-        if (item.slug) {
-          cache.set(item.slug, item.logoUrl ?? null)
-        }
-      }
+      const res = await fetch(`/api/v1/integrations?${new URLSearchParams({ action: 'search', q: known ?? name, limit: '24' })}`)
+      if (!res.ok) throw new Error('Connector lookup failed')
+      const data = (await res.json()) as { items?: CatalogItem[] }
+      const found = matchIntegration(Array.isArray(data.items) ? data.items : [], known ?? name)
+      if (!found) return
+      slugs.set(connectKey(name), found.slug)
+      logos.set(found.slug, found.logoUrl ?? null)
+      if (known) logos.set(known, found.logoUrl ?? null)
+      changed()
     } catch {
-      // Silent fail; callers fall back to initials.
-    } finally {
-      inflight = null
+      // Not remembered, so the next card tries again; until then it shows the app's initial.
+      lookups.delete(key)
     }
   })()
-
-  return inflight
+  lookups.set(key, lookup)
+  return lookup
 }

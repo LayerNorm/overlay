@@ -1,6 +1,22 @@
 import { readRunAnswer, RUN_QUESTION_TOOL, RUN_WAIT_TOOL } from '@layernorm/overlay-agent-bridge-protocol'
-import type { PrivateUIMessage } from './private-threads-protocol.js'
+import type { FolderChange, PrivateUIMessage } from './private-threads-protocol.js'
 import { RECALL_PIECE_CHARACTERS } from './private-threads-limits.js'
+
+/** The folder change saved after a message, or null. */
+export function folderChangeOf(message: PrivateUIMessage | null | undefined): FolderChange | null {
+  const change = (message?.metadata as { folderChange?: FolderChange } | undefined)?.folderChange
+  return change ? { from: change.from ?? null, to: change.to ?? null } : null
+}
+
+/** The message with this folder change after it, or with none when the folder ends up where it was. */
+export function withFolderChange(message: PrivateUIMessage, change: FolderChange | null): PrivateUIMessage {
+  const { folderChange: _old, ...metadata } = (message.metadata ?? {}) as Record<string, unknown>
+  void _old
+  if (change && change.from !== change.to) return { ...message, metadata: { ...metadata, folderChange: change } }
+  const { metadata: _metadata, ...rest } = message
+  void _metadata
+  return Object.keys(metadata).length ? { ...rest, metadata } : rest
+}
 
 /** What the host reads of a message's tool part; the AI SDK's own type depends on the tools of one turn. */
 export type ToolPart = {

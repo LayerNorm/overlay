@@ -6,13 +6,14 @@ import { useNativeHeaderOptions } from '../components/navigation/nativeHeader'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useFonts } from 'expo-font'
-import { DrawerProvider } from '../contexts/DrawerContext'
+import { DrawerProvider, useIsSidebarPermanent } from '../contexts/DrawerContext'
 import { AppShell } from '../components/shell/AppShell'
 import { SessionGate } from '../components/shell/SessionGate'
 import { ThemeProvider, useTheme } from '../hooks/useTheme'
 import { AuthProvider, useAuth } from '../contexts/AuthContext'
 import { AppSessionProvider, useAppSession } from '../contexts/AppSessionContext'
 import { WorkspaceProvider, useWorkspace } from '../contexts/WorkspaceContext'
+import { ProviderModelsBridge } from '../contexts/ProviderModelsBridge'
 import { ModeProvider } from '../contexts/ModeContext'
 import { activateLinkWorkspace } from '../lib/incomingLinks'
 import { ConvexAuthProvider, useNativeDataReady } from '../contexts/ConvexAuthProvider'
@@ -69,6 +70,8 @@ function RootLayoutNav(): React.ReactElement {
   useNotificationWatcher(isAuthenticated && isInitialized)
   usePushNotifications(isInitialized)
   const nativeHeader = useNativeHeaderOptions()
+  // Beside the iPad's permanent sidebar a page changes in place instead of sliding over the one before.
+  const pageAnimation = useIsSidebarPermanent() ? 'none' : 'slide_from_right'
   const conversationHeader = {
     ...nativeHeader,
     headerTransparent: false,
@@ -116,14 +119,14 @@ function RootLayoutNav(): React.ReactElement {
             ...conversationHeader,
             title: '',
             presentation: 'card',
-            animation: 'slide_from_right',
+            animation: pageAnimation,
           }}
         />
         {['note/[id]', 'file/[id]', 'photo'].map((name) => (
           <Stack.Screen
             key={name}
             name={name}
-            options={{ headerShown: true, title: '', presentation: 'card', animation: 'slide_from_right' }}
+            options={{ headerShown: true, title: '', presentation: 'card', animation: pageAnimation }}
           />
         ))}
         <Stack.Screen
@@ -133,7 +136,7 @@ function RootLayoutNav(): React.ReactElement {
             title: '',
             headerLargeTitle: false,
             presentation: 'card',
-            animation: 'slide_from_right',
+            animation: pageAnimation,
           }}
         />
         <Stack.Screen
@@ -143,7 +146,7 @@ function RootLayoutNav(): React.ReactElement {
             // Blank until the conversation names itself, never the route path.
             title: '',
             presentation: 'card',
-            animation: 'slide_from_right',
+            animation: pageAnimation,
           }}
         />
         <Stack.Screen
@@ -153,7 +156,7 @@ function RootLayoutNav(): React.ReactElement {
             // Blank until the conversation names itself, never the route path.
             title: '',
             presentation: 'card',
-            animation: 'slide_from_right',
+            animation: pageAnimation,
           }}
         />
         <Stack.Screen
@@ -163,7 +166,7 @@ function RootLayoutNav(): React.ReactElement {
             // Blank until the conversation names itself, never the route path.
             title: '',
             presentation: 'card',
-            animation: 'slide_from_right',
+            animation: pageAnimation,
           }}
         />
         {[
@@ -275,7 +278,7 @@ function RootLayoutNav(): React.ReactElement {
             title: 'Join workspace',
             headerLargeTitle: false,
             presentation: 'card',
-            animation: 'slide_from_right',
+            animation: pageAnimation,
           }}
         />
       </Stack>
@@ -315,6 +318,7 @@ export default function RootLayout(): React.ReactElement {
             <AppSessionProvider>
               <SettingsLiveBridge />
               <WorkspaceProvider>
+                <ProviderModelsBridge />
                 <ModeProvider>
                   <DrawerProvider>
                     <AppShell>

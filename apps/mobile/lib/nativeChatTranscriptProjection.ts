@@ -13,6 +13,7 @@ import type { AutomationScheduleDraft, DraftModalState } from '../../../packages
 import { MAX_TRANSCRIPT_TEXT_LENGTH, type NativeTranscriptActionKind, type NativeTranscriptAsset } from './nativeChatTranscriptActions'
 import { validateNativeMarkdownLink } from './sharedMarkdownBridge'
 import { MAX_AUTOMATION_GRAPH_SOURCE_LENGTH, MAX_NATIVE_TRANSCRIPT_SOURCE_COUNT } from './nativeTranscriptLimits'
+import { isTranscriptPictureBlock, transcriptPictures, type NativeTranscriptPicture } from './transcriptPictures'
 import { getNativeTranscriptCitationEntries, isNativeTranscriptResourceId } from './nativeTranscriptCitations'
 
 const MAX_SNAPSHOT_TEXT = MAX_TRANSCRIPT_TEXT_LENGTH
@@ -89,6 +90,8 @@ export interface NativeTranscriptDomSnapshot {
   scrollIntent: NativeTranscriptScrollIntent | null
   assets: readonly NativeTranscriptPresentationAsset[]
   media: readonly NativeTranscriptPresentationMedia[]
+  /** Pictures the page asks the app for, one at a time, so live text never carries their bytes. */
+  pictures: readonly NativeTranscriptPicture[]
   unavailablePreviews: readonly NativeTranscriptUnavailablePreview[]
 }
 
@@ -623,19 +626,14 @@ export function createNativeTranscriptDomSnapshot(input: NativeTranscriptProject
     return { handle: asset.handle, exchangeId: boundedText(asset.exchangeId, 512), label: name, resourceKind: asset.resourceKind, ...(previewDataUrl ? { previewDataUrl } : {}) }
   })
   const unavailablePreviews: NativeTranscriptUnavailablePreview[] = sourceExchanges.flatMap((exchange) => {
-    const images = Array.isArray(exchange.user?.images) ? exchange.user.images : []
     const responses = Array.isArray(exchange.responses) ? exchange.responses : []
-    return [
-      ...images.flatMap((image) => {
-        const safe = plainRecord(image)
-        return safe ? [{ exchangeId: boundedText(exchange.id, 512), label: `${safeDisplayName(safe.name, 'Image')} preview unavailable in transcript` }] : []
-      }),
-      ...responses.flatMap((response) => {
-        const blocks: AssistantVisualBlock[] = Array.isArray(response?.blocks) ? response.blocks : []
-        return blocks.filter((block) => plainRecord(block)?.kind === 'file').map(() => ({ exchangeId: boundedText(exchange.id, 512), label: 'File preview unavailable in transcript' }))
-      }),
-    ]
+    return responses.flatMap((response) => {
+      const blocks: AssistantVisualBlock[] = Array.isArray(response?.blocks) ? response.blocks : []
+      return blocks.filter((block) => plainRecord(block)?.kind === 'file' && !isTranscriptPictureBlock(plainRecord(block)))
+        .map(() => ({ exchangeId: boundedText(exchange.id, 512), label: 'File preview unavailable in transcript' }))
+    })
   }).slice(0, 5_000)
+  const pictures: NativeTranscriptPicture[] = sourceExchanges.flatMap(transcriptPictures).slice(0, 5_000)
   const view: ChatTranscriptView = {
     version: 1,
     exchanges: sourceExchanges.map((exchange, index) => projectExchange(exchange, registrations, supportedActions.includes('open-draft'), index)),
@@ -671,6 +669,6 @@ export function createNativeTranscriptDomSnapshot(input: NativeTranscriptProject
       gapAfterExchangeId: view.exchanges.find(({ id }) => id === input.paging?.gapAfterExchangeId)?.id ?? null,
       loadingGap: input.paging?.loadingGap === true,
     },
-    assets, media, unavailablePreviews,
+    assets, media, pictures, unavailablePreviews,
   }
 }

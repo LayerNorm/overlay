@@ -160,6 +160,21 @@ the hybrid. Signed desktop releases install without a restored cache.
   default bar paints a band its glass capsule crosses. Agent replies describe tool calls with
   `describeToolCall` / `getDescriptiveToolLabel` from `@overlay/chat-core`, as one text line, never the raw
   tool name or its JSON.
+- **iPad has a permanent sidebar** (`components/shell/PermanentSidebar.tsx`), shown by `AppShell` when `useIsSidebarPermanent()`
+  is true, in place of the tab bar. Sign-in, setup and sheets still take the whole screen. A page is narrower than the window
+  there, so measure with `useContentWidth()`, never `useWindowDimensions().width`. It is laid out like the iPhone
+  app: one list at a time over a floating bar. Agents and Chats are the tab screens themselves, given a `sidebar` prop
+  (`components/shell/sidebarList.ts`), and picking a list never moves the page. `sidebarSection` says which list a page belongs to.
+- **Mobile video and sound need scripts on** in `NativeFileView`: iOS's own player controls are scripts, and without them the file
+  never starts. Documents keep them off.
+- **Mobile saved chats read live replies from Convex** (`liveTransport: 'convex'`), like web. Only temporary chats, which save
+  nothing, stream over the request.
+- **Mobile transcript pictures go by key.** The web view gets a picture's place (`lib/transcriptPictures.ts`), never its
+  address; the app loads it (`services/transcriptPictureLoader.ts`) and hands back a small copy. Photos are shrunk with
+  `shrinkPhoto` before sending, because a message is one record of at most 1 MB.
+- **Mobile sends repeat only with a nonce.** Agent and room messages go through `sendAgain` (`lib/sendAgain.ts`) when no answer
+  comes back. The server saves a message before it answers, and keeps one message and one reply for each nonce.
+- **Mobile models include connected providers.** `ProviderModelsBridge` adds them to `chatModels` from the live connections.
 - **Mobile agent replies group tool calls like web.** They use the same `@overlay/chat-core` helpers
   (`buildAssistantVisualSegments`, `planAssistantWorkCollapse`, `summarizeToolGroup`, `workedForLabel`), so
   counts and labels match. Never count raw tool blocks: remote terminal, plan and diff parts share one call key.

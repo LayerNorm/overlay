@@ -4,6 +4,7 @@ import { Image } from 'expo-image'
 import { requireNativeView } from 'expo'
 import { WebView } from 'react-native-webview'
 import type { Theme } from '../../constants/theme'
+import { useContentWidth } from '../../hooks/useContentWidth'
 import { FilePageError } from './FilePageError'
 
 /** Apple's own PDF pages on the app's background (`modules/overlay-pdf`). */
@@ -21,7 +22,8 @@ function Loading({ theme }: { theme: Theme }) {
 
 /** A picture filling the page: pinch or double-tap to look closer. */
 export function PhotoView({ source, name, theme }: { source: PictureSource; name: string; theme: Theme }) {
-  const { width, height } = useWindowDimensions()
+  const { height } = useWindowDimensions()
+  const width = useContentWidth()
   const scroll = useRef<ScrollView>(null)
   const zoomed = useRef(false)
   const lastTap = useRef(0)
@@ -100,17 +102,20 @@ export function NativeFileView({ load, theme }: { load: () => Promise<string>; t
     )
   if (!uri) return <View style={{ flex: 1, backgroundColor: theme.background }}><Loading theme={theme} /></View>
   if (/\.pdf$/i.test(uri)) return <PdfPages style={{ flex: 1 }} uri={uri} pageBackground={theme.background} onFail={() => setFailed(true)} />
+  const media = /\.(mp4|m4v|mov|webm|mp3|m4a|aac|wav)$/i.test(uri)
   return (
     <WebView
       source={{ uri }}
-      // It may read this one file, runs no scripts, and never leaves for another page.
+      // It may read this one file and never leaves for another page. Documents run no scripts; video and sound carry
+      // none, but iOS's own player needs them on to load and show its controls.
       allowingReadAccessToURL={uri}
       allowFileAccess
       originWhitelist={['file://*']}
-      javaScriptEnabled={false}
+      javaScriptEnabled={media}
       allowsInlineMediaPlayback
       contentInsetAdjustmentBehavior="automatic"
-      startInLoadingState
+      // A playing file never counts as finished loading, so its spinner would stay on top.
+      startInLoadingState={!media}
       renderLoading={() => <Loading theme={theme} />}
       onError={() => setFailed(true)}
       style={{ flex: 1, backgroundColor: theme.background }}

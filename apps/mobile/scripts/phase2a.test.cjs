@@ -19,6 +19,7 @@ function load(file, dependencies = {}) {
   const loaded = { exports: {} }
   vm.runInNewContext('(function(require,module,exports){' + outputText + '\n})', { Error })(
     (id) => {
+      if (id === '../lib/sendAgain') return { sendAgain: (send) => send() }
       assert.ok(Object.hasOwn(dependencies, id), 'Unexpected dependency: ' + id)
       return dependencies[id]
     },

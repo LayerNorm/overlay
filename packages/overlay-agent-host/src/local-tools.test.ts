@@ -274,6 +274,30 @@ test('stopping sessions ends a command that ignores TERM', { skip: posixShellOnl
   } finally { await f.executor.shutdown(); await f.cleanup() }
 })
 
+test('a session whose exit code is still being saved counts as running, not as damaged', async () => {
+  const f = await fixture()
+  try {
+    // `sleep` works in PowerShell too, so this also covers Windows.
+    const started = await f.executor.execute(call({ kind: 'driver', command: 'terminal_start', args: { command: 'sleep 30' } }))
+    assert.ok(started.ok)
+    const id = String(started.result.id)
+    const exit = join(f.base, 'state', 'local-tools', 'terminals', id, 'exit')
+    const read = async () => {
+      const { running, exitCode } = await f.executor.terminals.read({ id })
+      return { running, exitCode }
+    }
+    for (const partial of ['', '1']) {
+      await writeFile(exit, partial)
+      assert.deepEqual(await read(), { running: true, exitCode: null }, JSON.stringify(partial))
+    }
+    await writeFile(exit, '15\n')
+    assert.deepEqual(await read(), { running: false, exitCode: 15 })
+    await writeFile(exit, 'damaged\n')
+    await assert.rejects(read(), /exit status is invalid/)
+    await rm(exit)
+  } finally { await f.executor.terminals.stopAll(); await f.cleanup() }
+})
+
 test('terminal sessions start, stream output, list and cancel like the cloud driver', { skip: posixShellOnly }, async () => {
   const f = await fixture()
   try {

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { INDEX_BATCH_BYTES, MESSAGE_PAGE_BYTES, MESSAGE_PAGE_SIZE, MESSAGE_SEARCH_RESULTS, RECALL_RESULT_CHARACTERS, THREAD_PAGE_SIZE, TOOL_CALL_PAGE_SIZE } from './private-threads-limits'
-import { answerApprovals, closeOpenCalls, textPieces } from './private-threads-messages'
+import { answerApprovals, closeOpenCalls, folderChangeOf, textPieces } from './private-threads-messages'
 import { PrivateThreadStore } from './private-threads-store'
 import type { PrivateMessagePiece, PrivatePartSlice, PrivateThread, PrivateUIMessage } from './private-threads-protocol'
 
@@ -602,4 +602,101 @@ test('a large message from an older host is read the same way', async () => {
     assert.deepEqual(readWhole(store, 'a1').parts, parts)
     store.close()
   })
+})
+
+const all = (store: PrivateThreadStore, id = 'p1') => store.range(id, 0, store.lastPosition(id)).map(row => row.message)
+
+test('deleting an exchange takes its replies, activity, search text and the summary that covers it', () => {
+  const store = filled(6)
+  store.saveMessage('p1', { id: 'a7', role: 'assistant', parts: [write('w1', '/a.txt', 'x\n')] })
+  store.saveSummary('p1', { summary: 'message 3 was said', throughMessageId: 'm4' })
+  index(store)
+  // From any message of the exchange; `m6` has a second reply after it.
+  assert.deepEqual(store.deleteTurn('p1', 'm6'), ['m5', 'm6', 'a7'])
+  assert.equal(store.summary('p1')?.throughMessageId, 'm4', 'a summary of earlier messages is kept')
+  assert.equal(store.activity('p1').totals.calls, 0)
+  assert.deepEqual(store.deleteTurn('p1', 'm3'), ['m3', 'm4'])
+  assert.equal(store.summary('p1'), null)
+  assert.deepEqual(store.searchMessages('p1', 'message').results.map(row => row.messageId), ['m2', 'm1'])
+  // Deleting the first exchange leaves no earlier page to ask for.
+  store.saveMessage('p1', said('m8', 'user', 'next'))
+  store.deleteTurn('p1', 'm1')
+  assert.deepEqual([ids(store.page('p1')), store.page('p1').older], [['m8'], null])
+  assert.throws(() => store.deleteTurn('p1', 'm1'), /no longer in this thread/)
+  store.deleteTurn('p1', 'm8')
+  assert.equal(store.hasMessages('p1'), false)
+  store.close()
+})
+
+test('deleting from a thread that came from the cloud keeps what was said there', () => {
+  const store = new PrivateThreadStore(':memory:')
+  store.create(thread('p1'), 'Said in the cloud')
+  for (const [id, role] of [['u1', 'user'], ['a1', 'assistant'], ['u2', 'user']] as const) store.saveMessage('p1', said(id, role, id))
+  store.saveSummary('p1', { summary: 'Cloud and u1', throughMessageId: 'a1' })
+  store.deleteTurn('p1', 'u1')
+  assert.deepEqual(store.summary('p1'), { summary: 'Said in the cloud', throughMessageId: null })
+  store.close()
+})
+
+test('retrying keeps the message and deletes only its replies', () => {
+  const store = filled(4)
+  assert.deepEqual(store.deleteTurn('p1', 'm4', true), ['m4'])
+  assert.deepEqual(all(store).map(message => message.id), ['m1', 'm2', 'm3'])
+  assert.deepEqual(store.deleteTurn('p1', 'm3', true), [], 'nothing to delete before a reply')
+  store.close()
+})
+
+test('a folder change is saved after the newest message, once, and goes when it is undone', () => {
+  const store = filled(2)
+  const change = (id: string) => folderChangeOf(store.message('p1', id))
+  store.changeFolder(owner, 'p1', '/a')
+  assert.deepEqual(change('m2'), { from: null, to: '/a' })
+  store.changeFolder(owner, 'p1', '/b')
+  assert.deepEqual(change('m2'), { from: null, to: '/b' })
+  store.changeFolder(owner, 'p1', null)
+  assert.equal(change('m2'), null)
+  assert.equal(store.message('p1', 'm2')?.metadata, undefined)
+  assert.equal(store.folderChanged('p1'), false)
+
+  store.changeFolder(owner, 'p1', '/a')
+  store.saveMessage('p1', said('m3', 'user', 'three'))
+  store.saveMessage('p1', said('m4', 'assistant', 'four'))
+  store.changeFolder(owner, 'p1', '/b')
+  // The deleted exchange's change moves up, so the lines still end at the folder the thread has.
+  store.deleteTurn('p1', 'm4')
+  assert.deepEqual(change('m2'), { from: null, to: '/b' })
+  assert.equal(store.get(owner, 'p1')?.folder, '/b')
+
+  // An empty thread has nothing to say it after.
+  store.create(thread('p2'))
+  assert.equal(store.changeFolder(owner, 'p2', '/a')?.folder, '/a')
+  assert.equal(store.folderChanged('p2'), false)
+  store.close()
+})
+
+test('a branch copies up to one message, in the folder the thread had there', () => {
+  const store = filled(2)
+  store.changeFolder(owner, 'p1', '/a')
+  store.saveMessage('p1', said('m3', 'user', 'three'))
+  store.saveMessage('p1', { id: 'm4', role: 'assistant', parts: [write('w1', '/a/x.txt', 'x\n')] })
+  store.changeFolder(owner, 'p1', '/b')
+  store.saveMessage('p1', said('m5', 'user', 'five'))
+  store.saveSummary('p1', { summary: 'one and two', throughMessageId: 'm2' })
+  const source = store.get(owner, 'p1')!
+
+  const first = store.branch(source, 'm2', { id: 'b1', title: 'Thread branch', now: 9 })
+  assert.deepEqual([first.folder, first.title, first.agentId], [null, 'Thread branch', 'agent-1'])
+  assert.deepEqual(all(store, 'b1'), [said('m1', 'user', 'message 1'), said('m2', 'assistant', 'message 2')], 'without the change after it')
+  assert.equal(store.summary('b1')?.summary, 'one and two')
+
+  const second = store.branch(source, 'm4', { id: 'b2', title: 'x', now: 9 })
+  assert.equal(second.folder, '/a')
+  assert.deepEqual(folderChangeOf(store.message('b2', 'm2')), { from: null, to: '/a' })
+  index(store, 'b2')
+  assert.equal(store.activity('b2').totals.calls, 1)
+  assert.equal(store.branch(source, 'm5', { id: 'b3', title: 'x', now: 9 }).folder, '/b')
+  assert.equal(store.branch(source, 'm1', { id: 'b4', title: 'x', now: 9 }).folder, null)
+  assert.equal(store.summary('b4'), null, 'a summary of later messages is not copied')
+  assert.equal(all(store).length, 5, 'the thread itself is unchanged')
+  store.close()
 })

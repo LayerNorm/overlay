@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Host, Image as Symbol, Menu } from '@expo/ui/swift-ui'
 import { accessibilityLabel, contentShape, frame, shapes } from '@expo/ui/swift-ui/modifiers'
 import { useTheme } from '../../hooks/useTheme'
+import { useIsSidebarPermanent } from '../../contexts/DrawerContext'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { MODE_OPTIONS, modeIcon, useMode } from '../../contexts/ModeContext'
 import { useTabUnread } from '../../lib/tabUnread'
@@ -26,7 +27,7 @@ const MODE_BUTTON = { size: 62, right: 21, aboveHomeIndicator: 19 }
 
 /**
  * The app's primary navigation: a native UITabBarController (Liquid Glass on
- * iOS 26, a sidebar on iPad). Mirrors the web app's Work, Agents, Chats and
+ * iOS 26). On iPad the permanent sidebar replaces its bar. Mirrors the web app's Work, Agents, Chats and
  * Files; Automations, Extensions, Activity and Settings live in the account
  * sheet; Search is in each tab's header. The separate circle is the Workspace |
  * Personal switch: on iPhone a native menu sits over it, and elsewhere the tab
@@ -41,13 +42,14 @@ export default function TabLayout(): React.ReactElement {
   const unreadAgents = useTabUnread('agents')
   const unreadChats = useTabUnread('chats')
   const label = MODE_OPTIONS.find((option) => option.value === mode)?.label ?? 'Workspace'
-  // iPad shows the tabs as a top bar or sidebar, where there is no circle to cover.
+  // On iPad the app's own sidebar (`PermanentSidebar`) stands in for the tab bar.
+  const sidebar = useIsSidebarPermanent()
   const compact = width < 700
   return (
     <View style={{ flex: 1 }}>
       {/* The bar never minimizes: minimized, it splits into the current tab and
           the mode circle at opposite edges with a wide gap between them. */}
-      <NativeTabs tintColor={theme.foreground} minimizeBehavior="never" sidebarAdaptable {...GLASS_TAB_BAR}>
+      <NativeTabs tintColor={theme.foreground} minimizeBehavior="never" hidden={sidebar} {...GLASS_TAB_BAR}>
         <NativeTabs.Trigger name="work">
           <NativeTabs.Trigger.Icon sf="checklist" md="checklist" />
           <NativeTabs.Trigger.Label>Work</NativeTabs.Trigger.Label>

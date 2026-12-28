@@ -1,6 +1,6 @@
 import 'server-only'
 
-import type { ThreadWork } from '@/shared/agents/thread-work'
+import type { ChosenThreadWork } from '@/shared/agents/thread-work'
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
 
@@ -58,7 +58,8 @@ export type FolderSubtree = {
 }
 
 export interface ThreadWorkRepository {
-  getWork(conversationId: string): Promise<ThreadWork | null>
+  /** With what the person changed after a message. */
+  getWork(conversationId: string): Promise<ChosenThreadWork | null>
   subtree(input: { userId: string; workspaceId: string; folderId: string }): Promise<FolderSubtree>
   startCopy(input: Omit<FolderCopyRecord, 'entries' | 'folders' | 'skipped' | 'status' | 'summary' | 'error' | 'createdAt'>): Promise<{ created: boolean; status: FolderCopyStatus }>
   listCopies(agentRunId: string): Promise<FolderCopyRecord[]>
@@ -81,7 +82,7 @@ const call = async <T>(kind: 'query' | 'mutation', name: string, args: Record<st
 
 export class ConvexThreadWorkRepository implements ThreadWorkRepository {
   getWork(conversationId: string) {
-    return call<ThreadWork | null>('query', 'agents/threadWork:getByServer', { conversationId })
+    return call<ChosenThreadWork | null>('query', 'agents/threadWork:getByServer', { conversationId })
   }
 
   /** The computer the person let this cloud thread use, if any. */

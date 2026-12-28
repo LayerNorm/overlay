@@ -22,6 +22,8 @@ import {
 import { createNativeTranscriptDomSnapshot, MAX_NATIVE_TRANSCRIPT_DELIVERY_EPOCH, type NativeTranscriptDomSnapshot, type NativeTranscriptScrollIntent as NativeTranscriptScrollIntentContract } from '../../lib/nativeChatTranscriptProjection'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPageRequest, type TranscriptPaging } from '../../lib/transcriptPaging'
 import { getNativeTranscriptCitationEntries, isNativeTranscriptResourceId } from '../../lib/nativeTranscriptCitations'
+import { findTranscriptPicture, type TranscriptPictureSource } from '../../lib/transcriptPictures'
+import { rememberItem } from '../../lib/openedItem'
 import { NativeTranscriptResourceRegistry } from '../../lib/nativeTranscriptResources'
 import { nativeTranscriptShareAdapters, shareNativeTranscriptText } from '../../lib/nativeTranscriptShareCache'
 import { validateNativeMarkdownLink } from '../../lib/sharedMarkdownBridge'
@@ -49,12 +51,19 @@ export interface NativePersonalChatTranscriptProps {
   onJumpToReply?: (parentExchangeId: string, scope: NativeTranscriptScope) => void | Promise<void>
   onSaveDraft?: (editedDraft: DraftModalState, scope: NativeTranscriptScope) => void | Promise<void>
   onPage?: (request: TranscriptPageRequest) => void
+  /** Returns a picture ready to draw, from its address. */
+  loadPicture?: (url: string, workspaceId: string) => Promise<string>
 }
 
 type TranscriptScopeIds = Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>
 
 const NATIVE_TRANSCRIPT_READY_RETRY_LIMIT = 3
 const NATIVE_TRANSCRIPT_READY_RETRY_DELAY_MS = 250
+/** A page that ends again this soon is given a moment before the next one. */
+const PAGE_RESTART_SOON_MS = 15_000
+const PAGE_RESTART_WAIT_MS = 3_000
+/** A new page that shows nothing by now ended without saying so. */
+const PAGE_RESTART_READY_MS = 10_000
 type NativeHostSession = {
   focusNonce: string
   controller: ReturnType<typeof createNativeTranscriptActionController>
@@ -149,8 +158,34 @@ function safeActionError(): Error {
 }
 
 export const NativePersonalChatTranscript = React.memo(function NativePersonalChatTranscript(props: NativePersonalChatTranscriptProps): React.ReactElement {
-  const scopeKey = JSON.stringify([props.workspaceId, props.conversationId])
-  return <NativePersonalChatTranscriptScope key={scopeKey} {...props} />
+  const [page, setPage] = useState(0)
+  const restartedAtRef = useRef(0)
+  const pendingRestartRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => pendingRestartRef.current?.(), [])
+  // iOS and Android can end the page that draws the chat, mostly to free memory. Reloading it brings back what the chat
+  // held when it was opened, so a new page is made from what it holds now, once the app is in front.
+  const onPageGone = useCallback(() => {
+    if (pendingRestartRef.current) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const start = () => {
+      if (timer !== null || AppState.currentState !== 'active') return
+      timer = setTimeout(() => {
+        stop()
+        restartedAtRef.current = Date.now()
+        setPage(current => current + 1)
+      }, Date.now() - restartedAtRef.current < PAGE_RESTART_SOON_MS ? PAGE_RESTART_WAIT_MS : 0)
+    }
+    const subscription = AppState.addEventListener('change', start)
+    const stop = () => {
+      if (timer !== null) clearTimeout(timer)
+      subscription.remove()
+      pendingRestartRef.current = null
+    }
+    pendingRestartRef.current = stop
+    start()
+  }, [])
+  const scopeKey = JSON.stringify([props.workspaceId, props.conversationId, page])
+  return <NativePersonalChatTranscriptScope key={scopeKey} {...props} restarted={page > 0} onPageGone={onPageGone} />
 })
 
 function NativePersonalChatTranscriptScope({
@@ -166,7 +201,10 @@ function NativePersonalChatTranscriptScope({
   onJumpToReply,
   onSaveDraft,
   onPage,
-}: NativePersonalChatTranscriptProps): React.ReactElement {
+  loadPicture,
+  restarted,
+  onPageGone,
+}: NativePersonalChatTranscriptProps & { restarted: boolean; onPageGone: () => void }): React.ReactElement {
   const { theme, isDark } = useTheme()
   const textSize = useChatTextSize()
   const router = useRouter()
@@ -192,13 +230,13 @@ function NativePersonalChatTranscriptScope({
   const contextRef = useRef<NativeTranscriptCommittedContext | null>(null)
   const draftRef = useRef<NativeDraftSession | null>(null)
   const pendingDraftTokenRef = useRef<string | null>(null)
-  const callbacksRef = useRef({ onReply, onJumpToReply, onSaveDraft, onPage })
+  const callbacksRef = useRef({ onReply, onJumpToReply, onSaveDraft, onPage, loadPicture })
   const [resourceRegistry] = useState(() => new NativeTranscriptResourceRegistry(opaqueId))
 
   useLayoutEffect(() => {
     authorityActiveRef.current = authorityActive
-    callbacksRef.current = { onReply, onJumpToReply, onSaveDraft, onPage }
-  }, [authorityActive, onJumpToReply, onPage, onReply, onSaveDraft])
+    callbacksRef.current = { onReply, onJumpToReply, onSaveDraft, onPage, loadPicture }
+  }, [authorityActive, loadPicture, onJumpToReply, onPage, onReply, onSaveDraft])
 
   useLayoutEffect(() => {
     const changed = resourceRegistry.commitView(view)
@@ -409,6 +447,30 @@ function NativePersonalChatTranscriptScope({
     if (request) callbacksRef.current.onPage?.(request)
   }, [])
 
+  /** Looks the picture up among what is on screen, so the web view can't name an address of its own. */
+  const requestedPicture = useCallback((scope: TranscriptScopeIds, value: unknown): TranscriptPictureSource | null => {
+    const context = contextRef.current
+    if (!mountedRef.current || !context?.focused || !context.workspaceId || !scope || !sameScope(scope, context)) return null
+    const { exchangeId, key } = (value && typeof value === 'object' ? value : {}) as { exchangeId?: unknown; key?: unknown }
+    if (typeof exchangeId === 'string' && typeof key === 'string' && key.startsWith('output-')) {
+      const output = resourceRegistry.resolveCurrent(key.slice('output-'.length), exchangeId)
+      return output?.resourceKind === 'output' && output.previewable
+        ? { url: `/api/v1/files/${encodeURIComponent(output.resourceId)}/content`, name: output.label }
+        : null
+    }
+    return findTranscriptPicture(context.view, value)
+  }, [resourceRegistry])
+  const onLoadPicture = useCallback(async (scope: TranscriptScopeIds, value: unknown): Promise<string | null> => {
+    const picture = requestedPicture(scope, value)
+    const load = callbacksRef.current.loadPicture
+    if (!picture || !load || !scope.workspaceId) return null
+    return load(picture.url, scope.workspaceId).catch(() => null)
+  }, [requestedPicture])
+  const onOpenPicture = useCallback(async (scope: TranscriptScopeIds, value: unknown) => {
+    const picture = requestedPicture(scope, value)
+    if (picture) router.push({ pathname: '/photo', params: { item: rememberItem(picture) } })
+  }, [requestedPicture, router])
+
   const onReady = useCallback((scope: TranscriptScopeIds) => {
     if (!mountedRef.current) return
     const context = contextRef.current
@@ -543,10 +605,19 @@ function NativePersonalChatTranscriptScope({
     scheduleRetry()
     return () => { if (timeout !== null) clearTimeout(timeout) }
   }, [active, focusNonce, ready])
+  useEffect(() => {
+    if (!restarted || !active || ready) return
+    const timeout = setTimeout(onPageGone, PAGE_RESTART_READY_MS)
+    return () => clearTimeout(timeout)
+  }, [active, onPageGone, ready, restarted])
   // A chat's first message shows the moment it is sent, not after the transcript has loaded.
   const first = effectiveView.exchanges.length === 1 && !paging.hasOlder ? effectiveView.exchanges[0] : null
   const opening = first?.user.text && first.status !== 'completed' && !first.user.images.length ? first.user : null
-  const domOptions = useMemo(() => ({ style: { flex: 1, backgroundColor: theme.background } }), [theme.background])
+  const domOptions = useMemo(() => ({
+    style: { flex: 1, backgroundColor: theme.background },
+    onContentProcessDidTerminate: onPageGone,
+    onRenderProcessGone: onPageGone,
+  }), [onPageGone, theme.background])
 
   return (
     <View style={[styles.surface, { backgroundColor: theme.background }]}>
@@ -558,6 +629,8 @@ function NativePersonalChatTranscriptScope({
         onAction={onAction}
         onReady={onReady}
         onPage={onPageRequest}
+        onLoadPicture={loadPicture ? onLoadPicture : undefined}
+        onOpenPicture={onOpenPicture}
         onDragDown={dismissKeyboard}
       />
       {!ready ? (

@@ -7,13 +7,18 @@ import { getReadableRow } from '../lib/resourceScope'
 import { threadWorkValidator } from '../lib/threadWork'
 import { visibleRow } from './directory'
 import { agentAllowsLocalComputer } from '../../src/shared/agents/tool-groups'
-import { THREAD_WORK_LOCKED, sameThreadWork, threadWorkProblem, type ThreadFolder, type ThreadWork } from '../../src/shared/agents/thread-work'
+import { ACTIVE_AGENT_RUN_STATUSES } from '../../src/shared/agents/agent-run'
+import { namedFolderChanges, type StoredWorkChange, type TimedFolderChange } from '../../src/shared/agents/folder-changes'
+import {
+  THREAD_MOVED_TO_COMPUTER, THREAD_WORK_BUSY, sameThreadComputer, sameThreadFolders, sameThreadWork,
+  threadWorkProblem, type ThreadComputer, type ThreadFolder, type ThreadWork,
+} from '../../src/shared/agents/thread-work'
 
 /**
  * Where an agent thread works: its computer and chosen folders (internal/develop/thread-folders.md).
- * Any active member of the thread can read it and choose it before the thread's first message; after that it is
- * fixed. A person's own computer can only be chosen by the person who connected it, and a run uses that computer
- * only when its owner started the run.
+ * Any active member of the thread can read it and choose it. After the first message both can still change, between
+ * replies; each change is kept for the line that says so. A person's own computer can only be chosen by the person who
+ * connected it, and a run uses that computer only when its owner started the run.
  */
 
 const threadArgs = { workspaceId: v.string(), agentId: v.string(), conversationId: v.id('conversations') }
@@ -36,6 +41,47 @@ async function requireThread(ctx: QueryCtx, args: { workspaceId: string; agentId
 
 function storedWork(conversation: Doc<'conversations'>): ThreadWork {
   return (conversation.work as ThreadWork | undefined) ?? { folders: [] }
+}
+
+/** Enough lines for any thread a person works in; older ones go first. */
+const MAX_FOLDER_CHANGES = 50
+
+async function computerLabel(ctx: QueryCtx, computer: ThreadComputer): Promise<string> {
+  if (computer.kind === 'cloud') return 'Cloud'
+  const environment = await ctx.db.query('agentEnvironments')
+    .withIndex('by_environmentId', q => q.eq('environmentId', computer.environmentId)).unique()
+  return environment?.name ?? 'a computer'
+}
+
+/** The kept changes with this one added. Changing it again before anything is said updates the last change. */
+async function withWorkChange(ctx: QueryCtx, conversation: Doc<'conversations'>, before: ThreadWork, after: ThreadWork): Promise<StoredWorkChange[]> {
+  const changes = (conversation.folderChanges ?? []) as StoredWorkChange[]
+  const last = changes.at(-1)
+  const newest = last && await ctx.db.query('conversationMessages')
+    .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversation._id).gt('createdAt', last.at)).first()
+  const continues = last !== undefined && !newest
+  const cloud: ThreadComputer = { kind: 'cloud' }
+  const fromFolders = continues ? last.from : before.folders
+  const fromComputer = (continues ? last.computer?.from : undefined) ?? before.computer ?? cloud
+  const toComputer = after.computer ?? cloud
+  const moved = !sameThreadComputer({ computer: fromComputer, folders: [] }, { computer: toComputer, folders: [] })
+  const earlier = continues ? changes.slice(0, -1) : changes
+  if (!moved && sameThreadFolders(fromFolders, after.folders)) return earlier
+  const change: StoredWorkChange = {
+    at: Date.now(), from: fromFolders, to: after.folders,
+    ...(moved ? { computer: {
+      from: fromComputer, to: toComputer, fromName: await computerLabel(ctx, fromComputer), toName: await computerLabel(ctx, toComputer),
+    } } : {}),
+  }
+  return [...earlier, change].slice(-MAX_FOLDER_CHANGES)
+}
+
+async function hasActiveRun(ctx: QueryCtx, conversationId: Doc<'conversations'>['_id']): Promise<boolean> {
+  for (const status of ACTIVE_AGENT_RUN_STATUSES) {
+    if (await ctx.db.query('conversationAgentRuns')
+      .withIndex('by_conversationId_status_updatedAt', q => q.eq('conversationId', conversationId).eq('status', status)).first()) return true
+  }
+  return false
 }
 
 async function assertOwnMac(ctx: QueryCtx, workspaceId: string, userId: string, environmentId: string) {
@@ -81,6 +127,20 @@ export const get = query({
   },
 })
 
+/** Each folder or computer change made after the first message, by name, for the lines in the thread. */
+export const folderChanges = query({
+  args: threadArgs,
+  handler: async (ctx, args): Promise<TimedFolderChange[]> => {
+    try {
+      const { conversation } = await requireThread(ctx, args)
+      return namedFolderChanges(conversation.folderChanges as StoredWorkChange[] | undefined)
+    } catch (error) {
+      if (error instanceof ConvexError || (error instanceof Error && ['UNAUTHENTICATED', 'WORKSPACE_ACCESS_DENIED'].includes(error.message))) return []
+      throw error
+    }
+  },
+})
+
 export const set = mutation({
   args: { ...threadArgs, work: threadWorkValidator },
   handler: async (ctx, args) => {
@@ -93,12 +153,12 @@ export const set = mutation({
     // Nothing chosen and Cloud run the same way, but choosing Cloud is still saved: the desktop app moves a new thread
     // with nothing chosen to this computer, so an unsaved Cloud choice would be undone.
     if (unchanged && (current.computer || !work.computer)) return current
-    // Where a thread runs and its folder are part of how it started: a run already copied or used them.
-    const started = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId', q => q.eq('conversationId', conversation._id)).first()
+    const started = conversation.continuedFrom !== undefined || await ctx.db.query('conversationMessages')
+      .withIndex('by_conversationId', q => q.eq('conversationId', conversation._id)).first() !== null
     if (started) {
       if (unchanged) return current
-      throw new ConvexError(THREAD_WORK_LOCKED)
+      if (conversation.movedToComputer) throw new ConvexError(THREAD_MOVED_TO_COMPUTER)
+      if (await hasActiveRun(ctx, conversation._id)) throw new ConvexError(THREAD_WORK_BUSY)
     }
     // A Mac already chosen by its owner stays usable by the thread; a newly chosen Mac must be the viewer's own.
     if (work.computer?.kind === 'mac') {
@@ -109,7 +169,9 @@ export const set = mutation({
     for (const folder of work.folders) {
       if (!known.has(JSON.stringify(folder))) await assertFolderUsable(ctx, args.workspaceId, viewer.userId, folder)
     }
-    await ctx.db.patch(conversation._id, { work })
+    await ctx.db.patch(conversation._id, {
+      work, ...(started ? { folderChanges: await withWorkChange(ctx, conversation, current, work) } : {}),
+    })
     return work
   },
 })
@@ -182,14 +244,20 @@ export const options = query({
   },
 })
 
-/** The work settings the server reads when it starts a run. */
+/** The work settings the server reads when it starts a run, and what ever changed after a message. */
 export const getByServer = query({
   args: { serverSecret: v.string(), conversationId: v.string() },
   handler: async (ctx, args) => {
     requireServerSecret(args.serverSecret)
     const id = ctx.db.normalizeId('conversations', args.conversationId)
     const conversation = id ? await ctx.db.get(id) : null
-    return conversation ? storedWork(conversation) : null
+    if (!conversation) return null
+    const changes = (conversation.folderChanges ?? []) as StoredWorkChange[]
+    return {
+      ...storedWork(conversation),
+      ...(changes.some(change => !sameThreadFolders(change.from, change.to)) ? { folderChanged: true as const } : {}),
+      ...(changes.some(change => change.computer) ? { computerChanged: true as const } : {}),
+    }
   },
 })
 

@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FileContextMenu, type FileActions } from './FileActions'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { Stack } from 'expo-router'
-import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { useContentWidth } from '../../hooks/useContentWidth'
 import {
   AtSign,
   AudioLines,
@@ -492,7 +493,7 @@ export function FilesBrowser({
   query?: string
 }) {
   const [inlineQuery, setQuery] = useState('')
-  const { width } = useWindowDimensions()
+  const width = useContentWidth()
   const counts = new Map<string, number>()
   for (const file of files) {
     if (file.parentId) counts.set(file.parentId, (counts.get(file.parentId) ?? 0) + 1)

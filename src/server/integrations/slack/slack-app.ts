@@ -116,6 +116,8 @@ export type SlackConnectState = {
   userId: string
   workspaceId: string
   returnTo?: string
+  /** The Slack account that asked, when linking started from Overlay's prompt in Slack. Only it may be linked. */
+  slackUserId?: string
 }
 
 function signingKey(): string {
@@ -146,10 +148,44 @@ export function openSlackConnectState(value: string | null | undefined, now = Da
     return {
       kind: parsed.kind, userId: parsed.userId, workspaceId: parsed.workspaceId,
       ...(parsed.returnTo ? { returnTo: parsed.returnTo } : {}),
+      ...(typeof parsed.slackUserId === 'string' ? { slackUserId: parsed.slackUserId } : {}),
     }
   } catch (_error) {
     return null
   }
+}
+
+// ---- Who was asked to connect: carried by the prompt Overlay shows that person in Slack.
+
+/** As long as the question they asked waits for them. */
+export const SLACK_ASKER_TTL_MS = 60 * 60_000
+const signAsker = (payload: string) => createHmac('sha256', signingKey()).update('overlay-slack-asker:v1:' + payload).digest('base64url')
+
+export function sealSlackAsker(asker: { teamId: string; slackUserId: string }, now = Date.now()): string {
+  const payload = Buffer.from(JSON.stringify({ ...asker, expiresAt: now + SLACK_ASKER_TTL_MS })).toString('base64url')
+  return payload + '.' + signAsker(payload)
+}
+
+export function openSlackAsker(value: string | null | undefined, now = Date.now()): { teamId: string; slackUserId: string } | null {
+  const [payload, signature, ...rest] = (value ?? '').split('.')
+  if (!payload || !signature || rest.length) return null
+  const provided = Buffer.from(signature)
+  const wanted = Buffer.from(signAsker(payload))
+  if (provided.length !== wanted.length || !timingSafeEqual(provided, wanted)) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { teamId?: unknown; slackUserId?: unknown; expiresAt?: unknown }
+    if (typeof parsed.teamId !== 'string' || typeof parsed.slackUserId !== 'string') return null
+    if (typeof parsed.expiresAt !== 'number' || parsed.expiresAt < now) return null
+    return { teamId: parsed.teamId, slackUserId: parsed.slackUserId }
+  } catch (_error) {
+    return null
+  }
+}
+
+/** The one-time code in a "link ABCD-EFGH" message, or null when the message is an ordinary question. */
+export function slackLinkCode(text: string): string | null {
+  const match = /^[\s"'`*]*link\s+([2-9A-Z]{4})\s?[-\u2010-\u2015]\s?([2-9A-Z]{4})[\s"'`*.]*$/i.exec(text)
+  return match ? (match[1] + '-' + match[2]).toUpperCase() : null
 }
 
 /**

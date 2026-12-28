@@ -1,5 +1,6 @@
 import React from 'react'
 import { Stack } from 'expo-router'
+import { useIsSidebarPermanent } from '../../../contexts/DrawerContext'
 import { useNativeHeaderOptions, useTabRootOptions } from '../../../components/navigation/nativeHeader'
 
 export const unstable_settings = { initialRouteName: 'index' }
@@ -18,7 +19,7 @@ export default function WorkLayout(): React.ReactElement {
   const header = useNativeHeaderOptions()
   return (
     <Stack screenOptions={header}>
-      <Stack.Screen name="index" options={useTabRootOptions('Work')} />
+      <Stack.Screen name="index" options={useTabRootOptions(useIsSidebarPermanent() ? 'Tasks' : 'Work')} />
       <Stack.Screen name="new" options={{ ...header, ...formSheet, title: 'New task', sheetAllowedDetents: [1] }} />
       <Stack.Screen name="schedule" options={{ ...header, ...formSheet, title: 'Schedule', sheetAllowedDetents: [0.6, 1] }} />
       <Stack.Screen name="organization" options={{ title: 'Organization', headerLargeTitle: false }} />

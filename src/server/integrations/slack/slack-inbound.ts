@@ -12,6 +12,7 @@ import { buildWorkspaceHref } from '@/shared/workspaces/routing'
 import { fallbackChatTitle } from '@/shared/chat/chat-title'
 import { generateChatTitle } from '@/server/chat/generate-chat-title'
 import { slackReplyWorkflow, type SlackReplyInput } from '@/server/workflows/slack-reply'
+import { sealSlackAsker, SLACK_ASKER_TTL_MS, slackLinkCode } from './slack-app'
 import { postSlackEphemeral, type SlackBot, type SlackBotMessage, type SlackBotThread } from './slack-bot'
 
 /**
@@ -259,7 +260,7 @@ const NOT_ALLOWED_TEXT = {
 } as const
 
 /** A question from someone who still has to link waits this long for them to finish linking. */
-const PENDING_REQUEST_TTL_MS = 60 * 60 * 1000
+const PENDING_REQUEST_TTL_MS = SLACK_ASKER_TTL_MS
 const pendingRequestKey = (teamId: string, slackUserId: string) => 'overlay:pending:' + teamId + ':' + slackUserId
 
 async function savePendingRequest(input: SlackInbound): Promise<void> {
@@ -294,6 +295,47 @@ export async function resumeSlackRequestAfterLink(
     })
   }
   return admission
+}
+
+type RedeemedLink = { workspaceId: string; userId: string; name: string | null }
+
+/**
+ * "link ABCD-EFGH", sent from the Slack account someone wants to use, links it to the member who made the code in
+ * Settings. Slack vouches for the sender and the signed-in Overlay session vouched for the code. Returns what to tell
+ * the sender, or null when the message is an ordinary question.
+ */
+export async function redeemSlackLinkMessage(
+  input: SlackInbound & { slackUserName?: string },
+  dependencies: {
+    redeem?: (args: { teamId: string; slackUserId: string; slackUserName?: string; code: string }) => Promise<RedeemedLink | null>
+    audit?: (link: RedeemedLink) => Promise<void>
+    resume?: (args: { teamId: string; slackUserId: string }) => Promise<SlackAdmission | null>
+  } = {},
+): Promise<{ notice: string; resume?: () => Promise<SlackAdmission | null> } | null> {
+  const code = input.outsider ? null : slackLinkCode(input.text)
+  if (!code) return null
+  const identity = { teamId: input.teamId, slackUserId: input.slackUserId }
+  const linked = await (dependencies.redeem ?? ((args) => convex.mutation<RedeemedLink | null>('integrations/slack:redeemLinkCodeByServer', {
+    serverSecret: getInternalApiSecret(), ...args,
+  }, call).then((value) => value ?? null)))({ ...identity, code, ...(input.slackUserName ? { slackUserName: input.slackUserName } : {}) })
+  if (!linked) {
+    const settings = getBaseUrl() + '/app/settings?section=connected-apps&app=slack'
+    return { notice: 'That code has expired or was already used. [Get a new code](' + settings + ')' }
+  }
+  await (dependencies.audit ?? auditSlackLink)(linked).catch((error: unknown) => {
+    logger.warn('[slack] link audit write failed', { reason: error instanceof Error ? error.message.slice(0, 200) : 'unknown' })
+  })
+  return {
+    notice: 'This Slack account is now linked to ' + (linked.name ? linked.name + '’s Overlay account' : 'your Overlay account') + '. Ask me anything.',
+    resume: () => (dependencies.resume ?? resumeSlackRequestAfterLink)(identity),
+  }
+}
+
+async function auditSlackLink(link: RedeemedLink): Promise<void> {
+  await getOverlayServerContext().auditService.record({
+    action: 'integration.slack.linked', actorType: 'user', actorUserId: link.userId, metadata: { method: 'code' },
+    outcome: 'success', resourceId: link.workspaceId, resourceType: 'workspace',
+  })
 }
 
 /** The Slack workspace the app is installed in for this request; falls back to the event's team. */
@@ -336,6 +378,13 @@ async function handleSlackMessage(bot: SlackBot, thread: SlackBotThread, message
   // thread yet (the SDK still names its thread after the message), so its notes go to the channel, still only visible
   // to the asker.
   const notes = inThread || thread.isDM ? thread : thread.channel
+  const slackUserName = message.author.fullName || message.author.userName
+  const linking = await redeemSlackLinkMessage({ ...inbound, ...(slackUserName ? { slackUserName } : {}) })
+  if (linking) {
+    await notes.postEphemeral(message.author, { markdown: linking.notice }, { fallbackToDM: false })
+    await linking.resume?.()
+    return
+  }
   const admission = await admitSlackMessage(inbound)
   if (admission.status === 'link_required') {
     await savePendingRequest(inbound).catch((error: unknown) => {
@@ -343,6 +392,7 @@ async function handleSlackMessage(bot: SlackBot, thread: SlackBotThread, message
     })
     const url = new URL('/api/v1/integrations/slack/link', getBaseUrl())
     url.searchParams.set('workspaceId', admission.workspaceId)
+    url.searchParams.set('asker', sealSlackAsker({ teamId, slackUserId: inbound.slackUserId }))
     await notes.postEphemeral(message.author, {
       markdown: 'Connect your Slack account to Overlay so I can answer with your access. I’ll answer this once you’re linked. [Connect to Overlay](' + url.toString() + ')',
     }, { fallbackToDM: false })

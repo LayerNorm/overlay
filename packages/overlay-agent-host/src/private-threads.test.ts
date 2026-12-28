@@ -18,7 +18,7 @@ import { cleanTitle } from './private-threads-title'
 import { fixture, finish, owner, reply, scripted, toolCall, usage } from './fixtures/private-thread'
 import { PrivateThreadStore } from './private-threads-store'
 import { pendingApprovals, pendingQuestions } from './private-threads-messages'
-import type { PrivateEvent, PrivateUIMessage } from './private-threads-protocol'
+import type { PrivateEvent, PrivateRequest, PrivateUIMessage } from './private-threads-protocol'
 
 /** Streams a reply and answers the separate title call; `title` can wait, fail or be anything the model says. */
 function titled(title: (signal?: AbortSignal) => Promise<string>) {
@@ -759,4 +759,52 @@ test('a thread moved here from the cloud starts with what was said there, and re
       continues: { conversationId: 'conv-2', earlier: 'x'.repeat(100_001) },
     }))
   } finally { await f.cleanup() }
+})
+
+test('a turn can be retried, branched and deleted, and the folder changed, but never while a reply runs', async () => {
+  let release: () => void = () => undefined
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let hold = false
+  const prompts: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => ({ content: [{ type: 'text', text: 'Title' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }),
+    doStream: async ({ prompt }) => {
+      prompts.push(JSON.stringify(prompt))
+      if (hold) await gate
+      return { stream: new ReadableStream({ start(c) { reply(`Reply ${prompts.length}`).forEach(p => c.enqueue(p)); c.close() } }) }
+    },
+  })
+  const f = await fixture(model)
+  const thread = { owner, threadId: 'p1' } as const
+  try {
+    await f.send('hello')
+    const [asked, answered] = f.saved()
+    await f.service.handle({ method: 'deleteTurn', ...thread, messageId: answered!.id, keepRequest: true })
+    await f.send({ message: { id: asked!.id, text: 'hello' } })
+    assert.deepEqual(f.saved().map(message => message.role), ['user', 'assistant'])
+    assert.notEqual(f.saved()[1]!.id, answered!.id)
+    assert.doesNotMatch(prompts[1]!, /Reply 1|changed this thread/)
+
+    const next = join(f.base, 'other')
+    const { thread: changed } = await f.service.handle({ method: 'update', ...thread, folder: next }) as { thread: { folder: string } }
+    assert.equal(changed.folder, next)
+    const { thread: branched } = await f.service.handle({ method: 'branch', ...thread, messageId: f.saved()[1]!.id, branchId: 'p2' }) as { thread: { folder: string } }
+    assert.equal(branched.folder, f.base)
+    await assert.rejects(f.service.handle({ method: 'branch', ...thread, messageId: f.saved()[1]!.id, branchId: 'p2' }), /already exists/)
+
+    hold = true
+    const running = f.send('again')
+    await until(() => prompts.length === 3)
+    assert.match(prompts[2]!, /changed this thread/)
+    const refused: PrivateRequest[] = [
+      { method: 'deleteTurn', ...thread, messageId: asked!.id }, { method: 'update', ...thread, folder: null },
+      { method: 'branch', ...thread, messageId: asked!.id, branchId: 'p3' },
+    ]
+    for (const request of refused) await assert.rejects(f.service.handle(request), /Wait for the reply/)
+    release()
+    await running
+    await f.service.handle({ method: 'deleteTurn', ...thread, messageId: asked!.id })
+    assert.equal(f.saved().length, 2)
+    await assert.rejects(f.service.handle({ method: 'deleteTurn', owner: { ...owner, userId: 'other' }, threadId: 'p1', messageId: f.saved()[0]!.id }))
+  } finally { release(); await f.service.shutdown(); await f.cleanup() }
 })

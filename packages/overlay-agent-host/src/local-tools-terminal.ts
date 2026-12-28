@@ -52,9 +52,10 @@ export class LocalTerminals {
     return { directory, pid }
   }
 
+  /** Windows saves the code directly to this file, so a read can find it empty. It counts once its line is complete. */
   private async exitCode(directory: string): Promise<number | null> {
     const raw = await readFile(join(directory, 'exit'), 'utf8').catch(() => null)
-    if (raw === null) return null
+    if (!raw?.endsWith('\n')) return null
     const value = Number.parseInt(raw.trim(), 10)
     if (!Number.isInteger(value)) throw new LocalToolFailure('terminal_driver_failed', 'The terminal session exit status is invalid.')
     return value

@@ -14,6 +14,8 @@ import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAgentRecord } from '../../hooks/useAgentRecord'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useTheme } from '../../hooks/useTheme'
+import type { ChatModel } from '@overlay/app-core'
+import { modelsForAgentVisibility } from '../../../../src/shared/ai/gateway/byok-model-conversion'
 import { agentModelChoices, defaultAgentModelId } from '../../lib/agentModelChoice'
 import { agentModelName } from '../../lib/agentModelName'
 import { DEFAULT_AGENT_AVATAR_COLOR } from '../../lib/agentCreature'
@@ -85,11 +87,14 @@ function useAgentComputer(workspaceId: string, agentId: string): AgentComputer |
   return computers.data?.find((computer) => computer.ownerType === 'agent' && computer.ownerId === agentId) ?? null
 }
 
+
 function Overview({ workspaceId, agent, save, conversationId }: SectionProps & { conversationId?: string }) {
   const { theme, isDark } = useTheme()
   const router = useRouter()
   const ready = useNativeDataReady()
-  const { capabilities, chatModels, uiSettings, isFeatureEnabled } = useAppSession()
+  const { capabilities, chatModels: allChatModels, uiSettings, isFeatureEnabled } = useAppSession()
+  // A workspace agent works for everyone, so it never runs on one person's own subscription.
+  const chatModels = useMemo(() => modelsForAgentVisibility<ChatModel>(allChatModels, agent.visibility), [allChatModels, agent.visibility])
   const [threadsOpen, setThreadsOpen] = useState(false)
   const [modelOpen, setModelOpen] = useState(false)
   const [allModels, setAllModels] = useState(false)
@@ -314,7 +319,7 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
         {allModels ? (
           <Group inset={16}>
             {[...chatModels].sort((a, b) => a.name.localeCompare(b.name)).map((model) => (
-              <GroupRow key={model.id} title={model.name} chosen={model.id === agent.modelId} chevron={false}
+              <GroupRow key={model.id} title={model.name} detail={model.connectionName} chosen={model.id === agent.modelId} chevron={false}
                 onPress={() => { setModelOpen(false); setAllModels(false); void save({ modelId: model.id || defaultAgentModelId(chatModels) }) }} />
             ))}
           </Group>

@@ -12,7 +12,7 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { Button } from '../../../../packages/overlay-ui/src/primitives'
 import { DelayedTooltip } from '../../../../packages/overlay-ui/src/components/overlays/DelayedTooltip'
 import { PlatformActionsProvider } from '../../../../packages/overlay-ui/src/platform-actions'
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, Reply } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, Play, Reply } from 'lucide-react'
 import { ChatExchange } from '../../../../packages/overlay-chat-react/src/components/transcript/ChatExchange'
 import { ChatTranscript } from '../../../../packages/overlay-chat-react/src/components/transcript/ChatTranscript'
 import type { ChatTranscriptPresentation } from '../../../../packages/overlay-chat-react/src/components/transcript/ChatTranscript'
@@ -29,6 +29,7 @@ import type {
   NativeTranscriptPresentationMedia,
   NativeTranscriptPresentationMediaResult,
 } from '../../lib/nativeChatTranscriptProjection'
+import type { NativeTranscriptPictureRequest } from '../../lib/transcriptPictures'
 import { validateNativeMarkdownLink } from '../../lib/sharedMarkdownBridge'
 import { requestNearReader, type TranscriptPageRequest } from '../../lib/transcriptPaging'
 import { selectionNeedsReconstruction, textSelectionPoints, type SelectionNodes } from '../../lib/sharedMarkdownSelection'
@@ -39,11 +40,16 @@ const HIGHLIGHT_MS = 2_000
 const TRANSCRIPT_SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'End', 'Home', 'PageDown', 'PageUp', ' '])
 const TRANSCRIPT_SCROLL_AWAY_KEYS = new Set(['ArrowUp', 'Home', 'PageUp'])
 
+type PictureScope = Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>
+
 interface Props {
   snapshot: NativeTranscriptDomSnapshot
   onAction: (request: NativeTranscriptActionRequest) => Promise<NativeTranscriptActionResult>
   onReady: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>) => void | Promise<void>
   onPage?: (scope: Pick<NativeTranscriptDomSnapshot, 'workspaceId' | 'conversationId' | 'mountNonce' | 'focusNonce'>, request: TranscriptPageRequest) => Promise<void>
+  /** One picture's bytes, asked for once it is drawn, or null when it can't be loaded. */
+  onLoadPicture?: (scope: PictureScope, request: NativeTranscriptPictureRequest) => Promise<string | null>
+  onOpenPicture?: (scope: PictureScope, request: NativeTranscriptPictureRequest) => Promise<void>
   /** A downward drag on the transcript: the app closes the keyboard, as in Messages. */
   /** The message text size chosen in Settings, in pixels. */
   textSize?: number
@@ -374,15 +380,72 @@ function equalDraft(left: DraftModalState, right: DraftModalState): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
+const PICTURE_BOX = 'overflow-hidden rounded-xl border border-(--border) bg-(--surface-subtle)'
+
+/** A picture the app downloads and hands over. Its space is held while it loads, so the text around it doesn't jump. */
+function NativePicture({ label, load, open }: { label: string; load: () => Promise<string | null>; open?: () => void }) {
+  const [picture, setPicture] = useState<{ src: string | null; attempt: number } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [near, setNear] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const loadRef = useRef(load)
+  useLayoutEffect(() => { loadRef.current = load }, [load])
+  // A chat can hold many large pictures, so each is fetched when it comes within about a screen of view.
+  useEffect(() => {
+    const box = boxRef.current
+    if (near) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- With nothing to watch for, load it now.
+    if (!box || typeof IntersectionObserver === 'undefined') { setNear(true); return }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setNear(true)
+    }, { root: box.closest('[data-slot="message-scroller-viewport"]'), rootMargin: '800px 0px' })
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [near])
+  useEffect(() => {
+    if (!near) return
+    let active = true
+    const run = async () => {
+      let src: string | null = null
+      // A request made while the chat is coming into focus is refused, so ask again before giving up.
+      for (let tries = 0; active && !src && tries < 3; tries += 1) {
+        if (tries) await new Promise((resolve) => setTimeout(resolve, 500 * tries))
+        if (active) src = await loadRef.current().catch(() => null)
+      }
+      if (active) setPicture({ src, attempt })
+    }
+    void run()
+    return () => { active = false }
+  }, [attempt, near])
+  if (picture?.attempt !== attempt) return <div ref={boxRef} className={`${PICTURE_BOX} h-52 w-64 max-w-full`} role="status" aria-label={`Loading ${label.toLowerCase()}`} />
+  if (!picture.src) {
+    return <div className={`${PICTURE_BOX} flex items-center gap-2 px-3 py-2 text-sm text-(--muted)`}>
+      <span>Couldn’t load this picture</span>
+      <Button variant="ghost" type="button" className="h-7" data-native-picture-retry="true" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+    </div>
+  }
+  const image = <img src={picture.src} alt={label} data-native-media-preview="image" className="block max-h-96 max-w-full object-contain" />
+  // overlay:raw-control — the whole picture is the control, with no button look of its own.
+  // eslint-disable-next-line no-restricted-syntax
+  return open ? <button type="button" aria-label={`Open ${label.toLowerCase()}`} onClick={open} className={`${PICTURE_BOX} block max-w-full`}>{image}</button>
+    : <div className={`${PICTURE_BOX} inline-block max-w-full`}>{image}</div>
+}
+
 function NativeMediaPlaceholder({
+  type,
   asset,
   supported,
   open,
 }: {
+  type: NativeTranscriptPresentationMediaResult['type']
   asset?: NativeTranscriptPresentationAsset
   supported: boolean
   open: (handle: string) => void
 }) {
+  // A video plays in the app's own file page, one tap away.
+  if (type === 'video' && asset && supported) {
+    return <Button variant="secondary" type="button" aria-label="Open generated video" onClick={() => open(asset.handle)}><Play size={14} />Play video</Button>
+  }
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-(--border) bg-(--surface-subtle) px-3 py-2 text-sm text-(--muted)" aria-label="Media preview unavailable in transcript">
       <span>Preview unavailable in transcript</span>
@@ -424,6 +487,7 @@ function NativeMediaRows({
   canReply,
   openAsset,
   onReply,
+  loadOutput,
 }: {
   media: NativeTranscriptPresentationMedia
   assets: readonly NativeTranscriptPresentationAsset[]
@@ -432,12 +496,13 @@ function NativeMediaRows({
   canReply: boolean
   openAsset: (handle: string) => void
   onReply: (result?: NativeTranscriptPresentationMediaResult) => void
+  loadOutput?: (handle: string) => Promise<string | null>
 }) {
   if (!media.results.length) {
     return <div className="flex items-center justify-between gap-2" data-native-media-empty="true"><span className="text-sm text-(--muted)">This couldn’t be created. Try again.</span>{canReply ? <NativeMediaReplyButton label="Reply to prompt" onReply={() => onReply()} /> : null}</div>
   }
   return (
-    <div className="space-y-3" aria-label="Media results">
+    <div className="mt-2 space-y-3" aria-label="Media results">
       {media.results.map((result, index) => {
         const asset = result.assetHandle
           ? assets.find((item) => item.exchangeId === media.exchangeId && item.resourceKind === 'output' && item.handle === result.assetHandle)
@@ -445,12 +510,14 @@ function NativeMediaRows({
         const showImage = result.type === 'image' && result.status === 'completed' && Boolean(result.previewDataUrl)
         const statusSlot = sharedMediaStatusResult(result)
         return (
-          <div key={`${media.exchangeId}-media-result-${index}`} className="flex flex-wrap items-center gap-2" data-native-media-result={index} data-native-media-status={result.status} data-native-media-type={result.type}>
+          <div key={`${media.exchangeId}-media-result-${index}`} className={result.type === 'image' ? 'flex flex-col items-start gap-1' : 'flex flex-wrap items-center gap-2'} data-native-media-result={index} data-native-media-status={result.status} data-native-media-type={result.type}>
             {showImage
               ? <img src={result.previewDataUrl} alt="Generated image preview" data-native-media-preview="image" className="max-h-60 max-w-full rounded-lg border border-(--border) object-contain" />
               : statusSlot
                 ? <MediaSlotOutput genType={statusSlot.type} modelName={statusSlot.modelUsed ? publicModelLabelById.get(statusSlot.modelUsed) ?? statusSlot.modelUsed : ''} result={statusSlot} />
-                : <NativeMediaPlaceholder asset={asset} supported={Boolean(asset && canOpenAsset && result.status === 'completed')} open={openAsset} />}
+                : loadOutput && asset && result.type === 'image' && result.status === 'completed'
+                  ? <NativePicture key={asset.handle} label="Generated image" load={() => loadOutput(asset.handle)} open={canOpenAsset ? () => openAsset(asset.handle) : undefined} />
+                : <NativeMediaPlaceholder type={result.type} asset={asset} supported={Boolean(asset && canOpenAsset && result.status === 'completed')} open={openAsset} />}
             {canReply ? <NativeMediaReplyButton label={result.status === 'completed' && result.assetHandle ? 'Reply to generated media' : 'Reply to prompt'} onReply={() => onReply(result)} /> : null}
           </div>
         )
@@ -458,6 +525,14 @@ function NativeMediaRows({
       {media.omittedResultCount > 0 ? <p data-native-media-overflow={media.omittedResultCount} className="text-xs text-(--muted)">Additional media results not shown: {media.omittedResultCount}</p> : null}
     </div>
   )
+}
+
+/** A reply starts within seconds, so a question still alone after this long was refused or lost. */
+const UNANSWERED_AFTER_MS = 2 * 60_000
+
+function wentUnanswered(exchange: ChatTranscriptExchangeView): boolean {
+  const sentAt = exchange.user.createdAt
+  return !exchange.responses.length && sentAt !== undefined && Date.now() - sentAt > UNANSWERED_AFTER_MS
 }
 
 function reconcileSelectedResponseIds(
@@ -538,7 +613,10 @@ export default function NativeSharedTranscript(props: Props) {
   return <ScopedNativeSharedTranscript key={key} {...props} />
 }
 
-function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, onPage, onDragDown }: Props) {
+function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, onPage, onLoadPicture, onOpenPicture, onDragDown }: Props) {
+  const pictureActions = useRef({ onLoadPicture, onOpenPicture })
+  useLayoutEffect(() => { pictureActions.current = { onLoadPicture, onOpenPicture } }, [onLoadPicture, onOpenPicture])
+  const canLoadPictures = Boolean(onLoadPicture)
   const viewportRef = useRef<HTMLDivElement>(null)
   const scrollerRef = useRef<Scroller | null>(null)
   const processedIntents = useRef<string[]>([])
@@ -1256,7 +1334,17 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
       if (!url || !exchange.user.images.some((image) => image.url === url)) return
       void dispatch({ kind: 'open-link', ...scope, exchangeId: exchange.id, target: userTarget, url }).catch(() => {})
     } : undefined
-    const userPromptExchange = (
+    const loadPicture = (key: string) => pictureActions.current.onLoadPicture?.(scope, { exchangeId: exchange.id, key }) ?? Promise.resolve(null)
+    const pictures = canLoadPictures ? snapshot.pictures.filter((item) => item.exchangeId === exchange.id) : []
+    const pictureRow = (place: 'user' | 'response') => {
+      const items = pictures.filter((item) => item.place === place && (place === 'user' || item.responseId === response?.id))
+      return items.length ? <div className={`flex flex-wrap gap-2 ${place === 'user' ? 'justify-end' : ''}`} data-native-pictures={place}>
+        {items.map((item) => <NativePicture key={item.key} label={item.label} load={() => loadPicture(item.key)}
+          open={() => { void pictureActions.current.onOpenPicture?.(scope, { exchangeId: exchange.id, key: item.key })?.catch(() => {}) }} />)}
+      </div> : null
+    }
+    const userPromptExchange = (<>
+      {pictureRow('user')}
       <div data-native-prompt-exchange="true" data-native-copy-disabled={supported('copy') ? undefined : 'true'}>
         <PlatformActionsProvider copyText={copyPrompt}>
           <ChatExchange
@@ -1273,7 +1361,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
           />
         </PlatformActionsProvider>
       </div>
-    )
+    </>)
 
     return (<>
       <div key={exchange.id} style={exchange.id === highlighted ? { backgroundColor: 'var(--surface-subtle)', borderRadius: 8 } : undefined} data-native-exchange={exchange.id} data-native-user-id={exchange.user.id} data-native-response-id={mediaPresentation ? '' : response?.id ?? ''} data-native-media={mediaPresentation ? 'true' : 'false'}>
@@ -1299,7 +1387,8 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
           return <>
             {userPromptExchange}
             <NativeMediaRows media={mediaPresentation} assets={mediaAssets} publicModelLabelById={publicModelLabelById} canOpenAsset={supported('open-asset')} canReply={supported('reply')}
-              openAsset={(handle) => openAsset(exchange.id, handle)} onReply={replyMedia} />
+              openAsset={(handle) => openAsset(exchange.id, handle)} onReply={replyMedia}
+              loadOutput={canLoadPictures ? (handle) => loadPicture(`output-${handle}`) : undefined} />
           </>
         })() : (
           <div className="space-y-2">
@@ -1331,7 +1420,9 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
                 />
               </PlatformActionsProvider>
             </div> : null}
-            {snapshot.unavailablePreviews.filter((item) => item.exchangeId === exchange.id).map((item, index) => <NativeMediaPlaceholder key={`${exchange.id}-unavailable-${index}`} supported={false} open={() => {}} asset={{ handle: '', exchangeId: item.exchangeId, label: item.label, resourceKind: 'file' }} />)}
+            {!response && wentUnanswered(exchange) ? <p className="text-sm text-(--muted)" data-native-unanswered="true">No reply came back. Send it again to retry.</p> : null}
+            {pictureRow('response')}
+            {snapshot.unavailablePreviews.filter((item) => item.exchangeId === exchange.id).map((item, index) => <NativeMediaPlaceholder key={`${exchange.id}-unavailable-${index}`} type="unsupported" supported={false} open={() => {}} asset={{ handle: '', exchangeId: item.exchangeId, label: item.label, resourceKind: 'file' }} />)}
             {fileAssets.length || exchange.user.documentNames.length ? <div className="flex flex-wrap gap-2" aria-label="Attachments">
               {fileAssets.map((asset) => <span key={asset.handle} className="inline-flex items-center gap-2 rounded border border-(--border) px-2 py-1 text-xs text-(--muted)">{asset.previewDataUrl ? <img src={asset.previewDataUrl} alt="" className="h-8 w-8 object-cover" /> : null}{asset.label}{supported('open-asset') ? <Button variant="ghost" type="button" onClick={() => openAsset(exchange.id, asset.handle)}>Open preview</Button> : null}</span>)}
             </div> : null}
@@ -1341,7 +1432,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
       {exchange.id === gapAfterShownId ? <TranscriptLoader label="Load more messages" loadingLabel="Loading more messages…"
         loading={snapshot.paging.loadingGap} onLoad={() => requestPage({ near: [], load: 'newer' })} /> : null}
     </>)
-  }, [changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, highlighted, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
+  }, [canLoadPictures, changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, highlighted, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
 
   const dispatchSourceAction = useCallback((action: SourcePanelAction, exchangeId: string, responseId: string) => {
     const target = { kind: 'response' as const, responseId }

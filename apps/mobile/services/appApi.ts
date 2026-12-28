@@ -26,6 +26,8 @@ interface AppRequestOptions {
    * stored active workspace when no header is present.
    */
   workspaceId?: string | null
+  /** Refuse to send as anyone else: for work that waited while the account on this device may have changed. */
+  forUserId?: string
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000
@@ -202,6 +204,7 @@ async function sendAppRequest(
   try {
     response = await fetchWithSessionRetry(session => {
       throwIfAborted(options.signal)
+      if (options.forUserId && session?.user.id !== options.forUserId) throw new Error('Session changed. Please try again.')
       const headers = new Headers(options.headers)
       if (session?.accessToken) headers.set('Authorization', `Bearer ${session.accessToken}`)
       if (workspaceId) headers.set(ACTIVE_WORKSPACE_HEADER, workspaceId)

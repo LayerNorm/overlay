@@ -369,3 +369,10 @@ test('restore handles empty storage, offline fallback and expired credentials wi
     assert.deepEqual(events, scenario === 'empty' ? ['signed-out'] : scenario === 'offline' ? ['old'] : scenario === 'expired' ? ['clear', 'signed-out', 'error'] : [])
   }
 })
+
+test('a request that waited for one account is never sent as another', async () => {
+  const state = http([200], { stored: session('other', 'second') })
+  await assert.rejects(state.service.appRequest('/api/v1/files/one/content', { forUserId: 'first' }), /Session changed/)
+  assert.equal(state.calls.length, 0)
+  assert.equal((await state.service.appRequest('/api/v1/files/one/content', { forUserId: 'second' })).status, 200)
+})

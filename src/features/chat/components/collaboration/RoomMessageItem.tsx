@@ -763,6 +763,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
         suppressTypingIndicator
         onOpenAttachmentPreview={onOpenAttachmentPreview}
         generatedUiReadOnly={readOnly}
+        repliedAt={message.createdAt + (message.workedDurationMs ?? 0)}
         workingLine={showsResponseMark(message)
           ? (onScreen) => <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, Boolean(message.streaming), message.blocks).loadingPresentation} {...onScreen} />
           : undefined}

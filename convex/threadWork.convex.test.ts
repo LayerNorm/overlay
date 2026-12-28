@@ -76,21 +76,79 @@ describe('thread work', () => {
     await expect(as('alice').query(fn('agents/threadWork:get', 'query'), args)).resolves.toEqual(cloud)
   })
 
-  test('the computer and folder are fixed after the first message', async () => {
+  test('after the first message the folder can change between replies', async () => {
     const { convex, as, args, folderId, conversationId } = await seed()
     const set = fn('agents/threadWork:set', 'mutation')
-    const chosen = { computer: { kind: 'cloud' }, folders: [{ source: 'overlay', fileId: folderId, name: 'Launch' }] }
-    await expect(as('alice').mutation(set, { ...args, work: chosen })).resolves.toEqual(chosen)
+    const changes = () => as('alice').query(fn('agents/threadWork:folderChanges', 'query'), args)
+    const say = (at: number) => convex.run(async (ctx) => {
+      await ctx.db.insert('conversationMessages', {
+        conversationId, userId: 'alice', turnId: `turn-${at}`, role: 'user', mode: 'act', content: 'Go', contentType: 'text',
+        parts: [{ type: 'text', text: 'Go' }], createdAt: at,
+      } as never)
+    })
+    const launch = { computer: { kind: 'cloud' }, folders: [{ source: 'overlay', fileId: folderId, name: 'Launch' }] }
+    const none = { computer: { kind: 'cloud' }, folders: [] }
+    await as('alice').mutation(set, { ...args, work: launch })
+    // Choosing a folder before anything is said isn't a change.
+    await expect(changes()).resolves.toEqual([])
+    await say(1_000)
+    await as('alice').mutation(set, { ...args, work: none })
+    await expect(changes()).resolves.toMatchObject([{ from: 'Launch', to: null }])
+    // Changed back before anything else is said: nothing changed.
+    await as('alice').mutation(set, { ...args, work: launch })
+    await expect(changes()).resolves.toEqual([])
+
+    await as('alice').mutation(set, { ...args, work: none })
+    await say(Date.now() + 60_000)
+    await as('alice').mutation(set, { ...args, work: launch })
+    await expect(changes()).resolves.toMatchObject([{ from: 'Launch', to: null }, { from: null, to: 'Launch' }])
+    await expect(convex.query(fn('agents/threadWork:getByServer', 'query'), { serverSecret: secret, conversationId }))
+      .resolves.toEqual({ ...launch, folderChanged: true })
+  })
+
+  test('after the first message the thread can move to the person’s own computer and back, and says so', async () => {
+    const { convex, as, args, folderId, conversationId } = await seed()
+    const set = fn('agents/threadWork:set', 'mutation')
+    const changes = () => as('alice').query(fn('agents/threadWork:folderChanges', 'query'), args)
     await convex.run(async (ctx) => {
       await ctx.db.insert('conversationMessages', {
         conversationId, userId: 'alice', turnId: 'turn-1', role: 'user', mode: 'act', content: 'Go', contentType: 'text',
-        parts: [{ type: 'text', text: 'Go' }], createdAt: now,
+        parts: [{ type: 'text', text: 'Go' }], createdAt: 1_000,
       } as never)
     })
-    // Saving the same choice again is harmless; any change is refused.
-    await expect(as('alice').mutation(set, { ...args, work: chosen })).resolves.toEqual(chosen)
-    await expect(as('alice').mutation(set, { ...args, work: { computer: { kind: 'cloud' }, folders: [] } })).rejects.toThrow(/can’t be changed after its first message/)
-    await expect(as('alice').mutation(set, { ...args, work: { computer: { kind: 'mac', environmentId: 'mac-alice' }, folders: [] } })).rejects.toThrow(/can’t be changed after its first message/)
+    const mac = { computer: { kind: 'mac', environmentId: 'mac-alice' }, folders: [] }
+    await as('alice').mutation(set, { ...args, work: mac })
+    const [moved] = await changes() as Array<{ place: { from: string; to: string } }>
+    expect(moved!.place.from).toBe('Cloud')
+    expect(moved!.place.to).not.toBe('Cloud')
+    const work = await convex.query(fn('agents/threadWork:getByServer', 'query'), { serverSecret: secret, conversationId })
+    expect(work).toEqual({ ...mac, computerChanged: true })
+    // A folder chosen before anything else is said joins the same line.
+    await as('alice').mutation(set, { ...args, work: { ...mac, folders: [{ source: 'overlay', fileId: folderId, name: 'Launch' }] } })
+    await expect(changes()).resolves.toMatchObject([{ from: null, to: 'Launch', place: moved!.place }])
+    await as('alice').mutation(set, { ...args, work: { computer: { kind: 'cloud' }, folders: [] } })
+    await expect(changes()).resolves.toEqual([])
+  })
+
+  test('the folder waits for a reply that is being written', async () => {
+    const { convex, as, args, folderId, conversationId } = await seed()
+    await convex.run(async (ctx) => {
+      const userMessageId = await ctx.db.insert('conversationMessages', {
+        conversationId, userId: 'alice', turnId: 'turn-1', role: 'user', mode: 'act', content: 'Go', contentType: 'text',
+        parts: [{ type: 'text', text: 'Go' }], createdAt: now,
+      } as never)
+      const messageId = await ctx.db.insert('conversationMessages', {
+        conversationId, userId: 'alice', turnId: 'turn-1', role: 'assistant', mode: 'act', content: '', contentType: 'text',
+        parts: [], status: 'generating', createdAt: now,
+      } as never)
+      await ctx.db.insert('conversationAgentRuns', {
+        conversationId, userId: 'alice', turnId: 'turn-1', variantIndex: 0, userMessageId, assistantMessageId: messageId,
+        mode: 'room', runner: 'workflow', status: 'running', createdAt: now, updatedAt: now,
+      } as never)
+    })
+    await expect(as('alice').mutation(fn('agents/threadWork:set', 'mutation'), {
+      ...args, work: { computer: { kind: 'cloud' }, folders: [{ source: 'overlay', fileId: folderId, name: 'Launch' }] },
+    })).rejects.toThrow(/THREAD_WORK_BUSY/)
   })
 
   test('folders must be readable and the combination must make sense', async () => {

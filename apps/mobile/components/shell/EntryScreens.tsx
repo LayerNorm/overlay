@@ -86,6 +86,9 @@ export function SignInScreen({ theme, busy, error, onSignIn }: {
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       <CreatureField spots={TEAM} />
       <View style={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingBottom: 56 }}>
+        <View accessible accessibilityRole="image" accessibilityLabel="Overlay" style={{ marginBottom: 14 }}>
+          <BrandWordmark color={theme.foreground} size={30} />
+        </View>
         <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 34, lineHeight: 39, fontFamily: 'GeistSemibold', letterSpacing: -1.2, textAlign: 'center' }}>
           {'Meet the team\nthat never clocks out'}
         </T>

@@ -225,9 +225,9 @@ describe('a thread that moves more than once', () => {
     expect(handed.text).toContain('Book the train')
     // The computer shows both earlier places, oldest first, each with where it went next.
     await expect(as('alice').query(fn('agents/threadMoves:history', 'query'), { workspaceId, kind: 'computer', id: String(second) })).resolves.toEqual([
-      { kind: 'computer', id: String(first), computerName: "alice's Mac", folderName: null },
-      { kind: 'cloud', id: String(cloud), computerName: "alice's Mac", folderName: null },
-      { kind: 'computer', id: String(second), computerName: "alice's Mac", folderName: null },
+      { kind: 'computer', id: String(first), computerName: "alice's Mac", folderName: null, folderChanges: [] },
+      { kind: 'cloud', id: String(cloud), computerName: "alice's Mac", folderName: null, folderChanges: [] },
+      { kind: 'computer', id: String(second), computerName: "alice's Mac", folderName: null, folderChanges: [] },
     ])
     await expect(as('bob').query(fn('agents/threadMoves:history', 'query'), { workspaceId, kind: 'computer', id: String(second) })).resolves.toBeNull()
 

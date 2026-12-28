@@ -1,10 +1,11 @@
 import 'katex/dist/katex.min.css'
 import { OverlayMark } from '@overlay/ui'
 import { type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react'
-import { AtSign, BookOpen, Bot, FileText, Hash, Plug, Server, Sparkles } from 'lucide-react'
+import { AtSign, BookOpen, Bot, FileText, Hash, Server, Sparkles } from 'lucide-react'
 import { Streamdown } from 'streamdown'
 import type { Pluggable } from 'unified'
 import type { SourceCitationMap } from '../lib/source-citations'
+import { connectServiceName } from '@overlay/chat-core/connect-cards'
 import { knowledgeChipLabel, knowledgeSourcesFromCitations } from '../lib/knowledge-sources'
 import { webSourceDisplayKey, type WebSourceItem } from '../lib/web-sources'
 import { WebSourceTooltip } from './WebSourceTooltip'
@@ -14,6 +15,7 @@ import type {
 } from './AttachmentPreviewShell'
 import { normalizeGeneratedMarkdown } from './markdown/normalization'
 import { isFileContentHref, localFilePathFromHref, streamdownMath, streamdownRehypePlugins, streamdownRemarkPlugins } from './markdown/plugins'
+import { ConnectorMentionLogo } from './ConnectorMentionLogo'
 import { createBaseMdComponents, extractLinkText } from './markdown/renderers'
 import { resolveToolResourceHref } from './markdown/tool-resource-links'
 import { ChatMarkdownImage } from './files/ChatFileCards'
@@ -176,13 +178,14 @@ function MarkdownMessageImpl({
             const avatar = mention ? renderMentionAvatar?.(mention) : undefined
             const Icon = mention?.type === 'file' ? FileText
               : mention?.type === 'knowledge' ? BookOpen
-                : mention?.type === 'connector' ? Plug
-                  : mention?.type === 'automation' || mention?.type === 'agent' ? Bot
+                : mention?.type === 'automation' || mention?.type === 'agent' ? Bot
                     : mention?.type === 'skill' ? Sparkles
                       : mention?.type === 'mcp' ? Server
                         : mention?.type === 'chat' ? Hash
                           : AtSign
-            return <span className={`${mentionChipClass} gap-1`}>{avatar ?? <Icon size={11} strokeWidth={1.75} aria-hidden="true" />}{props.children}</span>
+            return <span className={`${mentionChipClass} gap-1`}>{avatar ?? (mention?.type === 'connector'
+              ? <ConnectorMentionLogo name={mention.name} slug={mention.id} />
+              : <Icon size={11} strokeWidth={1.75} aria-hidden="true" />)}{props.children}</span>
           }
 
           // Knowledge citation chip: `#overlay-knowcite-N` (a cited file or memory).
@@ -228,7 +231,7 @@ function MarkdownMessageImpl({
           if (
             typeof href === 'string' &&
             /^https?:\/\//i.test(href) &&
-            !/^connect\s+/i.test(linkText)
+            !connectServiceName(linkText)
           ) {
             // Prefer metadata from `stableWebSources` when this URL was one of the collected sources.
             const matched = stableWebSources?.find((s) => s.url === href)

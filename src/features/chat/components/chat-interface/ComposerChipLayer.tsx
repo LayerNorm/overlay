@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Copy, ExternalLink, FileText, Link2, MessageSquare, Plug, Server, Sparkles, Zap, type LucideIcon } from 'lucide-react'
+import { MONOCHROME_CONNECTOR_LOGOS } from '@overlay/app-core'
+import { ExtensionCatalogLogoTile } from '@overlay/modules-react/extensions'
 import { Avatar, AvatarFallback, AvatarImage, Button, Popover, PopoverAnchor, PopoverContent } from '@overlay/ui/primitives'
 import { AgentCreature } from '@/components/orb/Creature'
 import type { MentionItem, MentionType } from '@/shared/knowledge/mention-types'
@@ -48,9 +50,13 @@ function MentionCard({ item }: { item: MentionItem }) {
     const [label, Icon] = MENTION_KINDS[item.type] ?? ['Reference', FileText]
     return (
       <div className="flex items-center gap-2.5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-(--surface-subtle) text-(--muted)">
-          <Icon size={16} strokeWidth={1.75} />
-        </span>
+        {item.type === 'connector' && item.logoUrl ? (
+          <ExtensionCatalogLogoTile name={item.name} logo={{ kind: 'image', src: item.logoUrl, invertInDark: MONOCHROME_CONNECTOR_LOGOS.has(item.id) }} />
+        ) : (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-(--surface-subtle) text-(--muted)">
+            <Icon size={16} strokeWidth={1.75} />
+          </span>
+        )}
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{item.name}</span>
           <span className="block truncate text-xs text-(--muted)">{item.description ?? label}</span>

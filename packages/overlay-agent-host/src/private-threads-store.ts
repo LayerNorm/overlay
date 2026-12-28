@@ -18,7 +18,7 @@ import {
   THREAD_PAGE_SIZE,
   TOOL_CALL_PAGE_SIZE,
 } from './private-threads-limits.js'
-import { jsonWithoutImages, messageSections, textPieces, toolCallRows, toolName, toolPart, waitsForPerson } from './private-threads-messages.js'
+import { closeOpenCalls, folderChangeOf, jsonWithoutImages, messageSections, textPieces, toolCallRows, toolName, toolPart, waitsForPerson, withFolderChange } from './private-threads-messages.js'
 import type {
   PrivateActivity,
   PrivateEditPage,
@@ -77,10 +77,10 @@ export class PrivateThreadStore {
    * agent reads as notes before the messages here and which later summaries fold in.
    */
   create(thread: PrivateThread, earlier?: string): PrivateThread {
-    this.db.prepare(`INSERT INTO threads (id, user_id, workspace_id, agent_id, title, folder, model, continues, summary, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    this.db.prepare(`INSERT INTO threads (id, user_id, workspace_id, agent_id, title, folder, model, continues, summary, earlier, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       thread.id, thread.userId, thread.workspaceId, thread.agentId, thread.title,
-      thread.folder, thread.model, thread.continues ?? null, earlier?.trim() ? earlier.trim() : null, thread.createdAt, thread.updatedAt,
+      thread.folder, thread.model, thread.continues ?? null, earlier?.trim() || null, earlier?.trim() || null, thread.createdAt, thread.updatedAt,
     )
     return thread
   }
@@ -101,7 +101,7 @@ export class PrivateThreadStore {
   startDelete(owner: PrivateThreadOwner, id: string): boolean {
     return inTransaction(this.db, () => {
       const found = Number(this.db.prepare(`
-        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL, plan = NULL, continues = NULL
+        UPDATE threads SET user_id = '', workspace_id = '', title = '', folder = NULL, summary = NULL, summary_through = NULL, plan = NULL, continues = NULL, earlier = NULL
         WHERE id = ? AND user_id = ? AND workspace_id = ?
       `).run(id, owner.userId, owner.workspaceId).changes) > 0
       if (found) dropSearch(this.db, id)
@@ -230,7 +230,7 @@ export class PrivateThreadStore {
       messages[0] = short.message
       shortened.push(short.shortened)
     }
-    const older = messages.length > 0 && first > 0
+    const older = messages.length > 0 && this.reach(threadId, first, 'older', 1, 0, 1) < first
     const newer = messages.length > 0 && last < this.lastPosition(threadId)
     return { messages, older: older ? messages[0]!.id : null, newer: newer ? messages.at(-1)!.id : null, shortened }
   }
@@ -321,6 +321,120 @@ export class PrivateThreadStore {
   private bytes(threadId: string, first: number, last: number): number {
     return Number((this.db.prepare('SELECT sum(octet_length(body)) AS bytes FROM messages WHERE thread_id = ? AND position BETWEEN ? AND ?')
       .get(threadId, first, last) as { bytes: number | null }).bytes ?? 0)
+  }
+
+  // Turns
+
+  /** The places of the exchange a message belongs to: the person's message and every reply to it. */
+  private turnOf(threadId: string, messageId: string): { request: number | null; first: number; last: number } {
+    const position = this.position(threadId, messageId)
+    if (position === null) throw new Error('That message is no longer in this thread.')
+    // Messages an older host saved don't say who wrote them without being read.
+    const next = this.db.prepare(`
+      SELECT min(position) AS position FROM messages
+      WHERE thread_id = ? AND position > ? AND coalesce(from_user, json_extract(body, '$.role') = 'user')
+    `).get(threadId, position) as { position: number | null }
+    const request = this.requestBefore(threadId, position + 1)?.position ?? null
+    return {
+      request,
+      first: request ?? this.reach(threadId, position, 'older', Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, 0),
+      last: next.position === null ? this.lastPosition(threadId) : Number(next.position) - 1,
+    }
+  }
+
+  /**
+   * Deletes one exchange, with its activity and search text, or only its replies with `keepRequest`. A summary that
+   * covers any of it is dropped, so nothing deleted is sent to a model again. A folder change after the exchange moves
+   * to the message before it.
+   */
+  deleteTurn(threadId: string, messageId: string, keepRequest = false): string[] {
+    return inTransaction(this.db, () => {
+      const turn = this.turnOf(threadId, messageId)
+      const first = keepRequest && turn.request !== null ? turn.request + 1 : turn.first
+      const rows = this.range(threadId, turn.first, turn.last)
+      const deleted = rows.filter(row => row.position >= first)
+      if (deleted.length === 0) return []
+
+      const changes = rows.flatMap(row => folderChangeOf(row.message) ?? [])
+      const beforeAt = this.reach(threadId, turn.first, 'older', 1, 0, 1)
+      const before = beforeAt < turn.first ? this.range(threadId, beforeAt, beforeAt)[0]?.message : undefined
+      if (before && changes.length) {
+        this.writeBody(threadId, beforeAt, withFolderChange(before, {
+          from: (folderChangeOf(before) ?? changes[0]!).from, to: changes.at(-1)!.to,
+        }))
+      }
+      const kept = rows.find(row => row.position < first && folderChangeOf(row.message))
+      if (kept) this.writeBody(threadId, kept.position, withFolderChange(kept.message, null))
+
+      const covered = this.summary(threadId)?.throughMessageId
+      const through = covered ? this.position(threadId, covered) : null
+      if (through !== null && through >= first) {
+        this.db.prepare('UPDATE threads SET summary = earlier, summary_through = NULL WHERE id = ?').run(threadId)
+      }
+      // The plan belongs to the newest work.
+      if (turn.last === this.lastPosition(threadId)) this.db.prepare('UPDATE threads SET plan = NULL WHERE id = ?').run(threadId)
+      const table = searchTable(this.db, threadId)
+      if (table) this.db.prepare(`DELETE FROM ${table} WHERE rowid >= ? AND rowid < ?`).run(pieceRow(first, 0), pieceRow(turn.last + 1, 0))
+      this.db.prepare('DELETE FROM tool_calls WHERE thread_id = ? AND position BETWEEN ? AND ?').run(threadId, first, turn.last)
+      this.db.prepare('DELETE FROM messages WHERE thread_id = ? AND position BETWEEN ? AND ?').run(threadId, first, turn.last)
+      this.db.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now(), threadId)
+      return deleted.map(row => row.message.id)
+    })
+  }
+
+  /** A new thread with a copy of `source` up to and including a message, in the folder the thread had there. */
+  branch(source: PrivateThread, messageId: string, branch: { id: string; title: string; now: number }): PrivateThread {
+    return inTransaction(this.db, () => {
+      const position = this.position(source.id, messageId)
+      if (position === null) throw new Error('That message is no longer in this thread.')
+      const change = this.db.prepare(`
+        SELECT json_extract(body, '$.metadata.folderChange.from') AS folder FROM messages
+        WHERE thread_id = ? AND position >= ? AND json_type(body, '$.metadata.folderChange') = 'object' ORDER BY position LIMIT 1
+      `).get(source.id, position) as { folder: string | null } | undefined
+      const { earlier } = this.db.prepare('SELECT earlier FROM threads WHERE id = ?').get(source.id) as { earlier: string | null }
+      const thread = this.create({
+        ...source, id: branch.id, title: branch.title, folder: change ? change.folder : source.folder,
+        createdAt: branch.now, updatedAt: branch.now,
+      }, earlier ?? undefined)
+      // `unindexed = 2`: activity and search are made when they are first needed.
+      this.db.prepare(`
+        INSERT INTO messages (thread_id, position, id, body, from_user, unindexed)
+        SELECT ?, position, id, body, from_user, 2 FROM messages WHERE thread_id = ? AND position <= ?
+      `).run(branch.id, source.id, position)
+      const last = this.message(branch.id, messageId)!
+      this.writeBody(branch.id, position, closeOpenCalls(withFolderChange(last, null)), 2)
+      const summary = this.summary(source.id)
+      const through = summary?.throughMessageId ? this.position(source.id, summary.throughMessageId) : null
+      if (summary && through !== null && through <= position) this.saveSummary(branch.id, summary)
+      return thread
+    })
+  }
+
+  /** Says after the newest message that the folder changed. Changing it again before the next message updates that. */
+  changeFolder(owner: PrivateThreadOwner, id: string, folder: string | null): PrivateThread | null {
+    return inTransaction(this.db, () => {
+      const thread = this.get(owner, id)
+      if (!thread || thread.folder === folder) return thread
+      const position = this.lastPosition(id)
+      const latest = this.latest(id)
+      if (latest) {
+        const from = folderChangeOf(latest)
+        this.writeBody(id, position, withFolderChange(latest, { from: from ? from.from : thread.folder, to: folder }))
+      }
+      return this.update(owner, id, { folder })
+    })
+  }
+
+  /** Whether the person ever changed the folder after a message. */
+  folderChanged(threadId: string): boolean {
+    return this.db.prepare("SELECT 1 FROM messages WHERE thread_id = ? AND json_type(body, '$.metadata.folderChange') = 'object' LIMIT 1")
+      .get(threadId) !== undefined
+  }
+
+  /** Rewrites one saved message inside a transaction. Its text and calls are the same, so only `unindexed` 2 indexes them. */
+  private writeBody(threadId: string, position: number, message: PrivateUIMessage, unindexed?: 2): void {
+    this.db.prepare('UPDATE messages SET body = ?, revision = revision + 1, unindexed = coalesce(?, unindexed) WHERE thread_id = ? AND position = ?')
+      .run(JSON.stringify(message), unindexed ?? null, threadId, position)
   }
 
   // Activity

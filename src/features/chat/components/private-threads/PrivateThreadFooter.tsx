@@ -22,10 +22,12 @@ const NOOP = () => {}
  * (internal/develop/private-threads.md, "Moving a thread"); the folder is fixed after the first message, and Sync can
  * be turned on or off at any time.
  */
-export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFolder, draft }: {
+export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, busy, sync, onFolder, draft }: {
   bridge: DesktopBridge
   thread: LocalThread
   started: boolean
+  /** This version of the desktop app can change the folder after the first message. */
+  canChangeFolder: boolean
   busy: boolean
   sync: ReturnType<typeof useLocalThreadSync>
   onFolder(folder: string | null): void | Promise<void>
@@ -68,11 +70,9 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
       label={sync.changing && started ? 'Moving…' : 'This computer'}
       local
       disabled={busy || switcher.switching || sync.changing}
-      computerName={thisComputer.name}
-      canRunHere
+      thisComputer={{ name: thisComputer.name, selected: true, canRun: true, onSelect: NOOP }}
       hasCloud
       cloudNeedsPlan={cloudAllowed === false}
-      onThisComputer={NOOP}
       onCloud={chooseCloud}
       onSettings={() => openSettings('/app/settings?section=computers')}
     />
@@ -81,7 +81,7 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
     <MoveFolderToCloudDialog open={confirming} folder={folderName(thread.folder)} synced={sync.synced === true}
       onCancel={() => setConfirming(false)} onConfirm={() => void moveStarted()} />
   ) : null
-  if (started) {
+  if (started && !canChangeFolder) {
     return (
       <>
         {runsOn}
@@ -113,6 +113,7 @@ export function PrivateThreadFooter({ bridge, thread, started, busy, sync, onFol
       />
       <span className="flex-1" />
       {syncSwitch}
+      {dialog}
     </>
   )
 }

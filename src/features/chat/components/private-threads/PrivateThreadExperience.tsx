@@ -29,13 +29,15 @@ import { ChatComposer } from '../ChatComposer'
 import { useChatAttachments } from '../useChatAttachments'
 import { privateComposer, privateTurnSettings, usePrivateFileDrop, usePrivateThreadFeatures } from './private-turn'
 import { ChatDropOverlay } from '../ChatDropOverlay'
+import { savedFolderChange } from '@/shared/agents/folder-changes'
+import { localPathName } from '@/shared/agents/local-paths'
 import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
 import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
-import { EarlierParts, MoveStatus, movedToComputerText } from './MovedThreadParts'
+import { EarlierParts, MoveStatus, movedToComputerText, FolderChangeLine } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, joinedReply, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
@@ -131,7 +133,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const { chromeLocal, localMcp, questions, canUndo, fullComposer, openFiles } = usePrivateThreadFeatures(paged)
+  const { chromeLocal, localMcp, questions, canUndo, canChangeFolder, fullComposer, openFiles } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
   const thisComputer = useThisComputer(owner.workspaceId)
@@ -241,6 +243,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
       message: joinedReply(row.messages.map((message) => shortened.view(message))),
       before: more.filter((item) => item.before).map((item) => item.node),
       after: more.filter((item) => !item.before).map((item) => item.node),
+      folderChange: savedFolderChange(row.messages.at(-1)!, localPathName),
     }
   })
   const started = threadStarted(rows.length, thread)
@@ -253,11 +256,14 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
       bridge={bridge}
       thread={thread}
       started={started}
+      canChangeFolder={canChangeFolder}
       busy={running}
       sync={sync}
       onFolder={async (folder) => {
         try {
           setThread((await bridge.call('localThreads.update', { owner, threadId, folder })).thread)
+          // The line for the change is on the last message, so read it again.
+          if (started) await refresh()
         } catch (error) {
           toast.error(error instanceof Error ? error.message : 'Couldn’t use that folder.')
         }
@@ -350,7 +356,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
                 )}
                 {hasOlder ? <LoadMessages label="earlier" loading={loading === 'older'} onLoad={() => load('older')} /> : null}
                 <NearbyRows scrollerRef={listRef}>
-                {shownRows.map(({ key, ids, message, before, after }, index) => (
+                {shownRows.map(({ key, ids, message, before, after, folderChange }, index) => (
                   <Fragment key={key}>
                     {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
                     <PrivateRow message={message} ids={ids} keep={index >= rows.length - 2} highlighted={highlighted !== null && ids.includes(highlighted)}>
@@ -367,6 +373,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
                       )}
                       {after}
                     </PrivateRow>
+                    <FolderChangeLine change={folderChange} />
                   </Fragment>
                 ))}
                 </NearbyRows>

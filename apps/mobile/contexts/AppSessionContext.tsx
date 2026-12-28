@@ -45,7 +45,12 @@ type AppSessionContextValue = {
   user: AuthUser | null
   entitlements: Entitlements | null
   uiSettings: AppSettings
+  /** Overlay's own models, then those of the subscriptions and API keys this person can use here. */
   chatModels: ChatModel[]
+  /** False until the subscriptions and API keys of the open workspace are known. */
+  connectedModelsLoaded: boolean
+  /** For `ProviderModelsBridge`, which knows the open workspace. Null while they load. */
+  setConnectedModels: (models: ChatModel[] | null) => void
   imageModels: ImageModel[]
   videoModels: VideoModel[]
   featureFlags: AppFeatureFlags
@@ -107,6 +112,7 @@ export function AppSessionProvider({
   const [error, setError] = useState<string | null>(null)
   const [workspaceSetupRequired, setWorkspaceSetupRequired] = useState(false)
   const [bootstrapWorkspaceId, setBootstrapWorkspaceId] = useState<string | null>(null)
+  const [connectedModels, setConnectedModels] = useState<ChatModel[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -234,13 +240,21 @@ export function AppSessionProvider({
     [bootstrap?.featureFlagRegistry, capabilities],
   )
 
+  // One list for as long as its models are the same: screens reload their model choice when it changes.
+  const chatModels = useMemo(
+    () => [...(bootstrap?.chatModels ?? []), ...(bootstrap ? connectedModels ?? [] : [])],
+    [bootstrap, connectedModels],
+  )
+
   const value = useMemo<AppSessionContextValue>(
     () => ({
       bootstrap,
       user: bootstrap?.user ?? authUser ?? null,
       entitlements: bootstrap?.entitlements ?? null,
       uiSettings,
-      chatModels: bootstrap?.chatModels ?? [],
+      chatModels,
+      connectedModelsLoaded: connectedModels !== null,
+      setConnectedModels,
       imageModels: bootstrap?.imageModels ?? [],
       videoModels: bootstrap?.videoModels ?? [],
       featureFlags: bootstrap?.featureFlags ?? DEFAULT_FEATURE_FLAGS,
@@ -264,6 +278,7 @@ export function AppSessionProvider({
       authLoading,
       authUser,
       bootstrap,
+      chatModels,
       capabilities,
       error,
       hasLoadedCachedSettings,

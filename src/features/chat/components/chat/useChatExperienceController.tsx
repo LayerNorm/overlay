@@ -1,5 +1,6 @@
 'use client'
 
+import { useMarkdownConnectorActions } from '@overlay/chat-react'
 import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../../convex/_generated/api'
@@ -42,7 +43,6 @@ import { useByokModels } from '@/components/providers/useByokModels'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { useGuestGate } from '@/components/providers/GuestGateProvider'
 import { useAuth } from '@/contexts/AuthContext'
-import { useGeneratedUiConnectorActions } from './useGeneratedUiConnectorActions'
 import { useChatMentions } from '../use-chat-mentions'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
@@ -251,7 +251,7 @@ export function useChatExperienceController({
     onModelReasoningChange,
   } = useChatPreferences({ activeChatId, activeWorkspaceId, isTemporaryChat })
   const [, setIsSwitchingChat] = useState(false)
-  const generatedUiConnectorActions = useGeneratedUiConnectorActions({ enabled: capabilities.integrations })
+  const generatedUiConnectorActions = useMarkdownConnectorActions()
 
   const [isDragging, setIsDragging] = useState(false)
   const nativeSafetyScope = useNativePersonalSafetyScope({

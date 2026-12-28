@@ -2,8 +2,8 @@
  * Where an agent thread works: the computer that runs it and the folders chosen for it
  * (internal/develop/thread-folders.md). Chosen Overlay folders are copied onto the computer when a run
  * starts and changes are saved back when it ends; GitHub repositories are cloned; folders on the person's own computer
- * are used in place. Both choices are made before the thread's first message and are fixed after it; moving the whole
- * thread between the cloud and the person's computer is separate (convex/agents/threadMoves.ts).
+ * are used in place. Both can change between replies. Moving the whole thread, with its agent loop, onto the person's
+ * computer is separate (convex/agents/threadMoves.ts).
  */
 
 import { isFullLocalPath, joinLocalPath, localPathName, trimLocalPath } from './local-paths'
@@ -42,7 +42,8 @@ export function localWorkBase(firstRoot: string | undefined, homeDirectory: stri
   return localPathName(root) === MAC_WORK_FOLDER ? root : joinLocalPath(root, MAC_WORK_FOLDER)
 }
 
-export const THREAD_WORK_LOCKED = 'A thread’s computer and folder can’t be changed after its first message.'
+/** A run copies the folder when it starts and saves it back when it ends, so the folder waits for the reply. */
+export const THREAD_WORK_BUSY = 'THREAD_WORK_BUSY'
 
 /** A cloud thread that moved to the person's computer runs no more cloud turns; it continues there. */
 export const THREAD_MOVED_TO_COMPUTER = 'THREAD_MOVED_TO_COMPUTER'
@@ -50,12 +51,22 @@ export const THREAD_MOVED_TO_COMPUTER = 'THREAD_MOVED_TO_COMPUTER'
 /** Free runs agent threads on the person's computer only. */
 export const CLOUD_THREADS_NEED_PLAN = 'CLOUD_THREADS_NEED_PLAN'
 
-/** Whether two choices are the same computer and the same folders, in order. */
-export function sameThreadWork(left: ThreadWork, right: ThreadWork): boolean {
+/** What a run reads, with what the person changed after a message. */
+export type ChosenThreadWork = ThreadWork & { folderChanged?: true; computerChanged?: true }
+
+/** Nothing chosen runs in the cloud. */
+export function sameThreadComputer(left: ThreadWork, right: ThreadWork): boolean {
   const computer = (work: ThreadWork) => (work.computer?.kind === 'mac' ? `mac:${work.computer.environmentId}` : 'cloud')
   return computer(left) === computer(right)
-    && left.folders.length === right.folders.length
-    && left.folders.every((folder, index) => folderKey(folder) === folderKey(right.folders[index]!))
+}
+
+export function sameThreadFolders(left: readonly ThreadFolder[], right: readonly ThreadFolder[]): boolean {
+  return left.length === right.length && left.every((folder, index) => folderKey(folder) === folderKey(right[index]!))
+}
+
+/** Whether two choices are the same computer and the same folders, in order. */
+export function sameThreadWork(left: ThreadWork, right: ThreadWork): boolean {
+  return sameThreadComputer(left, right) && sameThreadFolders(left.folders, right.folders)
 }
 
 const REPOSITORY = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
@@ -140,6 +151,7 @@ export function isExcludedWorkPath(relativePath: string): boolean {
 const THREAD_WORK_ERRORS: Readonly<Record<string, string>> = {
   AGENT_NOT_FOUND: 'This agent isn’t available to you.',
   THREAD_NOT_FOUND: 'This thread isn’t available to you.',
+  THREAD_WORK_BUSY: 'Wait for the reply to finish, then change where the thread works.',
   THREAD_WORK_FOLDER_UNAVAILABLE: 'That folder isn’t available anymore.',
   THREAD_WORK_MAC_UNAVAILABLE: 'That computer isn’t connected to your account anymore.',
   THREAD_WORK_REPOSITORY_UNAVAILABLE: 'That GitHub connection was removed. Connect GitHub again.',

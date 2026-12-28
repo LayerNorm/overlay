@@ -10,6 +10,7 @@ import {
   THREAD_UNDO_FEATURE,
   THREAD_FILES_FEATURE,
   THREAD_MOVES_FEATURE,
+  THREAD_TURN_ACTIONS_FEATURE,
   type PrivateAccessKind,
   type PrivateEvent,
   type PrivateIpcInbound,
@@ -55,7 +56,7 @@ export async function servePrivateThreads(stateDirectory: string): Promise<void>
   process.on('disconnect', () => void close())
   process.once('SIGTERM', () => void close())
   process.once('SIGINT', () => void close())
-  post({ type: 'ready', protocolVersion: PRIVATE_THREADS_PROTOCOL_VERSION, modelSources: PRIVATE_MODEL_SOURCES, features: [LOCAL_MCP_FEATURE, THREAD_PAGES_FEATURE, PRIVATE_QUESTIONS_FEATURE, THREAD_UNDO_FEATURE, THREAD_FILES_FEATURE, THREAD_MOVES_FEATURE] })
+  post({ type: 'ready', protocolVersion: PRIVATE_THREADS_PROTOCOL_VERSION, modelSources: PRIVATE_MODEL_SOURCES, features: [LOCAL_MCP_FEATURE, THREAD_PAGES_FEATURE, PRIVATE_QUESTIONS_FEATURE, THREAD_UNDO_FEATURE, THREAD_FILES_FEATURE, THREAD_MOVES_FEATURE, THREAD_TURN_ACTIONS_FEATURE] })
   await new Promise<never>(() => undefined)
 }
 

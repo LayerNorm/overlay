@@ -28,6 +28,11 @@ export async function GET(request: NextRequest) {
   if (!config) return slackBack(state.returnTo, { slackError: 'not_configured' })
   try {
     const identity = await slackIdentityFromCode(config, code, slackLinkRedirectUri())
+    // Slack in this browser can be signed in to another account than the one that asked. Linking it would leave the
+    // asker unlinked and replace a link that works, so Settings offers a code to send from the right account instead.
+    if (state.slackUserId && state.slackUserId !== identity.slackUserId) {
+      return slackBack(state.returnTo, { slackError: 'different_account' })
+    }
     await convex.mutation('integrations/slack:linkByServer', {
       serverSecret: getInternalApiSecret(), workspaceId: state.workspaceId, teamId: identity.teamId,
       slackUserId: identity.slackUserId, userId: state.userId, ...(identity.name ? { slackUserName: identity.name } : {}),

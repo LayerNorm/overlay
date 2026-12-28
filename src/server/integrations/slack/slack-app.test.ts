@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  assertSingleWorkspaceInstall, openSlackConnectState, sanitizeSlackReturnTo, sealSlackConnectState, slackIdentityFromCode,
+  assertSingleWorkspaceInstall, openSlackConnectState, openSlackAsker, sanitizeSlackReturnTo, sealSlackAsker, sealSlackConnectState, slackLinkCode, slackIdentityFromCode,
   slackInstallErrorCode, slackInstallUrl, SLACK_BOT_SCOPES,
 } from './slack-app'
 
@@ -59,4 +59,24 @@ test('an org-wide Enterprise Grid install is refused with its own reason', () =>
   assert.equal(slackInstallErrorCode(refused), 'enterprise_install')
   assert.equal(slackInstallErrorCode(new Error('[CONVEX] SLACK_TEAM_IN_OTHER_WORKSPACE')), 'other_workspace')
   assert.equal(slackInstallErrorCode(new Error('network down')), 'install_failed')
+})
+
+test('the prompt carries who asked: signed, expiring, and not usable as OAuth state', () => {
+  const now = 1_900_000_000_000
+  const sealed = sealSlackAsker({ teamId: 'T1', slackUserId: 'U1' }, now)
+  assert.deepEqual(openSlackAsker(sealed, now + 59 * 60_000), { teamId: 'T1', slackUserId: 'U1' })
+  assert.equal(openSlackAsker(sealed, now + 61 * 60_000), null)
+  const forged = Buffer.from(JSON.stringify({ teamId: 'T1', slackUserId: 'U2', expiresAt: now + 60_000 })).toString('base64url')
+  assert.equal(openSlackAsker(forged + '.' + sealed.split('.')[1], now), null)
+  assert.equal(openSlackConnectState(sealed, now), null)
+  assert.equal(openSlackAsker(null), null)
+  const state = sealSlackConnectState({ kind: 'link', userId: 'u1', workspaceId: 'w1', slackUserId: 'U1' }, now)
+  assert.equal(openSlackConnectState(state, now)?.slackUserId, 'U1')
+})
+
+test('only a whole "link CODE" message is a linking code', () => {
+  assert.equal(slackLinkCode('link ABCD-2345'), 'ABCD-2345')
+  assert.equal(slackLinkCode(' Link abcd\u20132345. '), 'ABCD-2345')
+  assert.equal(slackLinkCode('`link ABCD-2345`'), 'ABCD-2345')
+  for (const text of ['link homepage', 'link the ABCD-2345 ticket', 'please link ABCD-2345', 'ABCD-2345', '']) assert.equal(slackLinkCode(text), null)
 })

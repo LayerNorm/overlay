@@ -324,10 +324,7 @@ function AttachMenu(props: ComposerViewProps & { mixedFileInputRef: RefObject<HT
       memory={props.capabilities.memory && props.capabilities.vectorSearch ? props.memoryEnabled : null}
       tools={TOOL_REQUEST_OPTIONS.filter((tool) => isToolRequestEnabled(tool.id, props))
         .map((tool) => ({ ...tool, selected: props.selectedToolIds.includes(tool.id) }))}
-      extra={<>
-        {props.capabilities.files && isChromeExtensionFrame() ? <ChromePageAttachItem onAdd={props.onAddDocumentsFromPicker} /> : null}
-        {props.attachMenuExtra?.()}
-      </>}
+      extra={props.capabilities.files && isChromeExtensionFrame() ? <ChromePageAttachItem onAdd={props.onAddDocumentsFromPicker} /> : null}
       onAttach={() => props.mixedFileInputRef.current?.click()}
       onMention={() => props.textareaRef.current?.openMentionPopup()}
       onToggleTool={props.onToggleTool}

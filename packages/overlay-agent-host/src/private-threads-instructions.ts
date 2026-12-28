@@ -20,6 +20,8 @@ export function instructionsFor(options: {
   overlay: OverlayToolsConnection | null
   localMcp: LocalMcpTurn | null
   project: string
+  /** The person changed the thread's folder after its first message. */
+  folderChanged?: boolean
   /** The names of the agent's own tools this turn. */
   tools: readonly string[]
   /** The tools that manage the run: plan, questions, waiting. */
@@ -38,7 +40,7 @@ export function instructionsFor(options: {
       personWaiting: true,
       context: [
         '',
-        thisComputer(request.roots, options.tools),
+        thisComputer(request.roots, options.tools, options.folderChanged === true),
         options.project,
         overlay && Object.keys(overlay.tools).length > 0 ? overlay.instructions : '',
         localMcp?.instructions ?? '',
@@ -48,11 +50,12 @@ export function instructionsFor(options: {
   ].filter(Boolean).join('\n\n')
 }
 
-function thisComputer(roots: readonly string[], tools: readonly string[]): string {
+function thisComputer(roots: readonly string[], tools: readonly string[], folderChanged: boolean): string {
   const os = platform() === 'darwin' ? 'macOS' : platform() === 'win32' ? 'Windows' : 'Linux'
   return [
     'This thread runs on the person\'s own computer and is stored there. It reaches Overlay\'s cloud only if they turn on Sync.',
     `You work on this ${os} computer with the computer tools, in these folders: ${roots.join(', ')}.`,
+    folderChanged ? 'The person changed this thread\'s folder. Earlier messages may name another one, which you can no longer use.' : '',
     shellGuidance(platform()),
     `The person's home folder is ${homedir()}. Use absolute paths.`,
     `Today is ${new Date().toDateString()}.`,

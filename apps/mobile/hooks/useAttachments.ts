@@ -1,28 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
 import type { Attachment } from '../lib/outgoingMessage'
-import { fitPhoto, MESSAGE_PHOTO_BUDGET } from '../lib/photoFit'
+import { MESSAGE_PHOTO_BUDGET } from '../lib/photoFit'
+import { shrinkPhoto, type PhotoSource } from '../lib/shrinkPhoto'
 import { uploadDocument } from '../services/aiService'
 
 export const MAX_ATTACHMENTS = 5
-
-type PhotoSource = { uri: string; width?: number; height?: number }
-
-async function shrinkPhoto(source: PhotoSource, limit: number): Promise<{ uri: string; dataUrl: string }> {
-  const { width, height } = source.width && source.height
-    ? { width: source.width, height: source.height }
-    : await ImageManipulator.manipulate(source.uri).renderAsync()
-  return fitPhoto(limit, async ({ edge, quality }) => {
-    const context = ImageManipulator.manipulate(source.uri)
-    if (Math.max(width, height) > edge) context.resize(width >= height ? { width: edge } : { height: edge })
-    const saved = await (await context.renderAsync()).saveAsync({ base64: true, compress: quality, format: SaveFormat.JPEG })
-    if (!saved.base64) throw new Error('Could not read this photo.')
-    return { uri: saved.uri, dataUrl: `data:image/jpeg;base64,${saved.base64}` }
-  })
-}
 
 /** The photos and files being added to a message: picking, preparing, uploading and removing them. */
 export function useAttachments(workspaceId: string | null) {

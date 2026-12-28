@@ -28,12 +28,21 @@ Hosted QA needs a test Slack app on a PR Preview (see QA below).
 
 1. Slack posts to `POST /api/v1/integrations/slack/events`. The Chat SDK's Slack adapter verifies the signature, dedupes retries and acknowledges in time; handlers run after the response.
 2. `registerSlackHandlers` (`src/server/integrations/slack/slack-inbound.ts`) handles `onNewMention` and `onDirectMessage`. Bots and the app itself are ignored. The question is built from the event's raw text by `slackPromptText`: `<url|label>` becomes a markdown link, mentioned people become `@Name` (looked up through the adapter's cached `getUser`), and only the bot's own mention (`botUserId` of the installation) is removed.
-3. `admitSlackMessage` resolves the asker with `integrations/slack:resolveRequesterByServer`. A link counts only while its owner is an active member of the Overlay workspace bound to that Slack team. Unlinked people get a private **Connect to Overlay** prompt. Slack Connect channels are refused unless the workspace allows them.
+3. `admitSlackMessage` resolves the asker with `integrations/slack:resolveRequesterByServer`. A link counts only while its owner is an active member of the Overlay workspace bound to that Slack team. Unlinked people get a private **Connect to Overlay** prompt that carries which Slack account asked (`sealSlackAsker`, signed, one hour). Slack Connect channels are refused unless the workspace allows them.
 4. `resolveThreadByServer` finds or creates the asker's own Workspace Overlay thread for that Slack thread (table `slackThreads`, keyed by team, channel, thread and person) and stamps the conversation's `origin`. A new thread starts with the question's first words as its title, and `nameSlackThread` replaces it with a generated title (`generateChatTitle`, the same model and paid-plan rule as the web's generate-title route) while the turn starts.
 5. The question is saved as the asker's message and the turn starts through `startWorkspaceAgentTurns`, exactly like a web message, so the turn runs with the asker's access. If it can't start after admission (governance or budget refusal, no Workspace Overlay, no agent participant), the asker gets a private "Overlay couldn't start on this. Open Overlay to see why." with a link to the thread, or to the workspace when no thread exists. A question saved until linking that is then refused gets the same private reasons as a new message, in its original thread.
 6. `slackReplyWorkflow` (`src/server/workflows/slack-reply.ts`) waits for the run to settle. Before every post it checks the asker is still linked and a member, and posts nothing if not. It renders all of the turn's assistant text with `renderSlackReply` (mentions neutralized, so an agent can't ping `@channel`, `@here`, `@everyone`, groups or people) and posts it with the installation's bot token, one workflow step per Slack message so a retry never re-posts earlier messages. A run that waits for an answer or approval gets one "Open in Overlay" note.
 
 Each person asking in a Slack thread gets their own Overlay thread, so nobody's turn runs with someone else's access.
+
+## Linking the right Slack account
+
+Someone can be signed in to one Slack account in the browser and another in the Slack app. Sign in with Slack always returns the browser's account, so:
+
+- When linking starts from the prompt in Slack, the callback links only the account that asked. If the browser has another one, nothing changes and Settings opens with a one-time code (`slackError=different_account`).
+- The code (`createLinkCode`: 8 characters, 10 minutes, used once, a new one replaces the last) is sent to Overlay as `link ABCD-EFGH` from the Slack account to link. `redeemSlackLinkMessage` handles it before admission, links the sender and runs their waiting question. Settings also offers it as **Use another account**.
+- Opening the prompt's link never links the asker by itself. Otherwise someone could send their own prompt to a colleague and get that colleague's access.
+- Each member has one linked Slack account; linking another replaces it.
 
 ## Access
 

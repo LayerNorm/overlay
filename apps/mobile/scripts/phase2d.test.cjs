@@ -65,6 +65,8 @@ test('picker matches web: mode tabs, Recommended with Auto, rail of groups, star
   const { ModelPicker, pickerSections } = load('components/chat/ModelPicker.tsx', mocks)
   const calls = [], props = { theme: {}, models: [{ id: 'm', name: 'Plain', provider: 'openai' }, { id: 'n', name: 'Paid', provider: 'google', cost: 2 }], favoriteIds: [], selectedId: 'm', onFavorite: id => calls.push(id), onSelect: (...args) => calls.push(args), onAuto: () => calls.push('auto'), isLocked: model => (model.cost ?? 0) > 0 }
   assert.deepEqual(clean(pickerSections(props.models, ['n'], ['m']).map(section => [section.label, section.models.map(model => model.id)])), [['Recommended', ['m']], ['Favorites', ['n']], ['OpenAI', ['m']], ['Google', ['n']]])
+  const subscribed = [...props.models, { id: 'byok/c1/m', name: 'Plain', provider: 'openai', connectionName: 'Codex', subscription: { connectionId: 'c1', scopeLabel: 'Personal' } }]
+  assert.deepEqual(clean(pickerSections(subscribed, [], ['m']).map(section => [section.label, section.models.map(model => model.id)])), [['Recommended', ['m']], ['Favorites', []], ['Codex subscription', ['byok/c1/m']], ['OpenAI', ['m']], ['Google', ['n']]])
   const all = nodes(ModelPicker(props))
   assert.equal(JSON.stringify(all.find(node => node.type === 'NativeSegmented').props.options.map(option => option.value)), '["text","image","video"]')
   const buttons = all.filter(node => node.props?.accessibilityRole === 'button')
@@ -279,4 +281,52 @@ test('lists put pinned rows first, then the newest, and say who wrote the last m
   assert.equal(previewLine({ text: 'On my way', mine: false, authorName: 'Maya Chen', others: [{}] }, false), 'On my way')
   assert.equal(previewLine({ text: 'On my way', mine: false, authorName: 'Maya Chen', others: [] }, true), 'Maya: On my way')
   assert.equal(previewLine({ text: '', mine: true }, false), '')
+})
+
+test('a chat saved with a subscription model waits for the subscriptions and never moves to another model', () => {
+  const { savedChatModel } = load('lib/chatModels.ts')
+  const hosted = { id: 'claude-sonnet-4-6', name: 'Sonnet', provider: 'anthropic' }
+  const connected = { id: 'byok/conn1/gpt-5.6-luna', name: 'Luna', provider: 'openai' }
+  assert.equal(savedChatModel([hosted], connected.id, false).id, connected.id)
+  assert.equal(savedChatModel([hosted, connected], connected.id, true).name, 'Luna')
+  assert.equal(savedChatModel([hosted], connected.id, true), undefined)
+  assert.equal(savedChatModel([hosted], 'gone-model', false), undefined)
+})
+
+test('a picture is kept only for the account that loaded it, and its full download is removed', async () => {
+  let asked = 0
+  const deleted = []
+  const askedFor = []
+  const image = { width: 10, height: 10, saveAsync: async () => ({ base64: 'UE5H' }) }
+  const { loadTranscriptPicture } = load('services/transcriptPictureLoader.ts', {
+    'expo-file-system': { File: class { constructor(uri) { this.uri = uri } delete() { deleted.push(this.uri) } } },
+    'expo-image-manipulator': { ImageManipulator: { manipulate: () => ({ resize() {}, renderAsync: async () => image }) }, SaveFormat: { WEBP: 'webp' } },
+    '../lib/cachedFile': { writeCacheFile: () => 'file:///cache/full' },
+    './appApi': { appRequest: async (path, options) => { asked += 1; askedFor.push(options.forUserId); return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) } } },
+    './appConfig': { AUTH_BASE_URL: 'https://isolated.invalid' },
+  }, { URL, Uint8Array })
+  const url = '/api/v1/files/one/content'
+  await loadTranscriptPicture(url, 'ws', 'first')
+  await loadTranscriptPicture(url, 'ws', 'first')
+  assert.equal(asked, 1)
+  await loadTranscriptPicture(url, 'ws', 'second')
+  assert.equal(asked, 2)
+  await loadTranscriptPicture(url, 'ws', 'first')
+  assert.equal(asked, 3)
+  assert.deepEqual(askedFor, ['first', 'second', 'first'])
+  assert.deepEqual(deleted, Array(3).fill('file:///cache/full'))
+})
+
+test('a turn being sent stays as shown until its reply has words, then the live reply takes over', () => {
+  const { withSendingTurn } = load('lib/sendingTurn.ts')
+  const mine = { id: 'local-user', turnId: 't', role: 'user', content: 'Hi' }
+  const waiting = { id: 't', turnId: 't', role: 'assistant', content: '', isStreaming: true }
+  const saved = { id: 'saved-user', turnId: 't', role: 'user', content: 'Hi' }
+  const empty = { id: 'saved-reply', turnId: 't', role: 'assistant', content: '', blocks: [] }
+  assert.equal(withSendingTurn([saved, empty], [mine, waiting], 't').map(item => item.id).join(), 'local-user,t')
+  const written = { ...empty, content: 'Hello', blocks: [{ kind: 'text', text: 'Hello' }] }
+  assert.equal(withSendingTurn([saved, written], [mine, waiting], 't').map(item => item.id).join(), 'saved-user,saved-reply')
+  assert.equal(withSendingTurn([saved, written], [saved, { ...written, content: 'Hel' }], 't')[1].content, 'Hello')
+  assert.equal(withSendingTurn([saved, written], [mine, { ...waiting, content: 'Streamed here' }], 't')[1].content, 'Streamed here')
+  assert.equal(withSendingTurn([saved], [], 't').map(item => item.id).join(), 'saved-user')
 })

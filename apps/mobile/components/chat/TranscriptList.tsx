@@ -5,6 +5,7 @@ import {
 } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
+import { TopFade } from '../ui/TopFade'
 import {
   applyPageRequest, placeRows, requestNearReader, rowsToMount, UNMEASURED_ROW_HEIGHT,
   type TranscriptPageRequest, type TranscriptPaging,
@@ -352,6 +353,8 @@ export function TranscriptList<Row extends { id: string }>({
           // A short conversation sits at the bottom, next to where you type.
           contentContainerStyle={[{ flexGrow: 1, justifyContent: rows.length ? 'flex-end' : undefined }, contentContainerStyle]}
           keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+          // Pulling the conversation down takes the keyboard with it, as in Messages.
+          keyboardDismissMode="interactive"
           // The first child is the header, which stays put while rows load under it.
           maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
           scrollEventThrottle={16}
@@ -431,6 +434,7 @@ export function TranscriptList<Row extends { id: string }>({
           {shown.tail ? <View collapsable={false} style={{ height: shown.tail }} /> : null}
         </ScrollView>
       </Animated.View>
+      <TopFade />
       {rows.length && !atEnd ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' }}>
           <Pressable

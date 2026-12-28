@@ -17,7 +17,9 @@ import type {
   AttachmentPreview,
   AttachmentPreviewOpenOptions,
 } from '../AttachmentPreviewShell'
+import { oneConnectCardPerApp } from '@overlay/chat-core/connect-cards'
 import type { GeneratedUiConnectorActions } from '../GeneratedUiCard'
+import { ReplyTimeContext, useMarkdownConnectorActions } from '../markdown/connector-actions-context'
 import { Fold, isRunPlanSettled, RunPlan, WorkedForGroup, type RunPlanPhase, type RunPlanStep } from '../exchange'
 import {
   AssistantSegmentItem,
@@ -71,7 +73,15 @@ export interface AssistantVisualBlocksProps {
   ) => void
   generatedUiConnectorActions?: GeneratedUiConnectorActions
   generatedUiReadOnly?: boolean
+  /** When the reply was finished, so a connect card can say its link expired. */
+  repliedAt?: number
   onGeneratedUiChange?: (partId: string, data: GeneratedUiData) => void
+}
+
+/** The app's shared connection state, unless the host gives its own or nobody may act on this reply. */
+function useConnectorActions(given: GeneratedUiConnectorActions | undefined, readOnly: boolean | undefined) {
+  const shared = useMarkdownConnectorActions()
+  return given ?? (readOnly ? undefined : shared)
 }
 
 /**
@@ -104,16 +114,19 @@ export function AssistantVisualBlocks({
   onOpenDraft,
   onCreateAutomationDraft,
   onOpenAttachmentPreview,
-  generatedUiConnectorActions,
+  generatedUiConnectorActions: givenConnectorActions,
   generatedUiReadOnly,
   onGeneratedUiChange,
+  repliedAt,
   hasEarlierTrace,
   onWorkExpandedChange,
   workDetails,
   replyDetails,
 }: AssistantVisualBlocksProps) {
   const pace = useReplyPace(receivedBlocks, isReceiving)
-  const { blocks, waiting, writing, onWriting } = pace
+  const { waiting, writing, onWriting } = pace
+  const blocks = useMemo(() => oneConnectCardPerApp(pace.blocks), [pace.blocks])
+  const generatedUiConnectorActions = useConnectorActions(givenConnectorActions, generatedUiReadOnly)
   // The reply is live until everything in it has been shown.
   const isStreaming = isReceiving || pace.unfinished
   const segments = useMemo(() => buildAssistantVisualSegments(blocks), [blocks])
@@ -227,7 +240,7 @@ export function AssistantVisualBlocks({
         return (
           <Fold key={assistantSegmentKey(blockKeyPrefix, seg, isStreaming)} open={workExpanded || !collapsedSet.has(segIdx)}
             enter={animateNew && seg.kind !== 'tools' && seg.kind !== 'reasoning'}>
-            <AssistantSegmentItem seg={seg} ctx={segmentCtx} />
+            <ReplyTimeContext.Provider value={repliedAt}><AssistantSegmentItem seg={seg} ctx={segmentCtx} /></ReplyTimeContext.Provider>
           </Fold>
         )
       })}

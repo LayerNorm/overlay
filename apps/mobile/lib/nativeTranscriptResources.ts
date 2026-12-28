@@ -61,7 +61,7 @@ function collectCandidates(view: ChatTranscriptView): ResourceCandidate[] {
       for (const result of exchange.media.results) {
         const record = result as unknown as Record<string, unknown>
         if ((record.type === 'image' || record.type === 'video') && record.status === 'completed') {
-          add(exchange.id, record.outputId, 'output', record.type === 'video' ? 'Generated video' : 'Generated image', record.type === 'image')
+          add(exchange.id, record.outputId, 'output', record.type === 'video' ? 'Generated video' : 'Generated image')
         }
       }
     }

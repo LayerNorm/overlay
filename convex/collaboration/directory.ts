@@ -57,8 +57,8 @@ async function receivedInvitations(ctx: Pick<QueryCtx, 'db'>, userId: string, no
 }
 
 /**
- * The signed-in person's workspaces, live: every active workspace they are an active member of (personal first, then
- * by name), the invitations waiting for them, and the workspace they last chose. A rename, icon or handle change, a
+ * The signed-in person's workspaces, live: every active workspace they are an active member of (the ones they
+ * opened last first, then personal, then by name), the invitations waiting for them, and the workspace they last chose. A rename, icon or handle change, a
  * new member, or losing access reaches every tab at once. Null when signed out.
  */
 export const workspaces = query({
@@ -78,10 +78,12 @@ export const workspaces = query({
       if (!workspace || workspace.status !== 'active' || !membership || membership.status !== 'active') return null
       return await workspaceSummary(ctx, viewer.userId, workspace, membership.role)
     }))
-    const list = rows.filter(row => row !== null).sort((left, right) =>
-      Number(right.kind === 'personal') - Number(left.kind === 'personal') || left.name.localeCompare(right.name))
     const preference = await ctx.db.query('workspaceUserPreferences')
       .withIndex('by_userId', q => q.eq('userId', viewer.userId)).unique()
+    const recent = [...new Set([...preference ? [preference.activeWorkspaceId] : [], ...preference?.recentWorkspaceIds ?? []])]
+    const opened = (id: string) => recent.includes(id) ? recent.indexOf(id) : recent.length
+    const list = rows.filter(row => row !== null).sort((left, right) => opened(left.id) - opened(right.id)
+      || Number(right.kind === 'personal') - Number(left.kind === 'personal') || left.name.localeCompare(right.name))
     const preferred = list.find(workspace => workspace.id === preference?.activeWorkspaceId)
     return {
       workspaces: list,

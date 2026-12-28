@@ -104,6 +104,9 @@ test.before(async () => {
     define: { 'process.env.NODE_ENV': '"production"', __DEV__: 'false' },
     plugins: [{ name: 'fixture-convex', setup(setup) {
       // react-native-web always says a screen reader is on, so the page says instead.
+      // The fade under the header only draws, and its gradient is a native view.
+      setup.onResolve({ filter: /\/TopFade$/ }, () => ({ path: 'top-fade', namespace: 'fade' }))
+      setup.onLoad({ filter: /.*/, namespace: 'fade' }, () => ({ contents: 'export const TopFade = () => null', loader: 'js' }))
       setup.onResolve({ filter: /^react-native$/ }, () => ({ path: 'react-native', namespace: 'native' }))
       setup.onLoad({ filter: /.*/, namespace: 'native' }, () => ({ resolveDir: __dirname, loader: 'js', contents: `
         import React from 'react'

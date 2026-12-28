@@ -21,7 +21,7 @@ const intro = <Intro />
 
 /** Props the chat surface rebuilds on every streamed update: fresh objects and handlers, the same data. */
 function props(overrides: { send?: () => void; input?: Partial<ChatComposerProps['inputState']>; runtime?: Partial<ChatComposerProps['runtime']>;
-  contextUsage?: { usedTokens: number; contextWindow: number } | null; attachMenuExtra?: () => null; queueItems?: never[] } = {}): ChatComposerProps {
+  contextUsage?: { usedTokens: number; contextWindow: number } | null; queueItems?: never[] } = {}): ChatComposerProps {
   return {
     mode: 'chat',
     emptyState: { showCenteredEmptyChat: false, greetingLine: 'Hi', belowEmptyComposer: <>{null}{intro}</> },
@@ -33,8 +33,7 @@ function props(overrides: { send?: () => void; input?: Partial<ChatComposerProps
     inputState: { replyContext: null, setReplyContext: () => {}, textareaRef, input: '', inputRevision: 0,
       onInputChange: () => {}, onMentionsChange: () => {}, onPaste: () => {}, hasComposerText: false, ...overrides.input },
     toolState: { selectedToolIds: [], memoryEnabled: false,
-      capabilities, onToggleTool: () => {}, onToggleMemory: () => {}, onRemoveTool: () => {},
-      ...(overrides.attachMenuExtra ? { attachMenuExtra: overrides.attachMenuExtra } : {}) },
+      capabilities, onToggleTool: () => {}, onToggleMemory: () => {}, onRemoveTool: () => {} },
     modeState: { generationChip: null, setGenerationChip: () => {}, showModeMenu: false,
       setShowModeMenu: () => {}, modeMenuRef, onNavigateMode: () => {} },
     actions: { onStop: () => {}, onSend: overrides.send ?? (() => {}) },
@@ -48,7 +47,7 @@ test('a streamed update that rebuilds composer props with the same data does not
   assert.equal(sameChatComposerProps(props(), props()), true)
 })
 
-test('composer data, rendered content and render functions still re-render the composer', () => {
+test('composer data and rendered content still re-render the composer', () => {
   const base = props()
   assert.equal(sameChatComposerProps(base, props({ input: { hasComposerText: true } })), false)
   assert.equal(sameChatComposerProps(base, props({ runtime: { isActiveLoading: false } })), false)
@@ -57,7 +56,6 @@ test('composer data, rendered content and render functions still re-render the c
   assert.equal(sameChatComposerProps(base, props({ contextUsage: null })), false)
   assert.equal(sameChatComposerProps(base, props({ queueItems: [{ id: 'q1' }] as never[] })), false)
   assert.equal(sameChatComposerProps(base, props({ runtime: { beforeComposerContent: <Intro /> } })), false)
-  assert.equal(sameChatComposerProps(props({ attachMenuExtra: () => null }), props({ attachMenuExtra: () => null })), false)
   const withSuggestion = { ...base, actions: { ...base.actions, onEmptySuggestion: () => {} } }
   assert.equal(sameChatComposerProps(base, withSuggestion), false)
 })

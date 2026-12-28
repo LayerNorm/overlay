@@ -22,19 +22,20 @@ const TWO = [[0, 3], [21, 19]] as const
 const THREE = [[13, 0], [0, 22], [23, 22]] as const
 
 /** Two or three faces together, for a conversation with several people or agents. */
-export function FaceCluster({ faces }: { faces: readonly React.ReactNode[] }) {
+export function FaceCluster({ faces, size = ROW_AVATAR }: { faces: readonly React.ReactNode[]; size?: number }) {
+  const scale = size / ROW_AVATAR
   const places = faces.length < 3 ? TWO : THREE
   return (
-    <View style={{ width: ROW_AVATAR, height: ROW_AVATAR }}>
+    <View style={{ width: size, height: size }}>
       {faces.slice(0, 3).map((face, index) => (
-        <View key={index} style={{ position: 'absolute', left: places[index]![0], top: places[index]![1] }}>{face}</View>
+        <View key={index} style={{ position: 'absolute', left: places[index]![0] * scale, top: places[index]![1] * scale }}>{face}</View>
       ))}
     </View>
   )
 }
 
 /** One agent or conversation in a list: picture, name, what was last said, when, and how much of it is new. */
-export function ConversationRow({ avatar, title, role, line, at, live = false, unread = 0, pinned = false, onPress, onHold }: {
+export function ConversationRow({ avatar, title, role, line, at, live = false, unread = 0, pinned = false, selected = false, onPress, onHold }: {
   avatar: React.ReactNode
   title: string
   /** What an agent is for, beside its name. */
@@ -45,6 +46,8 @@ export function ConversationRow({ avatar, title, role, line, at, live = false, u
   live?: boolean
   unread?: number
   pinned?: boolean
+  /** Open beside the list, on iPad. */
+  selected?: boolean
   onPress: () => void
   onHold: () => void
 }) {
@@ -55,12 +58,13 @@ export function ConversationRow({ avatar, title, role, line, at, live = false, u
       accessibilityRole="button"
       accessibilityLabel={[title, role, line, time, unread ? `${unread} unread` : '', pinned ? 'pinned' : ''].filter(Boolean).join(', ')}
       accessibilityHint="Hold for more"
+      accessibilityState={{ selected }}
       onPress={onPress}
       onLongPress={onHold}
       delayLongPress={350}
       style={({ pressed }) => ({
         minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 11,
-        backgroundColor: pressed ? theme.surfaceSubtle : 'transparent',
+        backgroundColor: pressed || selected ? theme.surfaceSubtle : 'transparent',
       })}
     >
       {avatar}

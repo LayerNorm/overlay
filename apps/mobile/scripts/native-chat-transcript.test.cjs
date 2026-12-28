@@ -102,6 +102,27 @@ test('groups explicit and legacy turns and gives assistant orphans an empty user
   assert.equal(legacyOrphan.user.text, '')
 })
 
+test('the note the server saves for an attachment stays out of the bubble', () => {
+  const { toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
+  const [exchange] = toNativeChatTranscriptView([
+    user('photo-user', 'photo-turn', { content: 'What is in this photo?\n\n[Attached 1 image]' }),
+  ]).exchanges
+  assert.equal(exchange.user.text, 'What is in this photo?')
+  const textOf = (content) => toNativeChatTranscriptView([user('u', 't', { content })]).exchanges[0].user.text
+  assert.equal(textOf('Compare these\n\n[Attached 2 images, 1 file: a [1].png, b.pdf]'), 'Compare these')
+  assert.equal(textOf('Explain "[Attached to the ticket]" please'), 'Explain "[Attached to the ticket]" please')
+})
+
+test('a picture that was never made shows as failed, not as a missing preview', () => {
+  const { toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
+  const statusFor = (content) => toNativeChatTranscriptView([
+    user('image-user', 'image-turn', { contentType: 'image' }),
+    assistant('image-answer', 'image-turn', { content }),
+  ]).exchanges[0].media.results[0].status
+  assert.equal(statusFor('Generated 0 images for the prompt "a cat" using a/model. 1 generation failed.'), 'failed')
+  assert.equal(statusFor('Generated 1 image for the prompt "a cat" using a/model.'), 'completed')
+})
+
 test('empty and user-only transcripts are valid and old cached messages remain accepted', () => {
   const { toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
   assert.deepEqual(clean(toNativeChatTranscriptView([])), { version: 1, exchanges: [] })
@@ -220,7 +241,7 @@ test('streaming completion keeps response ids stable and maps settled, failed, a
   }).exchanges[0]
   assert.equal(live.status, 'streaming')
   assert.equal(live.responses[0].status, 'streaming')
-  assert.equal(live.responses[0].blocks[0].text, 'Complete paragraph.\n\n')
+  assert.equal(live.responses[0].blocks[0].text, 'Complete paragraph.\n\npartial tail')
   assert.ok(live.responses[0].blocks.some(block => block.kind === 'reasoning'))
   assert.ok(live.responses[0].blocks.some(block => block.kind === 'tool'))
   assert.ok(live.responses[0].blocks.some(block => block.kind === 'file'))
@@ -559,7 +580,7 @@ test('ordered streaming blocks preserve text before tool, reasoning, and file bl
   ])
 })
 
-test('canonical streaming completion only holds a true trailing text block', () => {
+test('a paragraph still being written is shown as it arrives', () => {
   const { toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
   const { normalizeTranscriptAssistantParts } = load('../../packages/overlay-chat-core/src/transcript-view.ts')
   const committedText = 'Committed text before tool output'
@@ -585,10 +606,10 @@ test('canonical streaming completion only holds a true trailing text block', () 
   ]).exchanges[0]
 
   assert.equal(exchange.responses[0].blocks[0].text, committedText)
-  assert.equal(exchange.responses[0].blocks.at(-1).text, 'Heading\n\nComplete paragraph.\n\n')
+  assert.equal(exchange.responses[0].blocks.at(-1).text, tail)
 })
 
-test('legacy content fallback still completes text before synthetic reasoning and tools', () => {
+test('legacy content fallback keeps text before synthetic reasoning and tools', () => {
   const { toNativeChatTranscriptView } = load('lib/toNativeChatTranscriptView.ts')
   const exchange = toNativeChatTranscriptView([
     user('legacy-stream-user', 'legacy-stream-turn', { selectedModelId: 'model' }),
@@ -602,7 +623,7 @@ test('legacy content fallback still completes text before synthetic reasoning an
     }),
   ]).exchanges[0]
 
-  assert.equal(exchange.responses[0].blocks[0].text, 'Intro.\n\nComplete paragraph.\n\n')
+  assert.equal(exchange.responses[0].blocks[0].text, 'Intro.\n\nComplete paragraph.\n\npartial tail')
   assert.deepEqual(clean(exchange.responses[0].blocks.map(block => block.kind)), [
     'text', 'reasoning', 'tool', 'file',
   ])

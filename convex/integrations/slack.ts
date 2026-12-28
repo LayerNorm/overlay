@@ -134,7 +134,7 @@ export const status = query({
         createdAt: installation.createdAt,
       } : null,
       link: link && installation && link.teamId === installation.teamId
-        ? { slackUserId: link.slackUserId, slackUserName: link.slackUserName ?? null }
+        ? { slackUserId: link.slackUserId, slackUserName: link.slackUserName ?? null, linkedAt: link.createdAt }
         : null,
       settings,
       people: installation && isManager(viewer.membership.role)
@@ -300,6 +300,24 @@ export const uninstallByServer = mutation({
   },
 })
 
+/** Links one Slack account to a member, replacing whatever either side was linked to. */
+async function linkIdentity(ctx: MutationCtx, args: {
+  workspaceId: string; teamId: string; slackUserId: string; slackUserName?: string; userId: string
+}) {
+  const member = await activeMember(ctx, args.workspaceId, args.userId)
+  if (!member) throw new ConvexError('WORKSPACE_ACCESS_DENIED')
+  const installation = await activeInstallationForWorkspace(ctx, args.workspaceId)
+  if (!installation || installation.teamId !== args.teamId) throw new ConvexError('SLACK_TEAM_NOT_INSTALLED')
+  const now = Date.now()
+  const previous = [
+    await activeLinkForUser(ctx, args.workspaceId, args.userId),
+    await activeLinkForSlackUser(ctx, args.teamId, args.slackUserId),
+  ].filter(row => row !== null)
+  await Promise.all(previous.map(row => ctx.db.patch(row._id, { removedAt: now, updatedAt: now })))
+  await ctx.db.insert('slackIdentityLinks', { ...args, createdAt: now, updatedAt: now })
+  return member
+}
+
 export const linkByServer = mutation({
   args: {
     serverSecret: v.string(), workspaceId: v.string(), teamId: v.string(), slackUserId: v.string(),
@@ -307,17 +325,60 @@ export const linkByServer = mutation({
   },
   handler: async (ctx, { serverSecret, ...args }) => {
     requireServerSecret(serverSecret)
-    if (!await activeMember(ctx, args.workspaceId, args.userId)) throw new ConvexError('WORKSPACE_ACCESS_DENIED')
-    const installation = await activeInstallationForWorkspace(ctx, args.workspaceId)
-    if (!installation || installation.teamId !== args.teamId) throw new ConvexError('SLACK_TEAM_NOT_INSTALLED')
-    const now = Date.now()
-    const previous = [
-      await activeLinkForUser(ctx, args.workspaceId, args.userId),
-      await activeLinkForSlackUser(ctx, args.teamId, args.slackUserId),
-    ].filter(row => row !== null)
-    await Promise.all(previous.map(row => ctx.db.patch(row._id, { removedAt: now, updatedAt: now })))
-    await ctx.db.insert('slackIdentityLinks', { ...args, createdAt: now, updatedAt: now })
+    await linkIdentity(ctx, args)
     return null
+  },
+})
+
+const LINK_CODE_TTL_MS = 10 * 60_000
+// No 0/O, 1/I/L or U, so a code is easy to retype. 32 letters would be even; 30 leaves a negligible bias.
+const LINK_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ'
+const linkCodeKey = (teamId: string, code: string) => `overlay:link-code:${teamId}:${code}`
+const linkCodeOwnerKey = (workspaceId: string, userId: string) => `overlay:link-code-of:${workspaceId}:${userId}`
+
+/**
+ * A one-time code the signed-in member sends to Overlay from the Slack account they want to link. It works when the
+ * browser is signed in to another Slack account than the Slack app. A new code replaces the member's earlier one.
+ */
+export const createLinkCode = mutation({
+  args: { workspaceId: v.string() },
+  returns: v.object({ code: v.string(), expiresAt: v.number() }),
+  handler: async (ctx, args) => {
+    const viewer = await requireNativeWorkspace(ctx, args.workspaceId)
+    const installation = await activeInstallationForWorkspace(ctx, args.workspaceId)
+    if (!installation) throw new ConvexError('SLACK_TEAM_NOT_INSTALLED')
+    const ownerKey = linkCodeOwnerKey(args.workspaceId, viewer.userId)
+    const earlier = await stateRow(ctx, ownerKey)
+    if (earlier && typeof earlier.row.value === 'string') {
+      const row = await stateRow(ctx, earlier.row.value)
+      if (row) await ctx.db.delete(row.row._id)
+    }
+    const letters = [...crypto.getRandomValues(new Uint8Array(8))].map(byte => LINK_CODE_ALPHABET[byte % LINK_CODE_ALPHABET.length])
+    const code = letters.slice(0, 4).join('') + '-' + letters.slice(4).join('')
+    const key = linkCodeKey(installation.teamId, code)
+    await writeState(ctx, key, { workspaceId: args.workspaceId, userId: viewer.userId }, LINK_CODE_TTL_MS)
+    await writeState(ctx, ownerKey, key, LINK_CODE_TTL_MS)
+    return { code, expiresAt: Date.now() + LINK_CODE_TTL_MS }
+  },
+})
+
+/** Uses a code once: the Slack account that sent it is linked to the member who created it. */
+export const redeemLinkCodeByServer = mutation({
+  args: {
+    serverSecret: v.string(), teamId: v.string(), slackUserId: v.string(), slackUserName: v.optional(v.string()), code: v.string(),
+  },
+  handler: async (ctx, { serverSecret, code, ...identity }) => {
+    requireServerSecret(serverSecret)
+    const found = await stateRow(ctx, linkCodeKey(identity.teamId, code))
+    if (!found) return null
+    await ctx.db.delete(found.row._id)
+    if (!found.live) return null
+    const { workspaceId, userId } = found.row.value as { workspaceId: string; userId: string }
+    // Left the workspace, or Slack was disconnected, since the code was made.
+    const installation = await activeInstallationForWorkspace(ctx, workspaceId)
+    if (installation?.teamId !== identity.teamId || !await activeMember(ctx, workspaceId, userId)) return null
+    const member = await linkIdentity(ctx, { ...identity, workspaceId, userId })
+    return { workspaceId, userId, name: member.principal.displayName ?? null }
   },
 })
 

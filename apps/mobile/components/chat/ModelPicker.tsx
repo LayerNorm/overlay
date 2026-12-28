@@ -30,9 +30,12 @@ function Symbol({ name, size, color }: { name: string; size: number; color: stri
   return <Image alt="" source={`sf:${name}`} style={{ width: size, height: size }} contentFit="contain" tintColor={color} />
 }
 
-type Section = { id: string; label: string; provider?: string; models: ModelItem[] }
+type Section = { id: string; label: string; provider?: string; scopeLabel?: string; subscription?: boolean; models: ModelItem[] }
 
-/** The same groups as web's `groupModelsByProvider`: Recommended, Favorites, then one per provider by its best model. */
+/**
+ * The same groups as web's `groupModelsByProvider`: Recommended, Favorites, one per connected subscription, then one per
+ * provider by its best model. A subscription's models stay out of the provider's group, so it is clear which plan pays.
+ */
 export function pickerSections(models: readonly ModelItem[], favoriteIds: readonly string[], recommendedIds: readonly string[]): Section[] {
   const ordered = sortChatModels(models)
   const recommended = new Set(recommendedIds)
@@ -41,7 +44,15 @@ export function pickerSections(models: readonly ModelItem[], favoriteIds: readon
     { id: 'recommended', label: 'Recommended', models: ordered.filter(model => recommended.has(model.id)) },
     { id: 'favorites', label: 'Favorites', models: ordered.filter(model => favorites.has(model.id)) },
   ]
+  for (const model of models) {
+    if (!model.subscription) continue
+    const id = `subscription:${model.subscription.connectionId}`
+    const existing = sections.find(section => section.id === id)
+    if (existing) existing.models.push(model)
+    else sections.push({ id, label: `${model.connectionName ?? providerLabel(model.provider)} subscription`, provider: model.provider, scopeLabel: model.subscription.scopeLabel, subscription: true, models: [model] })
+  }
   for (const model of ordered) {
+    if (model.subscription) continue
     const id = `provider:${model.provider}`
     const existing = sections.find(section => section.id === id)
     if (existing) existing.models.push(model)
@@ -68,23 +79,26 @@ export function ModelPicker({ theme, models, imageModels = [], videoModels = [],
   const needle = query.trim().toLowerCase()
   const searching = needle.length > 0
   const rows = searching
-    ? sortChatModels(catalog).filter(model => [model.name, model.id, providerLabel(model.provider)].some(value => value.toLowerCase().includes(needle)))
+    ? sortChatModels(catalog).filter(model => [model.name, model.id, providerLabel(model.provider), model.sourceLabel ?? '', model.connectionName ?? ''].some(value => value.toLowerCase().includes(needle)))
     : current.models
   const showAuto = mode === 'text' && models.length > 0 && (searching ? 'auto'.includes(needle) : current.id === 'recommended' || current.id === sections[0].id && !sections[0].models.length)
   const rail = sections.filter(section => section.models.length || section.id === 'favorites')
   const chooseMode = (next: ModelMode) => { setMode(next); setChosen(null); setQuery('') }
 
-  const row = (key: string, label: string, leading: React.ReactNode, selected: boolean, onPress: () => void, trailing?: React.ReactNode) => (
+  const row = (key: string, label: string, leading: React.ReactNode, selected: boolean, onPress: () => void, trailing?: React.ReactNode, detail?: string) => (
     <Pressable
       key={key}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 4, borderRadius: 12, borderCurve: 'continuous', backgroundColor: pressed ? theme.surfaceMuted : selected ? theme.surfaceSubtle : 'transparent' })}
     >
       {leading}
-      <T numberOfLines={1} style={{ flex: 1, fontSize: 16, color: theme.foreground, fontWeight: selected ? '600' : '400' }}>{label}</T>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T numberOfLines={1} style={{ fontSize: 16, color: theme.foreground, fontWeight: selected ? '600' : '400' }}>{label}</T>
+        {detail ? <T numberOfLines={1} style={{ fontSize: 12, color: theme.muted }}>{detail}</T> : null}
+      </View>
       {trailing}
     </Pressable>
   )
@@ -105,20 +119,23 @@ export function ModelPicker({ theme, models, imageModels = [], videoModels = [],
             <Pressable
               key={section.id}
               accessibilityRole="button"
-              accessibilityLabel={section.label}
+              accessibilityLabel={section.scopeLabel ? `${section.label}, ${section.scopeLabel}` : section.label}
               accessibilityState={{ selected: active }}
               onPress={() => { setQuery(''); setChosen(section.id) }}
               style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 12, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: active ? theme.surfaceMuted : pressed ? theme.surfaceSubtle : 'transparent' })}
             >
               {section.provider
-                ? <ProviderLogo provider={section.provider} theme={theme} size={20} />
+                ? <View>
+                  <ProviderLogo provider={section.provider} theme={theme} size={20} />
+                  {section.subscription ? <View style={{ position: 'absolute', right: -7, bottom: -5, width: 14, height: 14, borderRadius: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.background }}><Symbol name="powerplug.fill" size={10} color={theme.foreground as string} /></View> : null}
+                </View>
                 : <Symbol name={section.id === 'recommended' ? 'square.grid.2x2' : 'star.fill'} size={section.id === 'recommended' ? 18 : 16} color={(active ? theme.foreground : theme.muted) as string} />}
             </Pressable>
           )
         })}
       </ScrollView>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <T style={{ fontSize: 13, color: theme.muted, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 }}>{searching ? 'Results' : current.label}</T>
+        <T style={{ fontSize: 13, color: theme.muted, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6 }}>{searching ? 'Results' : current.scopeLabel ? `${current.label} · ${current.scopeLabel}` : current.label}</T>
         {showAuto ? row('auto', 'Auto', <Symbol name="sparkles" size={18} color={theme.foreground as string} />, autoSelected, onAuto, autoSelected ? <View style={{ width: 24, alignItems: 'center' }}><Symbol name="checkmark" size={15} color={theme.foreground as string} /></View> : null) : null}
         {rows.map(model => {
           const selected = selectedId === model.id && (mode !== 'text' || !autoSelected)
@@ -131,7 +148,7 @@ export function ModelPicker({ theme, models, imageModels = [], videoModels = [],
             <View style={{ width: 24, alignItems: 'center' }}>
               {selected ? <Symbol name="checkmark" size={15} color={theme.foreground as string} /> : locked ? <Symbol name="lock.fill" size={13} color={theme.muted as string} /> : null}
             </View>
-          </>)
+          </>, !searching && current.subscription ? undefined : model.connectionName)
         })}
         {!rows.length && !showAuto ? (
           <T style={{ fontSize: 15, color: theme.muted, paddingHorizontal: 12, paddingVertical: 16 }}>

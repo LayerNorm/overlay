@@ -1,8 +1,8 @@
 # Thread folders: where an agent thread works
 
 An agent thread runs in one of two places: on the computer the desktop app is open on ("local", shown as **This
-computer**) or in the **Cloud**. It works in one folder or in none. Both are chosen before the thread's first message
-and fixed after it. Overlay copies only a chosen Overlay Files folder onto the computer when a run starts and saves
+computer**) or in the **Cloud**. It works in one folder or in none. Both can change between replies,
+never while one is being written, and the thread shows a line where they changed. Overlay copies only a chosen Overlay Files folder onto the computer when a run starts and saves
 changes back to Files when the run ends. A thread on this computer is the desktop app's own agent loop
 (`private-threads.md`); a cloud thread can use one of the person's computers after asking (`local-computer.md`). Later work (an `/overlay` mount, Google Drive folders,
 workspace computers) is in `todos.md`.
@@ -19,7 +19,7 @@ workspace computers) is in `todos.md`.
 | Agent instructions | `src/server/agents/thread-work/thread-work-prompt.ts`, added by `native-workflow-input-builder.ts` |
 | Project instructions (`AGENTS.md`) | bridge protocol `project-instructions.ts`; `src/server/agents/thread-work/project-instructions.ts`; Agent Host `local-project-instructions.ts` |
 | GitHub App | `src/server/integrations/github/github-app.ts`, `/api/v1/github/*`, `convex/integrations/githubInstallations.ts` |
-| UI | `src/features/chat/components/thread-work/` (`useThreadWork`, the footer and + menu rows, the read-only notice, summary card) |
+| UI | `src/features/chat/components/thread-work/` (`useThreadWork`, the footer, the read-only notice, summary card) |
 | This computer | `src/components/desktop/this-computer.ts` and `useThisComputer.ts` (connect, choose and remove folders), `src/features/settings/components/DesktopLocalComputerSettings.tsx` |
 
 ## Decisions
@@ -57,23 +57,23 @@ workspace computers) is in `todos.md`.
 - **Local and Cloud.** A local thread works in a folder on the computer, an Overlay Files folder or none. A cloud
   thread works in an Overlay Files folder, a GitHub repository or none. Stored data keeps the first platform's name:
   the computer is `{ kind: 'mac', environmentId }` and its folders are `source: 'mac'`.
-- **The folder is fixed after the first message.** `agents/threadWork:set` refuses any change once the thread has a
-  message (`THREAD_WORK_LOCKED`); saving the same choice again is a no-op. Where the thread runs can still change: moving
-  it copies its Files folder down to the computer, or syncs the computer's folder up to Files
-  (`private-threads.md`, "Moving a thread").
+- **The place can change between replies.** `agents/threadWork:set` refuses a change only while a reply is being written
+  (`THREAD_WORK_BUSY`); saving the same choice again is a no-op. After the first message a change is kept as a pending
+  work change and goes onto the next message, so the thread shows "Folder changed from a to b" or "Moved from Cloud to
+  <computer>" there (`src/shared/agents/folder-changes.ts`), and the agent is told its earlier paths no longer apply.
+  A branch keeps the place its last kept message ran in. On the desktop app, moving a thread to or from this computer
+  still makes it a private or cloud thread (`private-threads.md`, "Moving a thread").
 - **Refusals say why.** Production Convex shows every refusal as "Server Error" and sends the reason only as the
   error's `data`, so the UI reads it through `threadWorkErrorText`, which turns codes such as
   `THREAD_WORK_MAC_UNAVAILABLE` into plain sentences.
-- **Where the choice is made.** The desktop app shows "Runs on" and the folder under the message box; a new thread
-  defaults to this computer once it has connected, and to the cloud before that. A cloud thread with nothing chosen
-  counts as new, so choosing Cloud saves `{ kind: 'cloud' }` even though it runs the same; otherwise the desktop app
-  moves it back to this computer. The web shows nothing under the
-  message box: every new thread runs in the cloud and its folder is chosen from the + menu ("Work in a folder", which
-  opens the same folder rows as the desktop app); a
-  chosen folder shows as a small removable label.
+- **Where the choice is made.** "Runs on" and the folder sit under the message box on the web and in the desktop app,
+  before and after the first message. On the web, "Runs on" lists Cloud and the person's connected computers, so a thread
+  can work on a computer that is switched on elsewhere; one that is off is listed as Offline. The folder menu then lists
+  that computer's approved folders beside Files folders. New folders on a computer are approved in the desktop app or in
+  Settings › Computers. A new desktop thread defaults to this computer once it has connected, and to the cloud before
+  that. A cloud thread with nothing chosen counts as new, so choosing Cloud saves `{ kind: 'cloud' }`.
 - **A thread on this computer continues only there.** With Sync on it can be read anywhere, and elsewhere a note
-  naming its computer replaces the message box, with **Continue in the cloud** (`private-threads.md`, Sync). A cloud
-  thread shows **Uses <computer>** once it has used one.
+  naming its computer replaces the message box, with **Continue in the cloud** (`private-threads.md`, Sync).
 - **Connecting needs no setup step.** Choosing "This computer" or a folder connects the computer: the desktop app
   starts its bundled host and the web app approves the enrollment whose phrase that host printed, for the work folder
   `~/Overlay Files`. Folders are chosen in the system's folder dialog (`localComputer.chooseFolder`); choosing is the

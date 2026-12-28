@@ -9,13 +9,15 @@ import {
   CodeBlockTitle,
   useHighlightedCode,
 } from '@overlay/ui/ai'
-import { Check, Code2, PanelRightOpen, Play, Plug } from 'lucide-react'
+import { Code2, PanelRightOpen, Play } from 'lucide-react'
 import { OverlayMark } from '@overlay/ui'
 import { isValidElement, useId, useState, type ReactNode } from 'react'
 import type {
   AttachmentPreview,
   AttachmentPreviewOpenOptions,
 } from '../AttachmentPreviewShell'
+import { connectServiceName } from '@overlay/chat-core/connect-cards'
+import { ConnectCard } from '../ConnectCard'
 import { useMarkdownConnectorActions } from './connector-actions-context'
 import { MermaidCodeBlock } from './mermaid-block'
 
@@ -36,83 +38,9 @@ export function extractLinkText(node: ReactNode): string {
   return ''
 }
 
-const CONNECT_SERVICE_DESCRIPTIONS: Record<string, string> = {
-  'gmail': 'Compose, send, and search emails',
-  'google calendar': 'Read and create calendar events',
-  'google sheets': 'Read, update, and create spreadsheets',
-  'google drive': 'Search and manage Drive files',
-  'google meet': 'Join and manage video meetings',
-  'notion': 'Create pages and manage workspace',
-  'outlook': 'Send emails and manage calendar',
-  'x (twitter)': 'Post tweets and manage your account',
-  'twitter': 'Post tweets and manage your account',
-  'asana': 'Create tasks and manage projects',
-  'linkedin': 'Manage posts and profile actions',
-}
-
-function ConnectServiceLogo({ serviceName, logoUrl }: { serviceName: string; logoUrl: string | null }) {
-  const [failed, setFailed] = useState(false)
-  return (
-    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--border) bg-(--surface-subtle) text-(--muted)">
-      {logoUrl && !failed ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={logoUrl} alt={serviceName} width={20} height={20} className="h-5 w-5 object-contain" onError={() => setFailed(true)} />
-      ) : (
-        <Plug size={16} strokeWidth={1.75} aria-hidden="true" />
-      )}
-    </span>
-  )
-}
-
-/** Card for a model-written `[Connect <app>](url)` link; flips to Connected once the app is linked. */
+/** Card for a model-written `[Connect <app>](url)` link. */
 export function ConnectServiceCard({ serviceName, href }: { serviceName: string; href: string }) {
-  const actions = useMarkdownConnectorActions()
-  const connected = actions?.isConnected?.(serviceName) ?? false
-  const logoUrl = actions?.getLogoUrl?.(serviceName) ?? null
-  const description = connected
-    ? 'Ready to use'
-    : CONNECT_SERVICE_DESCRIPTIONS[serviceName.toLowerCase()] || 'Connect to use this integration'
-  const body = (
-    <>
-      <ConnectServiceLogo serviceName={serviceName} logoUrl={logoUrl} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium leading-snug text-(--foreground)">{serviceName}</span>
-        <span className="block text-xs leading-snug text-(--muted)">{description}</span>
-      </span>
-    </>
-  )
-  const cardClass = 'my-1.5 inline-flex max-w-[360px] min-w-[260px] items-center gap-3 rounded-xl border border-(--border) bg-(--surface-elevated) px-3 py-2.5'
-  if (connected) {
-    return (
-      <span data-slot="connect-card" data-state="connected" className={cardClass}>
-        {body}
-        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-(--muted)">
-          <Check size={14} strokeWidth={1.75} aria-hidden="true" />
-          Connected
-        </span>
-      </span>
-    )
-  }
-  if (actions?.connect && (actions.canConnect?.(serviceName) ?? true)) {
-    return (
-      <span data-slot="connect-card" data-state="disconnected" className={cardClass}>
-        {body}
-        <Button size="sm" variant="primary" className="shrink-0" onClick={() => void actions.connect?.(serviceName)}>
-          Connect
-        </Button>
-      </span>
-    )
-  }
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="no-underline">
-      <span data-slot="connect-card" data-state="disconnected" className={`${cardClass} transition-colors hover:bg-(--surface-subtle)`}>
-        {body}
-        <span className="shrink-0 whitespace-nowrap rounded-md bg-(--foreground) px-3 py-1.5 text-xs text-(--background)">
-          Connect
-        </span>
-      </span>
-    </a>
-  )
+  return <ConnectCard serviceName={serviceName} href={href} actions={useMarkdownConnectorActions()} />
 }
 
 function isMermaidLanguage(language: string): boolean {
@@ -259,11 +187,8 @@ function isFencedCodeElement(node: ReactNode): boolean {
 export const baseMdComponents = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   a({ href, children }: any) {
-    const linkText = extractLinkText(children as ReactNode).trim()
-    const connectMatch = linkText.match(/^connect\s+(.+)$/i)
-
-    if (connectMatch && href) {
-      const serviceName = connectMatch[1].trim()
+    const serviceName = connectServiceName(extractLinkText(children as ReactNode))
+    if (serviceName && href) {
       return <ConnectServiceCard serviceName={serviceName} href={href} />
     }
 

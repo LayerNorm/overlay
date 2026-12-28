@@ -188,7 +188,7 @@
   ],
   "integrations.connectResponse": [
     "src/app/_components/onboarding/OnboardingTools.tsx",
-    "src/features/chat/components/chat/useGeneratedUiConnectorActions.ts",
+    "src/features/chat/components/chat/ConnectorActionsProvider.tsx",
     "src/features/integrations/components/IntegrationsView.tsx"
   ],
   "integrations.disconnectResponse": [
@@ -197,7 +197,7 @@
   "integrations.get": [
     "src/app/_components/onboarding/OnboardingChecklist.tsx",
     "src/app/_components/onboarding/OnboardingTools.tsx",
-    "src/features/chat/components/chat/useGeneratedUiConnectorActions.ts",
+    "src/features/chat/components/chat/ConnectorActionsProvider.tsx",
     "src/features/integrations/components/IntegrationsView.tsx"
   ],
   "integrations.getResponse": [

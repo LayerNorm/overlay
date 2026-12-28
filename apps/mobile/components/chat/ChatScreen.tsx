@@ -58,7 +58,7 @@ import { submitPersonalTurn, watchPersonalExecution, type PersonalRun, type Pers
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { useFavoriteModels } from '../../hooks/useFavoriteModels'
 import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
-import { resolveAutoModel, sortChatModels } from '../../lib/chatModels'
+import { resolveAutoModel, savedChatModel, sortChatModels } from '../../lib/chatModels'
 import { getComposerBottomInset } from '../../lib/keyboardLayout'
 import { ModelPicker } from './ModelPicker'
 import { AgentQuestionCard } from '../agents/AgentQuestionCard'
@@ -68,7 +68,13 @@ import { NativePageSheet } from '../ui/NativePageSheet'
 import { appendPersonalBlock } from '../../lib/personalStream'
 import { useTheme } from '../../hooks/useTheme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
+import { withSendingTurn } from '../../lib/sendingTurn'
 import { applyPageRequest, NO_TRANSCRIPT_PAGING, type TranscriptPageRequest } from '../../lib/transcriptPaging'
+import { isByokModelId } from '../../../../src/shared/ai/gateway/byok-model-conversion'
+import { MESSAGE_PHOTO_BUDGET } from '../../lib/photoFit'
+import { TopFade } from '../ui/TopFade'
+import { shrinkPhoto } from '../../lib/shrinkPhoto'
+import { loadTranscriptPicture } from '../../services/transcriptPictureLoader'
 import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTranscriptScrollIntent, type TrustedReplyTarget } from './NativePersonalChatTranscript'
 import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
@@ -290,12 +296,6 @@ function applyStreamChunk(
   })
 }
 
-/** The chat as loaded, with a turn being sent from here kept as it is shown until it is saved. */
-function withSendingTurn(loaded: Message[], current: Message[], turnId: string | null): Message[] {
-  const sending = turnId ? current.filter((message) => message.turnId === turnId) : []
-  return sending.length ? [...loaded.filter((message) => message.turnId !== turnId), ...sending] : loaded
-}
-
 function buildApiMessages(messages: Message[]) {
   return messages.map((message) => ({
     role: message.role,
@@ -356,9 +356,12 @@ function ChatScreenOwner({
   const navigation = useNavigation<{ setParams: (params: { id?: string; newChatIntent?: string | undefined }) => void }>()
   const { theme, isDark } = useTheme()
   const { openDrawer, drawerVisible } = useDrawer()
-  const { entitlements, chatModels, imageModels, videoModels, uiSettings, capabilities } = useAppSession()
+  const { entitlements, chatModels, connectedModelsLoaded, imageModels, videoModels, uiSettings, capabilities } = useAppSession()
   const { isAuthenticated, isLoading: isAuthLoading, user } = useAuth()
   const { favoriteIds, toggleFavorite } = useFavoriteModels(user?.id)
+  const userId = user?.id
+  const loadPicture = useCallback((url: string, workspaceId: string) =>
+    userId ? loadTranscriptPicture(url, workspaceId, userId) : Promise.reject(new Error('Sign in to see this picture.')), [userId])
   const [autoSelected, setAutoSelected] = useState(true)
   const nativeReady = useNativeDataReady()
   const { activeWorkspaceId, activeWorkspace } = useWorkspace()
@@ -444,6 +447,11 @@ function ChatScreenOwner({
   const committedAuthorityRef = useRef(false)
   const nativeDraftSaveRef = useRef<((state: DraftModalState, scope: NativeTranscriptScope) => Promise<void>) | null>(null)
   const initializedRouteKeyRef = useRef<string | null>(null)
+  // The newest list, for a chat that finishes loading after the subscriptions do.
+  const catalogRef = useRef({ chatModels, connectedModelsLoaded })
+  useLayoutEffect(() => { catalogRef.current = { chatModels, connectedModelsLoaded } }, [chatModels, connectedModelsLoaded])
+  const findSavedModel = useCallback((models: ChatModel[], id: string | null | undefined) =>
+    savedChatModel([...models, ...catalogRef.current.chatModels], id, catalogRef.current.connectedModelsLoaded), [])
   const completedRouteKeyRef = useRef<string | null>(null)
   const readinessResumeRouteRef = useRef<string | null>(null)
   const ownedDraftPromotionRef = useRef<OwnedDraftPromotion | null>(null)
@@ -863,7 +871,7 @@ function ChatScreenOwner({
 
         const preferredModelId = chat.actModelId || chat.askModelIds?.[0] || chat.modelId
         const nextSelected =
-          models.find((model) => model.id === preferredModelId) ||
+          findSavedModel(models, preferredModelId) ||
           models[0] ||
           null
         setSelectedModel(nextSelected)
@@ -876,7 +884,7 @@ function ChatScreenOwner({
         if (ownsOperation) operation.finish()
       }
     },
-    [beginOperation, persistLastOpenedChat, routeKind, router],
+    [beginOperation, findSavedModel, persistLastOpenedChat, routeKind, router],
   )
 
   const createConversation = useCallback(
@@ -893,8 +901,8 @@ function ChatScreenOwner({
         if (ownsOperation) operation.finish()
         return null
       }
-      const preferredModel = preferredId ? models.find((m) => m.id === preferredId) : undefined
-      const modelId = preferredModel && !(isFreeTier && preferredModel.cost > 0)
+      const preferredModel = findSavedModel(models, preferredId)
+      const modelId = preferredModel && !(isFreeTier && preferredModel.cost > 0 && !isByokModelId(preferredModel.id))
         ? preferredModel.id
         : isFreeTier
           ? (models.find((m) => m.cost === 0)?.id ?? models[0]?.id)
@@ -924,7 +932,7 @@ function ChatScreenOwner({
       setExecution(null)
       setAutoSelected(true)
       setSelectedModel(
-        models.find((model) => model.id === created.modelId) ||
+        findSavedModel(models, created.modelId) ||
           models[0] ||
           null,
       )
@@ -935,7 +943,7 @@ function ChatScreenOwner({
       if (ownsOperation) operation.finish()
       return created
     },
-    [beginOperation, entitlements?.tier, uiSettings.defaultActModelId],
+    [beginOperation, entitlements?.tier, findSavedModel, uiSettings.defaultActModelId],
   )
 
   const previousWorkspaceId = useRef(activeWorkspaceId)
@@ -1005,9 +1013,9 @@ function ChatScreenOwner({
       const isFreeTier = entitlements?.tier === 'free'
       const persistedId = uiSettings.defaultActModelId || await getLastSelectedModelId(operation.workspaceId ?? undefined).catch(() => null)
       if (persistedId) {
-        const match = models.find((m) => m.id === persistedId)
-        // For free tier, don't restore a previously selected premium model
-        if (match && !(isFreeTier && match.cost > 0)) return match
+        const match = findSavedModel(models, persistedId)
+        // For free tier, don't restore a previously selected premium model. One on their own subscription or key is theirs.
+        if (match && !(isFreeTier && match.cost > 0 && !isByokModelId(match.id))) return match
       }
       if (isFreeTier) {
         // Default free-tier users to the free model
@@ -1096,6 +1104,7 @@ function ChatScreenOwner({
     createConversation,
     clearConversationScope,
     entitlements?.tier,
+    findSavedModel,
     hydrateConversation,
     invalidateOperations,
     navigation,
@@ -1113,13 +1122,17 @@ function ChatScreenOwner({
       void orderedChatModels(chatModels).then((models) => {
         if (!isMounted || !mountedRef.current) return
         setAvailableModels(models)
-        setSelectedModel((current) => current ? models.find((model) => model.id === current.id) ?? current : current)
+        setSelectedModel((current) => {
+          if (!current) return current
+          // A saved connected model that turns out to be gone gives way to the first one, as an unknown model does.
+          return models.find((model) => model.id === current.id) ?? (connectedModelsLoaded && isByokModelId(current.id) ? models[0] ?? current : current)
+        })
       })
     }
     return () => {
       isMounted = false
     }
-  }, [chatModels])
+  }, [chatModels, connectedModelsLoaded])
 
   useEffect(() => {
     if (!isAuthLoading && !isAuthenticated) {
@@ -1450,17 +1463,16 @@ function ChatScreenOwner({
         Alert.alert('Photo Library Access Needed', 'Please allow photo access in Settings to attach images.')
         return
       }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        base64: true,
-        quality: 0.7,
-      })
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
       if (!operation.isCurrent()) return
-      if (!result.canceled && result.assets[0]?.base64) {
-        const mimeType = result.assets[0].mimeType || 'image/jpeg'
-        composerRevisionRef.current += 1
-        setImageBase64(`data:${mimeType};base64,${result.assets[0].base64}`)
-      }
+      if (result.canceled || !result.assets[0]) return
+      const { dataUrl } = await shrinkPhoto(result.assets[0], MESSAGE_PHOTO_BUDGET)
+      if (!operation.isCurrent()) return
+      composerRevisionRef.current += 1
+      setAttachmentError(null)
+      setImageBase64(dataUrl)
+    } catch {
+      if (operation.isCurrent()) setAttachmentError('Could not add this photo. Try another one.')
     } finally {
       operation.finish()
     }
@@ -1475,17 +1487,16 @@ function ChatScreenOwner({
         Alert.alert('Camera access needed', 'Please allow camera access in Settings.')
         return
       }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['images'],
-        base64: true,
-        quality: 0.7,
-      })
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
       if (!operation.isCurrent()) return
-      if (!result.canceled && result.assets[0]?.base64) {
-        const mimeType = result.assets[0].mimeType || 'image/jpeg'
-        composerRevisionRef.current += 1
-        setImageBase64(`data:${mimeType};base64,${result.assets[0].base64}`)
-      }
+      if (result.canceled || !result.assets[0]) return
+      const { dataUrl } = await shrinkPhoto(result.assets[0], MESSAGE_PHOTO_BUDGET)
+      if (!operation.isCurrent()) return
+      composerRevisionRef.current += 1
+      setAttachmentError(null)
+      setImageBase64(dataUrl)
+    } catch {
+      if (operation.isCurrent()) setAttachmentError('Could not add this photo. Try another one.')
     } finally {
       operation.finish()
     }
@@ -1994,11 +2005,13 @@ function ChatScreenOwner({
           setMentions(sentMentions)
           setReplyContext(sentReply)
         }
-        const reason = refusal.needsPlan && needsPlan
-          ? `${activeWorkspace?.name ?? 'This workspace'} needs a plan to chat. Your draft is saved.`
+        const name = activeWorkspace?.name ?? 'This workspace'
+        const reason = refusal.needsPlan
+          ? needsPlan ? `${name} needs a plan to chat. Your draft is saved.` : `${name} is out of credit, so nothing can run. Your draft is saved.`
           : refusal.reason
         setAttachmentError(reason ?? 'Could not send. Your draft is ready to retry.')
-        setPlanError(refusal.needsPlan ? reason ?? null : null)
+        // A workspace that already has a plan has none to choose here.
+        setPlanError(refusal.needsPlan && needsPlan ? reason ?? null : null)
         return
       }
       pendingTurn.current = null
@@ -2354,20 +2367,24 @@ function ChatScreenOwner({
             {messages.length === 0 ? (
               <EmptyPersonalChat theme={theme} onSuggest={text => { composerRevisionRef.current += 1; setInputValue(text); textInputRef.current?.focus() }} />
             ) : (
-              <NativePersonalChatTranscript
-                view={transcriptView}
-                paging={paging}
-                onPage={handleTranscriptPage}
-                workspaceId={activeWorkspaceId}
-                conversationId={activeChatId ?? 'new'}
-                query={searchQuery}
-                scrollIntent={transcriptScrollIntent}
-                authorityActive={transcriptAuthorityActive}
-                publicModelLabels={publicModelLabels}
-                onReply={handleTranscriptReply}
-                onJumpToReply={handleTranscriptJump}
-                onSaveDraft={handleNativeSaveDraft}
-              />
+              <View style={{ flex: 1 }}>
+                <NativePersonalChatTranscript
+                  view={transcriptView}
+                  paging={paging}
+                  onPage={handleTranscriptPage}
+                  workspaceId={activeWorkspaceId}
+                  conversationId={activeChatId ?? 'new'}
+                  query={searchQuery}
+                  scrollIntent={transcriptScrollIntent}
+                  authorityActive={transcriptAuthorityActive}
+                  publicModelLabels={publicModelLabels}
+                  onReply={handleTranscriptReply}
+                  onJumpToReply={handleTranscriptJump}
+                  onSaveDraft={handleNativeSaveDraft}
+                  loadPicture={loadPicture}
+                />
+                <TopFade />
+              </View>
             )}
           </View>
 
@@ -2446,7 +2463,7 @@ function ChatScreenOwner({
         </KeyboardAvoidingView>
 
       <NativePageSheet title="Choose a model" visible={modelPickerVisible} onClose={() => setModelPickerVisible(false)}>
-        <ModelPicker fill theme={theme} models={sortedModels} imageModels={imageModels} videoModels={videoModels} selectedId={generationKind === 'image' ? selectedImageModelId ?? undefined : generationKind === 'video' ? selectedVideoModelId ?? undefined : selectedModel?.id} favoriteIds={favoriteIds} onFavorite={toggleFavorite} autoSelected={autoSelected} mode={generationKind ?? 'text'} isLocked={model => needsPlan && ((model.cost ?? 0) > 0 || imageModels.some(item => item.id === model.id) || videoModels.some(item => item.id === model.id))} onAuto={() => {
+        <ModelPicker fill theme={theme} models={sortedModels} imageModels={imageModels} videoModels={videoModels} selectedId={generationKind === 'image' ? selectedImageModelId ?? undefined : generationKind === 'video' ? selectedVideoModelId ?? undefined : selectedModel?.id} favoriteIds={favoriteIds} onFavorite={toggleFavorite} autoSelected={autoSelected} mode={generationKind ?? 'text'} isLocked={model => needsPlan && !isByokModelId(model.id) && ((model.cost ?? 0) > 0 || imageModels.some(item => item.id === model.id) || videoModels.some(item => item.id === model.id))} onAuto={() => {
           const model = resolveAutoModel(availableModels.filter(model => !needsPlan || model.cost === 0), uiSettings.defaultActModelId)
           if (!model) { setModelPickerVisible(false); setAttachmentError('No text model is available on this account.'); return }
           if (model) { setGenerationKind(null); setAutoSelected(true); void handleModelSelect(model).catch(error => setAttachmentError(userSafeTransportError(error, 'Could not select this model.'))) }
@@ -2455,7 +2472,7 @@ function ChatScreenOwner({
           if (mode !== 'text') { handleSelectGeneration(mode, id); setModelPickerVisible(false); return }
           const model = availableModels.find(model => model.id === id)
           if (!model) return
-          if (needsPlan && model.cost > 0) { askForPlan('model', true); return }
+          if (needsPlan && model.cost > 0 && !isByokModelId(model.id)) { askForPlan('model', true); return }
           setAutoSelected(false); setGenerationKind(null); void handleModelSelect(model).catch(error => setAttachmentError(userSafeTransportError(error, 'Could not select this model.')))
         }} />
       </NativePageSheet>

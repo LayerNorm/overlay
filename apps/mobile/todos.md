@@ -87,10 +87,6 @@ mobile phase. Mobile groundwork for each is already committed.
 - [ ] **Room offline cache** — `/dm`, `/channel`, `/thread` screens fail
   empty offline; the snapshot cache covers personal `/chat` only (different
   message model — needs a room-scoped cache or a shared transcript model).
-- [ ] **iPad split-view for pushed routes** — pushed detail screens
-  (`/dm/[id]`, `/chat/[id]`, `/thread/[id]`) remain full-screen on iPad;
-  a true two-column navigator is a larger refactor. Tab screens get the
-  permanent sidebar today.
 - [ ] **Background push delivery** — needs the §9 endpoint plus APNs/FCM
   credentials in Expo/EAS project config.
 - [ ] **Scroll-to-message permalinks** — thread/message links land on the
@@ -541,12 +537,8 @@ mobile phase. Mobile groundwork for each is already committed.
 - Notification routing is shared: `lib/notificationRouting.ts` is used by
   both the Activity feed row and banner taps (thread deep-link →
   /thread/[id], channel → /channel, dm → /dm, else /chat).
-- iPad: `useIsSidebarPermanent` = short edge ≥600pt && width ≥700pt —
-  full-size iPad orientations get a permanent 320pt sidebar column;
-  iPhone landscape and narrow Split View slices keep the modal drawer.
-  `openDrawer` no-ops in permanent mode and TopBarIconButton suppresses
-  icon='menu' globally. Pushed detail routes (/dm, /chat, /thread) stay
-  full-screen on iPad — a true split-view navigator is a larger refactor.
+- iPad: `useIsSidebarPermanent` = short edge ≥600pt && width ≥700pt.
+  Those sizes get `PermanentSidebar`; see `internal/develop/surfaces.md`.
 - Offline read-through: `loadChat` falls back to an LRU snapshot cache
   (max 20 chats, ~900KB cap per snapshot, oversized transcripts skipped).
   Snapshots store the mapped Chat render model and rewrite on every

@@ -18,7 +18,7 @@ const state = {
   stopCalls: [], stopGate: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, historyLoads: 0, replaceCalls: [],
   routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
   focusSubscriptions: new Set(), focused: true, listRows: new Map(), personalChatListeners: [],
-  pageCalls: [], openTurn: true, refreshed: null,
+  pageCalls: [], openTurn: true, refreshed: null, shrunk: [], shrinkError: null, pictureLoads: [],
 }
 let uuid = 0
 const tick = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -150,6 +150,7 @@ Module._load = function (request, parent, isMain) {
       '../../lib/mobileEntryState': { mobileEntryState: () => 'ready' },
       '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
       './AccountSheet': { AccountSheet: () => null },
+      './PermanentSidebar': { PermanentSidebar: () => React.createElement('PermanentSidebar') },
       './EntryScreens': { BootScreen: () => null, OfflineBanner: () => null, WorkspaceGate: () => null },
       './primitives': { Button: () => null, T: () => null },
     }
@@ -178,6 +179,9 @@ Module._load = function (request, parent, isMain) {
         generateMessageId: () => 'message-' + (++uuid),
         generateTempTitle: x => x,
       },
+      '../ui/TopFade': { TopFade: () => null },
+      '../../lib/shrinkPhoto': { shrinkPhoto: async (photo, limit) => { state.shrunk.push({ photo, limit }); if (state.shrinkError) throw state.shrinkError; return { uri: 'file:///small.jpg', dataUrl: photo.dataUrl ?? 'data:image/jpeg;base64,c21hbGw=' } } },
+      '../../services/transcriptPictureLoader': { loadTranscriptPicture: async (url, workspaceId) => { state.pictureLoads.push({ url, workspaceId }); return 'data:image/webp;base64,cGljdHVyZQ==' } },
       '../../services/chatStorage': storage, '../../services/aiService': ai, '../../services/conversationActionsService': {
         generateImage: async input => { state.mediaCalls.push(input); return state.mediaGate ? state.mediaGate.promise : {} },
         generateVideo: async input => { state.mediaCalls.push(input); return state.mediaGate ? state.mediaGate.promise : {} },
@@ -193,7 +197,7 @@ Module._load = function (request, parent, isMain) {
         watchPersonalExecution: (workspaceId, conversationId, onValue) => { state.runListeners.push({ workspaceId, conversationId, onValue }); return () => { state.runStops += 1 } },
       },
       '../../services/appApi': { getRequestWorkspaceId: () => state.workspaceId }, '../../hooks/useFavoriteModels': { useFavoriteModels: () => ({ favoriteIds: [], toggleFavorite() {} }) },
-      '../../hooks/useComposerKeyboardVisible': { useComposerKeyboardVisible: () => false }, '../../lib/chatModels': { resolveAutoModel: x => x[0], sortChatModels: x => x }, '../../lib/keyboardLayout': { getComposerBottomInset: () => 0 },
+      '../../hooks/useComposerKeyboardVisible': { useComposerKeyboardVisible: () => false }, '../../lib/chatModels': { resolveAutoModel: x => x[0], sortChatModels: x => x, savedChatModel: (models, id) => models.find(model => model.id === id) }, '../../lib/keyboardLayout': { getComposerBottomInset: () => 0 },
       '@react-navigation/elements': { useHeaderHeight: () => 0 }, './ModelPicker': { ModelPicker: MockModelPicker }, '../agents/AgentQuestionCard': { AgentQuestionCard: 'AgentQuestionCard' }, './cards': { ApprovalCard: 'ApprovalCard' }, './ChatViews': { ChatHeader: MockChatHeader, EmptyPersonalChat: () => null }, '../ui/NativePageSheet': { NativePageSheet: p => p.children || null },
       '../../lib/personalStream': { appendPersonalBlock: (blocks, chunk) => {
         const next = [...(blocks ?? [])]
@@ -367,9 +371,11 @@ test('new composer edits survive a failed send and a system picker result surviv
   let pickerResult
   await act(async () => { pickerResult = controls.props.onPickImage(); await tick() })
   await act(async () => { for (const listener of state.appState) listener('background'); for (const listener of state.appState) listener('active'); await tick() })
-  await act(async () => { pickerGate.resolve({ canceled: false, assets: [{ base64: 'image-data', mimeType: 'image/png' }] }); await pickerResult })
+  await act(async () => { pickerGate.resolve({ canceled: false, assets: [{ uri: 'file:///photo.heic', width: 4032, height: 3024, dataUrl: 'data:image/png;base64,image-data' }] }); await pickerResult })
   assert.equal(renderer.root.findByType('ComposerProbe').props.value, 'newer edit')
   assert.equal(renderer.root.findByType('ComposerProbe').props.imageBase64, 'data:image/png;base64,image-data')
+  // A message holds at most 1 MB, so a photo is made small enough before it is attached.
+  assert.deepEqual(state.shrunk.map(({ photo, limit }) => [photo.uri, limit]), [['file:///photo.heic', 900_000]])
   await act(async () => { sendGate.resolve(); await tick() })
   assert.equal(renderer.root.findByType('ComposerProbe').props.value, 'newer edit')
   await act(async () => renderer.unmount())
@@ -1560,7 +1566,7 @@ test('automation Draft failure is retryable and preset sends preserve the unrela
   }
   const renderer = await mount(CHAT_A)
   state.pendingLoad = () => null
-  state.picker = { promise: Promise.resolve({ canceled: false, assets: [{ base64: 'image-data', mimeType: 'image/png' }] }) }
+  state.picker = { promise: Promise.resolve({ canceled: false, assets: [{ uri: 'file:///photo.heic', width: 4032, height: 3024, dataUrl: 'data:image/png;base64,image-data' }] }) }
   state.documentPicker = { promise: Promise.resolve({ canceled: false, assets: [{ uri: 'file:///extra.txt', name: 'extra.txt', mimeType: 'text/plain' }] }) }
   await act(async () => {
     state.composer.onChangeInput('unrelated composer text')

@@ -2719,6 +2719,8 @@ function isCanonicalPersonalOwner(
     : membership.role === 'owner'
 }
 
+const MAX_RECENT_WORKSPACES = 50
+
 async function upsertActivePreference(
   ctx: Pick<MutationCtx, 'db'>,
   userId: string,
@@ -2730,10 +2732,13 @@ async function upsertActivePreference(
     .withIndex('by_userId', (q) => q.eq('userId', userId))
     .unique()
   const updatedAt = now
+  // The workspace being left counts as opened too, for people who chose it before this list was kept.
+  const before = existing ? [existing.activeWorkspaceId, ...existing.recentWorkspaceIds ?? []] : []
+  const recentWorkspaceIds = [...new Set([activeWorkspaceId, ...before])].slice(0, MAX_RECENT_WORKSPACES)
   if (existing) {
-    await ctx.db.patch(existing._id, { activeWorkspaceId, updatedAt })
+    await ctx.db.patch(existing._id, { activeWorkspaceId, recentWorkspaceIds, updatedAt })
   } else {
-    await ctx.db.insert('workspaceUserPreferences', { userId, activeWorkspaceId, updatedAt })
+    await ctx.db.insert('workspaceUserPreferences', { userId, activeWorkspaceId, recentWorkspaceIds, updatedAt })
   }
 }
 

@@ -160,24 +160,37 @@ export function PlusMenu({ files, memory, tools, extra, onAttach, onMention, onT
   )
 }
 
-export function RunsOnMenu({ label, local, disabled, computerName, canRunHere, hasCloud, cloudNeedsPlan = false, onThisComputer, onCloud, onSettings }: {
+const LOCAL_OFF = 'Turn on Local computer in the agent’s settings.'
+
+export function RunsOnMenu({ label, local, disabled, thisComputer, computers = [], computersAllowed = true, hasCloud, cloudNeedsPlan = false, onOpen, onCloud, onSettings }: {
   label: string
   local: boolean
   disabled: boolean
-  computerName: string | null
-  canRunHere: boolean
+  /** The computer the desktop app is open on. */
+  thisComputer?: { name: string | null; selected: boolean; canRun: boolean; onSelect(): void }
+  /** The person's other connected computers. */
+  computers?: ReadonlyArray<{ id: string; name: string; online: boolean; selected: boolean; onSelect(): void }>
+  /** The agent may use the person's computers. */
+  computersAllowed?: boolean
   hasCloud: boolean
   /** Free: choosing Cloud opens the plans instead. */
   cloudNeedsPlan?: boolean
-  onThisComputer(): void
+  onOpen?(): void
   onCloud(): void
   onSettings(): void
 }) {
   return (
-    <ComposerMenu trigger={<ComposerMenuChip Icon={local ? Laptop : Cloud} label={label} name="Where this thread runs" disabled={disabled} />}>
-      <ComposerMenuRow Icon={Laptop} label="This computer" selected={local} disabled={!canRunHere} onSelect={onThisComputer}
-        info={canRunHere ? `Continues on ${computerName ?? 'this computer'}. With Sync on, you can read it on any device.` : 'Turn on Local computer in the agent’s settings.'} />
-      <ComposerMenuRow Icon={Cloud} label="Cloud" note={cloudNeedsPlan ? 'Paid plan' : undefined} selected={!local} onSelect={onCloud}
+    <ComposerMenu width="w-64" onOpen={onOpen} trigger={<ComposerMenuChip Icon={local ? Laptop : Cloud} label={label} name="Where this thread runs" disabled={disabled} />}>
+      {thisComputer ? (
+        <ComposerMenuRow Icon={Laptop} label="This computer" selected={thisComputer.selected} disabled={!thisComputer.canRun} onSelect={thisComputer.onSelect}
+          info={thisComputer.canRun ? `Continues on ${thisComputer.name ?? 'this computer'}. With Sync on, you can read it on any device.` : LOCAL_OFF} />
+      ) : null}
+      {computers.map((computer) => (
+        <ComposerMenuRow key={computer.id} Icon={Laptop} label={computer.name} note={computer.online ? undefined : 'Offline'} selected={computer.selected}
+          disabled={!computersAllowed || (!computer.online && !computer.selected)} onSelect={computer.onSelect}
+          info={!computersAllowed ? LOCAL_OFF : computer.online ? 'The agent works on this computer. You can continue the thread on any device.' : 'Open Overlay on this computer to use it.'} />
+      ))}
+      <ComposerMenuRow Icon={Cloud} label="Cloud" note={cloudNeedsPlan ? 'Paid plan' : undefined} selected={!local && !thisComputer?.selected} onSelect={onCloud}
         info={cloudNeedsPlan ? 'Cloud threads need a paid plan. Choose one to run threads in the cloud.'
           : hasCloud ? 'Continues in the cloud, on any device.' : 'Turn on Cloud computer in the agent’s settings.'} />
       <ComposerMenuRow Icon={Settings} label="Computers" onSelect={onSettings} />

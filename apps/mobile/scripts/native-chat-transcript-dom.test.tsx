@@ -6,6 +6,7 @@ import test from 'node:test'
 import React from 'react'
 import type { Page } from 'playwright'
 import { toNativeChatTranscriptView } from '../lib/toNativeChatTranscriptView'
+import { findTranscriptPicture } from '../lib/transcriptPictures'
 import { createNativeTranscriptDomSnapshot, MAX_NATIVE_TRANSCRIPT_DELIVERY_EPOCH } from '../lib/nativeChatTranscriptProjection'
 import type { NativeTranscriptProjectionAsset } from '../lib/nativeChatTranscriptProjection'
 import NativeSharedTranscript from '../components/chat/NativeSharedTranscript.dom'
@@ -446,12 +447,72 @@ test('projection is serializable, allowlisted, and does not mutate the adapter v
   assert.notStrictEqual(result.view.exchanges[0]?.responses[0]?.sourceCitations, response.sourceCitations)
   assert.deepEqual(result.view.exchanges[0]?.user.images, [])
   assert.equal(result.view.exchanges[0]?.responses[0]?.blocks.some((block) => block.kind === 'file'), false)
-  assert.equal(result.unavailablePreviews.filter((preview) => preview.label === 'File preview unavailable in transcript').length, 2)
-  assert.equal(result.unavailablePreviews.some((preview) => preview.label === 'user-image preview unavailable in transcript'), true)
+  // Pictures are named by a key the app resolves; their addresses never reach the page.
+  assert.equal(result.pictures.some((picture) => picture.place === 'user' && picture.key === 'user-0'), true)
+  assert.equal(result.pictures.filter((picture) => picture.place === 'response').length + result.unavailablePreviews.length, 2)
   assert.deepEqual(result.scrollIntent, { id: 'intent-1', kind: 'submission' })
   const withoutDraft = createNativeTranscriptDomSnapshot({ ...scope, theme: 'light', view, supportedActions: ['open-asset'], query: '', scrollIntent: null, assets: [] })
   const retainedTool = withoutDraft.view.exchanges[0]?.responses[0]?.blocks.find((block) => block.kind === 'tool')
   assert.equal(retainedTool?.kind === 'tool' ? retainedTool.toolOutput : undefined, undefined)
+})
+
+test('sent and generated pictures are asked for by key, drawn, opened, and offer another try when they fail', async () => {
+  installDomShims()
+  const base = makeView()
+  const exchange = base.exchanges[0]!
+  const view = { ...base, exchanges: [{
+    ...exchange,
+    user: { ...exchange.user, images: [{ url: 'data:image/jpeg;base64,U0VOVF9QSE9UTw==', name: 'photo.jpg' }] },
+    responses: [{ ...exchange.responses[0]!, blocks: [{ kind: 'file' as const, url: '/api/v1/files/PRIVATE_FILE/content', mediaType: 'image/png' }] }],
+  }] }
+  const projected = snapshot(view)
+  assert.doesNotMatch(JSON.stringify(projected), /U0VOVF9QSE9UTw|PRIVATE_FILE/)
+  assert.deepEqual(projected.pictures.map((picture) => picture.key), ['user-0', 'response-0-0'])
+  assert.deepEqual(projected.unavailablePreviews, [])
+  assert.equal(findTranscriptPicture(view, { exchangeId: exchange.id, key: 'response-0-0' })?.url, '/api/v1/files/PRIVATE_FILE/content')
+  assert.equal(findTranscriptPicture(view, { exchangeId: exchange.id, key: 'response-0-9' }), null)
+  assert.equal(findTranscriptPicture(view, { exchangeId: 'another-chat', key: 'user-0' }), null)
+  assert.equal(findTranscriptPicture(view, '/api/v1/files/PRIVATE_FILE/content'), null)
+
+  const opened: string[] = []
+  const asked: string[] = []
+  let working = false
+  let renderer!: ReturnType<typeof create>
+  const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 1_700)) }
+  await runAct(async () => {
+    renderer = create(<NativeSharedTranscript snapshot={projected} onAction={async () => ({ ok: true })} onReady={() => {}}
+      onLoadPicture={async (_scope, request) => {
+        asked.push(request.key)
+        return request.key === 'user-0' || working ? 'data:image/webp;base64,UkVBRFk=' : null
+      }}
+      onOpenPicture={async (_scope, request) => { opened.push(request.key) }} />)
+  })
+  await runAct(settle)
+  assert.equal(renderer.root.findAllByProps({ 'data-native-media-preview': 'image' }).length, 1)
+  assert.match(renderedText(renderer.toJSON()), /Couldn’t load this picture/)
+  assert.equal(asked.filter((key) => key === 'user-0').length, 1)
+  await runAct(async () => { renderer.root.findByProps({ 'aria-label': 'Open photo' }).props.onClick() })
+  assert.deepEqual(opened, ['user-0'])
+  working = true
+  const retry = renderer.root.findByProps({ 'data-native-picture-retry': 'true' })
+  await runAct(async () => { retry.props.onClick(); await new Promise((resolve) => setTimeout(resolve, 20)) })
+  assert.equal(renderer.root.findAllByProps({ 'data-native-media-preview': 'image' }).length, 2)
+  await runAct(async () => { renderer.unmount() })
+})
+
+test('a question nothing answered says so, once a reply would have started', async () => {
+  installDomShims()
+  const exchange = makeView().exchanges[0]!
+  const shown = async (createdAt: number) => {
+    const view = { ...makeView(), exchanges: [{ ...exchange, user: { ...exchange.user, createdAt }, responses: [] }] }
+    let renderer!: ReturnType<typeof create>
+    await runAct(async () => { renderer = create(<NativeSharedTranscript snapshot={snapshot(view)} onAction={async () => ({ ok: true })} onReady={() => {}} />) })
+    const text = renderedText(renderer.toJSON())
+    await runAct(async () => { renderer.unmount() })
+    return text
+  }
+  assert.match(await shown(Date.now() - 10 * 60_000), /No reply came back/)
+  assert.doesNotMatch(await shown(Date.now()), /No reply came back/)
 })
 
 test('snapshot delivery epoch is a bounded plain number in the serialized contract', () => {
@@ -3803,7 +3864,7 @@ test('prepared image bytes are scoped to matching image outputs and never reach 
   await runAct(async () => { videoRenderer = create(<NativeSharedTranscript snapshot={videoSnapshot} onAction={async () => ({ ok: true })} onReady={() => {}} />) })
   assert.equal(videoRenderer.root.findAllByProps({ controls: true }).length, 0)
   assert.equal(videoRenderer.root.findAllByProps({ 'data-native-media-preview': 'image' }).length, 0)
-  assert.match(renderedText(videoRenderer.toJSON()), /Preview unavailable in transcript/)
+  assert.match(renderedText(videoRenderer.toJSON()), /Play video/)
   await runAct(async () => { videoRenderer.unmount() })
 })
 

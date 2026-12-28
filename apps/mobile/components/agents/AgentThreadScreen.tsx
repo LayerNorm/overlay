@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Linking, ScrollView, Share, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -51,6 +51,7 @@ import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { T } from '../shell/primitives'
 import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
+import type { SidebarList } from '../shell/sidebarList'
 import { AgentComputerScreen } from './AgentComputerPreview'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { CardSkeleton, TranscriptSkeleton } from '../ui/Skeleton'
@@ -633,23 +634,31 @@ function ConnectedAgentThread({
   )
 }
 
-export function AgentDirectoryScreen() {
+export function AgentDirectoryScreen({ sidebar }: { sidebar?: SidebarList } = {}) {
   const { activeWorkspaceId } = useWorkspace()
   return (
     <ConnectedAgentDirectory
       key={activeWorkspaceId}
       workspaceId={activeWorkspaceId}
+      sidebar={sidebar}
     />
   )
 }
 
 function ConnectedAgentDirectory({
   workspaceId,
+  sidebar,
 }: {
   workspaceId: string | null
+  sidebar?: SidebarList
 }) {
   const { theme, isDark } = useTheme()
   const router = useRouter()
+  const show = (conversationId: string) => {
+    const href = `/dm/${conversationId}` as Href
+    if (sidebar) sidebar.show(href)
+    else router.push(href)
+  }
   const { mode } = useMode()
   const [attempt, retry] = useState(0)
   const { agents: directory, canCreate, error: loadError } = useAgentDirectory(workspaceId, attempt, mode)
@@ -679,11 +688,11 @@ function ConnectedAgentDirectory({
   if (!directory.length)
     return (
       <>
-        <TabToolbar>
+        {sidebar ? null : <TabToolbar>
           {canCreate ? (
             <Stack.Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
           ) : null}
-        </TabToolbar>
+        </TabToolbar>}
         {mode === 'personal' ? (
           <AgentState title="Getting ready" text="Your Personal Chief is being set up. It shows up here in a moment." />
         ) : (
@@ -698,26 +707,27 @@ function ConnectedAgentDirectory({
     )
   return (
     <>
-      <TabToolbar>
+      {sidebar ? null : <TabToolbar>
         {canCreate ? (
           <Stack.Toolbar.Button icon="plus" accessibilityLabel="New agent" onPress={() => router.push('/agent-create')} />
         ) : null}
-      </TabToolbar>
+      </TabToolbar>}
       <AgentDirectoryView
         agents={directory}
         workspaceId={workspaceId}
         theme={theme}
         dark={isDark}
+        sidebar={sidebar}
         // The held row's sheet has to leave before another one can open.
         onThreads={(agent) => { setTimeout(() => setThreadsAgent(agent), 350) }}
         onProfile={(agent) => router.push({ pathname: '/agent/[id]', params: { id: agent.id } })}
         onOpen={(agent, conversationId) => {
-          if (conversationId) router.push(`/dm/${conversationId}` as never)
+          if (conversationId) show(conversationId)
           else if (workspaceId)
             void openAgentThread(workspaceId, agent.id)
               .then((result) => {
                 if (result && getRequestWorkspaceId() === workspaceId)
-                  router.push(`/dm/${result.conversationId}` as never)
+                  show(result.conversationId)
               })
               .catch((reason) => setError(String(reason)))
         }}
@@ -730,7 +740,7 @@ function ConnectedAgentDirectory({
           onClose={() => setThreadsAgent(null)}
           onOpen={(conversationId) => {
             setThreadsAgent(null)
-            router.push(`/dm/${conversationId}` as never)
+            show(conversationId)
           }}
           onError={(reason) => setError(String(reason))}
         />

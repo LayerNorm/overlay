@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agent-assistant-text": "./src/agent-assistant-text.ts",
+    "./connect-cards": "./src/connect-cards.ts",
     "./constants": "./src/constants.ts",
     "./gating": "./src/gating.ts",
     "./generated-ui": "./src/generated-ui.ts",

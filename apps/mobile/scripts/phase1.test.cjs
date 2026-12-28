@@ -15,6 +15,7 @@ function load(file, dependencies = {}, globals = {}) {
   vm.runInNewContext('(function(require,module,exports){' + outputText + '\n})', { Error, console, ...globals })((id) => {
     if (id === '../lib/activity') return load('lib/activity.ts')
     if (id === '../lib/accessToken') return require('../lib/accessToken.ts')
+    if (id === '../lib/sendAgain') return { sendAgain: (send) => send() }
     assert.ok(Object.hasOwn(dependencies, id), 'Unexpected dependency: ' + id)
     return dependencies[id]
   }, loaded, loaded.exports)

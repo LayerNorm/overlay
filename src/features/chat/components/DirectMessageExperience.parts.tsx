@@ -52,6 +52,8 @@ import { useLeaveSharedThread } from './collaboration/SharedAgentThread'
 import { RoomViewTabs, isRoomView, type RoomViewKind } from './collaboration/RoomViewTabs'
 import { AssignmentsPanel, useAssignmentCount } from './AssignmentsPanel'
 import { AppScreenSidePanel } from '@overlay/modules-react/shell'
+import { placeFolderChanges, type TimedFolderChange } from '@/shared/agents/folder-changes'
+import { FolderChangeLine } from './private-threads/MovedThreadParts'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { sameRoomMessageRowProps, type RoomMessageRowProps } from './collaboration/room-message-row'
 import {
@@ -550,6 +552,8 @@ function RoomRow({ message, latest, children }: { message: RoomMessageRecord; la
   )
 }
 
+const NO_FOLDER_CHANGES: readonly TimedFolderChange[] = []
+
 export function RoomTranscript({
   transcript,
   readMarkers,
@@ -563,6 +567,7 @@ export function RoomTranscript({
   hideScrollbar,
   guided,
   earlier,
+  folderChanges = NO_FOLDER_CHANGES,
 }: {
   transcript: ReturnType<typeof useRoomTranscript>
   readMarkers: ReturnType<typeof useReadMarkers>
@@ -579,6 +584,8 @@ export function RoomTranscript({
   /** The header floats over the list, which starts below it. */
   /** What was said before this thread moved here, shown above its first message (private-threads.md). */
   earlier?: ReactNode
+  /** When the person changed an agent thread's folder, for the lines that say so (thread-folders.md). */
+  folderChanges?: readonly TimedFolderChange[]
 }) {
   recordRender('RoomTranscript')
   const {
@@ -595,6 +602,11 @@ export function RoomTranscript({
   const { jumpToLatest: onJumpToLatest } = navigation
   const { mainMessages, unreadBoundaryMessageId } = vm
   const { gapAfterId, loadingGap, loadNewer } = transcript.paging.main
+  const folderLines = useMemo(() => placeFolderChanges(
+    mainMessages.filter((message) => !message.deletedAt)
+      .map(({ id, createdAt, delivery }) => ({ id, createdAt, pending: Boolean(delivery) })),
+    folderChanges, hasMoreMessages,
+  ), [folderChanges, hasMoreMessages, mainMessages])
   const [waited, setWaited] = useState(loading)
   if (loading && !waited) setWaited(true)
   return (
@@ -655,6 +667,7 @@ export function RoomTranscript({
                       <span className="h-px flex-1 bg-rose-200 dark:bg-rose-900" />
                     </div>
                   ) : null}
+                  <FolderChangeLine change={folderLines.before.get(message.id)} />
                   <RoomRow message={message} latest={index === mainMessages.length - 1}>
                     <RoomMessage
                       message={message}
@@ -671,6 +684,7 @@ export function RoomTranscript({
               )
             })
           )}
+          {loading ? null : <FolderChangeLine change={folderLines.end} />}
           {footer}
           <div ref={turnSpacerRef} aria-hidden className="shrink-0" />
         </div>
@@ -929,7 +943,6 @@ export function RoomComposer({
   guided,
   footer,
   blocked,
-  attachMenuExtra,
   queue,
   currentTabScope,
 }: {
@@ -952,7 +965,6 @@ export function RoomComposer({
   /** In place of the message box while the thread's agent can't work. */
   blocked?: ReactNode
   /** Rows for the + menu: an agent thread's folder on the web. */
-  attachMenuExtra?: () => ReactNode
   queue?: ReturnType<typeof useRoomComposerQueue>
   /** Set only in a thread with one person and one agent, where nobody else can read what the agent says. */
   currentTabScope?: string
@@ -1022,7 +1034,6 @@ export function RoomComposer({
         )),
         onToggleMemory: () => setMemoryEnabled((current) => !current),
         onRemoveTool: (toolId) => setRequestedToolIds((current) => current.filter((id) => id !== toolId)),
-        ...(attachMenuExtra && !guided ? { attachMenuExtra } : {}),
       }}
       modeState={{
         generationChip: null,

@@ -3,7 +3,7 @@ import { defineMutations, defineQueries, notifyFixtures } from '../../fixtures/c
 import { route } from '../../fixtures/fetch'
 import { MIN, ROOMS, agentRoom, message, text, tool } from '../../fixtures/rooms'
 import { VIEWER_PRINCIPAL } from '../../fixtures/agents'
-import { THREAD_WORK_LOCKED, sameThreadWork, type ThreadWork } from '../../../../../../src/shared/agents/thread-work'
+import { sameThreadWork, type ThreadWork } from '../../../../../../src/shared/agents/thread-work'
 import { HOST, LOCAL_THREAD_ID, NEW_THREAD_ID, SETUP } from './model'
 
 /**
@@ -60,7 +60,7 @@ function installThreadWork() {
     'agents/threadWork:set': ({ conversationId, work: next }: { conversationId: string; work: ThreadWork }) => {
       const current = work.get(conversationId) ?? { folders: [] }
       if (sameThreadWork(current, next)) return current
-      if (started(conversationId)) throw new Error(THREAD_WORK_LOCKED)
+      if (started(conversationId)) throw new Error('This thread has already started.')
       work.set(conversationId, next)
       return next
     },

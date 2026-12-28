@@ -2,7 +2,7 @@
 
 import { unstyledButton } from '@overlay/ui/control-reset'
 
-import { useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { Check, ChevronDown, Loader2, Plus, RefreshCw } from 'lucide-react'
 import { CollapsibleSection, MenuItem, Popover, PopoverContent, PopoverTrigger, Button } from '@overlay/ui/primitives'
 import { useShellAdapter } from '../adapter'
@@ -20,7 +20,11 @@ type WorkspaceListProps = {
   onCreateRequest(): void
 }
 
-function WorkspaceList({
+/** The menu is for switching, so it opens on the few workspaces used last and shows more when asked. */
+const SHOWN_AT_FIRST = 4
+const SHOWN_MORE = 10
+
+export function WorkspaceList({
   status,
   workspaces,
   activeWorkspaceId,
@@ -32,17 +36,20 @@ function WorkspaceList({
   onCreateRequest,
 }: WorkspaceListProps) {
   const { Link } = useShellAdapter()
+  const [limit, setLimit] = useState(SHOWN_AT_FIRST)
+  // The workspace being used is always in sight, even when it was not the last one opened here.
+  const ordered = [...workspaces].sort((left, right) => Number(right.id === activeWorkspaceId) - Number(left.id === activeWorkspaceId))
+  const hidden = status === 'ready' ? Math.max(0, ordered.length - limit) : 0
   return (
     <>
       {status === 'loading' ? (
-        // Laid out like the workspace `MenuItem`s below: small avatar, then the name over its member label.
+        // Laid out like the workspace `MenuItem`s below: small avatar, then the name.
         <div role="status" aria-label="Loading workspaces">
           {['60%', '45%'].map((width) => (
-            <div key={width} className="flex items-center gap-2.5 px-3 py-2 text-xs" aria-hidden>
+            <div key={width} className="flex items-center gap-2.5 px-3 py-1.5 text-xs" aria-hidden>
               <span className="ui-skeleton-line size-6 shrink-0 rounded-md" />
               <span className="min-w-0 flex-1">
                 <span className="flex h-[1lh] items-center"><span className="ui-skeleton-line h-2.5 rounded-sm" style={{ width }} /></span>
-                <span className="flex h-[1lh] items-center text-[10px]"><span className="ui-skeleton-line h-2 w-12 rounded-sm" /></span>
               </span>
             </div>
           ))}
@@ -69,29 +76,22 @@ function WorkspaceList({
         </div>
       ) : null}
 
-      {status === 'ready'
-        ? workspaces.map((workspace) => {
+      {status === 'ready' ? (
+        <div className={limit > SHOWN_AT_FIRST ? 'max-h-[min(40vh,300px)] overflow-y-auto overscroll-contain' : undefined}>
+          {ordered.slice(0, limit).map((workspace) => {
             const selected = workspace.id === activeWorkspaceId
             const switching = workspace.id === switchingWorkspaceId
-            // Every workspace reads the same: a name and how many people are in it.
-            const memberLabel = workspace.memberLabel ?? '1 member'
             return (
               <MenuItem
                 key={workspace.id}
                 aria-pressed={selected}
                 disabled={Boolean(switchingWorkspaceId)}
-                className="rounded-lg py-2"
+                className="rounded-lg py-1.5"
+                title={workspace.memberLabel ? `${workspace.name} · ${workspace.memberLabel}` : workspace.name}
                 onClick={() => onSelectWorkspace(workspace.id)}
               >
                 {renderAvatar(workspace, 'sm')}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-(--foreground)">
-                    {workspace.name}
-                  </span>
-                  <span className="block truncate text-[10px] capitalize text-(--muted-light)">
-                    {memberLabel}
-                  </span>
-                </span>
+                <span className="min-w-0 flex-1 truncate font-medium text-(--foreground)">{workspace.name}</span>
                 {switching ? (
                   <Loader2 size={13} className="animate-spin" />
                 ) : selected ? (
@@ -99,8 +99,15 @@ function WorkspaceList({
                 ) : null}
               </MenuItem>
             )
-          })
-        : null}
+          })}
+        </div>
+      ) : null}
+      {hidden > 0 ? (
+        <MenuItem className="rounded-lg text-(--muted)" onClick={() => setLimit((current) => current + SHOWN_MORE)}>
+          <ChevronDown size={14} />
+          Show more
+        </MenuItem>
+      ) : null}
 
       <MenuItem className="rounded-lg" onClick={onCreateRequest}>
         <Plus size={14} />

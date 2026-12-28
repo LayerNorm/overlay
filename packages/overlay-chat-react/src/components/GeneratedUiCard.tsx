@@ -11,13 +11,10 @@ import {
   Copy,
   Download,
   Edit3,
-  ExternalLink,
   Mail,
-  Plug,
   Save,
 } from 'lucide-react'
 import type {
-  GeneratedConnectorData,
   GeneratedEmailDraftData,
   GeneratedTextDraftData,
   GeneratedUiData,
@@ -26,6 +23,7 @@ import type {
 } from '@overlay/chat-core/generated-ui'
 import { generatedUiDataToPlainText } from '@overlay/chat-core/generated-ui'
 import { FileMarkdown } from '@overlay/modules-react/file-viewer'
+import { ConnectCard } from './ConnectCard'
 import { ConversationQuestionnaire } from './Questionnaire'
 
 export type GeneratedUiConnectorActions = {
@@ -33,6 +31,12 @@ export type GeneratedUiConnectorActions = {
   getLogoUrl?: (serviceName: string, slug?: string) => string | null
   isConnected?: (serviceName: string, slug?: string) => boolean
   connect?: (serviceName: string, slug?: string) => void | Promise<void>
+  /** Looks up an app that is on screen: its logo, and whether it is connected. */
+  prepare?: (serviceName: string, slug?: string) => void
+  /** Where a sign-in started from a card stands; null before one starts. */
+  connectProgress?: (serviceName: string, slug?: string) => 'connecting' | 'failed' | 'expired' | null
+  /** One-color logos that must invert in dark mode. */
+  isMonochromeLogo?: (serviceName: string, slug?: string) => boolean
   openExternalUrl?: (url: string) => void
   openEmailDraft?: (data: GeneratedEmailDraftData) => void
 }
@@ -356,7 +360,10 @@ export function GeneratedUiCard({
   }
 
   if (data.kind === 'questionnaire') return <ConversationQuestionnaire requestId={part.id} data={data} readOnly={readOnly || streaming} />
-  if (data.kind === 'connector.connect') return <ConnectorCard data={data} connectorActions={connectorActions} readOnly={readOnly} />
+  if (data.kind === 'connector.connect') return (
+    <ConnectCard serviceName={data.serviceName} slug={data.slug} href={data.connectUrl} description={data.description}
+      connected={data.connected} readOnly={readOnly} actions={connectorActions} />
+  )
 
   return (
     <div className="message-appear w-full max-w-[min(100%,46rem)] py-1" aria-busy={streaming}>
@@ -604,6 +611,8 @@ function EmailGmailActions({
   data: GeneratedEmailDraftData
   connectorActions?: GeneratedUiConnectorActions
 }) {
+  const prepare = connectorActions?.prepare
+  useEffect(() => { prepare?.('Gmail', 'gmail') }, [prepare])
   const gmailConnected = connectorActions?.isConnected?.('Gmail', 'gmail') ?? false
   const gmailLogo = connectorActions?.getLogoUrl?.('Gmail', 'gmail')
   return (
@@ -676,51 +685,6 @@ function EmailDraftCardBody({
       {!readOnly && data.provider === 'gmail' ? (
         <EmailGmailActions data={data} connectorActions={connectorActions} />
       ) : null}
-    </div>
-  )
-}
-
-/** An app to connect: one row with its logo, what it is for, and the button. */
-function ConnectorCard({
-  data,
-  connectorActions,
-  readOnly,
-}: {
-  data: GeneratedConnectorData
-  connectorActions?: GeneratedUiConnectorActions
-  readOnly: boolean
-}) {
-  const slug = data.slug || data.serviceName.toLowerCase().replace(/[^a-z0-9]+/g, '')
-  const isConnected = data.connected || connectorActions?.isConnected?.(data.serviceName, slug) || false
-  const logoUrl = connectorActions?.getLogoUrl?.(data.serviceName, data.slug)
-
-  return (
-    <div className="message-appear my-1 flex w-full max-w-[min(100%,46rem)] flex-wrap items-center gap-x-3.5 gap-y-3 rounded-[22px] bg-(--soft-group) py-3.5 pr-4 pl-5">
-      <span className="inline-flex size-7 shrink-0 items-center justify-center">
-        <ConnectorLogo serviceName={data.serviceName} slug={data.slug} logoUrl={logoUrl} />
-      </span>
-      <div className="min-w-40 flex-1">
-        <p className="text-[15px] leading-[22px] font-semibold text-(--foreground)">{data.serviceName}</p>
-        <p className="text-[13px] leading-5 text-(--muted)">{data.description || 'Connect it to use it in Overlay.'}</p>
-      </div>
-      {readOnly ? null : isConnected ? (
-        <span className="inline-flex h-9 shrink-0 items-center gap-1.5 text-[13px] font-medium text-(--muted)">
-          <Check size={14} strokeWidth={1.75} />
-          Connected
-        </span>
-      ) : data.connectUrl ? (
-        <ActionButton onClick={() => connectorActions?.openExternalUrl?.(data.connectUrl!)} disabled={!connectorActions?.openExternalUrl} variant="primary">
-          <ExternalLink size={14} strokeWidth={1.75} />
-          Connect
-        </ActionButton>
-      ) : slug && connectorActions?.connect ? (
-        <ActionButton onClick={() => void connectorActions.connect?.(data.serviceName, slug)} variant="primary">
-          <Plug size={14} strokeWidth={1.75} />
-          Connect
-        </ActionButton>
-      ) : (
-        <span className="shrink-0 text-[13px] text-(--muted)">Unavailable</span>
-      )}
     </div>
   )
 }

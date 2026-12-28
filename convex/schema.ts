@@ -9,7 +9,7 @@ import { v } from 'convex/values'
 import { trialRefusal } from './billing/lib/trialRefusal'
 import { nativePolicySnapshotValidator } from './lib/nativePolicySchema'
 import { threadPullRequestValidator } from './lib/threadPullRequests'
-import { folderCopyEntryValidator, folderCopyFolderValidator, threadWorkValidator } from './lib/threadWork'
+import { folderCopyEntryValidator, folderCopyFolderValidator, threadFolderChangeValidator, threadWorkValidator } from './lib/threadWork'
 import { conversationOriginValidator, slackTables } from './lib/slackSchema'
 
 const runPlanStepValidator = v.object({
@@ -1490,6 +1490,8 @@ export default defineSchema({
     pullRequestRefreshJobId: v.optional(v.id('_scheduled_functions')),
     // Agent threads: the computer that runs the thread and the folders chosen for it (internal/develop/thread-folders.md).
     work: v.optional(threadWorkValidator),
+    /** The newest folder changes made after the first message, oldest first, for the lines that say so. */
+    folderChanges: v.optional(v.array(threadFolderChangeValidator)),
     /** A cloud thread that continues a synced thread from someone's computer; its agent reads that thread first. */
     continuedFrom: v.optional(v.id('localThreadCopies')),
     /**
@@ -2821,6 +2823,8 @@ export default defineSchema({
   workspaceUserPreferences: defineTable({
     userId: v.string(),
     activeWorkspaceId: v.string(),
+    /** The workspaces this person last opened, newest first. */
+    recentWorkspaceIds: v.optional(v.array(v.string())),
     updatedAt: v.number(),
   })
     .index('by_userId', ['userId'])

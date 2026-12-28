@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
+import { useContentWidth } from '../../hooks/useContentWidth'
 import { Stack } from 'expo-router'
 import {
   Button,
@@ -60,6 +61,7 @@ import {
 import { columnsByStatus, sortByRank } from '../../../../src/shared/work/query'
 import { hapticImpact } from '../../lib/haptics'
 import { IconButton, T } from '../shell/primitives'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { NativeSegmented } from '../navigation/NativeSegmented'
@@ -146,32 +148,13 @@ export function WorkAvatar({
         size={size}
       />
     )
+  if (person) return <MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} />
+  // Unassigned is a dashed circle, as on web.
   return (
     <View
-      accessibilityLabel={person?.displayName ?? 'Unassigned'}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        alignItems: 'center',
-        justifyContent: 'center',
-        // Unassigned is a dashed circle, as on web.
-        ...(person
-          ? { backgroundColor: theme.surfaceSubtle }
-          : { borderWidth: 1, borderStyle: 'dashed' as const, borderColor: theme.muted }),
-      }}
-    >
-      <T style={{ color: theme.muted, fontSize: size * 0.375 }}>
-        {person
-          ? person.displayName
-              .trim()
-              .split(/\s+/)
-              .map((part) => part[0])
-              .slice(0, 2)
-              .join('')
-          : ''}
-      </T>
-    </View>
+      accessibilityLabel="Unassigned"
+      style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.muted }}
+    />
   )
 }
 
@@ -222,7 +205,7 @@ export function WorkListView({
   /** Set when the screen owns the native navigation bar (title, create, layout menu). */
   layout?: WorkLayout
 }) {
-  const { width } = useWindowDimensions()
+  const width = useContentWidth()
   const [filter, setFilter] = useState<MobileWorkFilter>(initialFilter)
   const [inlineLayout, setLayout] = useState<WorkLayout>('List')
   const layout = nativeLayout ?? inlineLayout

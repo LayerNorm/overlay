@@ -24,6 +24,7 @@ import { getAuthorizationEnforcementMode } from '@/server/authorization'
 import { AppConfigurationErrorState } from '@/app/app/_components/AppConfigurationErrorState'
 import { AppShellLoadingFallback, NeutralRouteSkeleton } from '@/app/app/_components/AppRouteSkeletons'
 import { getSelectedIntegrationProviderId } from '@/server/integrations'
+import { ConnectorActionsProvider } from '@/features/chat/components/chat/ConnectorActionsProvider'
 import { WorkspaceAppBoundary } from '@/features/workspaces/components/WorkspaceAppBoundary'
 import { WorkspaceScopedContentBoundary } from '@/features/workspaces/components/WorkspaceScopedContentBoundary'
 import { AppBreadcrumbProvider } from '@/components/layout/AppBreadcrumbProvider'
@@ -114,7 +115,7 @@ async function AppShellContent({
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={<AppMainFallback />}>
                             <WorkspaceScopedContentBoundary fallback={<AppMainFallback />}>
-                              <AppBreadcrumbProvider><ChatFilesHostProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard><SettingsDialogHost /><AgentModelChoiceHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
+                              <AppBreadcrumbProvider><ChatFilesHostProvider><ConnectorActionsProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard></ConnectorActionsProvider><SettingsDialogHost /><AgentModelChoiceHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
                             </WorkspaceScopedContentBoundary>
                           </Suspense>
                         </OnboardingShell>

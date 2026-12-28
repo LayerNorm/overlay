@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  admitSlackMessage, handleSlackTokensRevoked, resumeSlackRequestAfterLink, slackPromptText, type SlackRequester,
+  admitSlackMessage, handleSlackTokensRevoked, redeemSlackLinkMessage, resumeSlackRequestAfterLink, slackPromptText, type SlackRequester,
 } from './slack-inbound'
 
 process.env.NEXT_PUBLIC_APP_URL ??= 'https://overlay.test'
@@ -146,4 +146,28 @@ test('a revoked bot token removes the installation; revoked user tokens and othe
   assert.equal(await handleSlackTokensRevoked(JSON.stringify({ type: 'event_callback', team_id: 'T1', event: { type: 'app_mention' } }), uninstall), false)
   assert.equal(await handleSlackTokensRevoked('not json', uninstall), false)
   assert.deepEqual(removed, ['T1'])
+})
+
+test('a linking code links the Slack account that sent it, then answers its waiting question', async () => {
+  const redeemed: unknown[] = []
+  const resumed: unknown[] = []
+  const dependencies = {
+    redeem: async (args: unknown) => { redeemed.push(args); return { workspaceId: 'w1', userId: 'user_1', name: 'Ada' } },
+    audit: async () => undefined,
+    resume: async (args: unknown) => { resumed.push(args); return null },
+  }
+  const result = await redeemSlackLinkMessage({ ...inbound, kind: 'dm', text: 'link abcd-2345', slackUserName: 'Ada S' }, dependencies)
+  assert.match(result!.notice, /linked to Ada’s Overlay account/)
+  await result!.resume!()
+  assert.deepEqual(redeemed, [{ teamId: 'T1', slackUserId: 'U1', slackUserName: 'Ada S', code: 'ABCD-2345' }])
+  assert.deepEqual(resumed, [{ teamId: 'T1', slackUserId: 'U1' }])
+})
+
+test('ordinary questions and people from other organizations never redeem a code; a used code says so', async () => {
+  const redeem = async () => { throw new Error('must not redeem') }
+  assert.equal(await redeemSlackLinkMessage({ ...inbound, text: 'link homepage' }, { redeem }), null)
+  assert.equal(await redeemSlackLinkMessage({ ...inbound, outsider: true, text: 'link ABCD-2345' }, { redeem }), null)
+  const used = await redeemSlackLinkMessage({ ...inbound, text: 'link ABCD-2345' }, { redeem: async () => null })
+  assert.match(used!.notice, /expired or was already used/)
+  assert.equal(used!.resume, undefined)
 })

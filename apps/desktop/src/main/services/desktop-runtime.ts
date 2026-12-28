@@ -235,7 +235,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
         (capability !== 'threadQuestions' || privateThreadsService.supportsQuestions()) &&
         (capability !== 'threadUndo' || privateThreadsService.supportsUndo()) &&
         (capability !== 'threadComposer' || privateThreadsService.supportsComposer()) &&
-        (capability !== 'threadMoves' || privateThreadsService.supportsMoves())
+        (capability !== 'threadMoves' || privateThreadsService.supportsMoves()) &&
+        (capability !== 'threadTurnActions' || privateThreadsService.supportsTurnActions())
     )
   }),
   'window.openDataFolder': async () => {
@@ -370,6 +371,8 @@ const handlers: { [M in Method]: (input: Input<M>) => Promise<Results[M]> | Resu
   'localThreads.stop': (input) => privateThreadsService.stop(input),
   'localThreads.update': async (input) => { await authenticated(); return privateThreadsService.update(input) },
   'localThreads.delete': async (input) => { await authenticated(); return privateThreadsService.delete(input) },
+  'localThreads.deleteTurn': async (input) => { await authenticated(); return privateThreadsService.deleteTurn(input) },
+  'localThreads.branch': async (input) => { await authenticated(); return privateThreadsService.branch(input) },
   'localThreads.keys': async () => { await authenticated(); return privateThreadsService.keys() },
   'localThreads.setKey': async (input) => { await authenticated(); return privateThreadsService.setKey(input) },
   'localThreads.models': async (input) => { await authenticated(); return privateThreadsService.models(input) },

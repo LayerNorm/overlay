@@ -125,6 +125,17 @@ export interface ChatModel {
     | 'alibaba'
     | string
   description?: string
+  /** For a model on the person's own connection: "Subscription" or "API key", and the connection's name. */
+  sourceLabel?: string
+  connectionName?: string
+  /** Whose connection it is. Workspace agents may only use `workspace` ones. */
+  connectionScope?: 'personal' | 'workspace'
+  subscription?: {
+    connectionId: string
+    scopeLabel: string
+    unavailable?: boolean
+    recoveryHref?: string
+  }
   intelligence: number
   cost: 0 | 1 | 2 | 3
   /** Relative latency: 1 = heavier/slower, 3 = faster/lighter. */

@@ -56,8 +56,8 @@ async function fixture() {
 test('the directory lists active memberships with counts, the chosen workspace and invitations to the account email', async () => {
   const { t, as } = await fixture()
   const directory = await as('alice').query(fn.workspaces, {}) as Directory
-  expect(directory.workspaces.map(w => [w.id, w.role])).toEqual([['alice-personal', 'owner'], ['acme', 'member']])
-  expect(directory.workspaces[1]).toMatchObject({ name: 'Acme', memberCount: 3, humanMemberCount: 2, routingHandle: 'acme' })
+  expect(directory.workspaces.map(w => [w.id, w.role])).toEqual([['acme', 'member'], ['alice-personal', 'owner']])
+  expect(directory.workspaces[0]).toMatchObject({ name: 'Acme', memberCount: 3, humanMemberCount: 2, routingHandle: 'acme' })
   expect(directory.activeWorkspaceId).toBe('acme')
   expect(directory.invitations.map(i => i.id)).toEqual(['valid'])
   // Bob has no account email on file, so no invitations; signed out is null.
@@ -71,7 +71,7 @@ test('the directory follows renames and lost access live', async () => {
     const acme = await ctx.db.query('workspaces').withIndex('by_workspaceId', q => q.eq('workspaceId', 'acme')).unique()
     await ctx.db.patch(acme!._id, { name: 'Acme Labs' })
   })
-  expect((await as('alice').query(fn.workspaces, {}) as Directory).workspaces[1]?.name).toBe('Acme Labs')
+  expect((await as('alice').query(fn.workspaces, {}) as Directory).workspaces[0]?.name).toBe('Acme Labs')
   await t.run(async ctx => {
     const membership = await ctx.db.query('workspaceMemberships').withIndex('by_workspaceId_principalId', q => q.eq('workspaceId', 'acme').eq('principalId', 'acme-alice')).unique()
     await ctx.db.patch(membership!._id, { status: 'suspended' })
@@ -101,4 +101,15 @@ test('policy is readable by members, manageable by owners and admins, and hidden
     .toMatchObject({ workspaceId: 'alice-personal', memberCanInvite: false, updatedAt: 0 })
   expect(await as('alice').query(fn.policy, { workspaceId: 'beta' })).toBeNull()
   expect(await as('stranger').query(fn.policy, { workspaceId: 'acme' })).toBeNull()
+})
+
+test('workspaces are listed by when the person last opened them, then personal first', async () => {
+  const { t, as } = await fixture()
+  const ids = async () => (await as('alice').query(fn.workspaces, {}) as Directory).workspaces.map(w => w.id)
+  expect(await ids()).toEqual(['acme', 'alice-personal'])
+  await t.run(async ctx => {
+    const row = await ctx.db.query('workspaceUserPreferences').withIndex('by_userId', q => q.eq('userId', 'alice')).unique()
+    await ctx.db.patch(row!._id, { activeWorkspaceId: 'alice-personal', recentWorkspaceIds: ['alice-personal', 'gone', 'acme'] })
+  })
+  expect(await ids()).toEqual(['alice-personal', 'acme'])
 })

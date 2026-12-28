@@ -1,5 +1,6 @@
 import type { ChatModel } from '@overlay/app-core'
 import { CHAT_MODEL_QUALITY_PRIORITY } from '../../../packages/overlay-llm-gateway/src/model-sorting'
+import { formatByokModelDisplayName, parseByokModelId } from '../../../src/shared/ai/gateway/byok-model-conversion'
 import { canonicalLogoProvider, PROVIDER_MARKS } from '../../../packages/overlay-ui/src/components/ui/provider-marks'
 
 export type ModelItem = Pick<ChatModel, 'id' | 'name' | 'provider'> & Partial<ChatModel>
@@ -33,4 +34,20 @@ export function providerLabel(provider: string) {
 
 export function resolveAutoModel(models: readonly ChatModel[], preferred?: string) {
   return models.find(model => model.id === preferred) ?? sortChatModels(models)[0]
+}
+
+/**
+ * The model a chat was saved with. One from a subscription or API key is held by its id until those have loaded:
+ * falling back to another model would quietly spend workspace credit.
+ */
+export function savedChatModel(models: readonly ChatModel[], id: string | null | undefined, connectedModelsLoaded: boolean): ChatModel | undefined {
+  if (!id) return undefined
+  const known = models.find(model => model.id === id)
+  if (known || connectedModelsLoaded) return known
+  const connected = parseByokModelId(id)
+  if (!connected) return undefined
+  return {
+    id, name: formatByokModelDisplayName(connected.rawModelId), provider: 'byok', intelligence: 0, cost: 0, speedTier: 2,
+    supportsVision: true, supportsReasoning: false, supportsSearch: false, supportsZeroDataRetention: false,
+  }
 }

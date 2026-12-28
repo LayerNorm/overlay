@@ -26,10 +26,18 @@ export const THREAD_FILES_FEATURE = 'overlay-private-thread-files'
 /** Marks a host that can create a thread continuing a cloud thread (`create` with `continues`). */
 export const THREAD_MOVES_FEATURE = 'overlay-private-thread-moves'
 
+/** Marks a host that can delete, retry and branch a turn, and change a thread's folder after its first message. */
+export const THREAD_TURN_ACTIONS_FEATURE = 'overlay-private-thread-turn-actions'
+
 /** The most of a cloud thread's words a thread moved here starts with. Overlay sends at most 60,000. */
 export const MAX_EARLIER_CHARACTERS = 100_000
 
 export type PrivateUIMessage = UIMessage
+/**
+ * The person changed the thread's folder after this message: saved in its `metadata`, so pages, branches and synced
+ * copies carry it. Full paths, or null for no folder.
+ */
+export type FolderChange = { from: string | null; to: string | null }
 export type PrivateThreadOwner = { userId: string; workspaceId: string }
 export type PrivateThread = PrivateThreadOwner & {
   id: string
@@ -220,10 +228,14 @@ export const privateRequestSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('update'), owner, threadId: id,
     title: z.string().trim().min(1).max(200).optional(),
-    /** Only before the first message; null works in the person's work folder. */
+    /** Null works in the person's work folder. Refused while a reply runs or waits for the person. */
     folder: folder.nullable().optional(),
   }).strict(),
   z.object({ method: z.literal('delete'), owner, threadId: id }).strict(),
+  /** Deletes the exchange a message belongs to. `keepRequest` keeps the person's message, so it can be sent again. */
+  z.object({ method: z.literal('deleteTurn'), owner, threadId: id, messageId: id, keepRequest: z.literal(true).optional() }).strict(),
+  /** Starts a new thread here with a copy of this one up to and including a message. */
+  z.object({ method: z.literal('branch'), owner, threadId: id, messageId: id, branchId: id }).strict(),
   /** Checks a key and lists the chat models it can use. */
   z.object({
     method: z.literal('models'),
@@ -314,6 +326,8 @@ export type PrivateResults = {
   stop: { stopped: boolean }
   update: { thread: PrivateThread }
   delete: { deleted: boolean }
+  deleteTurn: { deletedMessageIds: string[] }
+  branch: { thread: PrivateThread }
   models: { models: { id: string; name: string }[] }
   mcpCheck: { tools: { name: string; description: string }[] }
   mcpStop: { stopped: boolean }

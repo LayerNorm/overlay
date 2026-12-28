@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-27
+
+- Change the folder of a thread kept on this computer between replies. The thread shows a line where it changed, and the agent works in the new folder from then on.
+- Threads kept on this computer can branch from a message, and you can delete a turn.
+- Bundles Agent Host 0.15.0.
+
 ## [0.14.3] - 2026-12-25
 
 - Skills and agents whose description is written over several lines import with that description. It used to come over as ">".

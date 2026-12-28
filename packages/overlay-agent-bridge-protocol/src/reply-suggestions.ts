@@ -2,6 +2,12 @@ import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart, LanguageMod
 
 const OPEN = '<overlay-follow-ups>'
 const CLOSE = '</overlay-follow-ups>'
+// Models sometimes drop the second hyphen or stay on the answer's last line. Inside a line, the list or the closing tag must follow.
+const LINE_TAG = /(?:^|\n)(<overlay-follow-?ups>)/
+const INLINE_TAG = /(<overlay-follow-?ups>)\s*(?:\[|<\/overlay-follow-?ups>)/
+const UNSETTLED_TAG = /<overlay-follow-?ups>\s{0,8}(?:<[a-z/-]{0,20})?$/
+const CLOSING_TAG = /<\/overlay-follow-?ups>$/
+const OPEN_SPELLINGS = [OPEN, '<overlay-followups>']
 export const FOLLOW_UP_PART = 'overlay-follow-ups'
 
 const instruction = [
@@ -41,6 +47,14 @@ export function textFollowUps(part: unknown): string[] {
   return readFollowUps(text?.providerMetadata?.overlay?.followUps)
 }
 
+/** Where text starts that may still turn into the tag, or a finished tag whose list or end may still follow. */
+function unsettledAt(text: string): number {
+  const tag = UNSETTLED_TAG.exec(text)
+  if (tag) return tag.index
+  const last = text.lastIndexOf('<')
+  return last >= 0 && OPEN_SPELLINGS.some(spelling => spelling.startsWith(text.slice(last))) ? last : text.length
+}
+
 // Hold only a possible tag prefix during normal streaming. Nothing from the reserved trailer
 // reaches the public stream, even if the model stops in the middle of its JSON.
 class Trailer {
@@ -54,27 +68,31 @@ class Trailer {
     }
     const text = this.pending + delta
     this.pending = ''
-    const newline = text.indexOf('\n' + OPEN)
-    const start = this.lineStart && text.startsWith(OPEN) ? 0 : newline < 0 ? -1 : newline + 1
-    if (start >= 0) {
-      this.trailer = text.slice(start + OPEN.length, start + OPEN.length + 4097)
-      return text.slice(0, start)
+    // The added character stands for the middle of a line, so only a real line start matches there.
+    const lead = this.lineStart ? '' : ' '
+    const starts = [LINE_TAG, INLINE_TAG].flatMap(tag => {
+      const match = tag.exec(lead + text)
+      return match ? [{ at: match.index + match[0].indexOf('<') - lead.length, length: match[1]!.length }] : []
+    }).sort((a, b) => a.at - b.at)
+    const start = starts[0]
+    if (start) {
+      this.trailer = text.slice(start.at + start.length, start.at + start.length + 4097)
+      return text.slice(0, start.at)
     }
-    const last = text.lastIndexOf('\n') + 1
-    this.lineStart = (this.lineStart || last > 0) && OPEN.startsWith(text.slice(last))
-    if (!this.lineStart) return text
-    this.pending = text.slice(last)
-    return text.slice(0, last)
+    const held = unsettledAt(text)
+    this.pending = text.slice(held)
+    if (held > 0) this.lineStart = text[held - 1] === '\n'
+    return text.slice(0, held)
   }
 
   remainder() {
-    // A cut-off reserved marker must not flash as prose. Preserve ordinary less-than signs.
-    return this.pending.startsWith('<overlay-') ? '' : this.pending
+    // A cut-off reserved marker must not flash as prose. Preserve ordinary less-than signs and mentions of the tag.
+    return this.pending.startsWith('<overlay-') && !this.pending.includes('>') ? '' : this.pending
   }
 
   finish() {
     const raw = this.trailer?.trim()
-    return raw?.endsWith(CLOSE) ? parseFollowUps(raw.slice(0, -CLOSE.length)) : []
+    return raw && CLOSING_TAG.test(raw) ? parseFollowUps(raw.replace(CLOSING_TAG, '')) : []
   }
 }
 

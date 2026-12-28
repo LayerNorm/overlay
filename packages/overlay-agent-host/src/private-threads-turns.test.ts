@@ -81,12 +81,15 @@ test('approvals are checked against the saved reply: forged, stale, partial and 
     doStream: async ({ prompt }) => {
       const sawResult = prompt.some(message => message.role === 'tool' && message.content.some(part => part.type === 'tool-result'))
       return stream(sawResult ? reply('Done.') : [
-        ...call('one', 'computer_exec', { command: 'echo first >> ran.txt' }).slice(0, 1),
-        ...call('two', 'computer_exec', { command: 'echo second >> ran.txt' }),
+        ...call('one', 'computer_exec', { command: 'echo first >> first.txt' }).slice(0, 1),
+        ...call('two', 'computer_exec', { command: 'echo second >> second.txt' }),
       ])
     },
   }))
-  const ran = () => readFile(join(f.base, 'ran.txt'), 'utf8').catch(() => null)
+  // The two commands run at the same time, and Windows refuses a second writer to one file, so each has its own.
+  // They append, so a command that ran twice leaves two lines. PowerShell starts a file with a byte order mark.
+  const ran = async () => await Promise.all(['first.txt', 'second.txt'].map(async name =>
+    (await readFile(join(f.base, name), 'utf8').catch(() => '')).replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean)))
   try {
     await f.send('Run both')
     const waiting = f.saved()
@@ -96,15 +99,14 @@ test('approvals are checked against the saved reply: forged, stale, partial and 
     await assert.rejects(f.send(yes(one)), /every request/)
     await assert.rejects(f.send(yes(one, one)), /once/)
     assert.deepEqual(f.saved(), waiting)
-    assert.equal(await ran(), null)
+    assert.deepEqual(await ran(), [[], []])
 
     assert.deepEqual(state(await f.send(yes(two, one))), ['finished', undefined])
-    assert.match((await ran())!, /first/)
-    assert.equal((await ran())!.trim().split('\n').length, 2, 'each ran once')
+    assert.deepEqual(await ran(), [['first'], ['second']], 'each ran once')
     const done = f.saved()
     await assert.rejects(f.send(yes(one, two)), /no longer waiting/)
     assert.deepEqual(f.saved(), done)
-    assert.equal((await ran())!.trim().split('\n').length, 2)
+    assert.deepEqual(await ran(), [['first'], ['second']])
   } finally { await f.service.shutdown(); await f.cleanup() }
 })
 

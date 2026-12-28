@@ -19,14 +19,14 @@ import { personAwaitsReply } from '@/shared/agents/person-awaits-reply'
 import { isSharedRoom } from '@/shared/agents/room-access'
 import { ConvexHarnessRepository } from './ConvexHarnessRepository'
 import type { AgentRun } from '@/shared/agents/agent-run'
-import type { ThreadWork } from '@/shared/agents/thread-work'
+import type { ChosenThreadWork, ThreadWork } from '@/shared/agents/thread-work'
 import { threadWorkInstructions } from '@/server/agents/thread-work/thread-work-prompt'
 
 import { ConvexThreadWorkRepository } from '@/server/agents/thread-work/ConvexThreadWorkRepository'
 
 /** The computer and folders an agent thread chose, if any (internal/develop/thread-folders.md). */
-function chosenWork(work: ThreadWork | null): ThreadWork | undefined {
-  return work && (work.computer || work.folders.length > 0) ? work : undefined
+function chosenWork(work: ChosenThreadWork | null): ChosenThreadWork | undefined {
+  return work && (work.computer || work.folders.length > 0 || work.folderChanged || work.computerChanged) ? work : undefined
 }
 
 type NativeInputArgs = {

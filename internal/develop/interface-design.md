@@ -818,7 +818,7 @@ Visual rules for these and every new component:
 4. **One Prompt Input.** Every chat composer is built from `PromptInput` parts in `@overlay/chat-react` (`PromptInputBody`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`). The message box starts at one line (46px) and grows a line at a time; its text stops at 160px and scrolls. + and submit (ArrowUp, spinner while submitted, queue or stop while streaming) are 32px and stay in the bottom corners, with the text between them. Attachments and chosen tools sit above the text. Everything else is in the row under the box (`ComposerBelow`): where the thread runs and its folder, or the usual note, on the left; the queue hint, context meter, other pickers and model on the right; and sync always last on the right. Work's task box keeps its own footer row of pickers.
    - **Colors** (`globals.css`) are mixed from the theme: the box is the page plus 5% of the text color in light mode and 10% in dark, and `--menu-fill`, used by its menus, is a step further so they stand out over the box. Never match the box to the page.
    - **Menus** in and under the box use `ComposerMenu` and `ComposerMenuRow` (`ComposerMenus.tsx`), and the @ menu matches them: 32px one-line rows with a 15px icon, no dividers, outlines or headings. Longer explanations go in an info tip at the row's far right, which never chooses the row or covers another one. After a choice the cursor returns to the message box, and Escape returns to the button. Clicking in the @ menu never takes the cursor out of the message box.
-   - **+ menu**: Attach files, the web folder picker, Mention, Web search, Computer browser, one Generate media, then Memory. It leaves out the tools where no agent reads the message. Image and Video modes are in the model menu.
+   - **+ menu**: Attach files, Mention, Web search, Computer browser, one Generate media, then Memory. It leaves out the tools where no agent reads the message. Image and Video modes are in the model menu.
    - **Replies start at the left edge of the agent's name.** Text, tool rows, reasoning and approvals have no left padding of their own.
 
 Shared components that copy or download text use `usePlatformActions` from
@@ -990,10 +990,14 @@ restricting runnable models. Unresolved access stays on the free choices; the pa
 new-agent default is GLM 5.3 Flash. Chat may show locked premium choices for upgrade
 discovery while retaining its send-time access checks.
 
-Markdown Connect cards use the integration logo and current connection state. Only
-replace their original URL with an OAuth button when integrations are enabled and
-the service name resolves to a supported connector. Otherwise keep the link usable.
-Refresh connection state on window focus after an OAuth tab returns. Inline provider
+There is one connect card, `ConnectCard`, for the agent's tool card and for a `[Connect <app>](url)` link: the app's
+logo in the Extensions tile, its name, one line, and one button. It reads Connect, then Open again while the sign-in tab
+is open, then Connected; a refused sign-in says so, and ten minutes after the reply an unused link says it expired and
+offers a new one. A reply shows each app once (`oneConnectCardPerApp`): the last offer stays, a tool card wins over a
+link, and a link inside a sentence keeps its words with the card under them. `ConnectorActionsProvider` in the app shell
+gives every surface the same logos and state, looked up only when a card is on screen. An app Overlay does not know keeps
+the agent's link.
+A connector mentioned in the composer or a sent message keeps its own logo. Inline provider
 marks use monochrome foreground paths; discard filled export backgrounds.
 
 ## Native desktop surfaces

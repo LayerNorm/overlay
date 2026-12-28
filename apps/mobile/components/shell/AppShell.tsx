@@ -7,9 +7,14 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useTheme } from '../../hooks/useTheme'
 import { mobileEntryState } from '../../lib/mobileEntryState'
+import { useDrawer } from '../../contexts/DrawerContext'
 import { useCreateWorkspace } from '../../hooks/useCreateWorkspace'
 import { BootScreen, OfflineBanner, WorkspaceGate } from './EntryScreens'
+import { PermanentSidebar } from './PermanentSidebar'
 import { Button, T } from './primitives'
+
+/** Signing in and setup take the whole screen. */
+const WITHOUT_SIDEBAR = new Set([undefined, 'auth-flow', 'auth', 'onboarding'])
 
 let bootCompleted = false
 
@@ -22,6 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { creating, promptCreate } = useCreateWorkspace()
   const insets = useSafeAreaInsets()
   const network = useNetInfo()
+  const { isSidebarPermanent } = useDrawer()
   const offline = network.isConnected === false || network.isInternetReachable === false
   const router = useRouter()
   const [boot, setBoot] = useState(!bootCompleted)
@@ -76,9 +82,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ) : entry === 'workspace-required' && !accountAccess ? (
       <WorkspaceGate theme={theme} creating={creating} onCreate={promptCreate} onSignOut={doSignOut} onAccount={() => router.push('/settings?section=account')} />
     ) : null
+  const showSidebar = isSidebarPermanent && isAuthenticated && !overlay && !WITHOUT_SIDEBAR.has(pathname.split('/')[1] || undefined)
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <View style={{ flex: 1, paddingTop: offline ? 34 : 0 }}>
+      <View style={{ flex: 1, flexDirection: 'row', paddingTop: offline ? 34 : 0 }}>
+        {showSidebar ? <PermanentSidebar /> : null}
         <View
           style={{ flex: 1 }}
           accessibilityElementsHidden={!!overlay}

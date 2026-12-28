@@ -1,5 +1,7 @@
 import React from 'react'
-import { Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import { useIsSidebarPermanent } from '../../contexts/DrawerContext'
+import { useContentWidth } from '../../hooks/useContentWidth'
 import { Stack, useRouter } from 'expo-router'
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack'
 import { useTheme } from '../../hooks/useTheme'
@@ -68,6 +70,8 @@ export function useTabRootOptions(title: string): NativeStackNavigationOptions {
 export function TabToolbar({ children }: { children?: React.ReactNode }) {
   const router = useRouter()
   const identity = useAccountIdentity()
+  // The iPad sidebar already holds Search and the account button.
+  if (useIsSidebarPermanent()) return children ? <Stack.Toolbar placement="right">{children}</Stack.Toolbar> : null
   return (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={() => router.push('/search')} />
@@ -108,7 +112,7 @@ export function ConversationHeader({
   children?: React.ReactNode
 }) {
   const { theme } = useTheme()
-  const { width } = useWindowDimensions()
+  const width = useContentWidth()
   // The same room on both sides, so the pill stays centered however long the name is.
   const pillWidth = width - 2 * (16 + 44 + 12)
   return (

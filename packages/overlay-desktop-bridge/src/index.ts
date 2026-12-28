@@ -54,6 +54,11 @@ export const capabilities = [
    */
   "threadMoves",
   /**
+   * `localThreads.deleteTurn` and `localThreads.branch` exist, and `localThreads.update` changes a thread's folder at any
+   * point. The change is in the `metadata.folderChange` of the message before it.
+   */
+  "threadTurnActions",
+  /**
    * `localFiles.open` opens a file or folder on this computer that a reply links to (`file://`). Folders and media or
    * document files open in their app; anything else is shown in its folder, so a link can never run a program.
    */
