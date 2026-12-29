@@ -88,3 +88,13 @@ test('the same step taken several times in a row is one line with a count, and f
   assert.doesNotMatch(rows([step('a', 'get_note'), step('b', 'get_note', 'output-error')]), /2 notes/)
   assert.doesNotMatch(rows([step('a', 'computer_exec'), step('b', 'computer_exec')]), /2 /)
 })
+
+test('a finished batch folds into one line; a single call, a running batch and an upgrade request stay', () => {
+  const step = (key: string, state = 'output-available', toolOutput?: unknown): ToolGroupItem => ({kind: 'tool', key, name: 'read_file', state, toolOutput} as ToolGroupItem)
+  const rows = (items: ToolGroupItem[], finished = true) => renderToStaticMarkup(<ToolSteps items={items} isStreaming animateNew={false} finished={finished} />)
+  assert.match(rows([step('a'), step('b')]), /2 tools called/)
+  assert.doesNotMatch(rows([step('a'), step('b')]), /step-mark/)
+  assert.doesNotMatch(rows([step('a'), step('b')], false), /tools called/)
+  assert.doesNotMatch(rows([step('a')]), /tools? called/)
+  assert.doesNotMatch(rows([step('a'), step('b', 'input-available')]), /tools called/)
+})

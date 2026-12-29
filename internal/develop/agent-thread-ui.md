@@ -198,7 +198,8 @@ its own right panel, as agent threads do; there People is in the ⋯ menu. Threa
   A subagent started with a `name` reads "{name} · Temporary" and has **Keep as agent**, which opens New agent
   prefilled with its name, role and brief on the thread agent's model.
 - People and agents can @mention any agent of the thread's scope; it joins this thread (the @ menu marks it "Add to
-  this thread") and answers here. A message that mentions nobody still goes to the thread's own agent.
+  this thread") and answers here. A message that mentions nobody still goes to the thread's own agent, and so does one
+  that names an agent after its opening: the thread's agent asks it here (`agent-to-agent.md`).
   Private threads show only their newest plan.
 - Changes lists the thread's pull requests from the agent thread bundle, as cards
   with their state that open GitHub, and the files its computer edits changed, with summed line counts. There is no stored
@@ -261,7 +262,7 @@ not moved to a computer, not an automation thread and not `privateToStarter`. Pe
   `resolveSharedRoom`): no personal memories, files, skills or connected accounts, no shared browser tab, and what the
   agent learns there is workspace knowledge.
 - **Mentions.** Naming an agent brings it in before the send, and the web client counts it as a participant when it
-  picks who answers, so the thread's own agent stays quiet. Mention chips cover every workspace agent the person can
+  picks who answers, so the thread's own agent stays quiet when the message opens with that name. Mention chips cover every workspace agent the person can
   see, under its live directory name, so a chip survives the agent joining mid-send.
 - **Search.** Members' chat search also reads the latest 20 threads of each Workspace agent they have not joined.
 - **Joining.** Sending joins (`joinSharedAgentThread`, from `insertCollaborationMessage`, `addParticipantFor` and the

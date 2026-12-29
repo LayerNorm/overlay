@@ -34,13 +34,16 @@ import { Avatar, AvatarFallback, AvatarImage, Button, Textarea } from '@overlay/
 import { MarkdownMessage } from '@overlay/chat-react'
 import { AgentCreature } from '@/components/orb/Creature'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
+import { useMessageMentions } from '@/hooks/use-message-mentions'
+import { plainAssignmentText } from '@overlay/chat-core/assignment-text'
+import { ASKED_LABEL, type AskedAgent } from './asked-in-thread'
 import { AgentReplyActions, type RoomChatActions } from './AgentReplyActions'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
 import { roomMessageDomId, showsResponseMark } from './room-message-view'
 import { roomMessageTime } from './room-message-time'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { NativeAgentApprovalCard } from './NativeAgentApprovalCard'
-import type { RunPlanPhase, RunPlanStep } from '@overlay/chat-react/exchange'
+import { StepLabel, StepMark, type RunPlanPhase, type RunPlanStep } from '@overlay/chat-react/exchange'
 import { NativeAgentInputCard } from './NativeAgentInputCard'
 import type { NativeAgentApproval } from '@/shared/agents/native-agent-approval'
 import type { NativeAgentInput } from '@/shared/agents/native-agent-input'
@@ -104,6 +107,8 @@ export type RoomMessageView = {
   streaming?: boolean
   /** Set when this message is one agent's question to another, on a person's behalf: who asked, and how far down the chain it is. */
   askedBy?: { name: string; hop: number; parentConversationId?: string }
+  /** Set when this message is a question to other agents asked in this thread: who, and whether they have answered. */
+  askedHere?: AskedAgent[]
   nativeApproval?: NativeAgentApproval
   nativeInput?: NativeAgentInput
   /** What the run saved back to Files and the pull requests it opened. */
@@ -333,7 +338,7 @@ export function RoomMessageItem({
     <RoomMessageToolbar
       alignEnd={mine}
       floating={!personalChatStyle}
-      copyText={message.text}
+      copyText={isAgent ? message.text : plainAssignmentText(message.text)}
       canEdit={mine && !readOnly}
       canReport={!mine}
       pinned={pinned}
@@ -473,19 +478,21 @@ function RoomMessageAvatar({ message }: { message: RoomMessageView }) {
 
 /** Human and agent messages share the same safe GFM renderer. */
 function HumanMessageText({ message }: { message: RoomMessageView }) {
+  const shown = useMessageMentions(message.text, message.mentions)
   if (!message.text) return null
   return (
     <div className="text-[15px] leading-relaxed text-(--foreground)">
-      <MarkdownMessage text={message.text} isStreaming={false} mentions={message.mentions} renderMentionAvatar={renderMentionAvatar} />
+      <MarkdownMessage text={shown.text} isStreaming={false} mentions={shown.mentions} renderMentionAvatar={renderMentionAvatar} />
     </div>
   )
 }
 
 function SentMessageContent({ message }: { message: RoomMessageView }) {
+  const shown = useMessageMentions(message.text, message.mentions)
   if (!message.text) return null
   return (
     <UserMessageBubble className="ml-auto max-w-full" contentClassName="whitespace-normal">
-      <MarkdownMessage text={message.text} isStreaming={false} mentions={message.mentions} renderMentionAvatar={renderMentionAvatar} />
+      <MarkdownMessage text={shown.text} isStreaming={false} mentions={shown.mentions} renderMentionAvatar={renderMentionAvatar} />
     </UserMessageBubble>
   )
 }
@@ -712,6 +719,17 @@ function RoomMessageMetaRow({ message, timeLabel, grouped, pinned }: {
   )
 }
 
+/** "Waiting for Atlas" under a question asked in this thread, then "Atlas replied". */
+function AskedAgentLine({ agent }: { agent: AskedAgent }) {
+  const running = agent.state === 'waiting'
+  return (
+    <div className="flex min-h-7 min-w-0 items-center gap-2 text-[13px] leading-5 text-(--muted)" role="status">
+      <StepMark running={running} error={agent.state === 'failed'} kind="asking" />
+      <StepLabel id={agent.state} running={running}>{ASKED_LABEL[agent.state](agent.name)}</StepLabel>
+    </div>
+  )
+}
+
 function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
   message: RoomMessageView
   readOnly: boolean
@@ -741,6 +759,8 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
       ) : null}
       <AssistantVisualBlocks
         blocks={trace.blocks}
+        mentions={message.mentions}
+        renderMentionAvatar={renderMentionAvatar}
         hasEarlierTrace={trace.hasEarlierTrace}
         onWorkExpandedChange={trace.onWorkExpandedChange}
         workDetails={trace.workDetails}
@@ -761,6 +781,7 @@ function AgentMessageBody({ message, readOnly, onOpenAttachmentPreview }: {
           ? (onScreen) => <ExchangeLoadingState presentation={responseLoadingPresentation(undefined, Boolean(message.streaming), message.blocks).loadingPresentation} {...onScreen} />
           : undefined}
       />
+      {message.askedHere?.map((agent) => <AskedAgentLine key={agent.name} agent={agent} />)}
       {message.nativeApproval ? <NativeAgentApprovalCard key={message.nativeApproval.token} approval={message.nativeApproval} /> : null}
       {message.nativeInput ? <NativeAgentInputCard key={message.nativeInput.token} request={message.nativeInput} /> : null}
       {message.folderSaves ? <FolderSavesCard data={message.folderSaves} /> : null}

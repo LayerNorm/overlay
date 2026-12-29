@@ -19,6 +19,10 @@ export async function enqueueNativeTurn(ctx: Pick<MutationCtx, 'db'>, run: Doc<'
   const assignment = await ctx.db.query('agentAssignments').withIndex('by_conversationId', q => q.eq('conversationId', run.conversationId)).unique()
   if (!assignment) return null
   const trigger = run.userMessageId ? await ctx.db.get(run.userMessageId) : null
+  // An agent that asks another in this thread waits for the answer, so the answer can't wait for that agent's turn.
+  const askedHere = trigger?.authorKind === 'agent' && trigger.parts?.some(part => part.type === 'data-agent-lineage'
+    && 'data' in part && part.data?.askedInTurnId && part.data.parentConversationId === run.conversationId)
+  if (askedHere) return null
   const attempt = trigger?.turnId ? await ctx.db.query('agentAssignmentAttempts').withIndex('by_conversationId_questionTurnId', q =>
     q.eq('conversationId', run.conversationId).eq('questionTurnId', trigger.turnId!)).unique() : null
   const now = Date.now()

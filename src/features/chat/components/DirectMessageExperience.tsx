@@ -1,5 +1,6 @@
 "use client";
 
+import { SentChipCards } from './chat-interface/ComposerChipLayer'
 import { SharedThreadJoinNote } from './collaboration/SharedAgentThread'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
@@ -227,7 +228,7 @@ function roomIsShared(
   conversationType: 'dm' | 'channel',
   { collab, roster, transcript }: Pick<ReturnType<typeof useDirectMessageRoom>, 'collab' | 'roster' | 'transcript'>,
 ) {
-  return collab.audience?.kind === 'workspace' || Boolean(transcript.surfacePlatform) || isSharedRoom({
+  return collab.usesWorkspaceAccounts || collab.audience?.kind === 'workspace' || Boolean(transcript.surfacePlatform) || isSharedRoom({
     conversationType,
     channelVisibility: collab.channel?.visibility,
     humanParticipants: roster.participants.filter((participant) => participant.principalType === 'human').length,
@@ -400,6 +401,7 @@ export function DirectMessageExperience({
         conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
       <RoomTranscriptProvider value={panelTranscript}>
+      <SentChipCards>
       <RoomConnectorActions shared={roomIsShared(conversationType, room)}>
       <AppScreenShell
         contentClassName="flex min-h-0"
@@ -484,6 +486,7 @@ export function DirectMessageExperience({
                 onOpenAttachmentPreview: panels.openAttachmentPreview,
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
+                threadAgentName: vm.soloAgentParticipant ? vm.headerAgent?.name : undefined,
                 blocked: agentPanel?.blocked,
                 queue: room.composerQueue,
                 followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),
@@ -494,6 +497,7 @@ export function DirectMessageExperience({
         </div>
       </AppScreenShell>
       </RoomConnectorActions>
+      </SentChipCards>
       </RoomTranscriptProvider>
       </AgentAssignmentsProvider>
 

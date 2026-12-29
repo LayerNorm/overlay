@@ -250,6 +250,7 @@ export function toRoomMessageView({
   authorShape,
   authorIsDefault,
   mentions = [],
+  askedHere,
   streaming = false,
 }: {
   message: RoomMessageRecord
@@ -260,6 +261,7 @@ export function toRoomMessageView({
   authorShape?: string
   authorIsDefault?: boolean
   mentions?: Array<{ type: string; id: string; name: string; avatarColor?: string; avatarShape?: string; isDefault?: boolean; photoUrl?: string }>
+  askedHere?: RoomMessageView['askedHere']
   streaming?: boolean
 }): RoomMessageView {
   const mine = isOwnRoomMessage(message, currentPrincipalId)
@@ -300,7 +302,8 @@ export function toRoomMessageView({
     ...(message.currentTab ? { currentTab: message.currentTab } : {}),
     documentNames: docNames,
     mentions,
-    askedBy: askedBy(message),
+    // Asked in this thread: the reader sees where it came from, so it says who is being waited for instead.
+    ...(askedHere?.length ? { askedHere } : { askedBy: askedBy(message) }),
     ...(isAgent ? folderSavesOf(message) : {}),
     nativeApproval: message.authorKind === 'agent' && message.status === 'generating'
       ? readNativeAgentApproval(message.parts?.find((part) => part.type === NATIVE_AGENT_APPROVAL_PART)?.data)

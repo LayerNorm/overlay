@@ -2,6 +2,7 @@ import 'server-only'
 import { importedChatInstructions } from '@overlay/desktop-bridge/imported-chats'
 import { withCurrentTab, type CurrentTab } from '@/shared/chat/current-tab'
 import { agentToolRequestsPrompt, type ChatToolRequestId } from '@/shared/chat/tool-requests'
+import { colleagueMentionInstructions } from '@/server/agents/colleague-mentions'
 import { includedItemsOfMessage, includedItemsPrompt } from '@/shared/agents/included-items'
 
 import type { NativeHarnessWorkflowInput } from './native-workflow-input'
@@ -147,6 +148,12 @@ async function buildNativeWorkflowInput(
   const settings = nativeWorkflowSettingsForReasoning(prepared.agent.reasoning)
   const included = includedItemsPrompt(includedItemsOfMessage(room.triggeringMessage), sharedRoom)
   const requested = args.parentRunId ? '' : agentToolRequestsPrompt(args.requestedToolIds ?? [])
+  const colleagues = !args.parentRunId && room.conversation.agentId && room.triggeringMessage?.authorKind === 'human'
+    ? colleagueMentionInstructions({
+        text: room.latestUserText, conversationId: run.conversationId,
+        selfPrincipalId: prepared.agent.principalId, agents: room.directory.agents,
+      })
+    : ''
   const instructions = buildAgentSystemPrompt({
     agentName: prepared.agent.name,
     agentRole: prepared.agent.agentRole,
@@ -157,6 +164,7 @@ async function buildNativeWorkflowInput(
     memoryEnabled: args.memoryEnabled,
     personWaiting: personAwaitsReply(room.triggeringMessage, Boolean(args.parentRunId)),
   }) + (workBlock ? `\n\n${workBlock}` : '') + (included ? `\n\n${included}` : '') + (requested ? `\n\n${requested}` : '')
+    + (colleagues ? `\n\n${colleagues}` : '')
   const messages = await loadNativeRoomHistory(run, prepared, instructions)
   return {
     access: {

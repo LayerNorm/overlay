@@ -1,5 +1,6 @@
 'use client'
 
+import { useMessageMentions } from '@/hooks/use-message-mentions'
 import type { RunPlanPhase, RunPlanStep } from '@overlay/chat-react/exchange'
 import { ACTIVE_RUN_STATUSES, RunPlanContext } from './chat/run-plan-context'
 import type { UseChatHelpers } from '@/components/providers/ai-chat-client'
@@ -409,6 +410,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
   const turn = resolveTurnReplyState(props, instError, assistantPlainForReply, persistedError?.message)
   const modelLabel = resolveModelLabel(response.responseMsg, selection.selectedModelId)
   const userDisplay = resolveUserDisplayParts(message)
+  const shown = useMessageMentions(userDisplay.userBodyText, userDisplay.userMentions)
   const responseMessageId = response.responseMessageId
   const { plan, planPhase } = exchangePlan(getUserTurnId(message), response.responseMsg, instLoading, props.liveRun)
   const trace = usePublicTrace({ messageId: responseMessageId, enabled: !instLoading && planPhase === 'ended', live: instLoading,
@@ -417,7 +419,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
   return (
     <ChatToolSurface
       userMsgId={message.id}
-      userBodyText={userDisplay.userBodyText}
+      userBodyText={shown.text}
       userDocumentNames={userDisplay.userDocumentNames}
       userIndexedAttachments={userDisplay.userIndexedAttachments}
       userImages={userDisplay.userImages}
@@ -464,7 +466,7 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       })}
       onOpenFilePreview={props.onOpenFilePreview}
       onOpenAttachmentPreview={props.onOpenAttachmentPreview}
-      userMentions={userDisplay.userMentions}
+      userMentions={shown.mentions}
       onContinue={props.readOnly ? undefined : resolveContinueHandler(assistantPlainForReply, props.onContinue)}
       onGeneratedUiChange={!props.readOnly && responseMessageId ? (partId, data) => props.onGeneratedUiChange(responseMessageId, partId, data) : undefined}
       generatedUiReadOnly={props.readOnly}

@@ -98,3 +98,17 @@ test('a shared agent thread with several people answers through its own agent un
   assert.deepEqual(resolveMentionFirstInvocations({ ...base, mentionedPrincipalIds: ['bob'] }), [])
   assert.deepEqual(resolveMentionFirstInvocations({ ...base, mentionedPrincipalIds: ['owner', 'bob'] }), ['owner'])
 })
+
+test('in an agent thread, an agent named further in is asked by the thread agent instead of answering itself', () => {
+  const participant = (principalId: string, principalType: 'human' | 'agent') => ({ principalId, principalType, status: 'active' as const })
+  const invoked = (addressedPrincipalIds: string[] | undefined, extra: Record<string, unknown> = {}) => resolveMentionFirstInvocations({
+    authorKind: 'human', conversationType: 'dm', participants: [participant('me', 'human'), participant('quill', 'agent'), participant('atlas', 'agent')],
+    mentionedPrincipalIds: ['atlas'], threadAgentPrincipalId: 'quill', addressedPrincipalIds, ...extra,
+  } as never)
+  assert.deepEqual(invoked([]), ['quill'])
+  assert.deepEqual(invoked(['atlas']), ['atlas'])
+  assert.deepEqual(invoked(undefined), ['atlas'], 'an agent or a task assignment still reaches the agent it names')
+  assert.deepEqual(invoked([], { repliedToAgentPrincipalId: 'atlas' }), ['atlas'])
+  assert.deepEqual(invoked([], { conversationType: 'channel' }), ['atlas'])
+  assert.deepEqual(invoked([], { mentionedPrincipalIds: ['someone'] }), [])
+})

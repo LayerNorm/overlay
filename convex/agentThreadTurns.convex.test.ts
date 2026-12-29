@@ -125,3 +125,21 @@ test('a branch starts in the folder the thread had at that reply', async () => {
   expect(late?.work?.folders).toEqual([folder('docs')])
   expect(late?.folderChanges).toHaveLength(1)
 })
+
+test('deleting an exchange also removes what its agent asked another agent there, and the answer', async () => {
+  const { t, as, conversationId, exchange } = await fixture()
+  const first = await exchange(10, 'Ask @Ledger about the table')
+  const second = await exchange(30, 'Also the footer')
+  const insert = (turnId: string, at: number, parts?: unknown[]) => t.run(ctx => ctx.db.insert('conversationMessages', {
+    conversationId, userId: 'alice', authorKind: 'agent', authorPrincipalId: 'ap-shared', turnId, role: 'assistant', mode: 'act',
+    content: 'x', contentType: 'text', status: 'completed', createdAt: at, updatedAt: at, ...(parts ? { parts } : {}),
+  } as never))
+  const lineage = (turn: string) => [{ type: 'data-agent-lineage', data: { askedInTurnId: turn } }]
+  const question = await insert('post_a', 12, lineage(`agent_${first.ask}_shared`))
+  const answer = await insert(`agent_${question}_ledger`, 13)
+  await insert('post_b', 32, lineage(`agent_${second.ask}_shared`))
+
+  const result = await as('alice').mutation(deleteTurn, { ...shared, conversationId, messageId: first.reply }) as { deletedMessageIds: string[] }
+
+  expect(new Set(result.deletedMessageIds)).toEqual(new Set([first.ask, first.reply, question, answer]))
+})

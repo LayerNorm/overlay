@@ -39,6 +39,8 @@ export type AgentLineage = {
   askedByName?: string
   /** Where the asking turn was running, so the question can link back to it. */
   parentConversationId?: string
+  /** The turn that asked, so a thread can show its answer after the question it asked there. */
+  askedInTurnId?: string
 }
 
 export type AgentLineagePart = { type: typeof AGENT_LINEAGE_PART_TYPE; data: AgentLineage }
@@ -81,6 +83,7 @@ export function nextLineage(args: {
   targetAgentId: string
   asksSoFarThisTurn: number
   parentConversationId?: string
+  askedInTurnId?: string
 }): { ok: true; lineage: AgentLineage } | { ok: false; refusal: AskRefusal } {
   if (args.targetAgentId === args.callerAgentId) return { ok: false, refusal: 'self' }
   if (args.lineage.chain.includes(args.targetAgentId)) return { ok: false, refusal: 'cycle' }
@@ -95,6 +98,7 @@ export function nextLineage(args: {
       askedByAgentId: args.callerAgentId,
       ...(args.callerName ? { askedByName: args.callerName } : {}),
       ...(args.parentConversationId ? { parentConversationId: args.parentConversationId } : {}),
+      ...(args.askedInTurnId ? { askedInTurnId: args.askedInTurnId } : {}),
     },
   }
 }
@@ -119,13 +123,14 @@ export function nextLineageForMentions(args: {
   callerName?: string
   targetAgentIds: readonly string[]
   parentConversationId?: string
+  askedInTurnId?: string
 }): { ok: true; lineage: AgentLineage } | { ok: false; refusal: AskRefusal } {
   const targets = [...new Set(args.targetAgentIds)]
   let first: AgentLineage | null = null
   for (const targetAgentId of targets) {
     const next = nextLineage({
       lineage: args.lineage, callerAgentId: args.callerAgentId, callerName: args.callerName, targetAgentId, asksSoFarThisTurn: 0,
-      parentConversationId: args.parentConversationId,
+      parentConversationId: args.parentConversationId, askedInTurnId: args.askedInTurnId,
     })
     if (!next.ok) return next
     first ??= next.lineage

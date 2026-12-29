@@ -51,6 +51,35 @@ export function resolveMentionedPrincipalIds(
   return mentioned
 }
 
+/** What may stand between the names a message opens with: "@Atlas, @Ledger and @Scout can you…". */
+const BETWEEN_NAMES = /^(?:[\s,&+]|and\s)+/i
+
+export const isBetweenNames = (text: string): boolean => !text.replace(BETWEEN_NAMES, '').trim()
+
+/**
+ * The people and agents a message opens by naming, so it is written to them. A name further in is only talked about:
+ * "can you ask @Atlas…" is not written to Atlas.
+ */
+export function addressedPrincipalIds(
+  text: string,
+  principals: readonly Pick<MentionablePrincipal, 'principalId' | 'displayName'>[],
+): string[] {
+  const ordered = principals.filter((principal) => principal.displayName.trim())
+    .sort((a, b) => b.displayName.length - a.displayName.length)
+  const addressed: string[] = []
+  let rest = text.trimStart()
+  while (rest.startsWith('@')) {
+    const lower = rest.toLowerCase()
+    const named = ordered.find(({ displayName }) => (
+      lower.startsWith(`@${displayName.toLowerCase()}`) && endsOnBoundary(rest, displayName.length + 1)
+    ))
+    if (!named) break
+    if (!addressed.includes(named.principalId)) addressed.push(named.principalId)
+    rest = rest.slice(named.displayName.length + 1).replace(BETWEEN_NAMES, '')
+  }
+  return addressed
+}
+
 /**
  * Suggestions for the composer: matches the token after `@`, most recently
  * active first, then alphabetical. Agents are not privileged over humans.

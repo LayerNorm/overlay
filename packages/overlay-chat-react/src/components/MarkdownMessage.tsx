@@ -1,7 +1,7 @@
 import 'katex/dist/katex.min.css'
 import { OverlayMark } from '@overlay/ui'
 import { type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react'
-import { AtSign, BookOpen, Bot, FileText, Hash, Server, Sparkles } from 'lucide-react'
+import { AtSign, BookOpen, Bot, FileText, Hash, Server, Sparkles, SquareCheck } from 'lucide-react'
 import { Streamdown } from 'streamdown'
 import type { Pluggable } from 'unified'
 import type { SourceCitationMap } from '../lib/source-citations'
@@ -182,10 +182,18 @@ function MarkdownMessageImpl({
                     : mention?.type === 'skill' ? Sparkles
                       : mention?.type === 'mcp' ? Server
                         : mention?.type === 'chat' ? Hash
+                          : mention?.type === 'task' ? SquareCheck
                           : AtSign
-            return <span className={`${mentionChipClass} gap-1`}>{avatar ?? (mention?.type === 'connector'
-              ? <ConnectorMentionLogo name={mention.name} slug={mention.id} />
-              : <Icon size={11} strokeWidth={1.75} aria-hidden="true" />)}{props.children}</span>
+            // The host's hover card reads the mention from the chip (`ChipHoverCard`), so it can also be reached by keyboard.
+            return (
+              <span className={mentionChipClass(mention?.type)}
+                {...(mention ? { 'data-mention': 'true', 'data-mention-data': JSON.stringify(mention), tabIndex: 0 } : {})}>
+                {avatar ?? (mention?.type === 'connector'
+                  ? <ConnectorMentionLogo name={mention.name} slug={mention.id} logoUrl={mention.logoUrl} />
+                  : <Icon size={14} strokeWidth={1.75} className="shrink-0 text-(--muted)" aria-hidden="true" />)}
+                <span className="truncate">{props.children}</span>
+              </span>
+            )
           }
 
           // Knowledge citation chip: `#overlay-knowcite-N` (a cited file or memory).

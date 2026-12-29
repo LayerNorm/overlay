@@ -4,6 +4,10 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- You can now ask an agent to check with another one: write "can you ask @Atlas…" in its thread, and it asks Atlas there, waits and finishes with the answer. A message that starts with @Atlas still goes straight to Atlas.
+- Files, connectors, skills, chats, agents and people keep their chip after you send a message, with the same card when you point at them. A task given to an agent shows its title instead of its ID and the agent's instructions.
+- When an agent finishes several tool calls in a row, they fold into one line, such as "6 tools called", which you can open.
+- In a workspace automation's thread, an agent's connect card now offers the workspace's account, the only one agents use there, instead of saying your own is connected.
 - In dark mode, the words of a reply now fade in from the background, as they do in light mode. They used to appear in black first and then turn white.
 - In a thread others can read, an agent's connect card now shows and connects the workspace's account, the only one agents use there. It used to say Connected because your own account was, while the agent said the app wasn't connected.
 - You can continue a synced thread on your own computer from any browser: when Overlay is open there, choose Continue on your computer, and it runs there while you type here. Continue in the cloud is still offered.

@@ -1,4 +1,5 @@
 import { splitUserDisplayText } from '@overlay/chat-core'
+import { plainAssignmentText } from '@overlay/chat-core/assignment-text'
 import { agentMessageProjection } from './agentThread'
 import type { RoomMessageRecord } from './roomMessages'
 
@@ -19,7 +20,7 @@ export function withoutAttachmentNote(content: string): string {
 
 /** What a person typed, without the note the server adds for attachments. */
 export function personText(content: string): string {
-  return splitUserDisplayText(withoutAttachmentNote(content)).bodyText.trim()
+  return plainAssignmentText(splitUserDisplayText(withoutAttachmentNote(content)).bodyText.trim())
 }
 
 export function attachedFileNames(content: string): string[] {

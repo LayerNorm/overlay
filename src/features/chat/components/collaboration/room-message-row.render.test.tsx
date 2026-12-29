@@ -37,7 +37,7 @@ const savedMessages: RoomMessageContext['savedMessages'] = []
 function context(overrides: Partial<RoomMessageContext> = {}): RoomMessageContext {
   return {
     conversationId: 'room', conversationType: 'dm', agentThreadTurns: null, currentPrincipalId: 'me',
-    participants, directoryAgentsByPrincipal: directory, participantMentions: mentions, reactions, pins,
+    participants, directoryAgentsByPrincipal: directory, participantMentions: mentions, askedAgents: new Map(), reactions, pins,
     savedMessages, threadRootId: null, threadTeasers: new Map(), replyCounts: new Map(), editingId: null,
     editingContent: '', setEditingContent: noop, setEditingId: noop, saveEdit: asyncNoop, deleteMessage: asyncNoop,
     reportMessage: asyncNoop, toggleReaction: asyncNoop, togglePinned: asyncNoop, toggleSaved: asyncNoop,

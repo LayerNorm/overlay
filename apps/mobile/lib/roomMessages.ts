@@ -7,6 +7,7 @@
  * (`authorKind`, `authorPrincipalId`, `eventSequence`, `editedAt`, `deletedAt`,
  * `threadRootMessageId`, imported-author identity for Slack-bridged rows).
  */
+import { plainAssignmentText } from '@overlay/chat-core/assignment-text'
 import {
   buildAssistantVisualSequence,
   splitUserDisplayText,
@@ -174,7 +175,7 @@ export function toRoomMessageView({
     editedAt: message.editedAt,
     deletedAt: message.deletedAt,
     delivery: message.delivery,
-    text: bodyText,
+    text: isAgent ? bodyText : plainAssignmentText(bodyText),
     blocks,
     images: imageAttachments(message.parts),
     documentNames: docNames,

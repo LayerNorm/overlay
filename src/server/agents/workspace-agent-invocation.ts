@@ -1,4 +1,5 @@
 import 'server-only'
+import { addressedPrincipalIds } from '@/shared/mentions/principal-mentions'
 import { agentReplyTurnId } from '@/shared/agents/thread-message'
 import { HARNESS_CONTROL_TOOLS } from '@overlay/agent-runtime/harness-store'
 import { includedItemsOfMessage } from '@/shared/agents/included-items'
@@ -179,6 +180,8 @@ export async function resolveWorkspaceAgentInvocations(args: {
   conversationId: string
   messageId: string
   mentionedPrincipalIds?: string[]
+  /** The message's text, when a person wrote it: how it opens decides who it is for (`addressedPrincipalIds`). */
+  personText?: string
   threadRootMessageId?: string
   workspaceId: string
 }): Promise<WorkspaceAgentInvocation[]> {
@@ -232,6 +235,11 @@ export async function resolveWorkspaceAgentInvocations(args: {
     threadAgentPrincipalId: conversation.agentId
       ? directory.agents.find((agent) => agent.id === conversation.agentId)?.principalId
       : undefined,
+    // An agent's live name and the name it joined under both count, since either can be in the text.
+    ...(args.personText !== undefined ? { addressedPrincipalIds: addressedPrincipalIds(args.personText, [
+      ...directory.agents.map((agent) => ({ principalId: agent.principalId, displayName: agent.name })),
+      ...participants.map(({ principalId, displayName }) => ({ principalId, displayName })),
+    ]) } : {}),
   })
   if (principalIds.length === 0) {
     logger.warn('[workspace-agent] no agent participant resolved', {

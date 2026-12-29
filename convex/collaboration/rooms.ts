@@ -6,6 +6,7 @@ import type { Id } from '../_generated/dataModel'
 import { hydrateRemoteMessage, hydrateRemoteMessages } from '../lib/remoteMessageText'
 import { EMPTY_MESSAGE_PAGE, messagePageArgs, messagePosition, readMessagePage } from '../lib/messagePages'
 import { searchThread } from '../lib/threadSearch'
+import { conversationAudienceIsShared } from '../lib/roomAudience'
 import { isSharedAgentThread } from '../lib/threadAgents'
 import { nativeThreadCompatibility } from '../lib/nativeThreadCompatibility'
 import {
@@ -307,6 +308,8 @@ export const state = query({
       : null
     return {
       currentPrincipalId: room.actor.principalId,
+      /** Whether agents here use only the workspace's accounts: others can read it, or it is a workspace automation's thread. */
+      usesWorkspaceAccounts: await conversationAudienceIsShared(ctx, conversation._id),
       /**
        * Who can read an agent thread: the workspace (a shared agent thread, which members read and join by replying) or
        * only its participants. Null for any other room.

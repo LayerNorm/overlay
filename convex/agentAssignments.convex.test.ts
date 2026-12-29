@@ -1021,3 +1021,23 @@ test('creator-only ordinary agents use personal navigation scope', async () => {
     workspaceId: 'workspace', conversationId: data.parentConversationId,
   })).assignments[0]?.scope).toBe('personal')
 })
+
+test('a question one agent asks another in a task thread does not queue behind the turn waiting for its answer', async () => {
+  const data = await fixture()
+  const first = await dispatched(data)
+  const ask = async (key: string, parentConversationId: string) => {
+    const userMessageId = await data.convex.run(ctx => ctx.db.insert('conversationMessages', { conversationId: first.conversationId, userId: 'alice',
+      turnId: `post_${key}`, role: 'assistant', authorKind: 'agent', authorPrincipalId: 'target-principal', mode: 'act', content: 'Question',
+      contentType: 'text', createdAt: Date.now(),
+      parts: [{ type: 'data-agent-lineage', data: { askedInTurnId: 'turn', parentConversationId } }] } as never))
+    return await data.convex.mutation(mutation('collaboration/directMessages:startAgentTurn'), { serverSecret: secret,
+      actorUserId: 'alice', workspaceId: 'workspace', conversationId: first.conversationId, agentId: 'target',
+      authorPrincipalId: 'target-principal', userMessageId, turnId: `reply-${key}`, clientNonce: `reply-${key}`,
+      modelId: 'openrouter/free', executionEngine: 'overlay_harness' })
+  }
+  const acquire = (runId: unknown) => data.convex.mutation(mutation('collaboration/nativeTurnQueue:acquire'),
+    { serverSecret: secret, actorUserId: 'alice', deliveryAgentRunId: runId })
+  expect(await acquire(first.turn.runId)).toBe(true)
+  expect(await acquire((await ask('here', first.conversationId)).runId)).toBe(true)
+  expect(await acquire((await ask('elsewhere', 'another-conversation')).runId)).toBe(false)
+})

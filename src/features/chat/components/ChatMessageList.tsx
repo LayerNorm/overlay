@@ -1,5 +1,6 @@
 'use client'
 
+import { SentChipCards } from './chat-interface/ComposerChipLayer'
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -169,6 +170,7 @@ export function ChatMessageList({
   }, [messagesScrollRef, onTurnOpened, openingTurnId, paging.pagesOf, turnCount])
 
   return (
+    <SentChipCards>
     <MessageScrollerProvider key={nextIdentity.key} defaultScrollPosition="end" autoScroll>
       <MessageScroller className="overlay-chat-surface min-h-0 flex-1">
         <MessageScrollerViewport
@@ -203,6 +205,7 @@ export function ChatMessageList({
         ) : null}
       </MessageScroller>
     </MessageScrollerProvider>
+    </SentChipCards>
   )
 }
 

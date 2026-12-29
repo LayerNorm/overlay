@@ -59,6 +59,9 @@ export interface AssistantSegmentRenderContext {
   webSources?: WebSourceItem[]
   suppressTypingIndicator?: boolean
   resolveFileHref?: ComponentProps<typeof MarkdownMessage>['resolveFileHref']
+  /** Names in the text drawn as chips, as in a person's message. */
+  mentions?: ComponentProps<typeof MarkdownMessage>['mentions']
+  renderMentionAvatar?: ComponentProps<typeof MarkdownMessage>['renderMentionAvatar']
   toolResourceHrefs?: ComponentProps<typeof MarkdownMessage>['toolResourceHrefs']
   /** Only where no `DraftCardProvider` draws the draft (the iPhone app). */
   onOpenDraft?: (state: DraftModalState) => void
@@ -85,9 +88,12 @@ type SegmentItemProps<K extends AssistantVisualSegment['kind']> = {
 export function AssistantSegmentItem({
   seg,
   ctx,
+  followed = false,
 }: {
   seg: AssistantVisualSegment
   ctx: AssistantSegmentRenderContext
+  /** Something came after this segment, so a batch of tool calls is over. */
+  followed?: boolean
 }) {
   if (seg.kind === 'reasoning') {
     return (
@@ -96,7 +102,7 @@ export function AssistantSegmentItem({
   }
   if (seg.kind === 'tools') {
     return (
-      <ToolsSegmentItem seg={seg} ctx={ctx} />
+      <ToolsSegmentItem seg={seg} ctx={ctx} finished={followed || !ctx.isStreaming} />
     )
   }
   if (seg.kind === 'file') {
@@ -123,10 +129,10 @@ function ReasoningSegmentItem({ seg, ctx }: SegmentItemProps<'reasoning'>) {
   )
 }
 
-function ToolsSegmentItem({ seg, ctx }: SegmentItemProps<'tools'>) {
+function ToolsSegmentItem({ seg, ctx, finished }: SegmentItemProps<'tools'> & { finished: boolean }) {
   const only = seg.items.length === 1 ? seg.items[0]! : null
   const renderDraftCard = useDraftCardRenderer()
-  const steps = <ToolSteps items={seg.items} isStreaming={ctx.isStreaming} animateNew={ctx.animateNew} />
+  const steps = <ToolSteps items={seg.items} isStreaming={ctx.isStreaming} animateNew={ctx.animateNew} finished={finished} />
   if (only?.kind !== 'tool') return steps
   // The card shows as soon as the draft is ready. The iPhone's own card waits for the reply to finish.
   const draft = ctx.isStreaming && !renderDraftCard ? null : getDraftFromToolBlock(only)
@@ -211,6 +217,8 @@ function TextSegmentItem({ seg, ctx }: SegmentItemProps<'text'>) {
           webSources={isLastText && ctx.webSources && ctx.webSources.length > 0 ? ctx.webSources : undefined}
           suppressTypingIndicator={ctx.suppressTypingIndicator}
           resolveFileHref={ctx.resolveFileHref}
+          mentions={ctx.mentions}
+          renderMentionAvatar={ctx.renderMentionAvatar}
           toolResourceHrefs={ctx.toolResourceHrefs}
           onOpenAttachmentPreview={ctx.onOpenAttachmentPreview}
         />

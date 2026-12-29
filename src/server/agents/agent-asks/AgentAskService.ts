@@ -87,7 +87,11 @@ export type AgentAskResult = {
   note?: string
 }
 
-export type AgentPostResult = { posted: true; messageId: string; conversationId: string; asked: string[] }
+export type AgentPostResult = {
+  posted: true; messageId: string; conversationId: string; asked: string[]
+  /** The turns the mentioned agents answer in, to read later with `read`. */
+  replies?: Array<{ agent: string; turnId: string }>
+}
 type StartTurns = (args: {
   actorUserId: string; conversationId: string; messageId: string; mentionedPrincipalIds: string[]
   initiatorPrincipalId: string; prompt: string; turnId: string; workspaceId: string
@@ -217,7 +221,7 @@ export class AgentAskService {
     const { caller, lineage } = await this.callerLineage(args, visible, args.caller, args.outsideAgent)
     const next = nextLineage({
       lineage, callerAgentId: caller.id, callerName: caller.name, targetAgentId: target.id, asksSoFarThisTurn: 0,
-      parentConversationId: args.caller.conversationId,
+      parentConversationId: args.caller.conversationId, askedInTurnId: args.caller.turnId,
     })
     if (!next.ok) throw new AgentAskError(ASK_REFUSAL_MESSAGE[next.refusal], 409, `ask_${next.refusal}`)
     const keys = { workspaceId: args.workspaceId, rootKey: `root:${lineage.rootTurnId}`, turnKey: `turn:${args.caller.turnId}` }
@@ -329,7 +333,7 @@ export class AgentAskService {
     const next = targets.length > 0
       ? nextLineageForMentions({
           lineage, callerAgentId: caller.id, callerName: caller.name, targetAgentIds: targets.map((target) => target.id),
-          parentConversationId: args.caller.conversationId,
+          parentConversationId: args.caller.conversationId, askedInTurnId: args.caller.turnId,
         })
       : null
     if (next && !next.ok) throw new AgentAskError(ASK_REFUSAL_MESSAGE[next.refusal], 409, `ask_${next.refusal}`)
@@ -369,7 +373,10 @@ export class AgentAskService {
         ...(next?.ok ? { lineage: next.lineage } : {}), mentions: targets,
         startTurns: args.startTurns,
       })
-      return { posted: true, messageId: posted.messageId, conversationId: args.conversationId, asked: targets.map((target) => target.name) }
+      return { posted: true, messageId: posted.messageId, conversationId: args.conversationId, asked: targets.map((target) => target.name),
+        ...(posted.turns.length ? { replies: posted.turns.map((turn) => ({
+          agent: targets.find((target) => target.id === turn.agentId)?.name ?? turn.agentId, turnId: turn.turnId,
+        })) } : {}) }
     } catch (error) {
       for (const keys of spent) await this.dependencies.releaseBudget(keys).catch((_releaseError) => undefined)
       throw error
