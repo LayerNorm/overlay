@@ -10,21 +10,23 @@ import type { OverlayToolsOptions } from './types'
 const TURN_ON = 'open Overlay from its button in Chrome\'s toolbar and agree to what it asks, which connects this browser in a few seconds. '
   + 'If they turned it off before, turn on "Let agents use this browser" in Settings → Browser there.'
 
+const NOT_ANOTHER_WAY = 'Do not use another browser or the screen instead. '
+
 /** The agent-facing reason no browser can take this call, with the one thing the person should change. */
 export function browserUnavailableMessage(reason: BrowserUnavailableReason, now = Date.now()): string {
   if (reason.kind === 'connected_later') {
     return 'The user connected this browser after they sent this request, and a request never moves to another browser. '
-      + 'Do not retry. Ask them to send it again.'
+      + 'Do not retry. ' + NOT_ANOTHER_WAY + 'Ask them to send it again.'
   }
   if (reason.kind === 'paused') {
-    return `The user turned off "${reason.name}" in Settings → Computers, so no agent may use it. Do not retry. `
+    return `The user turned off "${reason.name}" in Settings → Computers, so no agent may use it. Do not retry. ${NOT_ANOTHER_WAY}`
       + 'Tell the user: turn it on in Settings → Computers.'
   }
   if (reason.kind === 'offline') {
     return `The user's browser "${reason.name}" is offline: it last checked in ${reason.lastSeenAt ? timeAgo(reason.lastSeenAt, now) : 'never'}. `
-      + `Do not retry. Tell the user to ${TURN_ON} Then ask them to send the request again.`
+      + `Do not retry. ${NOT_ANOTHER_WAY}Tell the user to ${TURN_ON} Then ask them to send the request again.`
   }
-  return `The user has not let agents use their browser in this workspace. Do not retry. Tell the user to install the Overlay Chrome extension if they have not, then ${TURN_ON} Then ask them to send the request again.`
+  return `The user has not let agents use their browser in this workspace. Do not retry. ${NOT_ANOTHER_WAY}Tell the user to install the Overlay Chrome extension if they have not, then ${TURN_ON} Then ask them to send the request again.`
 }
 
 /** Why this turn may never use a person's browser, whatever its tool list says. */

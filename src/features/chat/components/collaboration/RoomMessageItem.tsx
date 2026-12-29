@@ -28,12 +28,13 @@ import type { AssistantVisualBlock } from '@overlay/chat-core'
 import { usePublicTrace } from '../chat/usePublicTrace'
 import { FlashCopyIconButton } from '@overlay/chat-react/flash-copy-icon-button'
 import { UserMessageBubble } from '@overlay/chat-react/user-message-bubble'
-import { AssistantVisualBlocks, ExchangeActions, ExchangeErrorDisclosure, ExchangeLoadingState, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
+import { AssistantVisualBlocks, ExchangeErrorDisclosure, ExchangeLoadingState, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
 import type { AttachmentPreview, ChatMessageMention } from '@overlay/chat-react'
 import { Avatar, AvatarFallback, AvatarImage, Button, Textarea } from '@overlay/ui/primitives'
 import { MarkdownMessage } from '@overlay/chat-react'
 import { AgentCreature } from '@/components/orb/Creature'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
+import { AgentReplyActions, type RoomChatActions } from './AgentReplyActions'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
 import { roomMessageDomId, showsResponseMark } from './room-message-view'
 import { roomMessageTime } from './room-message-time'
@@ -158,15 +159,7 @@ export type RoomMessageItemProps = {
   chatActions?: RoomChatActions
 }
 
-export type RoomChatActions = {
-  onRegenerate?: () => void
-  retryDisabled: boolean
-  /** True while the reply's own turn is still running, so it cannot be deleted. */
-  actionsLocked: boolean
-  onDeleteTurn: () => void
-  onReply: () => void
-  onBranch?: () => void
-}
+export type { RoomChatActions }
 
 /** Rooms do not surface draft review; agent drafts are handled in personal chat. */
 
@@ -531,8 +524,8 @@ function DeletedRoomMessage({ rootProps, mine, personalChatStyle, highlightClass
   )
 }
 
-function RoomMessageAttachments({ message, onOpenAttachmentPreview }: {
-  message: RoomMessageView
+export function RoomMessageAttachments({ message, onOpenAttachmentPreview }: {
+  message: Pick<RoomMessageView, 'images' | 'documentNames' | 'mine'>
   onOpenAttachmentPreview: (preview: AttachmentPreview) => void
 }) {
   return (
@@ -1015,23 +1008,7 @@ function RoomChatMessageActions({ message, isAgent, actions }: {
   }
   if (message.streaming) return null
   return (
-    <ExchangeActions
-      copyPlainText={message.text}
-      isExiting={false}
-      onRetry={actions.onRegenerate}
-      retryDisabled={actions.retryDisabled}
-      onDeleteTurn={actions.onDeleteTurn}
-      onReply={actions.onReply}
-      onBranch={actions.onBranch}
-      turnIdForActions={message.id}
-      actionsLocked={actions.actionsLocked}
-      sources={[]}
-      userMsgId={message.id}
-      isSourcesOpenForThis={false}
-      modelLabel=""
-      showModelLabel={false}
-      actionVisibility="hover"
-    />
+    <AgentReplyActions messageId={message.id} text={message.text} actions={actions} />
   )
 }
 

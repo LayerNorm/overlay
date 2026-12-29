@@ -76,6 +76,19 @@ export function applyLatest(view: ThreadWindow, tail: UIMessage[], latest: Messa
     : { view: { ...view, pages: [...view.pages, tail], gapAfter: tail.at(-1)!.id }, tail: latest.messages }
 }
 
+/** Takes deleted messages out of the loaded ones. What is asked for next starts from a message that is still there. */
+export function withoutMessages(view: ThreadWindow, tail: UIMessage[], deleted: ReadonlySet<string>): { view: ThreadWindow; tail: UIMessage[] } {
+  const kept = (messages: UIMessage[]) => messages.some(({ id }) => deleted.has(id)) ? messages.filter(({ id }) => !deleted.has(id)) : messages
+  const nextTail = kept(tail)
+  const pages = view.pages.map(kept).filter(page => page.length > 0)
+  const first = pages[0]?.[0] ?? nextTail[0]
+  const older = view.older !== null && deleted.has(view.older) ? first?.id ?? null : view.older
+  // Without a page before the unloaded messages, they are simply the ones before the tail.
+  if (view.gapAfter && pages.length === 0) return { view: { pages, older: nextTail[0]?.id ?? null, gapAfter: null }, tail: nextTail }
+  const gapAfter = view.gapAfter !== null && deleted.has(view.gapAfter) ? pages.at(-1)!.at(-1)!.id : view.gapAfter
+  return { view: { pages, older, gapAfter }, tail: nextTail }
+}
+
 /** The loaded messages before the tail. A message just moved between the two is listed once. */
 export function pageMessages(view: ThreadWindow, tail: readonly UIMessage[]): UIMessage[] {
   const inTail = new Set(tail.map(message => message.id))

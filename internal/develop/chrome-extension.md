@@ -10,7 +10,8 @@ small `postMessage` bridge. Plan and remaining phases: `internal/plans/CHROME_EX
 With Desktop 0.13.0 or newer running, Overlay for Chrome 0.7.0 or newer installed and browser access enabled, the extension connects to the native host
 `works.overlay.desktop`. The worker checks the Chrome session and Desktop checks its own session and
 the online browser enrollment in that workspace. Consent version 4 explains local access. Disconnecting
-the browser ends the link. The cloud browser channel continues to work without Desktop.
+the browser ends the link. The cloud browser channel continues to work without Desktop, and threads on this computer use it
+when this direct link is missing (`private-threads.md`, "The person's own Chrome").
 
 The panel uses the existing **Runs on** picker and sidebar. New threads default to Cloud in the panel.
 Choose this computer to run locally. Reloading reads the same thread from Desktop. Sync is optional.
@@ -164,6 +165,7 @@ and the extension runs it. The extension enforces these rules itself, whatever t
     (`directRequestAt` in `src/server/agents/direct-request.ts`), so a message queued behind a busy agent
     keeps it. If it cannot be saved or read (the message is no longer in the conversation's latest 100),
     the browser is refused and the message still sends.
+  - **Threads on this computer:** the turn's token must have been asked for by a signed-in session (`directRequest`).
   - **Personal chat:** the run must have been started by a session (`PersonalHarnessAuthentication`).
 - **One browser per request.** A run uses the person's newest connection when they made the request, worked
   out from stored times, so heartbeats, going offline, removal and later connections never move it. Tabs,

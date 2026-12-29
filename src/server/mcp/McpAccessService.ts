@@ -41,6 +41,13 @@ export type McpPrincipal = {
   memoryOff?: true
   /** A private thread's Agent Host asks before each of `PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`; older hosts don't get them. */
   asksFirst?: true
+  /** A private thread's Agent Host also asks before typing and confirmed clicks in the person's own Chrome. */
+  asksBrowser?: true
+  /**
+   * The person started this private thread turn themselves, signed in to Overlay: when, and an id for the turn. Only
+   * then may the agent use their own Chrome (internal/develop/chrome-extension.md).
+   */
+  directRequest?: { at: number; runId: string }
 }
 
 export const PRIVATE_THREAD_CLIENT_NAME = 'Private thread'
@@ -167,10 +174,11 @@ export class McpAccessService {
    * workspace, this agent's tool grant. It is stateless and short-lived instead of a grant row, because the desktop
    * asks for a new one every turn; the caller has already checked the person can use the agent.
    */
-  async issuePrivateThreadToken(args: { userId: string; workspaceId: string; agentId: string; memory?: boolean }): Promise<{ token: string; expiresAt: number }> {
+  async issuePrivateThreadToken(args: { userId: string; workspaceId: string; agentId: string; memory?: boolean; direct?: boolean }): Promise<{ token: string; expiresAt: number }> {
     await this.requireMember(args.userId, args.workspaceId)
     const token = sealMcpValue('private_thread', {
       uid: args.userId, ws: args.workspaceId, ag: args.agentId, ...(args.memory === false ? { mem: 0 } : {}),
+      ...(args.direct ? { dr: this.now(), run: randomUUID() } : {}),
     }, MCP_PRIVATE_THREAD_TOKEN_TTL_MS)
     if (!token) throw new McpOAuthError('server_error', 'MCP access is not configured on this server.', 503)
     return { token, expiresAt: this.now() + MCP_PRIVATE_THREAD_TOKEN_TTL_MS }
@@ -209,12 +217,12 @@ export class McpAccessService {
   }
 
   private async authenticatePrivateThread(payload: Record<string, unknown>): Promise<McpPrincipal | null> {
-    const { uid, ws, ag, mem } = payload
+    const { uid, ws, ag, mem, dr, run } = payload
     if (typeof uid !== 'string' || typeof ws !== 'string' || typeof ag !== 'string') return null
     const member = await this.dependencies.workspaces.resolveActiveWorkspace(uid, ws).then(() => true, () => false)
     if (!member) return null
     // The grant id only keys the per-connection rate limit and logs; there is no row behind it.
-    return { grantId: `private:${uid}:${ag}`, userId: uid, workspaceId: ws, access: 'full', clientName: PRIVATE_THREAD_CLIENT_NAME, agentId: ag, ...(mem === 0 ? { memoryOff: true as const } : {}) }
+    return { grantId: `private:${uid}:${ag}`, userId: uid, workspaceId: ws, access: 'full', clientName: PRIVATE_THREAD_CLIENT_NAME, agentId: ag, ...(mem === 0 ? { memoryOff: true as const } : {}), ...(typeof dr === 'number' && typeof run === 'string' ? { directRequest: { at: dr, runId: `private_${run}` } } : {}) }
   }
 
   private async exchangeCode(params: URLSearchParams): Promise<McpTokenResponse> {

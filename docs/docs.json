@@ -149,6 +149,8 @@
               "self-hosting/install/self-hosted-convex",
               "self-hosting/install/docker",
               "self-hosting/install/aws",
+              "self-hosting/install/gcp",
+              "self-hosting/install/azure",
               "self-hosting/install/from-source",
               "self-hosting/install/node"
             ]

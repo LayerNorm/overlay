@@ -31,7 +31,9 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
     const [{ token, expiresAt }, tier] = await Promise.all([
-      server.mcpAccess.issuePrivateThreadToken({ userId, workspaceId, agentId: agent.id, ...(memory === false ? { memory } : {}) }),
+      server.mcpAccess.issuePrivateThreadToken({ userId, workspaceId, agentId: agent.id, ...(memory === false ? { memory } : {}),
+        // Only a signed-in session proves the person is there: an API key or a bare access token acts as them too.
+        direct: context.auth.authType === 'session' }),
       privateThreadTier({ userId, workspaceId }),
     ])
     const refused = renewal && await privateThreadRenewalRefusal({ renewal, userId, workspaceId, tier })

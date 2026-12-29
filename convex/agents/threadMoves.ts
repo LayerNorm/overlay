@@ -1,7 +1,7 @@
 import { ConvexError, v } from 'convex/values'
 import { paginationOptsValidator } from 'convex/server'
 import { mutation, query, type QueryCtx } from '../_generated/server'
-import type { Doc, Id } from '../_generated/dataModel'
+import type { Id } from '../_generated/dataModel'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireServerSecret } from '../lib/auth'
 import { workspacePlanTierFor } from '../billing/planTier'
@@ -9,6 +9,8 @@ import { localThreadCopyTranscript } from '../../src/shared/agents/local-thread-
 import { ownImportedChat, personalChief } from '../lib/importedChats'
 import { IMPORTED_CHAT_SOURCE_NAMES, importedChatInstructions } from '@overlay/desktop-bridge/imported-chats'
 import { namedFolderChanges, type StoredWorkChange } from '../../src/shared/agents/folder-changes'
+import { hydrateRemoteMessages } from '../lib/remoteMessageText'
+import { roomMessageView } from '../collaboration/directMessages'
 import { chainBodies, earlierPlaces, inThread, latestPlace, type Place } from './threadChain'
 
 /**
@@ -30,10 +32,8 @@ async function requireOwnThread(ctx: QueryCtx, args: { workspaceId: string; conv
   return { viewer, conversation }
 }
 
-/** A message as plain words, the way the earlier part of a moved thread is shown and given to the agent. */
-function earlierMessage(row: Doc<'conversationMessages'>) {
-  return { id: row._id as string, role: row.role, text: row.content, createdAt: row.createdAt }
-}
+/** The most read for one page of a moved thread's cloud part, whose replies carry their tool rows. */
+const EARLIER_PAGE_BYTES = 4_000_000
 
 /**
  * The cloud thread continues on the person's computer. Its messages stay, and it runs no more cloud turns
@@ -64,14 +64,22 @@ export const moveToComputer = mutation({
   },
 })
 
-/** The earlier, cloud part of a thread that moved to the person's computer, oldest first, for showing above it. */
+/**
+ * The earlier, cloud part of a thread that moved to the person's computer, oldest first, for showing above it. Each
+ * message is what the thread showed in the cloud, with its tool rows, plan, images and times, so moving changes nothing
+ * the person already read.
+ */
 export const earlierMessages = query({
   args: { workspaceId: v.string(), conversationId: v.id('conversations'), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     await requireOwnThread(ctx, args)
     const page = await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId', q => q.eq('conversationId', args.conversationId)).paginate(args.paginationOpts)
-    return { ...page, page: page.page.filter(inThread).map(earlierMessage) }
+      .withIndex('by_conversationId', q => q.eq('conversationId', args.conversationId))
+      .paginate({ ...args.paginationOpts, maximumBytesRead: EARLIER_PAGE_BYTES })
+    const messages = await hydrateRemoteMessages(ctx, page.page.filter(inThread))
+    return { ...page, page: messages.map(message => ({
+      id: message._id as string, role: message.role, text: message.content, createdAt: message.createdAt, message: roomMessageView(message),
+    })) }
   },
 })
 

@@ -34,6 +34,9 @@ const errorText = (error: unknown, fallback: string) => {
   return error instanceof Error ? error.message.replace(/^.*ConvexError: /, '').split('\n')[0] || fallback : fallback
 }
 
+/** How many deleted messages the copy forgets in one call. */
+const REMOVE_BATCH = 20
+
 /** Every message from `fromId` (inclusive) to the end, oldest first; the whole thread without it. */
 async function readFrom(
   bridge: DesktopBridge, thread: { owner: LocalThreadOwner; threadId: string }, fromId: string | null,
@@ -97,6 +100,7 @@ export function useLocalThreadSync(args: {
     enabled && isAuthenticated && !isLoading ? { workspaceId, localThreadId: thread.id } : 'skip')
   const start = useMutation(api.agents.localThreadCopies.start)
   const append = useMutation(api.agents.localThreadCopies.append)
+  const removeFromCopy = useMutation(api.agents.localThreadCopies.removeMessages)
   const attach = useMutation(api.chat.importedChats.attach)
   const stop = useMutation(api.agents.localThreadCopies.stop)
   const setFilesFolder = useMutation(api.agents.localThreadCopies.setFilesFolder)
@@ -105,6 +109,9 @@ export function useLocalThreadSync(args: {
   // One upload at a time; a turn that ends during one starts another after it.
   const running = useRef(false)
   const again = useRef(false)
+  const uploading = useRef<Promise<void>>(Promise.resolve())
+  /** Messages deleted here that the copy still has. */
+  const removed = useRef<string[]>([])
   const latest = useRef({ copy, thread, environmentId })
   useEffect(() => { latest.current = { copy, thread, environmentId } })
 
@@ -133,8 +140,15 @@ export function useLocalThreadSync(args: {
     const { thread: currentThread, environmentId: computer } = latest.current
     const copyId = current.copyId as Id<'localThreadCopies'>
     if (currentThread.continues?.startsWith(LOCAL_IMPORT_PREFIX)) await sendLocalImport(current, currentThread.continues)
-    const { messages, restarted } = await readFrom(bridge, { owner, threadId: currentThread.id }, current.lastMessageId)
-    const first = restarted ? 0 : Math.max(0, current.messageCount - 1)
+    // What the person deleted goes first, so it never stays readable while the rest is sent.
+    let saved = { messageCount: current.messageCount, lastMessageId: current.lastMessageId }
+    while (removed.current.length > 0) {
+      const messageIds = removed.current.slice(0, REMOVE_BATCH)
+      saved = await removeFromCopy({ workspaceId, copyId, messageIds })
+      removed.current.splice(0, messageIds.length)
+    }
+    const { messages, restarted } = await readFrom(bridge, { owner, threadId: currentThread.id }, saved.lastMessageId)
+    const first = restarted ? 0 : Math.max(0, saved.messageCount - 1)
     for (let index = 0; index < messages.length; index += LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL) {
       const batch = messages.slice(index, index + LOCAL_THREAD_COPY_MAX_MESSAGES_PER_CALL)
       await append({
@@ -144,10 +158,14 @@ export function useLocalThreadSync(args: {
         })),
       })
     }
+    // Copied again from the start: whatever the copy had past the thread's end was deleted here.
+    if (restarted && saved.messageCount > messages.length) {
+      while (!(await removeFromCopy({ workspaceId, copyId, messageIds: [], from: messages.length })).done) { /* the next batch */ }
+    }
     if (current.folderMode === 'folder' && currentThread.folder && computer) {
       const mirrored = await overlayAppClient.agentEnvironments.mirrorToFiles(workspaceId, computer, {
         path: currentThread.folder,
-        folderId: current.filesFolderId,
+        folderId: current.filesFolderId || null,
         manifest: (current.filesManifest ?? {}) as Manifest,
       })
       await setFilesFolder({ workspaceId, copyId, filesFolderId: mirrored.folderId, manifest: JSON.stringify(mirrored.manifest) })
@@ -155,24 +173,78 @@ export function useLocalThreadSync(args: {
         toast(`${mirrored.skipped.length} ${mirrored.skipped.length === 1 ? 'file wasn’t' : 'files weren’t'} uploaded: they are too large, or the folder is over its limit.`)
       }
     }
-  }, [append, bridge, owner, sendLocalImport, setFilesFolder, workspaceId])
+  }, [append, bridge, owner, removeFromCopy, sendLocalImport, setFilesFolder, workspaceId])
 
   const upload = useCallback(async () => {
     if (running.current) { again.current = true; return }
     running.current = true
+    let finished = () => {}
+    uploading.current = new Promise((resolve) => { finished = resolve })
     try {
       do {
         again.current = false
         const current = latest.current.copy
-        if (!current) return
+        if (!current) {
+          // Not synced, so there is nothing to forget. While it loads, the ids wait.
+          if (current === null) removed.current = []
+          return
+        }
         await uploadOnce(current)
       } while (again.current)
     } catch (error) {
       toast.error(errorText(error, 'Couldn’t sync this thread. It will try again after the next turn.'))
     } finally {
       running.current = false
+      finished()
     }
   }, [uploadOnce])
+
+  /** The person deleted these messages here, so the copy forgets them too. */
+  const forget = useCallback((messageIds: readonly string[]) => {
+    removed.current.push(...messageIds)
+    void upload()
+  }, [upload])
+
+  /**
+   * Changes the thread's folder. Sync keeps one folder in Files the same as this one, removing what is no longer
+   * there, so the next folder must never be compared with the last one's copy: that would empty it. The last copy
+   * stays in Files as it is, and the next folder gets its own, or `files` when it was copied from there.
+   */
+  const changeFolder = useCallback(async (
+    apply: () => Promise<LocalThread>, files?: { folderId: string; name: string; manifest: Manifest },
+  ): Promise<LocalThread> => {
+    while (running.current) await uploading.current
+    const { copy: current, environmentId: computer } = latest.current
+    if (!current) return await apply()
+    const copyId = current.copyId as Id<'localThreadCopies'>
+    running.current = true
+    let finished = () => {}
+    uploading.current = new Promise((resolve) => { finished = resolve })
+    try {
+      if (current.filesFolderId) await setFilesFolder({ workspaceId, copyId, filesFolderId: '', manifest: '{}' })
+      const changed = await apply()
+      const mirrors = Boolean(changed.folder && computer && (files || current.folderMode === 'folder'))
+      if (mirrors) await approveThisComputerFolder(overlayAppClient.agentEnvironments, workspaceId, computer!, changed.folder!)
+      if (mirrors || current.folderMode === 'folder') {
+        await start({
+          workspaceId, agentId: changed.agentId, localThreadId: changed.id, title: changed.title, folderMode: 'folder',
+          ...(changed.folder ? { folderName: files?.name ?? folderName(changed.folder) } : {}),
+        })
+      }
+      if (mirrors && files) await setFilesFolder({ workspaceId, copyId, filesFolderId: files.folderId, manifest: JSON.stringify(files.manifest) })
+      latest.current = {
+        ...latest.current, thread: changed,
+        copy: {
+          ...current, folderMode: mirrors ? 'folder' : current.folderMode,
+          filesFolderId: mirrors && files ? files.folderId : null, filesManifest: mirrors && files ? files.manifest : {},
+        },
+      }
+      return changed
+    } finally {
+      running.current = false
+      finished()
+    }
+  }, [setFilesFolder, start, workspaceId])
 
   // After each turn, and once when the page opens on a thread that is behind.
   useEffect(() => {
@@ -259,8 +331,10 @@ export function useLocalThreadSync(args: {
     changing,
     turnOn,
     turnOff,
+    forget,
+    changeFolder,
     moveToCloud,
     /** The cloud thread this one continues, after it moved here. */
     continuesConversationId: copy?.continuesConversationId ?? null,
-  }), [changing, copy, moveToCloud, turnOff, turnOn])
+  }), [changeFolder, changing, copy, forget, moveToCloud, turnOff, turnOn])
 }

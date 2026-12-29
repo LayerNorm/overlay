@@ -187,6 +187,18 @@ test('a private thread token carries its agent and stops working when the person
   assert.equal(await service.authenticate(token), null)
 })
 
+test('only a token for a turn the person started themselves lets the agent use their Chrome, with one run id for the turn', async () => {
+  const { service } = setup()
+  const issue = async (direct?: boolean) => (await service.issuePrivateThreadToken({ userId: 'user-1', workspaceId: 'ws-1', agentId: 'agent-1', ...(direct === undefined ? {} : { direct }) })).token
+  assert.equal((await service.authenticate(await issue()))?.directRequest, undefined)
+  assert.equal((await service.authenticate(await issue(false)))?.directRequest, undefined)
+  const token = await issue(true)
+  const first = (await service.authenticate(token))?.directRequest
+  assert.ok(first && first.at > 0 && first.runId.startsWith('private_'))
+  assert.deepEqual((await service.authenticate(token))?.directRequest, first)
+  assert.notEqual((await service.authenticate(await issue(true)))?.directRequest?.runId, first.runId)
+})
+
 test('a private thread token is refused for a workspace the person is not in, and cannot pass as another kind', async () => {
   const { service } = setup()
   await assert.rejects(service.issuePrivateThreadToken({ userId: 'user-1', workspaceId: 'ws-2', agentId: 'agent-1' }), McpOAuthError)

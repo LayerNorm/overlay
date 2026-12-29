@@ -22,10 +22,11 @@ import { OnboardingPaymentState } from '../OnboardingPayment'
 import { useOnboardingConnections } from '../OnboardingTools'
 import { navigateToOnboardingCheckout } from '../checkout-navigation'
 import { trackOnboarding } from '../onboarding-analytics'
-import { CREW, exportsTalk, IN_MORE, lastScreen, listNames, RAIL, readInvites, resumeScreen, screensFor, stepOf, STOP, STORY_APPS, TOUR, writeInvites, type Control, type Ending, type Plan, type RailKey, type Screen } from './story-content'
+import { CREW, exportsTalk, IN_MORE, lastScreen, listNames, RAIL, readInvites, resumeScreen, screensFor, stepOf, STOP, STORY_APPS, TOUR, writeInvites, type Control, type Ending, type Plan, type Screen } from './story-content'
 import { StoryApps, StoryPlans } from './StoryControls'
 import { StoryComputer } from './StoryDesktop'
 import { flyCard, flyIcon } from './story-flights'
+import { StoryRail, type Sidebar } from './StoryRail'
 import { NameForm, RoleForm, TaskForm, UsesForm } from './StoryForms'
 import { PILL } from './StoryList'
 import { StoryAgentContext, StoryExports } from './StoryImports'
@@ -63,11 +64,9 @@ function useScreens() {
   return { desktop, screens: screensFor({ import: can('localSetup'), computer: can('localComputer', 'agentHost') }) }
 }
 
-/** The app's sidebar while it is being built: hidden, then filling up on the tour. */
-type Sidebar = { shown: boolean; lit: ReadonlySet<string>; current: RailKey | null; badge: boolean }
 function sidebarAt(screen: Screen): Sidebar {
   const toured = screen === 'task' || screen === 'plan'
-  return { shown: toured, lit: new Set(toured ? [...RAIL, ...IN_MORE].map((item) => item.key) : []), current: toured ? 'work' : null, badge: screen === 'plan' }
+  return { shown: toured, lit: new Set(toured ? [...RAIL, ...IN_MORE].map((item) => item.key) : []), current: toured ? 'work' : null, badge: screen === 'plan', tip: null, menu: [] }
 }
 
 export function OnboardingStory({ session, billingSummary, workspaceName, personal, onChange, onSkip }: Props) {
@@ -145,9 +144,14 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   }, [ask, attempt])
 
   const fly = useCallback(async ({ key, label, to }: typeof TOUR[number]) => {
+    // What is inside More lands in its open menu, where the app has it.
+    if (to === 'more') {
+      setSidebar((now) => ({ ...now, lit: new Set(now.lit).add(to), tip: null, menu: [...now.menu, key] }))
+      await sleep(50)
+    }
     const slot = slots.current.get(key), icon = icons.current?.querySelector<SVGElement>(`[data-icon="${key}"] svg`)
     if (!reduce.current && slot && icon && stage.current && main.current && layer.current) await flyIcon({ icon, slot, stage: stage.current, main: main.current, layer: layer.current, label, sleep })
-    setSidebar((now) => ({ ...now, lit: new Set(now.lit).add(to).add(key) }))
+    setSidebar((now) => ({ ...now, lit: new Set(now.lit).add(key), tip: to === 'more' ? null : key }))
     setLanding(key)
     await sleep(600)
   }, [reduce, sleep])
@@ -312,12 +316,12 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       await say(<>I can orchestrate many AI employees to tackle your most ambitious tasks.<div className={styles.crew}>{CREW.map(([shape, color], index) => <span key={shape} className={styles.pop} style={{ animationDelay: `${300 + index * 110}ms` }}><Creature shape={shape} color={color} size={30} label="" animated={false} /></span>)}</div></>)
       await sleep(900)
       for (const place of TOUR) { await say(place.line); await fly(place); await sleep(300) }
-      await sleep(500)
+      await sleep(1200)
       await insist(() => move({ action: 'advance' }))
     },
     task: async () => {
       await clear()
-      setSidebar((now) => ({ ...now, current: 'work' }))
+      setSidebar((now) => ({ ...now, current: 'work', tip: null, menu: [] }))
       await say('Let’s get to work!')
       await say('Let’s create your first task and assign it to me.')
       let draft = await ask('task')
@@ -428,17 +432,8 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   }
 
   return (
-    <div ref={stage} className={styles.stage} data-rail={sidebar.shown} data-gone={gone}>
-      <nav className={styles.rail} aria-hidden>
-        <span className={styles.railMark}><OverlayMark size={22} label="" /></span>
-        {[...RAIL, ...IN_MORE].map(({ key, label, Icon }) => <span key={key} className={styles.place} data-on={sidebar.lit.has(key)} data-land={landing === key} data-current={sidebar.current === key} data-inside={IN_MORE.some((place) => place.key === key)}>
-          <span ref={(node) => { if (node) slots.current.set(key, node); else slots.current.delete(key) }} className={styles.slot}>
-            <Icon size={20} />{key === 'work' && sidebar.badge ? <b className={styles.badge}>1</b> : null}
-          </span>
-          <span className={styles.placeName}>{label}</span>
-        </span>)}
-        <span className={styles.avatar}>{(session.profile.name || accountName || '?').slice(0, 1).toUpperCase()}</span>
-      </nav>
+    <div ref={stage} className={styles.stage} data-rail={sidebar.shown} data-menu={sidebar.menu.length > 0} data-gone={gone}>
+      <StoryRail sidebar={sidebar} landing={landing} slots={slots} initial={(session.profile.name || accountName || '?').slice(0, 1).toUpperCase()} />
       <div ref={main} className={styles.main}>
         {index > 0 && !ending ? <Button variant="ghost" size="icon" className={styles.back} aria-label="Back" disabled={busy} onClick={() => void goTo(screens[index - 1]!)}><ArrowLeft size={17} /></Button> : null}
         {ending ? null : <Button variant="ghost" size="sm" className={styles.skip} disabled={busy} onClick={onSkip}>Skip setup</Button>}

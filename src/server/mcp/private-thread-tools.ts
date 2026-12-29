@@ -27,6 +27,7 @@ import { buildMemoryContext, buildSkillDirectoryContext } from '@/server/convers
 import { AGENT_TOOL_GROUPS } from '@/shared/agents/tool-groups'
 import type { McpPrincipal } from './McpAccessService'
 import { adaptToolsForMcp } from './mcp-tool-adapter'
+import { PRIVATE_THREAD_BROWSER_NOTE, privateThreadBrowserTool } from './private-thread-browser'
 
 /**
  * The Overlay tools of a private thread on Overlay Desktop (internal/develop/private-threads.md). The thread's
@@ -222,6 +223,10 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
     approvalRefusal: 'This tool needs approval in an Overlay chat, which a thread on this computer cannot ask for. ' +
       'Tell the user which tool you wanted so they can run it from a cloud thread.',
   })
+  const browser = tooling.tools.chrome_browser
+  if (browser && principal.directRequest) {
+    adapted.chrome_browser = privateThreadBrowserTool(browser, { ...principal, directRequest: principal.directRequest })
+  }
   logger.info('[mcp] private thread tools', { tier, toolCount: Object.keys(adapted).length })
   const names = Object.keys(adapted)
   const instructions = [
@@ -230,6 +235,7 @@ export async function buildPrivateThreadMcpTools(principal: McpPrincipal): Promi
         'The conversation itself stays on this computer; each call sends only what that tool needs.'
       : '',
     tier === 'free' ? TIER_NOTE.free : '',
+    names.includes('chrome_browser') ? PRIVATE_THREAD_BROWSER_NOTE : '',
     // The Agent Host doesn't know the agent's role, so its part of the shared instructions comes from here.
     agentRoleInstructions({ role: agent.agentRole, isDefault: Boolean(agent.isDefault), surface: 'computer', tools: names }),
     principal.memoryOff ? 'Memory is off for this turn. Do not use, search, save, update or delete saved memories.' : '',

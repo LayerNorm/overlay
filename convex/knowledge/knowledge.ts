@@ -961,8 +961,9 @@ async function indexSourceTextBilled(
 }
 
 export const reindexMemoryInternal = internalAction({
-  args: { memoryId: v.id('memories') },
-  handler: async (ctx, { memoryId }) => {
+  // `again` indexes text that was indexed for this memory before: after a restore, or an edit back to earlier words.
+  args: { memoryId: v.id('memories'), again: v.optional(v.string()) },
+  handler: async (ctx, { memoryId, again }) => {
     const meta = await ctx.runQuery(internal.knowledge.knowledge.getMemoryForReindex, { memoryId })
     if (!meta) {
       await ctx.runMutation(internal.knowledge.knowledge.purgeKnowledgeSource, {
@@ -992,6 +993,7 @@ export const reindexMemoryInternal = internalAction({
       eventAt: meta.eventAt,
       sourceCount: meta.sourceCount,
       operationId: 'knowledge.reindex-memory',
+      reservationNonce: again,
     })
   },
 })

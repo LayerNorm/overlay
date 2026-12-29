@@ -1,0 +1,372 @@
+---
+title: "Azure reference architecture"
+description: "Run Overlay on Azure with Container Apps, a self-hosted Convex backend on AKS, Azure Database for PostgreSQL, Azure Cache for Redis, and customer-controlled CI/CD."
+---
+
+This guide describes a customer-controlled Azure deployment. It follows the same
+shape as the [AWS reference architecture](/self-hosting/install/aws): one web
+image, one self-hosted Convex backend, PostgreSQL, Redis and object storage. Run
+[Docker on one host](/self-hosting/install/docker) on an Azure VM first when you
+only need a quick connectivity and product check.
+
+<Warning>
+  Overlay has no native Azure Blob Storage or Key Vault adapter, and Azure Blob
+  Storage has no S3-compatible API. Files need an S3-compatible store, and saved
+  provider keys (BYOK) use WorkOS Vault. Read [Storage](#storage) and
+  [Secrets](#secrets) before you plan the subscription.
+</Warning>
+
+## Reference architecture
+
+```text
+Users
+  -> customer DNS and HTTPS
+  -> Azure Front Door with WAF, or Application Gateway with WAF
+       -> Azure Container Apps web app (2+ replicas)
+       -> AKS convex-backend: 3210 (client + realtime) and 3211 (HTTP actions)
+
+Container Apps web app
+  -> convex-backend over HTTPS
+  -> Azure Database for PostgreSQL flexible server: Better Auth database
+  -> Azure Cache for Redis over TLS
+  -> S3-compatible object storage
+  -> approved OIDC provider (such as Microsoft Entra ID) and model gateway
+
+AKS convex-backend (1 active pod + standby)
+  -> PostgreSQL flexible server in the same region (Convex persistence)
+  -> S3-compatible buckets for modules, files, search, exports, snapshot imports
+
+Customer CI -> Azure Container Registry immutable digest -> Container Apps job (migration) -> services
+Key Vault -> secrets on Container Apps and AKS through managed identity
+Azure Monitor, Log Analytics and action groups -> operators
+```
+
+Convex is the application backend. The `convex-backend` container runs
+functions, realtime sync, scheduled jobs and durable work; there are no separate
+worker or scheduler services. PostgreSQL is only the backend's persistence
+engine and Better Auth's separate database. Deploy and operate the backend per
+[Self-hosted Convex backend](/self-hosting/install/self-hosted-convex).
+
+### Why the backend runs on AKS
+
+The Convex backend is a single writer with a standby, runs background work
+continuously and holds long-lived websockets. AKS (or a VM scale set) gives it a
+stable, always-on process with direct control over ingress timeouts. The
+stateless web app runs well on Container Apps.
+
+## Required ownership
+
+Before provisioning, name the owners for:
+
+- Azure tenant, subscription, region, resource groups, quotas, tags and budget.
+- Source repository, protected branches, CI/CD and release approval.
+- DNS, certificates, Front Door or Application Gateway, WAF and outbound egress.
+- PostgreSQL, Redis, object storage, backups, restore tests and retention.
+- The OIDC application (Microsoft Entra ID or another provider) and pilot users.
+- Key Vault values and rotation.
+- Azure Monitor alerts and the action group that notifies operators.
+- Model gateway and every optional external processor.
+- Pilot acceptance, rollback and go-live.
+
+Use a dedicated nonproduction subscription. Human access should use Entra ID
+groups with Privileged Identity Management and activity logs. CI should use
+workload identity federation (OIDC), not client secrets.
+
+## Azure resources
+
+| Layer | Minimum pilot requirement |
+| --- | --- |
+| Network | One VNet in one region with subnets for Container Apps, AKS and private endpoints; private DNS zones; NAT gateway or approved egress. |
+| Compute | Container Apps environment in the VNet with the web app at `minReplicas` 2 or more; AKS cluster for the convex-backend (one active pod plus standby); Container Apps job for migrations. |
+| Database | Azure Database for PostgreSQL flexible server with zone-redundant HA, private access, `require_secure_transport=on`, automated backups and point-in-time restore. One database and role for Convex, a separate database and role for Better Auth. Same region as the backend. |
+| Redis | Azure Cache for Redis (Standard or Premium) with the non-TLS port disabled and a private endpoint. |
+| Objects | An S3-compatible store; see [Storage](#storage). Private, encrypted, versioned, with lifecycle rules. |
+| Ingress | Front Door or Application Gateway with managed certificates for the app host and the backend hosts; WAF if policy requires it. |
+| Delivery | Customer repository; workload identity federation for CI; Azure Container Registry with vulnerability scanning (Microsoft Defender for Containers). |
+| Operations | Log Analytics workspace, Container Insights, Azure Monitor alerts, action groups and PostgreSQL metrics. |
+
+## Network flows
+
+```text
+Internet/edge -> Front Door or Application Gateway: HTTPS only
+edge -> Container Apps web: application port
+edge -> convex-backend: 3210 and 3211 (browsers and webhooks reach these)
+web -> convex-backend: HTTPS, the same origins browsers use
+convex-backend -> PostgreSQL: 5432 over private access, TLS required
+migration job -> PostgreSQL: 5432 over private access (Better Auth database)
+web -> Redis: 6380 (TLS) over private endpoint
+convex-backend and web -> object storage: private endpoint or approved egress
+runtime -> OIDC, model gateway, WorkOS: explicit approved HTTPS destinations
+```
+
+Browsers talk to the Convex backend directly: the web app connects to
+`NEXT_PUBLIC_CONVEX_URL` from the user's browser. Port 3210 therefore needs a
+public HTTPS hostname, for example `convex.<OVERLAY_HOST>`. Port 3211 needs one
+too when you use Composio, because its webhooks arrive at `POST /events/composio`.
+Keep PostgreSQL, Redis and the AKS nodes private.
+
+Make sure the edge keeps websockets open. Application Gateway supports them by
+default; raise the backend HTTP settings request timeout for the 3210 pool
+(3600 seconds is a good start). If you use Front Door, confirm its websocket
+support and idle timeout for your tier in staging, and fall back to Application
+Gateway for the backend hosts if connections drop.
+
+## Database
+
+Create a PostgreSQL flexible server with private access and
+`require_secure_transport=on`. Then:
+
+- **Convex persistence.** The backend names its database after `INSTANCE_NAME`
+  (`convex-self-hosted` becomes `convex_self_hosted`). Create that database and
+  a role that owns it, and set `POSTGRES_URL` to the server address *without* a
+  database name, for example
+  `postgresql://convex:<PASSWORD>@<SERVER>.postgres.database.azure.com:5432`.
+- **Better Auth.** Create a separate `overlay_auth` database and role, and set
+  `BETTER_AUTH_DATABASE_URL` to it with `sslmode=require`.
+
+Keep `DO_NOT_REQUIRE_SSL` unset (it defaults to false).
+
+## Redis
+
+Azure Cache for Redis serves TLS on port 6380 with a publicly trusted
+certificate, so no extra CA is needed:
+
+```text
+OVERLAY_REDIS_URL=rediss://:<ACCESS_KEY>@<CACHE_NAME>.redis.cache.windows.net:6380
+```
+
+Use `rediss://` so the connection is encrypted, disable the non-TLS port, and
+keep the access key in Key Vault.
+
+## Storage
+
+Overlay stores files through the S3 API, for both the web app and the Convex
+backend. Azure Blob Storage does not speak that API, so choose one:
+
+1. **Amazon S3 or Cloudflare R2 (recommended).** Both are supported paths. Use a
+   bucket in the region closest to the Azure deployment and keep its keys in
+   Key Vault.
+2. **An S3-compatible store you run inside Azure**, such as an S3 gateway in
+   front of Blob Storage or an S3-compatible object server on managed disks.
+   This is not covered by Overlay's automated tests: verify uploads, downloads,
+   signed URL expiry, deletion and `npx convex export` in staging, and own its
+   backups and upgrades.
+
+App settings (web app):
+
+```text
+STORAGE_PROVIDER=s3
+S3_BUCKET_NAME=<customer>-overlay-files
+S3_REGION=<BUCKET_REGION>
+S3_ENDPOINT_URL=<S3_ENDPOINT>              # omit for Amazon S3
+S3_FORCE_PATH_STYLE=true                   # for most gateways
+S3_ACCESS_KEY_ID=<ACCESS_KEY_ID>           # Key Vault
+S3_SECRET_ACCESS_KEY=<SECRET_ACCESS_KEY>   # Key Vault
+```
+
+Convex backend settings:
+
+```text
+S3_ENDPOINT_URL=<S3_ENDPOINT>              # omit for Amazon S3
+S3_STORAGE_MODULES_BUCKET=<customer>-convex-modules
+S3_STORAGE_FILES_BUCKET=<customer>-convex-files
+S3_STORAGE_SEARCH_BUCKET=<customer>-convex-search
+S3_STORAGE_EXPORTS_BUCKET=<customer>-convex-exports
+S3_STORAGE_SNAPSHOT_IMPORTS_BUCKET=<customer>-convex-snapshot-imports
+AWS_REGION=<BUCKET_REGION>
+AWS_ACCESS_KEY_ID=<ACCESS_KEY_ID>          # Key Vault
+AWS_SECRET_ACCESS_KEY=<SECRET_ACCESS_KEY>  # Key Vault
+AWS_S3_FORCE_PATH_STYLE=true               # for most gateways
+AWS_S3_DISABLE_SSE=true                    # unless the store supports AWS KMS headers
+```
+
+## Secrets
+
+Key Vault stores the values. Container Apps references them as secrets through
+a user-assigned managed identity; AKS reads them with workload identity and the
+Key Vault CSI driver. Grant each identity `Key Vault Secrets User` on only the
+vault it needs.
+
+At minimum, create:
+
+```text
+SESSION_SECRET
+SESSION_TRANSFER_KEY
+SESSION_COOKIE_ENCRYPTION_KEY
+INTERNAL_API_SECRET
+INTERNAL_SERVICE_AUTH_SECRET
+MCP_CREDENTIAL_ENCRYPTION_KEY
+API_KEY_HASH_SECRET
+PROVIDER_KEYS_SECRET
+HOOKS_TOKEN_SALT
+BETTER_AUTH_SECRET
+BETTER_AUTH_OIDC_CLIENT_SECRET
+BETTER_AUTH_DATABASE_URL
+OVERLAY_REDIS_URL
+AI_GATEWAY_API_KEY
+```
+
+Plus the Convex backend's own `INSTANCE_SECRET`, `POSTGRES_URL` and storage
+keys. `INSTANCE_SECRET` is the backend's root secret: rotating it invalidates
+admin keys and sessions.
+
+**Saved provider keys (BYOK).** Overlay can keep each user's API key in AWS
+Secrets Manager or WorkOS Vault. There is no Key Vault adapter, so on Azure
+choose one:
+
+```text
+# Users can save their own provider keys (stored in WorkOS Vault)
+OVERLAY_PROVIDER_SECRETS=workos-vault
+WORKOS_API_KEY=<WORKOS_API_KEY>            # Key Vault
+
+# Or turn saved provider keys off and use only the shared model gateway
+OVERLAY_PROVIDER_SECRETS=none
+```
+
+Never put a secret in a `NEXT_PUBLIC_*` variable, source file, plaintext app
+setting, build log, ticket or chat.
+
+## Deployment procedure
+
+<Steps>
+<Step title="Prepare the customer repository">
+Fork or mirror [LayerNorm/overlay](https://github.com/LayerNorm/overlay) into the
+customer's organization and branch from an approved release, exactly as in the
+[AWS guide](/self-hosting/install/aws#deployment-procedure). Merge only through
+reviewed pull requests with required checks.
+</Step>
+
+<Step title="Set up CI with workload identity federation">
+Create a user-assigned managed identity (or Entra app registration) with a
+federated credential for the exact repository and branch or environment. Grant
+it only `AcrPush` on the registry, Container Apps contributor on the Overlay
+apps and job, AKS deploy access on the Overlay namespace, and `Managed Identity
+Operator` on the named runtime identities.
+</Step>
+
+<Step title="Provision infrastructure as code">
+Use the customer's approved Bicep, Terraform or platform catalog. Keep
+environment values outside application source and review the `what-if` or plan
+output before applying it.
+</Step>
+
+<Step title="Build and push one immutable image">
+Build from the reviewed commit in CI:
+
+```bash
+export ACR_NAME=<REGISTRY_NAME>
+export GIT_SHA="$(git rev-parse HEAD)"
+export IMAGE="$ACR_NAME.azurecr.io/overlay-web:$GIT_SHA"
+
+az acr login --name "$ACR_NAME"
+
+docker buildx build \
+  --platform linux/amd64 \
+  --file docker/Dockerfile.enterprise-runtime \
+  --build-arg NEXT_PUBLIC_CONVEX_URL="https://<CONVEX_BACKEND_CLOUD_ORIGIN>" \
+  --build-arg NEXT_PUBLIC_APP_URL="https://<OVERLAY_HOST>" \
+  --tag "$IMAGE" \
+  --push .
+
+export IMAGE_DIGEST="$(az acr repository show \
+  --name "$ACR_NAME" --image "overlay-web:$GIT_SHA" \
+  --query digest --output tsv)"
+test -n "$IMAGE_DIGEST"
+printf 'Release %s -> %s@%s\n' "$GIT_SHA" "${IMAGE%:*}" "$IMAGE_DIGEST"
+```
+
+Deploy by digest everywhere and never rebuild between staging and production.
+`NEXT_PUBLIC_*` values are baked in at build time, so
+`NEXT_PUBLIC_CONVEX_URL` must be the backend's public HTTPS origin.
+</Step>
+
+<Step title="Deploy the Convex backend on AKS">
+Run the official `ghcr.io/get-convex/convex-backend` image with a pinned tag
+(import it into ACR if your policy requires it). Configure it as described in
+[Self-hosted Convex backend](/self-hosting/install/self-hosted-convex), with:
+
+```text
+INSTANCE_NAME=convex-self-hosted
+POSTGRES_URL=postgresql://convex:<PASSWORD>@<SERVER>.postgres.database.azure.com:5432
+CONVEX_CLOUD_ORIGIN=https://convex.<OVERLAY_HOST>
+CONVEX_SITE_ORIGIN=https://convex-site.<OVERLAY_HOST>
+OVERLAY_BFF_URL=https://<OVERLAY_HOST>
+```
+
+Both origins must be HTTPS. `OVERLAY_BFF_URL` is required: backend crons call
+back into the web app. Expose 3210 and 3211 through the edge with the websocket
+timeout described in [Network flows](#network-flows). The dashboard on 6791 is
+optional; if you run it, keep it private.
+</Step>
+
+<Step title="Snapshot and run migrations once">
+Take an on-demand PostgreSQL backup and run `npx convex export` against the
+backend. Then run the Better Auth migration as a Container Apps job using the
+same image digest, with the command:
+
+```bash
+NODE_OPTIONS=--conditions=react-server node_modules/.bin/tsx scripts/db/better-auth-migrate.ts
+```
+
+and `BETTER_AUTH_DATABASE_URL` from Key Vault. Start it with
+`az containerapp job start`, wait for the execution to finish, and do not deploy
+the web app if it failed. Then deploy Convex functions with `npx convex deploy`
+per the self-hosted runbook and watch the backend logs for
+`Executing Migration n/m`.
+</Step>
+
+<Step title="Deploy the web app">
+Deploy the same digest to Container Apps with `minReplicas` 2 or more, the
+runtime managed identity, Key Vault secret references and ingress restricted to
+the edge (Front Door private link or Application Gateway in the VNet). Use
+single revision mode, or move traffic between revisions explicitly.
+</Step>
+
+<Step title="Configure DNS, TLS and OIDC">
+Point the app host and the backend hosts at the edge. Register these values
+with the OIDC owner (for Entra ID, on the app registration):
+
+```text
+Callback: https://<OVERLAY_HOST>/api/better-auth/sso/callback/<PROVIDER_ID>
+Logout:   https://<OVERLAY_HOST>
+Origin:   https://<OVERLAY_HOST>
+```
+
+Set `BETTER_AUTH_URL`, trusted origins, JWT issuer and audience, and the JWKS
+URL to that same HTTPS origin. Keep the client secret in Key Vault.
+</Step>
+
+<Step title="Qualify staging">
+Run the same staging checks as the
+[AWS guide](/self-hosting/install/aws#deployment-procedure), plus:
+
+1. A browser on the public internet opens a realtime connection to
+   `wss://convex.<OVERLAY_HOST>` and keeps it for more than five minutes.
+2. File upload, download, signed URL expiry and deletion work against the chosen
+   object store, and `npx convex export` completes.
+3. The web app reaches Azure Cache for Redis on 6380 over TLS.
+4. A PostgreSQL HA failover recovers the backend lease and the web app without
+   manual steps.
+5. Saved provider keys work with WorkOS Vault, or are hidden when set to `none`.
+</Step>
+</Steps>
+
+## Rollback
+
+Record the previous image digest, Container Apps revision, backend image tag and
+a PostgreSQL backup before every release. If the schema is still compatible,
+move traffic back to the previous revision and redeploy the previous Convex
+functions. If it is not, restore the backup to a new flexible server and point
+the previous release at it; keep the failed server and its logs for
+investigation.
+
+## Handover gate
+
+The deployment is handed over when the customer can identify the deployed Git
+SHA, image digest and revisions; redeploy through CI; find logs for web,
+backend, migration, PostgreSQL and Redis; receive a test alert; roll back and
+forward; locate backups and secret owners; and remove any temporary Overlay
+operator access while CI keeps working.
+
+For configuration details, continue with [Self-Hosting](/self-hosting/overview)
+and [Security](/self-hosting/operate/security).

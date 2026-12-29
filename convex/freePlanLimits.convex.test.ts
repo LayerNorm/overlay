@@ -53,7 +53,7 @@ async function fillMemories(convex: Convex, count: number) {
   await convex.run(async (ctx) => {
     for (let index = 0; index < count; index += 1) {
       await ctx.db.insert('memories', {
-        userId: index % 2 ? 'agent-memory:atlas' : 'alice', workspaceId, content: `fact ${index}`, source: 'manual', createdAt: now, updatedAt: now,
+        userId: index % 2 ? 'agent-memory:atlas' : 'alice', workspaceId, content: `fact ${index}`, contentKey: `fact ${index}`, source: 'manual', createdAt: now, updatedAt: now,
       })
     }
     // Deleted and replaced memories don't count.

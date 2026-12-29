@@ -43,7 +43,7 @@ export function useStableRoomMessageContext(ctx: RoomMessageContext): RoomMessag
         retryDisabled: actions.retryDisabled,
         actionsLocked: actions.actionsLocked,
         onReply,
-        onDeleteTurn: () => current()?.onDeleteTurn(),
+        ...(actions.onDeleteTurn ? { onDeleteTurn: () => current()?.onDeleteTurn?.() } : {}),
         ...(actions.onRegenerate ? { onRegenerate: () => current()?.onRegenerate?.() } : {}),
         ...(actions.onBranch ? { onBranch: () => current()?.onBranch?.() } : {}),
       }

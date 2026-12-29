@@ -144,4 +144,7 @@ crons.daily('growth daily totals', { hourUTC: 0, minuteUTC: 20 }, internal.platf
 // Folder copy records for agent runs are kept a week (internal/develop/thread-folders.md).
 crons.daily('prune folder copies', { hourUTC: 3, minuteUTC: 40 }, internal.files.folderCopies.prune)
 
+// Goes on with memory imports that stopped partway or were waiting for room (internal/develop/memories.md).
+crons.interval('memory imports', { minutes: 5 }, internal.knowledge.memoryImports.sweep, {})
+
 export default crons

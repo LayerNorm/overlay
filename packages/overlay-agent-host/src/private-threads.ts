@@ -347,7 +347,7 @@ export class PrivateThreadService {
       const controls = privateControlTools({ plan, questions: request.questions === true })
       const ownTools = { ...computerTools, ...recallTools(store, threadId, () => this.indexText(threadId)) }
       // Controls last, so no other tool can take their names.
-      const tools = { ...withLocalMcpTools(withOverlayTools(ownTools, overlay), localMcp), ...controls }
+      const tools = { ...withLocalMcpTools(withOverlayTools(ownTools, overlay, { approvalMode: request.approvalMode, ...(localMcp ? { localMcpTools: localMcp.tools } : {}) }), localMcp), ...controls }
       const runTools = Object.keys(tools).filter(name => name in controls || name === RUN_WAIT_TOOL)
       await this.reply({
         threadId, contextWindow, signal, plan, model,

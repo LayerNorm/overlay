@@ -187,6 +187,25 @@ document files (video, audio, images, PDF, text) in their app, and only shows an
 scripts, installers, app bundles, web pages and Office files. A link the agent wrote, even one a page it read asked
 for, can then never run a program. Older desktop apps without the `localFiles` capability get a toast asking to update.
 
+## Replies and folders work as in a cloud thread
+
+Where a thread runs, and its folder, are updates to the thread. They never change what a person can do in it or how what
+was already said looks.
+
+- **One action row.** `AgentReplyActions` draws Copy, Retry, Delete, Reply and Branch for both kinds of thread, and
+  `RoomChatActions` is what each must fill in: `useAgentThreadTurnActions` in the cloud, `usePrivateTurnActions` here
+  (`localThreads.deleteTurn` and `branch`, host capability `threadTurnActions`). `thread-actions-parity.test.tsx` fails
+  when only one of them offers an action. Add new reply actions there, never to one screen.
+- **Retry** deletes the reply, keeps its request and sends that again. A message that got no reply has **Try again**.
+- **Reply** quotes the message in a hidden `<overlay-reply>` block after the person's words.
+- **The part said elsewhere looks as it did.** The cloud part of a moved thread is drawn by the cloud thread's own row
+  (`EarlierCloudMessage`). `ThreadPartActions` lets it, and a synced part in a cloud thread, quote into the open message box.
+- **Sync follows deletes and folder changes.** Deleted messages leave the copy (`localThreadCopies:removeMessages`). A new
+  folder gets its own Files folder, because the mirror deletes what is no longer there and would empty the last one's.
+- **The relay never sends what it would refuse.** A computer saves each reply and sends it back with the next call. So
+  `relayedPart` holds back parts that `relay-call-options.ts` doesn't accept from history. Claude's `anthropic.message_start`,
+  saved before that rule, is dropped. When a provider SDK adds a part type, decide both directions together.
+
 ## Not yet like a cloud thread
 
 These are parity gaps, not requirements of local storage. The full composer uses the same attachment viewer as cloud;
@@ -194,11 +213,14 @@ older hosts without both `localThreadPages` and `threadComposer` retain text-onl
 Overlay Files still uploads there; opening its preview does not turn on transcript Sync.
 
 - The sidebar doesn't show a thread waiting for an answer or send notifications.
-- Replies support Copy, but not retry, delete or branch. Opening drafts and creating automation drafts from reply blocks are not wired up.
+- Opening drafts and creating automation drafts from reply blocks are not wired up.
+- Replies don't say how long they worked, because the Agent Host saves no times with messages. That needs a host release.
+- The cloud part of a moved thread can be copied, quoted and branched from, but not retried or deleted: the agent here was given those words when the thread moved.
+- A thread here can use a folder on this computer or one from Overlay Files, copied here first. GitHub repositories are cloud only.
 - Connector and remote MCP calls that their server policy says need approval are refused instead of asking.
 - No pull requests in Changes or on the sidebar row, no Files or Assignments page, and Progress shows only the newest plan.
 - No sub-agents beyond `explore`, no assignments, and no automations bound to the thread.
-- No share, mute, archive or rename in the thread menu. Sidebar Archive is available per device.
+- No share, mute or rename in the thread menu. Archive, there and in the sidebar, is per device.
 - Local threads lack per-prompt tool requests. Both the cloud agent DM and local composer hide generation modes. Questions, undo, Chrome and local MCP depend on host capabilities.
 
 ## Any length
@@ -461,7 +483,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   desktop sends it only to its own server's `/api/mcp`. Without a token (signed out, offline) the turn runs with this
   computer's tools only.
 - **Which Overlay tools.** The agent's own tool grant, minus what a thread on this computer can't show or run
-  (`PRIVATE_THREAD_WITHHELD_TOOL_IDS` in `src/shared/mcp/access.ts`: generated UI, Chrome, drafting skills and
+  (`PRIVATE_THREAD_WITHHELD_TOOL_IDS` in `src/shared/mcp/access.ts`: generated UI, drafting skills and
   automations from the chat, assignments). Posting, creating or changing agents, moving, archiving and restoring ask
   first (`PRIVATE_THREAD_ASK_FIRST_TOOL_IDS`, matched by the host's `OVERLAY_TOOLS_THAT_ASK`). Only a host that
   asks sends `x-overlay-asks-first: 1` (`ASKS_FIRST_HEADER`); without it the server withholds those tools
@@ -474,6 +496,13 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   (`FREE_PLAN_STORAGE_BYTES`, 1 GB) and memories stop at 500 (`FREE_MEMORY_LIMIT`); web searches (each query of a batch, each deep search or page fetch) count
   against 50 a month per person in `privateThreadAllowances`, counted before they run, and the tool says so plainly
   at the limit. Unpaid workspace with other people: no Overlay tools.
+- **The person's own Chrome.** The same `chrome_browser` tool and channel as a cloud thread (`src/server/mcp/private-thread-browser.ts`),
+  in a paid workspace, whatever extension version is installed. Without a connected browser its result says what to turn on, and never to use
+  the screen or `computer_browser` instead. The token names the turn (`dr`, `run`) only when a signed-in session asked for it, and only such a
+  turn gets the tool. A renewed token is a new run, so "Allow once" is asked again. The thread's id isn't sent, so tabs are kept per
+  agent. Only a host that asks before typing and confirmed clicks sends `x-overlay-asks-browser: 1` (0.16.0 and later); for
+  older hosts the server refuses those actions. When Chrome is connected directly to Desktop (extension 0.7.0), that tool is
+  used instead.
 - **Local MCP servers.** Added by hand in Settings → Desktop → MCP servers on this computer (a command line split
   without a shell, plus `NAME=value` lines) or imported from Claude Code, Codex, Claude Desktop, Cursor or Gemini CLI
   (desktop setup and Settings → Import). They belong to the computer, like model keys. A turn gets them only when the

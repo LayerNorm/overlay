@@ -115,6 +115,16 @@ describe('moving a cloud thread to a computer', () => {
     await expect(as('alice').query(forConversation, args)).resolves.toMatchObject({ movedToComputer: { localThreadId: 'private_9' } })
     const page = await as('alice').query(fn('agents/threadMoves:earlierMessages', 'query'), { ...args, paginationOpts: { numItems: 10, cursor: null } }) as { page: Array<{ text: string }> }
     expect(page.page.map(message => message.text)).toEqual(['Draft the launch plan', 'Here is a draft.'])
+    // Each comes as the cloud thread showed it, so the page draws it with the cloud thread's own row.
+    expect(page.page.map(message => (message as unknown as { message: { authorKind: string; content: string } }).message))
+      .toMatchObject([{ authorKind: 'human', content: 'Draft the launch plan' }, { authorKind: 'agent', content: 'Here is a draft.' }])
+    // Its replies can still be branched from: the new thread is an ordinary cloud one, and this one stays where it is.
+    const lastReply = (page.page as unknown as Array<{ id: string }>).at(-1)!.id
+    const branch = await as('alice').mutation(fn('agents/threads:branch', 'mutation'), { ...args, agentId: 'atlas', messageId: lastReply }) as { conversationId: string }
+    expect(await listed(convex)).toContain(String(branch.conversationId))
+    const branched = await as('alice').query(forConversation, { workspaceId, conversationId: branch.conversationId }) as { movedToComputer?: unknown }
+    expect(branched.movedToComputer ?? null).toBeNull()
+    await expect(as('alice').query(forConversation, args)).resolves.toMatchObject({ movedToComputer: { localThreadId: 'private_9' } })
   })
 
   test('Sync can link only a moved thread of the same person', async () => {

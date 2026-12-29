@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useMemo } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import { usePaginatedQuery, useQuery } from 'convex/react'
 import type { UIMessage } from 'ai'
 import { api } from '../../../../../convex/_generated/api'
@@ -16,6 +16,8 @@ import {
 import type { ReplyAgent } from './PrivateThreadRows'
 import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
 import { joinedReply, replyGroups } from './private-thread-view'
+import { EarlierCloudMessage, type EarlierCloudRow } from './EarlierCloudMessage'
+import { useThreadPartActions } from '../thread-work/ThreadPartActions'
 
 /**
  * The earlier part of a thread that moved between the cloud and the person's computer
@@ -59,44 +61,42 @@ export function continuedFromText(source: ImportedChatSource) {
   return `Continued from ${IMPORTED_CHAT_SOURCE_NAMES[source]}`
 }
 
-type PlacedChanges = ReturnType<typeof placeFolderChanges>
+const READ_ONLY = { retryDisabled: true, actionsLocked: false }
+
+/** What a message says, for quoting it. */
+export function messageWords(message: UIMessage): string {
+  return message.parts.flatMap((part) => part.type === 'text' ? [part.text] : []).join('\n\n')
+}
 
 /** A thread's messages to read only, with the line for each folder change: a thread on a computer keeps it on the message before. */
-export function ReadOnlyMessages({ messages, agent, cloudChanges }: {
+export function ReadOnlyMessages({ messages, agent }: {
   messages: UIMessage[]
   agent: ReplyAgent
-  cloudChanges?: PlacedChanges
 }) {
+  const { onQuote } = useThreadPartActions()
   return (
     <>
       {replyGroups(messages).map((group, index) => {
         const message = joinedReply(group)
         return (
           <Fragment key={`${message.id}:${index}`}>
-            <FolderChangeLine change={cloudChanges?.before.get(message.id)} />
             {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
               <PrivateAgentMessage message={message} agent={agent}
+                actions={{ ...READ_ONLY, ...(onQuote ? { onReply: () => onQuote(messageWords(message)) } : {}) }}
                 streaming={false} latest={false} onApprove={NOOP} onAnswer={NOOP} />
             )}
             <FolderChangeLine change={savedFolderChange(group.at(-1)!, localPathName)} />
           </Fragment>
         )
       })}
-      <FolderChangeLine change={cloudChanges?.end} />
     </>
   )
 }
 
-function EarlierRows({ messages, agent, status, onLoad, cloudChanges }: {
-  messages: UIMessage[]
-  agent: ReplyAgent
-  status: string
-  onLoad(): void
-  cloudChanges?: PlacedChanges
-}) {
+function EarlierRows({ status, onLoad, children }: { status: string; onLoad(): void; children: ReactNode }) {
   return (
     <div data-earlier-thread="" className="flex flex-col gap-4">
-      <ReadOnlyMessages messages={messages} agent={agent} cloudChanges={cloudChanges} />
+      {children}
       {status === 'CanLoadMore' || status === 'LoadingMore'
         ? <LoadMessages label="newer" loading={status === 'LoadingMore'} onLoad={onLoad} />
         : null}
@@ -118,15 +118,22 @@ export function EarlierCloudMessages({ workspaceId, conversationId, agent, folde
     { workspaceId, conversationId: conversationId as Id<'conversations'> },
     { initialNumItems: PAGE },
   )
-  const messages = useMemo(() => results.map((row) => ({
-    id: row.id, role: row.role, parts: [{ type: 'text' as const, text: row.text }],
-  })) as UIMessage[], [results])
   const cloudChanges = useMemo(() => {
     const placed = placeFolderChanges(results, folderChanges, false)
     // What follows the last loaded message isn't known until all of them are.
     return status === 'Exhausted' ? placed : { ...placed, end: null }
   }, [folderChanges, results, status])
-  return <EarlierRows messages={messages} agent={agent} status={status} cloudChanges={cloudChanges} onLoad={() => loadMore(PAGE)} />
+  return (
+    <EarlierRows status={status} onLoad={() => loadMore(PAGE)}>
+      {results.map((row) => (
+        <Fragment key={row.id}>
+          <FolderChangeLine change={cloudChanges.before.get(row.id)} />
+          <EarlierCloudMessage workspaceId={workspaceId} conversationId={conversationId} row={row as EarlierCloudRow} agent={agent} />
+        </Fragment>
+      ))}
+      <FolderChangeLine change={cloudChanges.end} />
+    </EarlierRows>
+  )
 }
 
 /** The part of a thread said on the person's computer, before it moved to the cloud. */
@@ -144,7 +151,11 @@ export function EarlierComputerMessages({ workspaceId, copyId, agent }: {
     () => results.map((row) => parseLocalThreadCopyBody(row.body)).filter((message): message is NonNullable<typeof message> => Boolean(message)) as unknown as UIMessage[],
     [results],
   )
-  return <EarlierRows messages={messages} agent={agent} status={status} onLoad={() => loadMore(PAGE)} />
+  return (
+    <EarlierRows status={status} onLoad={() => loadMore(PAGE)}>
+      <ReadOnlyMessages messages={messages} agent={agent} />
+    </EarlierRows>
+  )
 }
 
 /**

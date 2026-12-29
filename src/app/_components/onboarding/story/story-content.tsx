@@ -12,7 +12,7 @@ export const RAIL = [
   { key: 'agents', label: 'Agents', Icon: Bot }, { key: 'chats', label: 'Chats', Icon: MessageSquare }, { key: 'work', label: 'Work', Icon: ListChecks }, { key: 'more', label: 'More', Icon: Ellipsis },
 ] as const
 export type RailKey = typeof RAIL[number]['key']
-/** What the tour shows (each keeps its name beside it in the sidebar), what Overlay says about it, and where it lands in the sidebar. */
+/** What the tour shows (each is named beside its icon), what Overlay says about it, and where it lands in the sidebar. */
 export const TOUR: ReadonlyArray<{ key: string; label: string; Icon: LucideIcon; line: ReactNode; to: RailKey }> = [
   { key: 'agents', label: 'Agents', Icon: Bot, to: 'agents', line: <>You can talk to me and the other employees in <b>Agents</b>.</> },
   { key: 'chats', label: 'Chats', Icon: MessageSquare, to: 'chats', line: <>Quick questions go in <b>Chats</b>, and so do the old chats you bring over.</> },
@@ -21,7 +21,7 @@ export const TOUR: ReadonlyArray<{ key: string; label: string; Icon: LucideIcon;
   { key: 'extensions', label: 'Extensions', Icon: Puzzle, to: 'more', line: <>You can connect any of your apps to me in <b>Extensions</b>.</> },
   { key: 'automations', label: 'Automations', Icon: Workflow, to: 'more', line: <>Any automations we set up will be in <b>Automations</b>.</> },
 ]
-/** The places inside More, listed under it. */
+/** The places inside More, listed in its menu. */
 export const IN_MORE = TOUR.filter((place) => place.to === 'more')
 export const CREW = [['cloud', '#7c3aed'], ['hexagon', '#16a34a'], ['blob', '#db2777'], ['squircle', '#ea580c'], ['triangle', '#0d9488'], ['droplet', '#2563eb']] as const
 export type Plan = 'free' | PaidPlanTier

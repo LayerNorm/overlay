@@ -11,7 +11,7 @@ import {
 import { hasSelection, moveFocusToList } from '../timeline/NearbyRow'
 import { LOAD_PAGE_WITHIN_SCREENS, UNLOAD_PAGE_BEYOND_SCREENS } from '@/shared/chat/transcript-limits'
 import {
-  addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, type ThreadWindow,
+  addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, withoutMessages, type ThreadWindow,
 } from './private-thread-window'
 
 export type LoadedThread = Omit<Results['localThreads.get'], 'messages'> & { messages: UIMessage[] }
@@ -171,6 +171,14 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
     return latest
   }, [bridge, change, onRead, owner, paged, setTail, threadId])
 
+  /** Takes messages deleted on the computer off the page. */
+  const remove = useCallback((messageIds: readonly string[]) => {
+    const next = withoutMessages(current.current.view, current.current.tail, new Set(messageIds))
+    change(next.view)
+    current.current = next
+    setTail(next.tail)
+  }, [change, setTail])
+
   /** Reads one message's page again and uses it wherever its messages are loaded, because one of them changed. */
   const reread = useCallback(async (messageId: string): Promise<void> => {
     const page = await readPrivateThread(bridge, { owner, threadId }, paged, { around: messageId })
@@ -258,6 +266,7 @@ export function usePrivateThreadWindow({ bridge, owner, threadId, paged, initial
     load,
     check,
     refresh,
+    remove,
     reread,
     openMessage,
     /** The message `openMessage` just went to. */

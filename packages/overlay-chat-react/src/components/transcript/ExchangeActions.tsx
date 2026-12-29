@@ -11,8 +11,8 @@ export interface ExchangeActionsProps {
   isExiting: boolean
   onRetry?: () => void
   retryDisabled: boolean
-  onDeleteTurn: () => void
-  onReply: () => void
+  onDeleteTurn?: () => void
+  onReply?: () => void
   onBranch?: () => void
   turnIdForActions: string | null
   actionsLocked: boolean
@@ -70,6 +70,7 @@ export function ExchangeActions({
         </Button>
         </DelayedTooltip>
       )}
+      {onDeleteTurn ? (
       <DelayedTooltip label="Delete this turn from history">
         <Button variant="ghost"
         type="button"
@@ -82,6 +83,8 @@ export function ExchangeActions({
         <Trash2 strokeWidth={1.75} />
       </Button>
         </DelayedTooltip>
+      ) : null}
+      {onReply ? (
       <DelayedTooltip label="Reply">
         <Button variant="ghost"
         type="button"
@@ -94,6 +97,7 @@ export function ExchangeActions({
         <Reply strokeWidth={1.75} />
       </Button>
         </DelayedTooltip>
+      ) : null}
       {onBranch ? (
         <DelayedTooltip label="Branch chat from here">
         <Button variant="ghost"

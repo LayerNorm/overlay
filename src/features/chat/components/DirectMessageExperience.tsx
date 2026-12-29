@@ -49,6 +49,7 @@ import { useThreadWork } from './thread-work/useThreadWork'
 import { useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
 import { MovedAwayOr, useMoveToComputer, useThreadMoves } from './thread-work/useThreadMoves'
+import { ThreadPartActionsProvider } from './thread-work/ThreadPartActions'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { useForwardedHandlers } from './chat-composer-memo'
@@ -298,6 +299,10 @@ export function DirectMessageExperience({
   // Stable while the thread's work settings are unchanged, so a streamed reply does not re-render the composer.
   const threadWorkControls = useForwardedHandlers(threadWork, NO_RENDER_FUNCTIONS)
   useThreadSwitchReady(!transcript.loading && threadWork.ready)
+  // Quoting and opening files from the part of the thread said on a computer.
+  const partHandlers = useForwardedHandlers({
+    onQuote: (text: string) => composer.beginQuoteReply({ content: text, turnId: '' }), onOpenAttachmentPreview: panels.openAttachmentPreview,
+  }, NO_RENDER_FUNCTIONS)
   const privateSwitch = usePrivateThreadSwitch(activeWorkspaceId, composer.inputRef)
   const { available: privateAvailable, makePrivate: switchToPrivate } = privateSwitch
   const makePrivate = useMemo(
@@ -367,6 +372,7 @@ export function DirectMessageExperience({
         onOpenInOverlay={onOpenLink ?? panels.openLinkPreview}
         onOpenFile={onOpenFile ?? ((fileId, name) => { void panels.openFilePreview(name, [fileId], { mode: 'panel' }) })}
       />
+      <ThreadPartActionsProvider value={partHandlers}>
       <RoomRealtimeSubscriptions
         conversationId={conversationId}
         threadRootId={thread.threadRootId}
@@ -493,6 +499,7 @@ export function DirectMessageExperience({
         router={router}
         onParticipantsAdded={() => room.setAddPeopleOpen(false)}
       />
+    </ThreadPartActionsProvider>
     </QuestionnaireComposerProvider>
   );
 }

@@ -4,6 +4,8 @@ import { mutation, query, type MutationCtx } from '../_generated/server'
 import { requireAccessToken, validateServerSecret } from '../lib/auth'
 import { defaultMemoryVisibility } from '../../src/shared/knowledge/memory-visibility'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
+import { findSameMemory } from '../lib/sameMemory'
+import { memoryContentKey } from '../../src/shared/knowledge/memory-import'
 import { retargetMemoryIndex } from '../lib/memoryChunks'
 import { workspacePlanTierFor } from '../billing/planTier'
 import { FREE_PLAN_MEMORY_LIMIT } from '../../src/shared/billing/billing-pricing'
@@ -54,6 +56,9 @@ const memoryDocValidator = v.object({
   createdAt: v.number(),
   deletedAt: v.optional(v.number()),
   derivedFrom: v.optional(v.array(v.id('memories'))),
+  importId: v.optional(v.id('memoryImports')),
+  importedFrom: v.optional(v.string()),
+  contentKey: v.optional(v.string()),
   inferred: v.optional(v.boolean()),
   eventAt: v.optional(v.number()),
   expiresAt: v.optional(v.number()),
@@ -216,36 +221,19 @@ export const add = mutation({
       }
     }
 
-    // Deduplication: exact / near-exact content match for non-clientId inserts
+    // The same words again, whatever the capitals and punctuation, are the same memory.
     if (!args.clientId?.trim()) {
-      const normalized = args.content.toLowerCase().replace(/\s+/g, ' ').trim()
-      const candidates = args.workspaceId
-        ? await ctx.db
-            .query('memories')
-            .withIndex('by_workspaceId_userId', (q) => q.eq('workspaceId', args.workspaceId).eq('userId', args.userId))
-            .take(100)
-        : await ctx.db
-            .query('memories')
-            .withIndex('by_userId', (q) => q.eq('userId', args.userId))
-            .filter((q) => q.eq(q.field('workspaceId'), undefined))
-            .take(100)
-      for (const candidate of candidates) {
-        if (candidate.deletedAt) continue
-        const candNorm = candidate.content.toLowerCase().replace(/\s+/g, ' ').trim()
-        if (candNorm === normalized) {
-          // Exact duplicate = another corroborating source: bump freshness
-          // and sourceCount on the row and its chunks. Sequential: returns on
-          // the first match, so later candidates are never touched.
-          // react-doctor-disable-next-line react-doctor/async-await-in-loop
-          const sourceCount = (candidate.sourceCount ?? 1) + 1
-          await ctx.db.patch(candidate._id, { updatedAt: Date.now(), sourceCount })
-          const chunks = await ctx.db
-            .query('knowledgeChunks')
-            .withIndex('by_source', (q) => q.eq('sourceKind', 'memory').eq('sourceId', candidate._id))
-            .collect()
-          await Promise.all(chunks.map((chunk) => ctx.db.patch(chunk._id, { updatedAt: Date.now(), sourceCount })))
-          return candidate._id
-        }
+      const same = await findSameMemory(ctx, { workspaceId: args.workspaceId, userId: args.userId }, args.content)
+      if (same) {
+        // Another source says the same: bump freshness and sourceCount on the row and its chunks.
+        const sourceCount = (same.sourceCount ?? 1) + 1
+        await ctx.db.patch(same._id, { updatedAt: Date.now(), sourceCount })
+        const chunks = await ctx.db
+          .query('knowledgeChunks')
+          .withIndex('by_source', (q) => q.eq('sourceKind', 'memory').eq('sourceId', same._id))
+          .collect()
+        await Promise.all(chunks.map((chunk) => ctx.db.patch(chunk._id, { updatedAt: Date.now(), sourceCount })))
+        return same._id
       }
     }
 
@@ -256,6 +244,7 @@ export const add = mutation({
       workspaceId: args.workspaceId,
       clientId: args.clientId?.trim() || undefined,
       content: args.content,
+      contentKey: memoryContentKey(args.content),
       source: args.source,
       type: args.type,
       importance: args.importance,
@@ -321,7 +310,7 @@ export const update = mutation({
       throw new Error(`Memory content exceeds size limit (max ${MAX_MEMORY_BYTES / 1024} KB)`)
     }
     const patch: Record<string, unknown> = { updatedAt: Date.now() }
-    if (updates.content !== undefined) patch.content = updates.content
+    if (updates.content !== undefined) Object.assign(patch, { content: updates.content, contentKey: memoryContentKey(updates.content) })
     if (updates.source !== undefined) patch.source = updates.source
     if (updates.type !== undefined) patch.type = updates.type
     if (updates.importance !== undefined) patch.importance = updates.importance
@@ -336,6 +325,8 @@ export const update = mutation({
     await ctx.db.patch(memoryId, patch)
     await ctx.scheduler.runAfter(0, internal.knowledge.knowledge.reindexMemoryInternal, {
       memoryId,
+      // Changing a memory back to earlier words must index them again.
+      again: String(patch.updatedAt),
     })
   },
 })
@@ -465,6 +456,7 @@ export const supersede = mutation({
       userId: args.userId,
       workspaceId: old.workspaceId,
       content: args.content,
+      contentKey: memoryContentKey(args.content),
       source: args.source,
       type: args.type ?? old.type,
       importance: args.importance ?? old.importance,

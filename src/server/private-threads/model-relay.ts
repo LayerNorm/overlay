@@ -16,7 +16,7 @@ import {
   type PrivateModelRelayRequest,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
-import { RelayCallError, relayCallOptions, type RelayModelLimits } from './relay-call-options'
+import { RelayCallError, relayCallOptions, relayedPart, type RelayModelLimits } from './relay-call-options'
 import { openMcpValue, PRIVATE_MODEL_TOKEN_TTL_MS, sealMcpValue } from '@/server/mcp/mcp-tokens'
 
 /**
@@ -259,7 +259,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
         // The provider's raw request and response bodies are not sent back: the computer already has the conversation.
         const { request: _request, response, ...rest } = result
         void _request
-        const generated = { ...rest, content: rest.content.map(resolveTool), ...(response ? { response: { id: response.id, modelId: response.modelId, timestamp: response.timestamp } } : {}) }
+        const generated = { ...rest, content: rest.content.filter(relayedPart).map(resolveTool), ...(response ? { response: { id: response.id, modelId: response.modelId, timestamp: response.timestamp } } : {}) }
         return new Response(encodeRelayJson(generated), { headers: { ...NO_STORE, 'Content-Type': 'application/json' } })
       } finally {
         release()
@@ -273,7 +273,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
   const client: { stream: ReadableStreamDefaultController<Uint8Array> | null } = { stream: null }
   const encoder = new TextEncoder()
   const send = (part: LanguageModelV4StreamPart) => {
-    if (!client.stream || part.type === 'raw') return
+    if (!client.stream || part.type === 'raw' || !relayedPart(part)) return
     const wire = part.type === 'error' ? { type: 'error', error: { message: publicMessage(part.error) } } : part
     client.stream.enqueue(encoder.encode(`${encodeRelayJson(wire)}\n`))
   }

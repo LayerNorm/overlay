@@ -18,7 +18,7 @@ people are unchanged: they choose a workspace and the app opens.
 | Coding tools (desktop) | Claude Code and Codex chats from the last 30 days, and instructions, skills and MCP servers from the AI tools on the computer. Can be skipped. | `connections` |
 | This computer (desktop) | Says what connecting allows, with one button to connect. Folders and permissions follow once connected. Can be skipped. | `connections` |
 | Apps | Real connections, as in Extensions. Can be skipped. | `connections` |
-| Tour | The sidebar appears. Agents, Chats, Work, Files, Extensions and Automations each fly to their place; the last three land in More, where they are in the app. | `tour` |
+| Tour | The sidebar appears. Agents, Chats, Work, Files, Extensions and Automations each fly to their place; the last three land in More's open menu, where they are in the app. The sidebar is the app's narrow strip, and each place is named in a tooltip. | `tour` |
 | First task | A task assigned to Overlay is created. | `task` (draft, save) |
 | Plan | Free, Personal or Teams. Paid plans go through Stripe Checkout and come back. Shown only when the workspace can't run tasks yet. Teams invites are sent once the plan is active. | `task` |
 | End | Work opens with the task running (or saved, on Free). | `finish` |

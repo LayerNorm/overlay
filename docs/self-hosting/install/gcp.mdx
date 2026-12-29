@@ -1,0 +1,392 @@
+---
+title: "Google Cloud reference architecture"
+description: "Run Overlay on Google Cloud with Cloud Run, a self-hosted Convex backend on GKE, Cloud SQL for PostgreSQL, Memorystore, and customer-controlled CI/CD."
+---
+
+This guide describes a customer-controlled Google Cloud deployment. It follows
+the same shape as the [AWS reference architecture](/self-hosting/install/aws):
+one web image, one self-hosted Convex backend, PostgreSQL, Redis and object
+storage. Run [Docker on one host](/self-hosting/install/docker) on a Compute
+Engine VM first when you only need a quick connectivity and product check.
+
+<Warning>
+  Overlay has no native Google Cloud Storage or Secret Manager adapter. Files use
+  Cloud Storage through its S3-compatible XML API, and saved provider keys
+  (BYOK) use WorkOS Vault. Read [Storage](#storage) and [Secrets](#secrets)
+  before you plan the project.
+</Warning>
+
+## Reference architecture
+
+```text
+Users
+  -> customer DNS and HTTPS
+  -> Cloud Armor or approved edge
+  -> external Application Load Balancer
+       -> Cloud Run web service (2+ instances)
+       -> GKE convex-backend: 3210 (client + realtime) and 3211 (HTTP actions)
+
+Cloud Run web service
+  -> convex-backend over HTTPS
+  -> Cloud SQL for PostgreSQL: Better Auth database
+  -> Memorystore for Redis over TLS
+  -> Cloud Storage bucket (S3-compatible API)
+  -> approved OIDC provider and model gateway
+
+GKE convex-backend (1 active pod + standby)
+  -> Cloud SQL for PostgreSQL in the same region (Convex persistence)
+  -> Cloud Storage buckets for modules, files, search, exports, snapshot imports
+
+Customer CI -> Artifact Registry immutable digest -> Cloud Run job (migration) -> services
+Secret Manager -> environment variables on Cloud Run and GKE
+Cloud Logging, Cloud Monitoring and alerting policies -> operators
+```
+
+Convex is the application backend. The `convex-backend` container runs
+functions, realtime sync, scheduled jobs and durable work; there are no separate
+worker or scheduler services. PostgreSQL is only the backend's persistence
+engine and Better Auth's separate database. Deploy and operate the backend per
+[Self-hosted Convex backend](/self-hosting/install/self-hosted-convex).
+
+### Why the backend runs on GKE
+
+Cloud Run scales to zero, throttles CPU between requests by default, and caps
+request length. The Convex backend runs crons and durable work in the
+background and holds long-lived websockets, so it needs an always-on process.
+Run it on GKE (Autopilot is fine) or on a Compute Engine managed instance
+group. The stateless web app runs well on Cloud Run.
+
+## Required ownership
+
+Before provisioning, name the owners for:
+
+- Google Cloud organization, project, region, quotas, labels and budget.
+- Source repository, protected branches, CI/CD and release approval.
+- DNS, certificates, load balancer, Cloud Armor and outbound egress.
+- Cloud SQL, Memorystore, Cloud Storage, backups, restore tests and retention.
+- The OIDC application (Google Workspace or another provider) and pilot users.
+- Secret Manager values and rotation.
+- Alerting policies and the incident notification channel.
+- Model gateway and every optional external processor.
+- Pilot acceptance, rollback and go-live.
+
+Use a dedicated nonproduction project. Human access should go through Google
+groups with time-limited IAM grants and Cloud Audit Logs. CI should use
+Workload Identity Federation, not downloaded service account keys.
+
+## Google Cloud resources
+
+| Layer | Minimum pilot requirement |
+| --- | --- |
+| Network | One VPC in one region; private Google access; Serverless VPC Access connector or Direct VPC egress for Cloud Run; Cloud NAT or approved egress. |
+| Compute | Cloud Run web service with `min-instances` of 2 or more; GKE cluster for the convex-backend (one active pod plus standby); Cloud Run job for migrations. |
+| Database | Cloud SQL for PostgreSQL with high availability, private IP, SSL required, automated backups and point-in-time recovery. One database and role for Convex, a separate database and role for Better Auth. Same region as the backend. |
+| Redis | Memorystore for Redis (Standard tier) with in-transit encryption. |
+| Objects | Private Cloud Storage buckets with uniform bucket-level access, versioning, public access prevention and lifecycle rules. |
+| Ingress | External Application Load Balancer with Google-managed certificates for the app host and the backend host; Cloud Armor if policy requires it. |
+| Delivery | Customer repository; Workload Identity Federation for CI; Artifact Registry with immutable tags and vulnerability scanning. |
+| Operations | Cloud Logging retention, Cloud Monitoring dashboards, uptime checks, alerting policies and Cloud SQL metrics. |
+
+## Network flows
+
+```text
+Internet/edge -> load balancer: HTTPS only
+load balancer -> Cloud Run web: serverless NEG
+load balancer -> convex-backend: 3210 and 3211 (browsers and webhooks reach these)
+web -> convex-backend: HTTPS, the same origins browsers use
+convex-backend -> Cloud SQL: 5432 over private IP, SSL required
+migration job -> Cloud SQL: 5432 over private IP (Better Auth database)
+web -> Memorystore: TLS port over private IP
+convex-backend and web -> Cloud Storage: private Google access
+runtime -> OIDC, model gateway, WorkOS: explicit approved HTTPS destinations
+```
+
+Browsers talk to the Convex backend directly: the web app connects to
+`NEXT_PUBLIC_CONVEX_URL` from the user's browser. Port 3210 therefore needs a
+public HTTPS hostname, for example `convex.<OVERLAY_HOST>`. Port 3211 needs one
+too when you use Composio, because its webhooks arrive at `POST /events/composio`.
+Keep Cloud SQL, Memorystore and the GKE nodes private.
+
+The load balancer's backend service timeout also limits websocket lifetime.
+Set the timeout for the 3210 backend to at least 3600 seconds (on GKE, with a
+`BackendConfig` `timeoutSec`) so realtime connections are not cut every 30
+seconds.
+
+## Database
+
+Create a Cloud SQL for PostgreSQL instance with private IP and
+`ssl_mode=ENCRYPTED_ONLY` or stricter. Then:
+
+- **Convex persistence.** The backend names its database after `INSTANCE_NAME`
+  (`convex-self-hosted` becomes `convex_self_hosted`). Create that database and
+  a role that owns it, and set `POSTGRES_URL` to the server address *without* a
+  database name, for example
+  `postgresql://convex:<PASSWORD>@<CLOUD_SQL_PRIVATE_IP>:5432`.
+- **Better Auth.** Create a separate `overlay_auth` database and role, and set
+  `BETTER_AUTH_DATABASE_URL` to it with `sslmode=require`.
+
+Keep `DO_NOT_REQUIRE_SSL` unset (it defaults to false). Do not route the backend
+through the Cloud SQL Auth Proxy unless your team has tested it; connect over
+private IP with SSL.
+
+## Redis
+
+Memorystore for Redis with in-transit encryption uses a certificate authority
+that Node.js does not trust by default. Download the instance's server CA,
+mount it into the web container, and point Node at it:
+
+```text
+OVERLAY_REDIS_URL=rediss://:<AUTH_STRING>@<MEMORYSTORE_PRIVATE_IP>:6378
+NODE_EXTRA_CA_CERTS=/etc/overlay/memorystore-ca.pem
+```
+
+Use `rediss://` so the connection is encrypted. Enable AUTH on the instance and
+keep the AUTH string in Secret Manager.
+
+## Storage
+
+Overlay talks to object storage through the S3 API. Cloud Storage offers an
+S3-compatible XML API at `https://storage.googleapis.com` that accepts HMAC
+keys. Create an HMAC key for a dedicated service account that can only use the
+Overlay buckets.
+
+<Note>
+  This path is not covered by Overlay's automated tests. Verify uploads,
+  downloads, signed URL expiry, deletion and Convex exports in staging before
+  you rely on it. If it fails, point both settings blocks below at an S3 or
+  Cloudflare R2 bucket instead.
+</Note>
+
+App settings (web service):
+
+```text
+STORAGE_PROVIDER=s3
+S3_BUCKET_NAME=<customer>-overlay-files
+S3_REGION=auto
+S3_ENDPOINT_URL=https://storage.googleapis.com
+S3_FORCE_PATH_STYLE=true
+S3_ACCESS_KEY_ID=<HMAC_ACCESS_ID>          # Secret Manager
+S3_SECRET_ACCESS_KEY=<HMAC_SECRET>         # Secret Manager
+```
+
+Convex backend settings:
+
+```text
+S3_ENDPOINT_URL=https://storage.googleapis.com
+S3_STORAGE_MODULES_BUCKET=<customer>-convex-modules
+S3_STORAGE_FILES_BUCKET=<customer>-convex-files
+S3_STORAGE_SEARCH_BUCKET=<customer>-convex-search
+S3_STORAGE_EXPORTS_BUCKET=<customer>-convex-exports
+S3_STORAGE_SNAPSHOT_IMPORTS_BUCKET=<customer>-convex-snapshot-imports
+AWS_REGION=auto
+AWS_ACCESS_KEY_ID=<HMAC_ACCESS_ID>         # Secret Manager
+AWS_SECRET_ACCESS_KEY=<HMAC_SECRET>        # Secret Manager
+AWS_S3_FORCE_PATH_STYLE=true
+AWS_S3_DISABLE_SSE=true
+AWS_S3_DISABLE_CHECKSUMS=true
+```
+
+`AWS_S3_DISABLE_SSE=true` is required because Cloud Storage does not accept the
+AWS KMS headers; Cloud Storage still encrypts every object at rest.
+
+## Secrets
+
+Secret Manager stores the values; Cloud Run and GKE inject them as environment
+variables. Grant each runtime service account `roles/secretmanager.secretAccessor`
+on only the secrets it needs. On GKE, use Workload Identity and the Secret
+Manager CSI driver or your existing secrets operator.
+
+At minimum, create:
+
+```text
+SESSION_SECRET
+SESSION_TRANSFER_KEY
+SESSION_COOKIE_ENCRYPTION_KEY
+INTERNAL_API_SECRET
+INTERNAL_SERVICE_AUTH_SECRET
+MCP_CREDENTIAL_ENCRYPTION_KEY
+API_KEY_HASH_SECRET
+PROVIDER_KEYS_SECRET
+HOOKS_TOKEN_SALT
+BETTER_AUTH_SECRET
+BETTER_AUTH_OIDC_CLIENT_SECRET
+BETTER_AUTH_DATABASE_URL
+OVERLAY_REDIS_URL
+AI_GATEWAY_API_KEY
+```
+
+Plus the Convex backend's own `INSTANCE_SECRET`, `POSTGRES_URL` and storage
+keys. `INSTANCE_SECRET` is the backend's root secret: rotating it invalidates
+admin keys and sessions.
+
+**Saved provider keys (BYOK).** Overlay can keep each user's API key in AWS
+Secrets Manager or WorkOS Vault. There is no Secret Manager adapter, so on
+Google Cloud choose one:
+
+```text
+# Users can save their own provider keys (stored in WorkOS Vault)
+OVERLAY_PROVIDER_SECRETS=workos-vault
+WORKOS_API_KEY=<WORKOS_API_KEY>            # Secret Manager
+
+# Or turn saved provider keys off and use only the shared model gateway
+OVERLAY_PROVIDER_SECRETS=none
+```
+
+Never put a secret in a `NEXT_PUBLIC_*` variable, source file, plaintext
+service environment value, build log, ticket or chat.
+
+## Deployment procedure
+
+<Steps>
+<Step title="Prepare the customer repository">
+Fork or mirror [LayerNorm/overlay](https://github.com/LayerNorm/overlay) into the
+customer's organization and branch from an approved release, exactly as in the
+[AWS guide](/self-hosting/install/aws#deployment-procedure). Merge only through
+reviewed pull requests with required checks.
+</Step>
+
+<Step title="Set up CI with Workload Identity Federation">
+Create a workload identity pool and provider for the customer's CI (GitHub
+Actions or Cloud Build). Bind it to a deploy service account restricted to the
+exact repository and branch, with only: Artifact Registry writer on one
+repository, Cloud Run developer on the Overlay services and job, GKE deploy
+access on the Overlay namespace, and `iam.serviceAccountUser` on the named
+runtime service accounts.
+</Step>
+
+<Step title="Provision infrastructure as code">
+Use the customer's approved Terraform, Config Connector or platform catalog.
+Keep environment values outside application source and review the plan before
+applying it.
+</Step>
+
+<Step title="Build and push one immutable image">
+Build from the reviewed commit in CI:
+
+```bash
+export REGION=<REGION>
+export PROJECT_ID=<PROJECT_ID>
+export REPO=overlay
+export GIT_SHA="$(git rev-parse HEAD)"
+export IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPO/overlay-web:$GIT_SHA"
+
+gcloud auth configure-docker "$REGION-docker.pkg.dev"
+
+docker buildx build \
+  --platform linux/amd64 \
+  --file docker/Dockerfile.enterprise-runtime \
+  --build-arg NEXT_PUBLIC_CONVEX_URL="https://<CONVEX_BACKEND_CLOUD_ORIGIN>" \
+  --build-arg NEXT_PUBLIC_APP_URL="https://<OVERLAY_HOST>" \
+  --tag "$IMAGE" \
+  --push .
+
+export IMAGE_DIGEST="$(gcloud artifacts docker images describe "$IMAGE" \
+  --format='value(image_summary.digest)')"
+test -n "$IMAGE_DIGEST"
+printf 'Release %s -> %s@%s\n' "$GIT_SHA" "${IMAGE%:*}" "$IMAGE_DIGEST"
+```
+
+Deploy by digest everywhere and never rebuild between staging and production.
+`NEXT_PUBLIC_*` values are baked in at build time, so
+`NEXT_PUBLIC_CONVEX_URL` must be the backend's public HTTPS origin.
+</Step>
+
+<Step title="Deploy the Convex backend on GKE">
+Run the official `ghcr.io/get-convex/convex-backend` image with a pinned tag
+(mirror it into Artifact Registry if your policy requires it). Configure it as
+described in [Self-hosted Convex backend](/self-hosting/install/self-hosted-convex),
+with:
+
+```text
+INSTANCE_NAME=convex-self-hosted
+POSTGRES_URL=postgresql://convex:<PASSWORD>@<CLOUD_SQL_PRIVATE_IP>:5432
+CONVEX_CLOUD_ORIGIN=https://convex.<OVERLAY_HOST>
+CONVEX_SITE_ORIGIN=https://convex-site.<OVERLAY_HOST>
+OVERLAY_BFF_URL=https://<OVERLAY_HOST>
+```
+
+Both origins must be HTTPS. `OVERLAY_BFF_URL` is required: backend crons call
+back into the web app. Expose 3210 and 3211 through the load balancer and set
+the websocket timeout described in [Network flows](#network-flows). The
+dashboard on 6791 is optional; if you run it, keep it private.
+</Step>
+
+<Step title="Snapshot and run migrations once">
+Take a Cloud SQL on-demand backup and run `npx convex export` against the
+backend. Then run the Better Auth migration as a Cloud Run job using the same
+image digest:
+
+```bash
+gcloud run jobs deploy overlay-migrate \
+  --image "${IMAGE%:*}@$IMAGE_DIGEST" \
+  --region "$REGION" \
+  --command node_modules/.bin/tsx \
+  --args scripts/db/better-auth-migrate.ts \
+  --set-env-vars NODE_OPTIONS=--conditions=react-server \
+  --set-secrets BETTER_AUTH_DATABASE_URL=BETTER_AUTH_DATABASE_URL:latest \
+  --vpc-connector <CONNECTOR> \
+  --service-account <MIGRATION_SERVICE_ACCOUNT>
+gcloud run jobs execute overlay-migrate --region "$REGION" --wait
+```
+
+Do not deploy the web service if the job fails. Then deploy Convex functions
+with `npx convex deploy` per the self-hosted runbook and watch the backend logs
+for `Executing Migration n/m`.
+</Step>
+
+<Step title="Deploy the web service">
+Deploy the same digest to Cloud Run with `--min-instances 2`, the Serverless
+VPC connector (or Direct VPC egress) for Redis and Cloud SQL, secrets from
+Secret Manager and a dedicated runtime service account. Route it through the
+load balancer with a serverless NEG and set Cloud Run ingress to
+`internal-and-cloud-load-balancing`.
+</Step>
+
+<Step title="Configure DNS, TLS and OIDC">
+Point the app host and the backend hosts at the load balancer. Register these
+values with the OIDC owner:
+
+```text
+Callback: https://<OVERLAY_HOST>/api/better-auth/sso/callback/<PROVIDER_ID>
+Logout:   https://<OVERLAY_HOST>
+Origin:   https://<OVERLAY_HOST>
+```
+
+Set `BETTER_AUTH_URL`, trusted origins, JWT issuer and audience, and the JWKS
+URL to that same HTTPS origin. Keep the client secret in Secret Manager.
+</Step>
+
+<Step title="Qualify staging">
+Run the same staging checks as the
+[AWS guide](/self-hosting/install/aws#deployment-procedure), plus:
+
+1. A browser on the public internet opens a realtime connection to
+   `wss://convex.<OVERLAY_HOST>` and keeps it for more than five minutes.
+2. File upload, download, signed URL expiry and deletion work through the Cloud
+   Storage S3 API, and `npx convex export` completes.
+3. The web app reaches Memorystore over TLS with the mounted CA.
+4. A Cloud SQL failover recovers the backend lease and the web app without
+   manual steps.
+5. Saved provider keys work with WorkOS Vault, or are hidden when set to `none`.
+</Step>
+</Steps>
+
+## Rollback
+
+Record the previous image digest, Cloud Run revision, backend image tag and a
+Cloud SQL backup before every release. If the schema is still compatible, move
+Cloud Run traffic back to the previous revision and redeploy the previous
+Convex functions. If it is not, restore the backup into a new Cloud SQL
+instance and point the previous release at it; keep the failed instance and its
+logs for investigation.
+
+## Handover gate
+
+The deployment is handed over when the customer can identify the deployed Git
+SHA, image digest and revisions; redeploy through CI; find logs for web,
+backend, migration, Cloud SQL and Memorystore; receive a test alert; roll back
+and forward; locate backups and secret owners; and remove any temporary
+Overlay operator access while CI keeps working.
+
+For configuration details, continue with [Self-Hosting](/self-hosting/overview)
+and [Security](/self-hosting/operate/security).

@@ -7,12 +7,8 @@ import { v } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { generateObject, NoObjectGeneratedError, type FlexibleSchema } from "ai";
-import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { calculateGatewayLanguageModelCostOrNull } from '../lib/gatewayCatalogPricing'
-import { applyMarkupToDollars } from '../lib/usageMarkup'
-import { chargeProviderUsageDirect, checkProviderBudget } from '../lib/providerBudgetCharge'
-import { normalizeOpenAiCompatibleBaseUrl } from "../../src/shared/ai/gateway/openai-compatible-base-url";
+import type { FlexibleSchema } from "ai";
+import { generateBilledObject, memoryModelId, type BilledGeneration } from '../lib/billedGeneration'
 import {
   AGENT_MEMORY_EXTRACTION_SYSTEM_PROMPT,
   buildMemoryDedupDecisionPrompt,
@@ -30,19 +26,6 @@ import {
   type MemoryDedupDecision,
   type MemoryExtractionResult,
 } from "../../src/shared/knowledge/memory-extraction-shared";
-
-const GATEWAY_BASE_URL = normalizeOpenAiCompatibleBaseUrl(process.env.AI_GATEWAY_URL);
-const API_KEY = process.env.AI_GATEWAY_API_KEY;
-
-function getExtractorModel(modelId: string) {
-  const openai = createOpenAICompatible({
-    name: "gateway",
-    apiKey: API_KEY || "",
-    baseURL: GATEWAY_BASE_URL,
-  });
-
-  return openai(modelId);
-}
 
 export const extractFromTurn = internalAction({
   args: {
@@ -123,7 +106,7 @@ export const extractFromTurn = internalAction({
       const prompt = buildMemoryExtractionPrompt(targetText, contextMessages, targetActor);
 
       // 3. Call AI Gateway with generateObject + Zod
-      if (!API_KEY) {
+      if (!process.env.AI_GATEWAY_API_KEY) {
         console.warn("[memoryExtractorNode] AI_GATEWAY_API_KEY not configured");
         return {
           extracted: 0,
@@ -149,9 +132,7 @@ export const extractFromTurn = internalAction({
       // Plans belong to workspaces: only a workspace on a paid plan is paid (an account is never paid). `isPaid` is
       // accepted from jobs scheduled before this change and ignored.
       void isPaid;
-      const configuredModelId = process.env.OVERLAY_MEMORY_EXTRACTION_MODEL_ID?.trim();
-      const modelId = configuredModelId || "google/gemini-2.5-flash-lite";
-      const model = getExtractorModel(modelId);
+      const modelId = memoryModelId();
       const serverSecret = process.env.INTERNAL_API_SECRET;
       const systemPrompt = targetActor === "agent" ? AGENT_MEMORY_EXTRACTION_SYSTEM_PROMPT : HUMAN_MEMORY_EXTRACTION_SYSTEM_PROMPT;
       const resolvedSpendSubjectId = billingSpendSubjectId?.trim() || billingUserId;
@@ -159,86 +140,23 @@ export const extractFromTurn = internalAction({
 
       const programmaticSubjectId = resolvedSpendSubjectKind === "programmatic" ? resolvedSpendSubjectId : undefined;
 
-      /**
-       * Budget check (under 2% refuses; nothing is held) → generateObject → direct charge of the actual cost.
-       * Used for the extraction call and each dedup-decision call; the operation id is per-operation so a retried
-       * candidate loop cannot double-charge or redo charged work.
-       */
-      const runBilledGeneration = async <T>(opts: {
+      const runBilledGeneration = async <T>({ operationId, fingerprintSeed, systemPrompt, prompt, maxOutputTokens, schema }: {
         operationId: string;
         fingerprintSeed: string;
         systemPrompt: string;
         prompt: string;
         maxOutputTokens: number;
         schema: FlexibleSchema<T>;
-      }): Promise<
-        | { status: "ok"; object: T }
-        | { status: "already_processed" }
-        | { status: "unavailable"; reason: string }
-        | { status: "error" }
-      > => {
-        if (!serverSecret) return { status: "unavailable", reason: "background_budget_exhausted" };
-        const requestFingerprint = createHash("sha256")
-          .update(`${conversationId}:${turnId}:${opts.fingerprintSeed}`)
-          .digest("hex");
-        const chargeOperationId = `memory_${createHash("sha256")
-          .update(`${billingUserId}:${resolvedBillingAccountId ?? "personal"}:${opts.operationId}:${requestFingerprint}`)
-          .digest("hex")
-          .slice(0, 40)}`;
-        const budget = await checkProviderBudget(ctx, {
-          userId: billingUserId, workspaceId, programmaticSubjectId, operationId: chargeOperationId,
+      }): Promise<BilledGeneration<T>> => {
+        const requestFingerprint = createHash("sha256").update(`${conversationId}:${turnId}:${fingerprintSeed}`).digest("hex");
+        return await generateBilledObject(ctx, {
+          payer: { userId: billingUserId, workspaceId, programmaticSubjectId },
+          chargeOperationId: `memory_${createHash("sha256")
+            .update(`${billingUserId}:${resolvedBillingAccountId ?? "personal"}:${operationId}:${requestFingerprint}`)
+            .digest("hex")
+            .slice(0, 40)}`,
+          modelId, instructions: systemPrompt, prompt, maxOutputTokens, schema,
         });
-        if (budget.alreadyCharged) return { status: "already_processed" };
-        if (!budget.allowed) return { status: "unavailable", reason: "background_budget_exhausted" };
-
-        // Charges what the provider reported; a call with no reported usage charges nothing.
-        const chargeUsage = async (usage: { inputTokens: number; outputTokens: number }) => {
-          const providerCostUsd = await calculateGatewayLanguageModelCostOrNull(ctx, modelId, usage.inputTokens, 0, usage.outputTokens);
-          if (providerCostUsd === null) {
-            console.error("[memoryExtractorNode] missing pricing; nothing was charged", modelId);
-            return;
-          }
-          await chargeProviderUsageDirect(ctx, {
-            serverSecret,
-            userId: billingUserId,
-            workspaceId,
-            programmaticSubjectId,
-            operationId: chargeOperationId,
-            costCents: applyMarkupToDollars({ providerCostUsd }),
-            event: { type: "generation", modelId, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, providerCostUsd },
-          });
-        };
-        const measuredUsage = (usage: { inputTokens?: number; outputTokens?: number } | undefined) => {
-          const inputTokens = usage?.inputTokens;
-          const outputTokens = usage?.outputTokens;
-          return typeof inputTokens === "number" && Number.isSafeInteger(inputTokens) && inputTokens >= 0
-            && typeof outputTokens === "number" && Number.isSafeInteger(outputTokens) && outputTokens >= 0
-            ? { inputTokens, outputTokens }
-            : null;
-        };
-
-        let result: { object: T; usage?: { inputTokens?: number; outputTokens?: number } };
-        try {
-          result = (await generateObject({
-            model,
-            // erased to FlexibleSchema — a generic zod param breaks InferSchema
-            schema: opts.schema as FlexibleSchema<unknown>,
-            instructions: opts.systemPrompt,
-            messages: [{ role: "user", content: opts.prompt }],
-            maxOutputTokens: opts.maxOutputTokens,
-          })) as { object: T; usage?: { inputTokens?: number; outputTokens?: number } };
-        } catch (err) {
-          // Schema rejection happens after inference. Charge observed usage exactly as
-          // a successful response; never accept the invalid object as a memory.
-          const usage = measuredUsage(NoObjectGeneratedError.isInstance(err) ? err.usage : undefined);
-          if (usage) await chargeUsage(usage).catch((chargeErr) => console.error("[memoryExtractorNode] charge failed", chargeErr));
-          console.error("[memoryExtractorNode] generation failed", opts.operationId, err);
-          return { status: "error" };
-        }
-
-        await chargeUsage(measuredUsage(result.usage) ?? { inputTokens: 0, outputTokens: 0 })
-          .catch((chargeErr) => console.error("[memoryExtractorNode] charge failed", chargeErr));
-        return { status: "ok", object: result.object };
       };
 
       const extractionCall = await runBilledGeneration<MemoryExtractionResult>({

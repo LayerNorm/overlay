@@ -33,6 +33,17 @@ export type McpPromptSource = {
   get(name: string): Promise<McpPromptContent | null>
 }
 
+export type McpContent = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
+
+/** A picture goes as MCP image content, so the model sees it instead of a list of bytes. */
+function toolOutputContent(output: unknown): McpContent[] {
+  if (output && typeof output === 'object' && 'image' in output && output.image instanceof Uint8Array) {
+    const { image, ...rest } = output as { image: Uint8Array }
+    return [{ type: 'text', text: toolOutputText(rest) }, { type: 'image', data: Buffer.from(image).toString('base64'), mimeType: 'image/jpeg' }]
+  }
+  return [{ type: 'text', text: toolOutputText(output) }]
+}
+
 function toolOutputText(output: unknown): string {
   return typeof output === 'string' ? output : JSON.stringify(output ?? null)
 }
@@ -45,7 +56,7 @@ async function listTools(tools: ToolSet) {
   })))
 }
 
-export async function executeMcpTool(tools: ToolSet, params: Record<string, unknown> | undefined, logContext: Record<string, unknown>, toolCallId = `mcp_${randomUUID()}`): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
+export async function executeMcpTool(tools: ToolSet, params: Record<string, unknown> | undefined, logContext: Record<string, unknown>, toolCallId = `mcp_${randomUUID()}`): Promise<{ content: McpContent[]; isError?: boolean }> {
   const name = typeof params?.name === 'string' ? params.name : ''
   const definition = tools[name] as (ToolSet[string] & {
     execute?: (input: unknown, options: { toolCallId: string; messages: [] }) => unknown
@@ -63,7 +74,7 @@ export async function executeMcpTool(tools: ToolSet, params: Record<string, unkn
   try {
     const output = await definition.execute(input, { toolCallId, messages: [] })
     const failed = Boolean(output && typeof output === 'object' && (output as { success?: unknown }).success === false)
-    return { content: [{ type: 'text', text: toolOutputText(output) }], ...(failed ? { isError: true } : {}) }
+    return { content: toolOutputContent(output), ...(failed ? { isError: true } : {}) }
   } catch (error) {
     if (error instanceof McpDeferredCall) throw error
     logger.warn('[mcp] tool failed', { ...logContext, tool: name, error: error instanceof Error ? error.message : String(error) })

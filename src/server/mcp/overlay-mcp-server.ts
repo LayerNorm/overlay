@@ -48,9 +48,14 @@ function unauthorized(request: Request, presented: boolean): Response {
   })
 }
 
-/** Only a private thread's own Agent Host sends this header, and only one that asks before the tools it unlocks. */
+/** Only a private thread's own Agent Host sends these headers, and only one that asks before what they unlock. */
 export function withAsksFirst(principal: McpPrincipal, request: Request): McpPrincipal {
-  return principal.agentId && request.headers.get('x-overlay-asks-first') === '1' ? { ...principal, asksFirst: true } : principal
+  if (!principal.agentId) return principal
+  return {
+    ...principal,
+    ...(request.headers.get('x-overlay-asks-first') === '1' ? { asksFirst: true as const } : {}),
+    ...(request.headers.get('x-overlay-asks-browser') === '1' ? { asksBrowser: true as const } : {}),
+  }
 }
 
 export async function handleOverlayMcpRequest(

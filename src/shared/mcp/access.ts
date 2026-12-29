@@ -79,11 +79,11 @@ export function mcpExternalWithheldToolIds(access: McpAccessLevel): readonly str
 
 /**
  * A thread on this computer is the person's own Overlay thread, so it gets almost everything a cloud thread does. It
- * still cannot show generated UI or drafts, drive the person's browser, or resolve a Chief's assignment.
+ * still cannot show generated UI or drafts, or resolve a Chief's assignment. The person's own Chrome is added separately,
+ * only for a turn they started themselves (`src/server/mcp/private-thread-browser.ts`).
  */
 export const PRIVATE_THREAD_WITHHELD_TOOL_IDS: readonly string[] = [
   'present_generated_ui',
-  'chrome_browser',
   'draft_skill_from_chat',
   'draft_automation_from_chat',
   'resolve_assignment',

@@ -359,6 +359,11 @@
       "target": "(internal as any).knowledge.knowledge.sweepOrphanedChunks"
     },
     {
+      "cadence": "{ minutes: 5 }",
+      "name": "memory imports",
+      "target": "internal.knowledge.memoryImports.sweep"
+    },
+    {
       "cadence": "{ minutes: 1 }",
       "name": "native deployment policy refresh",
       "target": "internal.platform.nativePolicy.refresh"
@@ -671,6 +676,7 @@
     "convex/agents/machineLeases.ts",
     "convex/agents/threadChain.ts",
     "convex/agents/threadPullRequestRefresh.ts",
+    "convex/auth/users.ts",
     "convex/automations/automationRunner.ts",
     "convex/automations/automations.ts",
     "convex/automations/events.ts",
@@ -689,7 +695,9 @@
     "convex/integrations/slack.ts",
     "convex/knowledge/knowledge.ts",
     "convex/knowledge/memories.ts",
+    "convex/knowledge/memoryEdits.ts",
     "convex/knowledge/memoryExtractorNode.ts",
+    "convex/knowledge/memoryImports.ts",
     "convex/lib/importedChats.ts",
     "convex/lib/mobilePush.ts",
     "convex/lib/threadPullRequests.ts",

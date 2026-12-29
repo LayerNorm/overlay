@@ -4,7 +4,7 @@ import type { UIMessage } from 'ai'
 import { CHAT_MESSAGES_KEPT, CHAT_MESSAGES_MAX } from '@/shared/chat/transcript-limits'
 import { joinedReply, privateThreadWindowRows, replyGroups } from './private-thread-view'
 import {
-  addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, type ThreadWindow,
+  addNewer, addOlder, applyLatest, keepPages, onlyTail, openAround, openWindow, pageMessages, shortenTail, withoutMessages, type ThreadWindow,
 } from './private-thread-window'
 
 const message = (n: number): UIMessage => ({ id: `m${n}`, role: n % 2 ? 'user' : 'assistant', parts: [{ type: 'text', text: `${n}` }] })
@@ -144,4 +144,20 @@ test('a reply saved as several messages reads as one, and stays the same object 
   assert.equal(joinedReply([a1, a2]), joined)
   assert.notEqual(joinedReply([a1, { ...a2, parts: [...a2.parts, part('three')] }]), joined)
   assert.equal(joinedReply([a1]), a1)
+})
+
+test('deleted messages leave the page, and what loads next starts from a message that is still there', () => {
+  const tail = between(61, 90)
+  const view: ThreadWindow = { pages: [between(11, 20), between(21, 30)], older: 'm11', gapAfter: 'm30' }
+  const next = withoutMessages(view, tail, new Set(['m11', 'm30', 'm89', 'm90']))
+  assert.deepEqual(ids(next.view, next.tail), [...range(12, 29), ...range(61, 88)])
+  assert.equal(next.view.older, 'm12')
+  assert.equal(next.view.gapAfter, 'm29')
+  // Nothing loaded before the tail any more: older messages load from the tail again.
+  const none = withoutMessages(view, tail, new Set(range(11, 30)))
+  assert.deepEqual(none.view, { pages: [], older: 'm61', gapAfter: null })
+  // Nothing of it loaded: the same lists, so no row is drawn again.
+  const same = withoutMessages(view, tail, new Set(['m1']))
+  assert.equal(same.tail, tail)
+  assert.equal(same.view.pages[0], view.pages[0])
 })

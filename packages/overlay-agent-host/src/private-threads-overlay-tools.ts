@@ -1,5 +1,6 @@
 import { createMCPClient, type MCPClient } from '@ai-sdk/mcp'
 import type { ToolSet } from 'ai'
+import { chromeBrowserRequiresApproval } from '@layernorm/overlay-agent-bridge-protocol'
 
 /**
  * The agent's Overlay tools in a private thread (memory, files, notes, tasks, web search…), served by Overlay's MCP
@@ -21,10 +22,14 @@ const CONNECT_TIMEOUT_MS = 15_000
 /** Tells Overlay's server this host asks before `OVERLAY_TOOLS_THAT_ASK`; older hosts don't, so they don't get them. */
 export const ASKS_FIRST_HEADER = 'x-overlay-asks-first'
 
+/** Tells Overlay's server this host also asks before typing and confirmed clicks in the person's own Chrome. */
+export const ASKS_BROWSER_HEADER = 'x-overlay-asks-browser'
+
 function askingFetch(fetchImpl: typeof fetch): typeof fetch {
   return (input, init) => {
     const headers = new Headers(init?.headers)
     headers.set(ASKS_FIRST_HEADER, '1')
+    headers.set(ASKS_BROWSER_HEADER, '1')
     return fetchImpl(input, { ...init, headers })
   }
 }
@@ -82,12 +87,27 @@ export const OVERLAY_TOOLS_THAT_ASK: ReadonlySet<string> = new Set([
   'post_message', 'create_agent', 'update_agent', 'move_to_workspace', 'archive_item', 'restore_item',
 ])
 
-/** This computer's tools win a name clash: they are what the thread runs on. */
-export function withOverlayTools(computerTools: ToolSet, overlay: OverlayToolsConnection | null): ToolSet {
+/** The person's own Chrome through Overlay's servers, and the same browser reached directly from Overlay Desktop. */
+const BROWSER_TOOL = 'chrome_browser'
+const DIRECT_BROWSER_TOOL = 'OverlayChrome__chrome_browser'
+
+/**
+ * This computer's tools win a name clash: they are what the thread runs on. With Chrome connected directly, the same
+ * browser through Overlay's servers is left out. In Ask mode, typing and confirmed clicks in Chrome wait for the person.
+ */
+export function withOverlayTools(
+  computerTools: ToolSet, overlay: OverlayToolsConnection | null,
+  options: { approvalMode: 'ask' | 'auto'; localMcpTools?: ToolSet },
+): ToolSet {
   if (!overlay) return computerTools
   const merged: ToolSet = {}
   for (const [name, definition] of Object.entries(overlay.tools)) {
     if (name in computerTools) continue
+    if (name === BROWSER_TOOL) {
+      if (options.localMcpTools && DIRECT_BROWSER_TOOL in options.localMcpTools) continue
+      merged[name] = { ...definition, needsApproval: options.approvalMode === 'ask' ? chromeBrowserRequiresApproval : false } as ToolSet[string]
+      continue
+    }
     merged[name] = OVERLAY_TOOLS_THAT_ASK.has(name) ? { ...definition, needsApproval: true } as ToolSet[string] : definition
   }
   return { ...merged, ...computerTools }

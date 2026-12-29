@@ -185,6 +185,42 @@ export const append = mutation({
   },
 })
 
+/** A copied message can be 400,000 characters, so only a few are read at once. */
+const REMOVE_BATCH = 20
+
+/**
+ * The person deleted or retried a turn on the computer, so the copy forgets those messages too. The places left empty
+ * stay empty: the copy is read in order, and the next upload continues after the last message left. `from` removes
+ * everything at that place and after, a batch at a time until `done`.
+ */
+export const removeMessages = mutation({
+  args: {
+    workspaceId: v.string(), copyId: v.id('localThreadCopies'),
+    messageIds: v.array(v.string()), from: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const { copy } = await requireCopy(ctx, args.workspaceId, args.copyId)
+    if (args.messageIds.length > REMOVE_BATCH) throw new ConvexError('TOO_MANY_MESSAGES')
+    for (const messageId of args.messageIds) {
+      const row = await ctx.db.query('localThreadCopyMessages')
+        .withIndex('by_copyId_messageId', q => q.eq('copyId', copy._id).eq('messageId', messageId)).first()
+      if (row) await ctx.db.delete(row._id)
+    }
+    let done = true
+    if (args.from !== undefined) {
+      const rows = await ctx.db.query('localThreadCopyMessages')
+        .withIndex('by_copyId_position', q => q.eq('copyId', copy._id).gte('position', args.from!)).take(REMOVE_BATCH)
+      for (const row of rows) await ctx.db.delete(row._id)
+      done = rows.length < REMOVE_BATCH
+    }
+    const last = await ctx.db.query('localThreadCopyMessages')
+      .withIndex('by_copyId_position', q => q.eq('copyId', copy._id)).order('desc').first()
+    const messageCount = last ? last.position + 1 : 0
+    await ctx.db.patch(copy._id, { messageCount, updatedAt: Date.now() })
+    return { messageCount, lastMessageId: last?.messageId ?? null, done }
+  },
+})
+
 /** Where the thread's folder is mirrored in Overlay Files. */
 export const setFilesFolder = mutation({
   args: { workspaceId: v.string(), copyId: v.id('localThreadCopies'), filesFolderId: v.string(), manifest: v.string() },

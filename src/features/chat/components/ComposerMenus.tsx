@@ -205,6 +205,14 @@ export function folderPlace(folder: { source: string; path?: string; repository?
   return { note: 'Overlay Files', path: folder.name }
 }
 
+/** A folder in Overlay Files, as the folder menu of any thread lists it. */
+export function filesFolderRow(option: { fileId: string; path: string; scope: string }) {
+  return {
+    key: `overlay:${option.fileId}`, title: option.path, note: 'Overlay Files',
+    path: `${option.path} · ${option.scope === 'workspace' ? 'Workspace files' : 'Personal files'}`,
+  }
+}
+
 type FolderRowsProps = {
   items: ReadonlyArray<{ key: string; title: string; note?: string; path?: string; github?: boolean; selected: boolean; onSelect(): void }>
   onChoose?(): void

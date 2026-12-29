@@ -9,27 +9,27 @@
 :global(html[data-desktop='mac']) .stage::before { content: ''; position: absolute; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
 :global(html[data-desktop='mac']) .main { margin-top: 0; }
 
-.rail { display: flex; width: 0; flex: none; flex-direction: column; gap: 4px; overflow: hidden; padding-top: 4px; transition: width 600ms cubic-bezier(.65,0,.25,1); }
-.stage[data-rail='true'] .rail { width: 156px; }
-.railMark { display: grid; flex: none; width: 40px; margin-left: 10px; height: 44px; place-items: center; }
-/* A place in the sidebar: its icon, where the real sidebar has it, and its name, which stays once it has landed. */
-.place { display: flex; flex: none; width: 136px; height: 36px; align-items: center; margin-left: 10px; border-radius: 10px; color: var(--muted-foreground); transition: background 300ms, color 300ms; }
-.placeName { font-size: 13px; line-height: 16px; white-space: nowrap; opacity: 0; transform: translateX(-6px); transition: opacity 300ms 80ms, transform 300ms 80ms cubic-bezier(.2,.8,.2,1); }
-.place[data-on='true'] .placeName { opacity: 1; transform: none; }
-.slot { position: relative; display: grid; flex: none; width: 40px; height: 36px; place-items: center; }
+.rail { position: relative; z-index: 3; display: flex; width: 0; flex: none; flex-direction: column; align-items: center; gap: 4px; padding-top: 13px; clip-path: inset(0); transition: width 600ms cubic-bezier(.65,0,.25,1); }
+/* Once it is open, More's menu may reach out of it. */
+.stage[data-rail='true'] .rail { width: 60px; clip-path: inset(0 -260px 0 0); transition: width 600ms cubic-bezier(.65,0,.25,1), clip-path 0s 600ms; }
+.railMark { display: grid; flex: none; width: 40px; height: 40px; place-items: center; }
+.place { position: relative; flex: none; }
+.slot { position: relative; display: grid; width: 40px; height: 36px; place-items: center; border-radius: 10px; color: var(--muted-foreground); transition: background 300ms, color 300ms; }
 .slot::before { content: ''; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--border); transition: opacity 200ms; }
 .slot svg { opacity: 0; transform: scale(.4); transition: opacity 200ms, transform 350ms cubic-bezier(.3,1.5,.5,1); }
-.place[data-on='true'] .slot::before, .place[data-inside='true'] .slot::before { opacity: 0; }
-.place[data-on='true'] .slot svg { opacity: 1; transform: none; }
-.place[data-inside='true'] { height: 30px; }
-.place[data-inside='true'] .slot { width: 28px; height: 30px; margin-left: 12px; }
-.place[data-inside='true'][data-on='true'] .slot svg { transform: scale(.75); }
-.place[data-current='true'] { background: var(--shell-selected, var(--surface-subtle)); color: var(--foreground); }
-.place[data-current='true'] :global(.ov-body) { fill-opacity: 1; }
-.place[data-current='true'] :global(.ov-detail) { stroke: var(--shell-selected, var(--surface-subtle)); }
-.place[data-land='true'] .slot { animation: land 500ms cubic-bezier(.3,1.5,.5,1); }
+.slot[data-on='true']::before { opacity: 0; }
+.slot[data-on='true'] svg { opacity: 1; transform: none; }
+.slot[data-current='true'] { background: var(--shell-selected, var(--surface-subtle)); color: var(--foreground); }
+.slot[data-current='true'] :global(.ov-body) { fill-opacity: 1; }
+.slot[data-current='true'] :global(.ov-detail) { stroke: var(--shell-selected, var(--surface-subtle)); }
+.slot[data-land='true'], .menuIcon[data-land='true'] { animation: land 500ms cubic-bezier(.3,1.5,.5,1); }
+/* More's menu, as the app draws it. Each row waits empty until its icon lands. */
+.menu { position: absolute; top: 0; left: calc(100% + 8px); display: flex; width: 192px; flex-direction: column; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-elevated); box-shadow: 0 10px 30px rgb(0 0 0 / 14%); animation: fade 200ms ease both; }
+.menuRow { display: flex; height: 32px; align-items: center; gap: 6px; padding: 0 6px; border-radius: 6px; color: transparent; font-size: 14px; transition: color 250ms; }
+.menuRow[data-on='true'] { color: var(--foreground); }
+.menuIcon { display: grid; flex: none; width: 24px; height: 24px; place-items: center; }
 .badge { position: absolute; top: 0; right: 1px; display: grid; min-width: 14px; height: 14px; place-items: center; padding: 0 3px; border-radius: 7px; background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--muted-light); color: var(--foreground); font-size: 9px; font-weight: 600; line-height: 1; animation: land 500ms cubic-bezier(.3,1.5,.5,1); }
-.avatar { display: grid; flex: none; width: 28px; height: 28px; margin: auto 0 18px 16px; place-items: center; border-radius: 50%; background: var(--surface-subtle); font-size: 13px; font-weight: 600; }
+.avatar { display: grid; flex: none; width: 28px; height: 28px; margin: auto 0 18px; place-items: center; border-radius: 50%; background: var(--surface-subtle); font-size: 13px; font-weight: 600; }
 
 .main { position: relative; display: flex; min-width: 0; flex: 1; flex-direction: column; background: var(--background); margin: 8px; border-radius: 12px; box-shadow: 0 0 0 1px var(--border); transition: margin 600ms cubic-bezier(.65,0,.25,1); }
 .stage[data-rail='true'] .main { margin-left: 0; }
@@ -67,6 +67,9 @@
 .control [data-actions] > button, .panel [data-variant='outline'], .panel [data-variant='secondary'] { border-radius: 999px; }
 :global(:root:not([data-theme='dark'])) .panel [data-variant='outline'], :global(:root:not([data-theme='dark'])) .panel [data-variant='secondary'] { background: var(--surface-elevated); }
 :global(:root:not([data-theme='dark'])) .panel [data-variant='outline']:hover, :global(:root:not([data-theme='dark'])) .panel [data-variant='secondary']:hover { background: var(--background); }
+/* In dark, a step lighter than the gray rows they sit on. */
+:global([data-theme='dark']) .panel [data-variant='secondary'] { border-color: transparent; background: color-mix(in srgb, var(--foreground) 17%, var(--background)); }
+:global([data-theme='dark']) .panel [data-variant='secondary']:hover { background: color-mix(in srgb, var(--foreground) 23%, var(--background)); }
 .panel { display: flex; width: 100%; max-width: 480px; flex-direction: column; gap: 10px; }
 .answer { display: flex; align-self: flex-end; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 4px 4px 16px; border: 1px solid var(--border); border-radius: 22px; background: var(--surface-elevated); animation: enter 420ms cubic-bezier(.2,.8,.2,1) both; }
 .answer:focus-within { border-color: var(--muted-light); }
@@ -102,18 +105,20 @@
 @keyframes land { 0% { transform: scale(.8); } 55% { transform: scale(1.12); } 100% { transform: none; } }
 @keyframes fade { from { opacity: 0; } }
 
+/* The conversation makes room for More's menu where they would overlap. */
+.scroll { transition: padding 400ms cubic-bezier(.65,0,.25,1); }
+@media (min-width: 641px) and (max-width: 1040px) {
+  .stage[data-menu='true'] .scroll { padding-left: 216px; }
+}
 @media (max-width: 640px) {
   .plans { grid-template-columns: minmax(0, 1fr); }
   .main { margin: 0; border-radius: 0; box-shadow: none; }
   .scroll { padding: 20px 16px 32px; }
   .bubble { max-width: 88%; }
-  /* A narrow sidebar has its names under the icons. */
-  .stage[data-rail='true'] .rail { width: 76px; }
-  .railMark { margin-left: 18px; }
-  .avatar { margin-left: 24px; }
-  .place, .place[data-inside='true'] { width: 72px; height: 48px; flex-direction: column; justify-content: center; margin-left: 2px; }
-  .place .slot, .place[data-inside='true'] .slot { width: 40px; height: 28px; margin-left: 0; }
-  .placeName { font-size: 11px; line-height: 14px; }
+  /* No room beside the conversation: the menu opens at the bottom, and the messages stop above it. */
+  .place { position: static; }
+  .menu { top: auto; bottom: 16px; left: 58px; }
+  .stage[data-menu='true'] .scroll { padding-bottom: 150px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .stage *, .stage { animation: none !important; transition: none !important; }

@@ -31,7 +31,7 @@ Users
 ECS convex-backend service (1 active task + standby)
   -> RDS/Aurora PostgreSQL in the same AZ (Convex persistence engine)
   -> S3 buckets for files, modules, exports, snapshot imports, and search
-  -> internal ALB on ports 3210 (client/realtime) and 3211 (HTTP actions)
+  -> HTTPS ALB listeners for 3210 (client/realtime) and 3211 (HTTP actions)
 
 Customer CI -> ECR immutable digest -> one-off migration -> all ECS roles
 Secrets Manager -> ECS task secret references and BYOK provider-key records
@@ -44,6 +44,16 @@ no separate worker or scheduler services. Postgres remains only as the Convex
 backend's persistence engine and as Better Auth's separate auth database — the
 app never runs SQL against application data. Deploy and operate the backend per
 [Self-hosted Convex backend](/self-hosting/install/self-hosted-convex).
+
+Browsers talk to the Convex backend directly: the web app connects to
+`NEXT_PUBLIC_CONVEX_URL` from the user's browser. Port 3210 therefore needs an
+HTTPS hostname that users' browsers can reach, for example
+`convex.<OVERLAY_HOST>`. Port 3211 needs one too when you use Composio, because
+its webhooks arrive at `POST /events/composio`. For a pilot only reachable on a
+corporate network, these hostnames can stay on an internal ALB as long as every
+user's browser can route to it. Set the convex-backend's `CONVEX_CLOUD_ORIGIN`
+and `CONVEX_SITE_ORIGIN` to these HTTPS origins and `OVERLAY_BFF_URL` to
+`https://<OVERLAY_HOST>`, because backend crons call back into the web app.
 
 ## Required ownership
 
@@ -169,7 +179,8 @@ Required network flows are:
 ```text
 Internet/edge -> ALB: HTTPS only
 ALB -> web tasks: application port only
-web tasks -> convex-backend internal ALB: 3210 and 3211
+browsers -> convex-backend ALB: HTTPS for 3210 (and 3211 for webhooks)
+web tasks -> convex-backend ALB: 3210 and 3211, the same origins browsers use
 convex-backend -> RDS: 5432 by security-group reference (same AZ)
 migration -> RDS: 5432 by security-group reference (Better Auth database)
 web tasks -> Redis: TLS port by security-group reference
@@ -214,9 +225,9 @@ printf 'Release %s -> %s@%s\n' "$GIT_SHA" "$ECR_REPOSITORY" "$IMAGE_DIGEST"
 Record the digest and use `repository@sha256:...` in every task definition.
 Do not rebuild the image between staging and production. `NEXT_PUBLIC_*`
 values are inlined at build time, so the baked `NEXT_PUBLIC_CONVEX_URL` must
-be the origin web tasks and browsers can both reach — the backend's internal
-ALB hostname works when web tasks, operator browsers, and the backend share
-routable DNS; otherwise use the public backend origin.
+be the backend's HTTPS origin that both web tasks and every user's browser can
+reach. Set the backend ALB idle timeout to at least 3600 seconds so realtime
+websockets are not cut.
 </Step>
 
 <Step title="Define the ECS roles">
@@ -298,7 +309,7 @@ At minimum verify:
 8. S3 signed URL expiry, ownership checks, deletion, and reconciliation.
 9. Backup restore to a new database and application connection to the restore.
 10. CloudWatch alarms and delivery to the named operator.
-11. Convex connectivity: web tasks reach the backend on 3210/3211 and no other deployment URL.
+11. Convex connectivity: web tasks and a user's browser reach the backend on 3210/3211 and no other deployment URL, and a realtime connection stays open for more than five minutes.
 
 Keep the test accounts and data disposable. Run destructive contracts only
 against a separate contract-test database.
@@ -351,8 +362,9 @@ Operating constraints:
 - Use federated access and CI OIDC/CodeBuild roles. Never create static AWS keys.
 - Never print, echo, retrieve into logs, commit, or return secret values.
 - Reference Secrets Manager ARNs from ECS. Return only names and ARNs.
-- Keep RDS, Redis, the convex-backend internal ALB, and ECS private. Expose only
-  the approved HTTPS ingress.
+- Keep RDS, Redis, and ECS tasks private. Expose only the approved HTTPS
+  ingress: the web host and the convex-backend hosts on 3210 (and 3211 for
+  webhooks), which users' browsers must be able to reach.
 - Build one immutable image and use its exact digest for migration and web. The
   convex-backend uses the pinned official image; run migrations and the Convex
   deploy once before service rollout.

@@ -7,7 +7,7 @@ import { effectiveAgentEnvironmentStatus } from '@/shared/agents/environment-sta
 import { localPathName } from '@/shared/agents/local-paths'
 import { MAC_WORK_FOLDER, folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
 import type { ThreadWorkControls } from './useThreadWork'
-import { FolderMenu, folderPlace, RunsOnMenu } from '../ComposerMenus'
+import { FolderMenu, folderPlace, filesFolderRow, RunsOnMenu } from '../ComposerMenus'
 
 /**
  * A cloud thread's place and folder, under the message box (internal/develop/thread-folders.md). Both can change between
@@ -58,8 +58,7 @@ function folderRowsFor(controls: ThreadWorkControls) {
   const own = computer.kind === 'mac'
     ? [...paths].map((path) => row({ source: 'mac', environmentId: computer.environmentId, path }, localPathName(path))) : []
   const overlay = (options?.folders ?? []).map((option) => ({
-    ...row({ source: 'overlay', fileId: option.fileId, name: option.name }, option.path),
-    path: `${option.path} · ${option.scope === 'workspace' ? 'Workspace files' : 'Personal files'}`,
+    ...row({ source: 'overlay', fileId: option.fileId, name: option.name }, option.path), ...filesFolderRow(option),
   }))
   // Repositories are cloned in the cloud only.
   const github = local ? [] : (controls.repositories ?? []).map(({ repository, installationId }) => (

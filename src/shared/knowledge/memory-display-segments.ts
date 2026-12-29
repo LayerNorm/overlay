@@ -10,7 +10,7 @@ const HARD_CAP = 480
 /**
  * Split memory text into ~TARGET_CHARS segments (sentence / paragraph aware).
  */
-export function segmentMemoryForSidebarDisplay(text: string): string[] {
+export function splitIntoSentences(text: string): string[] {
   const t = text.trim()
   if (!t.length) return []
   if (t.length <= TARGET_CHARS) return [t]
@@ -117,7 +117,7 @@ export const MAX_MEMORY_INGESTION_CHUNKS = 20
  * pieces are joined into evenly sized groups: every accepted paste is saved whole.
  */
 export function segmentMemoryForIngestion(text: string, maxChunks = MAX_MEMORY_INGESTION_CHUNKS): string[] {
-  const segments = segmentMemoryForSidebarDisplay(text)
+  const segments = splitIntoSentences(text)
   if (segments.length <= maxChunks) return segments
   const groupSize = Math.ceil(segments.length / maxChunks)
   const grouped: string[] = []
@@ -208,7 +208,7 @@ export function expandMemoriesForSidebarList(
 ): MemoryRowForSidebar[] {
   const rows: MemoryRowForSidebar[] = []
   for (const m of memories) {
-    const segs = segmentMemoryForSidebarDisplay(m.content)
+    const segs = splitIntoSentences(m.content)
     segs.forEach((preview, i) => {
       rows.push({
         key: `${m._id}:${i}`,

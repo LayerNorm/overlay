@@ -1,4 +1,5 @@
 'use client'
+import { quoteReply } from './chat/quote-reply'
 import type { AgentThreadAudience } from './collaboration/SharedAgentThread'
 import { humanThreadMessage } from '@/shared/agents/thread-message'
 import { agentScope } from '@/shared/agents/agent-scope'
@@ -1615,14 +1616,10 @@ export function useRoomComposer({
     }
   }
 
-  function beginQuoteReply(message: OptimisticMessage) {
-    const snippet = message.content.trim()
-    if (!snippet) return
-    setReplyContext({
-      snippet: snippet.length > 160 ? `${snippet.slice(0, 160)}…` : snippet,
-      bodyForModel: snippet.slice(0, 16000),
-      replyToTurnId: message.turnId,
-    })
+  function beginQuoteReply(message: Pick<OptimisticMessage, 'content' | 'turnId'>) {
+    const quote = quoteReply(message.content, message.turnId)
+    if (!quote) return
+    setReplyContext(quote)
     composerRef.current?.focus()
   }
 
@@ -2291,7 +2288,7 @@ export type RoomMessageContext = {
   togglePinned: (messageId: string) => Promise<void>
   toggleSaved: (messageId: string) => Promise<void>
   openThread: (messageId: string) => void
-  beginQuoteReply: (message: OptimisticMessage) => void
+  beginQuoteReply: (message: Pick<OptimisticMessage, 'content' | 'turnId'>) => void
   sendMessage: SendMessage
   onOpenAttachmentPreview: (preview: AttachmentPreview, options?: AttachmentPreviewOpenOptions) => void
   copyMessagePermalink: (messageId: string) => Promise<void>

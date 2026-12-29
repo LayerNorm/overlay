@@ -14,6 +14,8 @@ import { useComposerQueue, useComposerQueueControls } from '../chat/useComposerQ
 import { useChatMentions } from '../use-chat-mentions'
 import { useSwitchDraft, useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import type { MentionInputHandle } from '../chat-interface/MentionInput'
+import { quoteReply } from '../chat/quote-reply'
+import type { ReplyContext } from '../ChatComposerTypes'
 import { useFocusComposerOnOpen, useSlashFocusesComposer } from '../chat/useComposerFocus'
 import { userMessageContent } from './private-message-files'
 
@@ -39,6 +41,13 @@ export function usePrivateComposer({
   const [input, setInput] = useState(useSwitchDraft() ?? '')
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
+  const [replyContext, setReplyContext] = useState<ReplyContext>(null)
+  const quote = useCallback((text: string) => {
+    const next = quoteReply(text)
+    if (!next) return
+    setReplyContext(next)
+    textareaRef.current?.focus()
+  }, [])
   useSlashFocusesComposer(textareaRef)
   useFocusComposerOnOpen(textareaRef, threadId)
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
@@ -93,24 +102,25 @@ export function usePrivateComposer({
       setInputRevision(value => value + 1)
       textareaRef.current?.focus()
     },
-    blockedReason: () => attachedImages.length || pendingChatDocuments.length
-      ? 'Only text and mentions can wait in the queue. Send attachments when the response finishes.'
+    blockedReason: () => attachedImages.length || pendingChatDocuments.length || replyContext
+      ? 'Only text and mentions can wait in the queue. Send attachments and replies to a message when the response finishes.'
       : null,
     notify: message => toast.message(message),
   })
   const send = useCallback(() => {
     if (running || !turnSettings) return
-    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments, mentions)
+    const turn = privateTurnMessage(input, attachedImages, pendingChatDocuments, mentions, replyContext?.bodyForModel)
     if (turn === 'uploading') {
       toast.message('Wait for the files to finish uploading.')
       return
     }
     if (!turn) return
     clearDraft()
+    setReplyContext(null)
     clearAttachments()
     showLatest()
     void sendMessage(turn)
-  }, [attachedImages, clearAttachments, clearDraft, input, mentions, pendingChatDocuments, running, sendMessage, showLatest, turnSettings])
+  }, [attachedImages, clearAttachments, clearDraft, input, mentions, pendingChatDocuments, replyContext, running, sendMessage, showLatest, turnSettings])
   // A message the desktop app didn't take isn't in the thread, so it goes back in the box instead of only looking sent.
   const restoreUnsent = useCallback((error: TurnNotSentError) => {
     if (queuedSend.current) {
@@ -136,6 +146,7 @@ export function usePrivateComposer({
 
   return {
     input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, restoreUnsent,
+    replyContext, setReplyContext, quote,
     actions: {
       onStop: () => { queue.pause(); stopTurn() },
       onSend: send,

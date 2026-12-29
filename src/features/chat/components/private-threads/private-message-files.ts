@@ -50,6 +50,18 @@ export function mentionsNote(mentions: readonly MentionItem[]): string {
   return [MENTIONS_OPEN, 'The person mentioned these in their message.', ...lines, MENTIONS_CLOSE].join('\n')
 }
 
+/**
+ * What the person replied to, as a cloud thread's agent is given it: a block after their words that the transcript
+ * hides. It goes last, and never holds its own tags, so nothing quoted can end it early.
+ */
+const REPLY_OPEN = '<overlay-reply>'
+const REPLY_CLOSE = '</overlay-reply>'
+
+export function replyNote(quoted: string | undefined): string {
+  const text = quoted?.replaceAll(REPLY_OPEN, '').replaceAll(REPLY_CLOSE, '').trim()
+  return text ? [REPLY_OPEN, 'The person is replying to this earlier message in the thread:', text, REPLY_CLOSE].join('\n') : ''
+}
+
 /** `raw` without the last `open`…`close` block, and that block's lines. */
 function takeBlock(raw: string, open: string, close: string): { rest: string; lines: string[] } {
   const start = raw.lastIndexOf(open)
@@ -61,7 +73,8 @@ function takeBlock(raw: string, open: string, close: string): { rest: string; li
 /** The person's words, the names of the documents they attached, and their images. */
 export function userMessageContent(message: UIMessage): { text: string; documents: Array<{ name: string; fileId?: string }>; images: Array<{ url: string; name: string }> } {
   const raw = message.parts.map((part) => part.type === 'text' ? part.text : '').join('\n')
-  const files = takeBlock(takeBlock(raw, MENTIONS_OPEN, MENTIONS_CLOSE).rest, OPEN, CLOSE)
+  const said = takeBlock(raw, REPLY_OPEN, REPLY_CLOSE).rest
+  const files = takeBlock(takeBlock(said, MENTIONS_OPEN, MENTIONS_CLOSE).rest, OPEN, CLOSE)
   const documents = files.lines
     .filter((line) => line.startsWith('- '))
     .map((line) => {

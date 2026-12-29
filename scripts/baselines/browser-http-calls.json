@@ -3,6 +3,7 @@
     "src/app/app/account/account-handoffs.ts"
   ],
   "agentEnvironments.copyFromFiles": [
+    "src/features/chat/components/private-threads/usePrivateThreadFolder.ts",
     "src/features/chat/components/private-threads/usePrivateThreadSwitch.ts"
   ],
   "agentEnvironments.mirrorToFiles": [

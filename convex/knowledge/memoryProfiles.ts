@@ -93,6 +93,7 @@ export const compileInternal = internalAction({
     const modelId = configuredModelId || 'google/gemini-2.5-flash-lite'
     const serverSecret = getServerSecretForBackground()
     const billingUserId = args.billingActorUserId?.trim() || args.ownerId
+    if (!await ctx.runQuery(internal.knowledge.memoryImports.mayUseModel, { userId: billingUserId, modelId })) return { compiled: false, reason: 'model_not_allowed' }
 
     const memoryLines = memories
       .map((m) => {

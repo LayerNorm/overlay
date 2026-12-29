@@ -529,3 +529,28 @@ test('an unexpected hosted image call never reaches desktop as a paid function o
   assert.doesNotMatch(reply, /tool-call|ig_test|Failed to process/)
   assert.equal(charges.length, 1)
 })
+
+test('a thread that saved Claude’s message marker goes on, and new replies no longer carry it', async () => {
+  const marker = { type: 'custom', kind: 'anthropic.message_start', providerOptions: { anthropic: { id: 'msg_1', usage: { input_tokens: 3 } } } }
+  const { deps, seen } = dependencies()
+  const response = await handlePrivateModelRelay(relayRequest({ options: { prompt: [
+    { role: 'user', content: [{ type: 'text', text: 'Start' }] },
+    { role: 'assistant', content: [marker, { type: 'text', text: 'Looking' }, { type: 'tool-call', toolCallId: 'a', toolName: 'read', input: {} }] },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'read', output: { type: 'text', value: 'ok' } }] },
+  ] } }), deps)
+  assert.equal(response.status, 200)
+  await response.text()
+  assert.match(JSON.stringify(seen[0]?.prompt), /Looking/)
+  assert.doesNotMatch(JSON.stringify(seen[0]?.prompt), /message_start|msg_1/)
+
+  const model = fakeModel([])
+  model.doStream = async () => ({ stream: new ReadableStream({ start(controller) {
+    controller.enqueue({ type: 'custom', kind: 'anthropic.message_start' })
+    for (const part of parts) controller.enqueue(part)
+    controller.close()
+  } }) })
+  const live = dependencies({ resolveModel: async () => ({ model, limits }) })
+  const reply = await (await handlePrivateModelRelay(relayRequest({ options: { prompt: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }] } }), live.deps)).text()
+  assert.doesNotMatch(reply, /message_start/)
+  assert.match(reply, /"finish"/)
+})

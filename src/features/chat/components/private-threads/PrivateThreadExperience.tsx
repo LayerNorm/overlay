@@ -8,15 +8,12 @@ import { openSettings } from '@/shared/app/settings-location'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
-import { CloudOff, KeyRound, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
-import {
-  Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
-} from '@overlay/ui/primitives'
-import { ConfirmDialog } from '@overlay/ui/overlays'
+import { CloudOff, KeyRound } from 'lucide-react'
+import { Button, toast } from '@overlay/ui/primitives'
 import { AppScreenBody, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
-import { FLOATING_BAR_INSET, FLOATING_BUTTON } from '@/components/layout/FloatingBar'
+import { FLOATING_BAR_INSET } from '@/components/layout/FloatingBar'
 import { AgentThreadHeader, type AgentPanelControl } from '../AgentThreadHeader'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { useLocalModelKeys, useLocalThreadOwner, useLocalThreadPages, useLocalThreadsBridge, type LocalThreadOwner } from '@/components/desktop/useLocalThreads'
@@ -33,21 +30,22 @@ import { savedFolderChange } from '@/shared/agents/folder-changes'
 import { localPathName } from '@/shared/agents/local-paths'
 import { PrivateThreadFooter } from './PrivateThreadFooter'
 import { NearbyRows } from '../timeline/NearbyRow'
-import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
 import { ConversationEmptyHero } from '../ConversationEmptyHero'
 import { useLocalThreadSync } from './useLocalThreadSync'
 import { SyncedThreadCopy } from './SyncedThreadCopy'
-import { EarlierForLocalThread, movedToComputerText, FolderChangeLine } from './MovedThreadParts'
+import { EarlierForLocalThread, messageWords, movedToComputerText, FolderChangeLine } from './MovedThreadParts'
 import { folderName } from '@/components/desktop/this-computer'
 import { DesktopChatTransport, TurnNotSentError } from './desktop-chat-transport'
 import { createAnswerContinuation, joinedReply, privateApprovalMode, privateThreadWindowRows, privateTranscript, withUnsavedAsk } from './private-thread-view'
-import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore } from './PrivateThreadRows'
-import { privateThreadSearch } from './search-private-thread'
+import { LoadMessages, PrivateAgentMessage, PrivateRow, PrivateUserMessage, ShowMore, UnansweredMessage } from './PrivateThreadRows'
+import { usePrivateTurnActions } from './usePrivateTurnActions'
+import { ThreadPartActionsProvider } from '../thread-work/ThreadPartActions'
+import { usePrivateThreadFolder } from './usePrivateThreadFolder'
+import { PrivateThreadMenu } from './PrivateThreadMenu'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
-import { undoConfirmText, undoResultText, usePrivateThreadUndo } from './usePrivateThreadUndo'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
 const NOOP = () => {}
@@ -133,7 +131,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
   const [thread, setThread] = useState(initial.thread)
   const threadId = thread.id
   const { keys } = useLocalModelKeys()
-  const { chromeLocal, localMcp, questions, canUndo, canChangeFolder, fullComposer, openFiles } = usePrivateThreadFeatures(paged)
+  const { chromeLocal, localMcp, questions, canUndo, canChangeTurns, fullComposer, openFiles } = usePrivateThreadFeatures(paged)
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const attachments = useChatAttachments()
   const thisComputer = useThisComputer(owner.workspaceId)
@@ -184,7 +182,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
     startJump, isJumping,
     onRead: useCallback((page: LoadedThread) => noteShortened(page.messages, page.shortened), [noteShortened]),
   })
-  const { pages, hasOlder, hasGap, loading, load, check, refresh, reread, openMessage, highlighted, showLatest } = threadWindow
+  const { pages, hasOlder, hasGap, loading, load, check, refresh, remove, reread, openMessage, highlighted, showLatest } = threadWindow
   useEffect(() => {
     const loadedIds = new Set([...pages, ...messages].map((message) => message.id))
     keepShortened((messageId) => loadedIds.has(messageId))
@@ -213,7 +211,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
     return () => { offThreads(); offTurn() }
   }, [bridge, owner, paged, refresh, threadId, transport])
 
-  const { input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, actions, restoreUnsent } = usePrivateComposer({
+  const { input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, actions, restoreUnsent, replyContext, setReplyContext, quote } = usePrivateComposer({
     bridge, owner, threadId, paged, chat, running, hostRunning, turnSettings, attachments, refresh, showLatest,
   })
   useEffect(() => {
@@ -247,7 +245,14 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
     }
   })
   const started = threadStarted(rows.length, thread)
+  const actionsFor = usePrivateTurnActions({
+    bridge, owner, threadId, enabled: canChangeTurns, running, canSend: Boolean(turnSettings), remove, refresh, router,
+    onRemoved: sync.forget, resend: async () => { showLatest(); await chat.sendMessage() },
+  })
+  const folders = usePrivateThreadFolder({ bridge, owner, threadId, started, sync, setThread, refresh })
   const { previews, activePanel, dialogOpen } = usePrivateThreadPanels(panel)
+  const partActions = useMemo(() => ({ onQuote: quote, onOpenAttachmentPreview: previews.openAttachmentPreview }),
+    [previews.openAttachmentPreview, quote])
   const composer = privateComposer({ previews, full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const drop = usePrivateFileDrop(fullComposer, attachments)
   const footer = (
@@ -256,35 +261,15 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
       bridge={bridge}
       thread={thread}
       started={started}
-      canChangeFolder={canChangeFolder}
+      canChangeFolder={canChangeTurns}
       busy={running}
       sync={sync}
-      onFolder={async (folder) => {
-        try {
-          setThread((await bridge.call('localThreads.update', { owner, threadId, folder })).thread)
-          // The line for the change is on the last message, so read it again.
-          if (started) await refresh()
-        } catch (error) {
-          toast.error(error instanceof Error ? error.message : 'Couldn’t use that folder.')
-        }
-      }}
+      {...folders}
     />
   )
-  const [deleting, setDeleting] = useState(false)
-  const undo = usePrivateThreadUndo({ bridge: canUndo ? bridge : null, owner, threadId, running })
-  const [undoing, setUndoing] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
-  const canSearch = paged && started
-  const search = useMemo(() => privateThreadSearch({ bridge: paged ? bridge : null, owner, threadId, agentName: agent.name }),
-    [agent.name, bridge, owner, paged, threadId])
-  const openResult = (messageId: string) => {
-    openMessage(messageId).then((found) => {
-      if (!found) toast.error('That message is no longer in this thread.')
-    }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t open that message. Try again.'))
-  }
-
   return (
     <RoomTranscriptProvider value={transcript}>
+    <ThreadPartActionsProvider value={partActions}>
     <AttachmentPreviewDialog
       open={dialogOpen}
       preview={previews.attachmentPreview}
@@ -305,29 +290,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
           title={thread.title}
           working={running}
           actions={(
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" aria-label="Thread options" className={FLOATING_BUTTON}><MoreHorizontal size={16} /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                {canSearch ? (
-                  <DropdownMenuItem onSelect={() => setSearchOpen(true)} className="gap-2 text-xs">
-                    <Search size={14} strokeWidth={1.75} />
-                    Search in thread
-                  </DropdownMenuItem>
-                ) : null}
-                {undo.checkpoint ? (
-                  <DropdownMenuItem disabled={running} onSelect={() => setUndoing(true)} className="gap-2 text-xs">
-                    <Undo2 size={14} strokeWidth={1.75} />
-                    Undo last file changes
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuItem onSelect={() => setDeleting(true)} className="gap-2 text-xs text-destructive">
-                  <Trash2 size={14} strokeWidth={1.75} />
-                  Delete from this computer
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <PrivateThreadMenu bridge={bridge} owner={owner} thread={thread} agentName={agent.name} running={running} sync={sync}
+              canUndo={canUndo} canSearch={paged && started} openMessage={openMessage} />
           )}
         />
         <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
@@ -365,6 +329,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
                         <PrivateAgentMessage message={message} agent={agent}
                           streaming={running && index === rows.length - 1}
                           latest={index === rows.length - 1}
+                          actions={actionsFor({ ids, latest: index === rows.length - 1, answers: rows[index - 1]?.messages[0]?.role === 'user' },
+                            () => quote(messageWords(message)))}
                           onApprove={(id, approved) => { continuation.answered(); void addToolApprovalResponse({ id, approved }) }}
                             onAnswer={(toolCallId, answer) => {
                               continuation.answered()
@@ -379,6 +345,8 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
                 </NearbyRows>
                 {/* Indented past the 36px avatar and 10px gap so it lines up with the reply text. */}
                 {status === 'error' && chat.error ? <p role="alert" className="pl-[46px] text-sm text-destructive">{chat.error.message}</p> : null}
+                {!running && messages.at(-1)?.role === 'user'
+                  ? <UnansweredMessage failed={status === 'error'} disabled={!turnSettings} onRetry={() => { showLatest(); void chat.sendMessage() }} /> : null}
                 <div ref={spacerRef} aria-hidden className="shrink-0" />
               </div>
             </div>
@@ -395,7 +363,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
               blockedComposerContent: agentPanel.blocked, afterComposerContent: footer,
             }}
             inputState={{
-              replyContext: null, setReplyContext: NOOP, textareaRef, input, inputRevision,
+              replyContext, setReplyContext, textareaRef, input, inputRevision,
               onInputChange: setInput, onMentionsChange: handleMentionsChange, onPaste: composer.onPaste, hasComposerText: composer.hasText,
             }}
             toolState={{
@@ -413,45 +381,12 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
           />
         </AppScreenBody>
       </div>
-      {canSearch ? <ThreadSearchDialog open={searchOpen} onOpenChange={setSearchOpen} search={search} onOpenResult={openResult} /> : null}
-      <ConfirmDialog
-        isOpen={undoing && Boolean(undo.checkpoint)}
-        title="Undo the last file changes?"
-        description={undo.checkpoint ? undoConfirmText(undo.checkpoint.files, agent.name) : ''}
-        confirmLabel="Undo changes"
-        onCancel={() => setUndoing(false)}
-        onConfirm={() => {
-          setUndoing(false)
-          void undo.run().then((result) => {
-            if (result) toast.success(undoResultText(result))
-            else toast.error('Those changes were already undone, or a later turn changed files.')
-          }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t undo the changes.'))
-        }}
-      />
-      <ConfirmDialog
-        isOpen={deleting}
-        title="Delete this thread?"
-        description={sync.synced
-          ? 'It is removed from this computer, and its synced copy is deleted. This can’t be undone.'
-          : 'It is removed from this computer. It isn’t synced, so it has no other copy and this can’t be undone.'}
-        confirmLabel="Delete"
-        destructive
-        onCancel={() => setDeleting(false)}
-        onConfirm={() => {
-          setDeleting(false)
-          void bridge.call('localThreads.delete', { owner, threadId }).then(() => {
-            // Its synced copy goes with it.
-            if (sync.synced) void sync.turnOff()
-            router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
-          }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t delete the thread.'))
-        }}
-      />
     </AppScreenShell>
+    </ThreadPartActionsProvider>
     </RoomTranscriptProvider>
   )
 }
 
-/** A thread moved here from the cloud started there, so its folder is already set. */
 /** A reply's link to a file on this computer (`data-local-file`, from the markdown) opens through the desktop app. */
 function openLocalFileLink(event: MouseEvent, bridge: DesktopBridge | null) {
   const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-local-file]') : null
@@ -468,6 +403,7 @@ function openLocalFileLink(event: MouseEvent, bridge: DesktopBridge | null) {
   })
 }
 
+/** A thread moved here from the cloud started there, so its folder is already set. */
 function threadStarted(messageCount: number, thread: { continues?: string | null }): boolean {
   return messageCount > 0 || Boolean(thread.continues)
 }

@@ -9,7 +9,7 @@ import { api } from '../../../../../convex/_generated/api'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 import { useThisComputer } from '@/components/desktop/useThisComputer'
 import { folderName } from '@/components/desktop/this-computer'
-import { FolderMenu, folderPlace, RunsOnMenu } from '../ComposerMenus'
+import { FolderMenu, folderPlace, filesFolderRow, RunsOnMenu } from '../ComposerMenus'
 import { SyncSwitch } from './CloudSyncChoice'
 import type { LocalThread } from './private-thread-types'
 import type { useLocalThreadSync } from './useLocalThreadSync'
@@ -19,10 +19,10 @@ const NOOP = () => {}
 
 /**
  * Where the thread runs, its folder and the Sync switch, under the message box. Where it runs can change at any point
- * (internal/develop/private-threads.md, "Moving a thread"); the folder is fixed after the first message, and Sync can
- * be turned on or off at any time.
+ * (internal/develop/private-threads.md, "Moving a thread"), and so can its folder and Sync. The folder menu has the same
+ * folders as a cloud thread that uses a computer: those on this computer and those in Overlay Files.
  */
-export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, busy, sync, onFolder, draft }: {
+export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, busy, sync, onFolder, onFilesFolder, draft }: {
   bridge: DesktopBridge
   thread: LocalThread
   started: boolean
@@ -31,11 +31,16 @@ export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, 
   busy: boolean
   sync: ReturnType<typeof useLocalThreadSync>
   onFolder(folder: string | null): void | Promise<void>
+  /** A folder in Overlay Files, which is copied to this computer first. */
+  onFilesFolder(folderId: string, environmentId: string): Promise<void>
   draft: string
 }) {
   const thisComputer = useThisComputer(thread.workspaceId)
   const switcher = usePrivateThreadSwitch(thread.workspaceId, draft)
   const cloudAllowed = useQuery(api.agents.threadMoves.cloudAllowed, { workspaceId: thread.workspaceId })
+  const options = useQuery(api.agents.threadWork.options, { workspaceId: thread.workspaceId, agentId: thread.agentId })
+  const [copying, setCopying] = useState(false)
+  const { environmentId } = thisComputer
   const [confirming, setConfirming] = useState(false)
   const folderLabelText = thread.folder ? folderName(thread.folder) : 'No folder'
   const fixed = (icon: ReactNode, label: string) => (
@@ -69,7 +74,7 @@ export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, 
     <RunsOnMenu
       label={sync.changing && started ? 'Moving…' : 'This computer'}
       local
-      disabled={busy || switcher.switching || sync.changing}
+      disabled={busy || copying || switcher.switching || sync.changing}
       thisComputer={{ name: thisComputer.name, selected: true, canRun: true, onSelect: NOOP }}
       hasCloud
       cloudNeedsPlan={cloudAllowed === false}
@@ -97,13 +102,21 @@ export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, 
     <>
       {runsOn}
       <FolderMenu
-        label={folderLabelText}
-        disabled={busy}
+        label={copying ? 'Copying folder…' : folderLabelText}
+        disabled={busy || copying}
         items={[
           { key: 'none', title: 'No folder', selected: !thread.folder, onSelect: () => void onFolder(null) },
           ...(thread.folder ? [thread.folder, ...folders] : folders).map((path) => ({
             key: path, title: folderName(path), ...folderPlace({ source: 'mac', path }),
             selected: path === thread.folder, onSelect: () => void onFolder(path),
+          })),
+          ...(environmentId ? options?.folders ?? [] : []).map((option) => ({
+            ...filesFolderRow(option),
+            selected: false,
+            onSelect: () => {
+              setCopying(true)
+              void onFilesFolder(option.fileId, environmentId!).finally(() => setCopying(false))
+            },
           })),
         ]}
         onChoose={() => {

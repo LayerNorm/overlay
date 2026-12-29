@@ -189,6 +189,20 @@ function recoverMediaHistory(content: unknown[]) {
   })
 }
 
+/**
+ * Claude replies start with a part that only names the provider's message and its usage. Computers saved it before the
+ * relay stopped sending it (`relayedPart`), and refusing it would stop those threads for good. It says nothing to a model.
+ */
+function isReplyMarker(item: unknown): boolean {
+  const entry = item as Fields | null
+  return entry?.type === 'custom' && entry.kind === 'anthropic.message_start'
+}
+
+/** Whether the computer may get this part of a reply. It sends back what it saved, and `part` refuses custom parts. */
+export function relayedPart(item: { type: string }): boolean {
+  return item.type !== 'custom'
+}
+
 function prompt(value: unknown): LanguageModelV4Prompt {
   return list(value, 'there are no messages').map((entry) => {
     const message = fields(entry, 'a message is not valid')
@@ -198,6 +212,7 @@ function prompt(value: unknown): LanguageModelV4Prompt {
     const content = list(message.content, 'a message has no content')
       // The computer has already acted on its own approvals; a provider never needs them.
       .filter((item) => !(role === 'tool' && (item as Fields | null)?.type === 'tool-approval-response'))
+      .filter((item) => !(role === 'assistant' && isReplyMarker(item)))
     return { role, content: (role === 'assistant' ? recoverMediaHistory(content) : content).map((item) => part(item, role)) }
   }) as LanguageModelV4Prompt
 }

@@ -135,7 +135,7 @@ test('stable room handlers keep their identity and call the latest committed act
   assert.notEqual(before.agentThreadTurns, after.agentThreadTurns)
   assert.deepEqual(flagsDuringRender, [true, false])
   await before.deleteMessage('m1')
-  before.agentThreadTurns!.actionsFor(record('m1'), noop).onDeleteTurn()
+  before.agentThreadTurns!.actionsFor(record('m1'), noop).onDeleteTurn?.()
   assert.deepEqual(calls, ['second:m1', 'delete:m1:false'])
   assert.equal(after.agentThreadTurns!.actionsFor(record('m1'), noop).retryDisabled, false)
   await act(async () => renderer!.update(<Probe ctx={second} />))

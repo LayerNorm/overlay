@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, type ReactNode } from 'react'
-import { FileText } from 'lucide-react'
+import { FileText, RotateCw } from 'lucide-react'
 import type { UIMessage } from 'ai'
 import { Button } from '@overlay/ui/primitives'
 import { fileContentUrl, MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
@@ -9,6 +9,10 @@ import { UserMessageActions, AssistantVisualBlocks, ExchangeLoadingState, respon
 import { privateReplyStatus } from './private-reply-status'
 import { AgentCreature } from '@/components/orb/Creature'
 import { formatBytes } from '@/shared/storage/storage-limits'
+import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
+import { AgentReplyActions, type RoomChatActions } from '../collaboration/AgentReplyActions'
+import { RoomMessageAttachments } from '../collaboration/RoomMessageItem'
+import { useThreadPartActions } from '../thread-work/ThreadPartActions'
 import { roomMessageDomId } from '../collaboration/room-message-view'
 import { NearbyRow, ROW_LABEL_CHARS } from '../timeline/NearbyRow'
 import { runPlanFromParts } from '@layernorm/overlay-agent-bridge-protocol/run-plan'
@@ -64,21 +68,16 @@ export function PrivateRow({ message, ids = [message.id], keep, highlighted, chi
   )
 }
 
+const NOOP = () => {}
+
 export function PrivateUserMessage({ message }: { message: UIMessage }) {
   const { text, documents, images } = userMessageContent(message)
+  const { onOpenAttachmentPreview = NOOP } = useThreadPartActions()
   if (!text && documents.length === 0 && images.length === 0) return null
   return (
     <div data-overlay-link-scope="" className="group/exchange flex justify-end">
       <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end gap-1.5 sm:max-w-[75%]">
-        {images.length > 0 ? (
-          <div className="flex w-full flex-wrap justify-end gap-1.5">
-            {images.map((image, index) => (
-              // Data URLs from this computer; next/image can't optimize them.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={index} src={image.url} alt={image.name} className="max-h-[200px] max-w-[200px] rounded-xl object-cover" />
-            ))}
-          </div>
-        ) : null}
+        <RoomMessageAttachments message={{ images, documentNames: [], mine: true }} onOpenAttachmentPreview={onOpenAttachmentPreview} />
         {documents.length > 0 ? (
           <div className="flex w-full flex-wrap justify-end gap-1.5">
             {documents.map(({ name, fileId }, index) => {
@@ -101,16 +100,23 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
   )
 }
 
+/** The words of a reply, for copying and quoting. */
+export function replyText(blocks: ReturnType<typeof privateReplyStatus>['blocks']): string {
+  return blocks.flatMap(block => block.kind === 'text' ? [block.text] : []).join('\n\n')
+}
+
 /** Enough of an agent to show its replies. */
 export type ReplyAgent = Pick<WorkspaceAgentLike, 'name' | 'avatarColor' | 'avatarShape' | 'isDefault'>
 
-export function PrivateAgentMessage({ message, agent, streaming, latest, onApprove, onAnswer }: {
+export function PrivateAgentMessage({ message, agent, streaming, latest, actions, onApprove, onAnswer }: {
   /** The whole reply, with every message it was saved as joined (`joinedReply`). */
   message: UIMessage
   agent: ReplyAgent
   streaming: boolean
   /** Only the latest reply can still be waiting; what a newer message passed by can no longer be answered. */
   latest: boolean
+  /** What the person can do with the finished reply, as under a cloud thread's. */
+  actions: RoomChatActions
   onApprove(id: string, approved: boolean): void
   onAnswer(toolCallId: string, answer: string): void
 }) {
@@ -118,6 +124,8 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
     () => privateReplyStatus(message.parts, latest, streaming), [message.parts, latest, streaming],
   )
   const plan = useMemo(() => runPlanFromParts(message.parts), [message.parts])
+  const collapseAgentWork = useOptionalAppSettings()?.settings.collapseAgentWork !== false
+  const { onOpenAttachmentPreview } = useThreadPartActions()
   return (
     <div data-overlay-link-scope="" className="group/exchange flex gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
@@ -129,6 +137,8 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
           blocks={blocks}
           blockKeyPrefix={message.id}
           markdownKeyPrefix={message.id}
+          foldWorkIntoSummary={collapseAgentWork}
+          onOpenAttachmentPreview={onOpenAttachmentPreview}
           isStreaming={working}
           isTextStreaming={working}
           plan={plan ?? undefined}
@@ -150,7 +160,7 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
           />
         ) : null}
         {!streaming && !waiting ? (
-          <UserMessageActions ariaLabel="Copy reply" markdown={blocks.flatMap(block => block.kind === 'text' ? [block.text] : []).join('\n\n')} />
+          <AgentReplyActions messageId={message.id} text={replyText(blocks)} actions={actions} />
         ) : null}
         {streaming ? null : questions.map(({ toolCallId, questions: asked }) => (
           <div key={toolCallId} className="mt-2">
@@ -158,6 +168,19 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, onAppro
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** Under a message whose reply never came or was deleted: sends it again. The error, if any, is already shown above. */
+export function UnansweredMessage({ failed, disabled, onRetry }: { failed: boolean; disabled: boolean; onRetry(): void }) {
+  return (
+    <div className="flex items-center gap-2 pl-[46px] text-sm text-(--muted)">
+      {failed ? null : <p>This message got no reply.</p>}
+      <Button variant="secondary" size="sm" disabled={disabled} onClick={onRetry}>
+        <RotateCw size={13} strokeWidth={1.75} />
+        Try again
+      </Button>
     </div>
   )
 }

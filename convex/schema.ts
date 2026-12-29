@@ -2038,6 +2038,29 @@ export default defineSchema({
     .index('by_userId_updatedAt', ['userId', 'updatedAt']),
 
 
+  /**
+   * Text of any length being turned into memories in the background (knowledge/memoryImports.ts). `receiving` until all of
+   * it arrived, `waiting` for the hourly limit, `full` at the Free plan's limit.
+   */
+  memoryImports: defineTable({
+    workspaceId: v.string(), userId: v.string(), requestId: v.string(),
+    from: v.optional(v.string()),
+    state: v.union(v.literal('receiving'), v.literal('working'), v.literal('waiting'), v.literal('full'), v.literal('done'), v.literal('undone')),
+    parts: v.number(), pieces: v.number(), piecesDone: v.number(), added: v.number(), skipped: v.number(),
+    /** The one run working on it, and when another may take over. */
+    runner: v.optional(v.string()), leaseUntil: v.optional(v.number()),
+    resumeAt: v.optional(v.number()), dismissedAt: v.optional(v.number()),
+    createdAt: v.number(), updatedAt: v.number(),
+  }).index('by_owner', ['workspaceId', 'userId', 'createdAt'])
+    .index('by_userId_requestId', ['userId', 'requestId'])
+    .index('by_userId_state', ['userId', 'state'])
+    .index('by_state_updatedAt', ['state', 'updatedAt']),
+
+  /** What is left to read of an import. A piece is deleted once its memories are saved. */
+  memoryImportPieces: defineTable({
+    importId: v.id('memoryImports'), position: v.number(), text: v.string(), attempts: v.number(),
+  }).index('by_importId_position', ['importId', 'position']),
+
   memories: defineTable({
     workspaceId: v.optional(v.string()),
     userId: v.string(),
@@ -2072,10 +2095,18 @@ export default defineSchema({
     inferred: v.optional(v.boolean()),
     /** The `derives` edge: memory ids this inference was derived from. */
     derivedFrom: v.optional(v.array(v.id('memories'))),
+    /** The import that added it (`memoryImports`), and the app or file it came from. */
+    importId: v.optional(v.id('memoryImports')),
+    importedFrom: v.optional(v.string()),
+    /** `memoryContentKey`: finds a memory that says the same thing. */
+    contentKey: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
     deletedAt: v.optional(v.number()),
   })
+    .index('by_importId', ['importId'])
+    .index('by_owner_contentKey', ['workspaceId', 'userId', 'contentKey'])
+    .searchIndex('search_content', { searchField: 'content', filterFields: ['workspaceId', 'userId'] })
     .index('by_workspaceId', ['workspaceId'])
     .index('by_workspaceId_userId', ['workspaceId', 'userId'])
     .index('by_userId', ['userId'])
@@ -3174,7 +3205,8 @@ export default defineSchema({
   /** One message of a synced thread, as the desktop app stores it (an AI SDK UI message, serialized). */
   localThreadCopyMessages: defineTable({
     copyId: v.id('localThreadCopies'), position: v.number(), messageId: v.string(), body: v.string(),
-  }).index('by_copyId_position', ['copyId', 'position']),
+  }).index('by_copyId_position', ['copyId', 'position'])
+    .index('by_copyId_messageId', ['copyId', 'messageId']),
 
   /**
    * A chat the person imported from another AI app (internal/develop/chat-import.md). Read-only, and only they can see

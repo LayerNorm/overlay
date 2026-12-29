@@ -1,3 +1,4 @@
+import { internal } from '../_generated/api'
 import { deleteRemoteMessageText } from '../lib/remoteMessageText'
 import { discardCopiesOf } from '../agents/localThreadCopies'
 import { discardImportsOf } from '../lib/importedChats'
@@ -612,6 +613,12 @@ export const deleteUserAccountByServer = mutation({
         .withIndex('by_userId', (q) => q.eq('userId', userId))
         .collect(),
     )
+    await deleteIndexed(async () => {
+      const imports = await ctx.db.query('memoryImports').withIndex('by_userId_requestId', q => q.eq('userId', userId)).collect()
+      // The text still to be read can be long, so it is deleted a batch at a time.
+      for (const row of imports) await ctx.scheduler.runAfter(0, internal.knowledge.memoryImports.dropPieces, { importId: row._id })
+      return imports
+    })
     await deleteIndexed(() => ctx.db.query('importedChatTotals').withIndex('by_userId', q => q.eq('userId', userId)).collect())
     await deleteIndexed(() => ctx.db.query('chatExportRequests').withIndex('by_userId', q => q.eq('userId', userId)).collect())
     await deleteIndexed(() =>

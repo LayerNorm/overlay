@@ -4,7 +4,7 @@ import { agentToolCapabilities, normalizeAgentToolGrant } from '@/shared/agents/
 import type { useChatAttachments } from '../useChatAttachments'
 import type { PrivateTurnSettings } from './desktop-chat-transport'
 import type { MentionItem } from '@/shared/knowledge/mention-types'
-import { filesNote, mentionsNote } from './private-message-files'
+import { filesNote, mentionsNote, replyNote } from './private-message-files'
 import type { WorkspaceAgentLike } from './private-thread-types'
 
 /** What the desktop app needs to run a turn of a thread on this computer, or null until a model is chosen. */
@@ -43,13 +43,13 @@ type Document = Parameters<typeof filesNote>[0][number] & { status: string }
  * The message to send from the box: its text, a note naming documents uploaded to Overlay Files (the agent reads them
  * with its Files tools, as in a cloud thread) and its images. Null when there is nothing to send.
  */
-export function privateTurnMessage(input: string, images: readonly Image[], documents: readonly Document[], mentions: readonly MentionItem[] = []) {
+export function privateTurnMessage(input: string, images: readonly Image[], documents: readonly Document[], mentions: readonly MentionItem[] = [], replyingTo?: string) {
   if (documents.some((document) => document.status === 'uploading')) return 'uploading' as const
   const text = input.trim()
   const ready = documents.filter((document) => document.status === 'ready')
   if (!text && images.length === 0 && ready.length === 0) return null
   return {
-    text: [text, filesNote(ready), mentionsNote(mentions)].filter(Boolean).join('\n\n'),
+    text: [text, filesNote(ready), mentionsNote(mentions), replyNote(replyingTo)].filter(Boolean).join('\n\n'),
     files: images.map((image) => ({ type: 'file' as const, mediaType: image.mimeType, filename: image.name, url: image.dataUrl })),
   }
 }
@@ -62,7 +62,8 @@ export function usePrivateThreadFeatures(paged: boolean) {
     localMcp: capabilities.includes('localMcp'),
     questions: paged && capabilities.includes('threadQuestions'),
     canUndo: paged && capabilities.includes('threadUndo'),
-    canChangeFolder: paged && capabilities.includes('threadTurnActions'),
+    // Deleting, retrying and branching a turn, and changing the folder after the first message.
+    canChangeTurns: paged && capabilities.includes('threadTurnActions'),
     // The whole message box: images, documents in Overlay Files, and the Memory switch.
     fullComposer: paged && capabilities.includes('threadComposer'),
     // Links in replies to files on this computer open in their app, or show in Finder.

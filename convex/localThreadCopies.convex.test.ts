@@ -83,6 +83,32 @@ describe('synced thread copies', () => {
     expect(left).toBe(0)
   })
 
+  test('messages deleted on the computer leave the copy, and the next upload goes on after the last one left', async () => {
+    const { as, convex } = await seed()
+    const append = fn('agents/localThreadCopies:append', 'mutation')
+    const removeMessages = fn('agents/localThreadCopies:removeMessages', 'mutation')
+    const forThread = fn('agents/localThreadCopies:forThread', 'query')
+    const copyId = await as('alice').mutation(fn('agents/localThreadCopies:start', 'mutation'),
+      { workspaceId, agentId: 'atlas', localThreadId: 'private_3', title: 'T', folderMode: 'thread' })
+    const rows = Array.from({ length: 30 }, (_, position) => ({
+      position, messageId: `m${position}`, body: JSON.stringify({ id: `m${position}`, role: 'user', parts: [] }),
+    }))
+    await as('alice').mutation(append, { workspaceId, copyId, messages: rows })
+    await expect(as('bob').mutation(removeMessages, { workspaceId, copyId, messageIds: ['m1'] })).rejects.toThrow(/THREAD_NOT_FOUND/)
+    // One in the middle, the last, and one the copy never had.
+    await expect(as('alice').mutation(removeMessages, { workspaceId, copyId, messageIds: ['m1', 'm29', 'gone'] }))
+      .resolves.toEqual({ messageCount: 29, lastMessageId: 'm28', done: true })
+    await expect(as('alice').query(forThread, { workspaceId, localThreadId: 'private_3' })).resolves.toMatchObject({ messageCount: 29, lastMessageId: 'm28' })
+    // Everything from a place on, a batch at a time.
+    let result = { done: false } as { done: boolean; messageCount?: number }
+    let calls = 0
+    while (!result.done) { result = await as('alice').mutation(removeMessages, { workspaceId, copyId, messageIds: [], from: 3 }); calls += 1 }
+    expect(calls).toBe(2)
+    expect(result).toEqual({ messageCount: 3, lastMessageId: 'm2', done: true })
+    const left = await convex.run(async (ctx) => (await ctx.db.query('localThreadCopyMessages').collect()).map(row => row.messageId))
+    expect(left).toEqual(['m0', 'm2'])
+  })
+
   test('a cloud thread that continues a synced one reads it first, until Sync is turned off', async () => {
     const { as, convex } = await seed()
     const copyId = await as('alice').mutation(fn('agents/localThreadCopies:start', 'mutation'),
