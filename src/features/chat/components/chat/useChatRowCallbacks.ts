@@ -6,7 +6,7 @@ import type { ChatMessageListActions } from '../ChatMessageList'
 export function useChatRowCallbacks(actions: ChatMessageListActions): ChatMessageListActions {
   const latest = useRef(actions)
   useLayoutEffect(() => { latest.current = actions }, [actions])
-  const handlers = useMemo<Omit<ChatMessageListActions, 'generatedUiConnectorActions'>>(() => ({
+  return useMemo<ChatMessageListActions>(() => ({
     onJumpToReply: (...args) => latest.current.onJumpToReply(...args),
     onDeleteTurn: (...args) => latest.current.onDeleteTurn(...args),
     onReplyToMediaPrompt: (...args) => latest.current.onReplyToMediaPrompt(...args),
@@ -19,6 +19,4 @@ export function useChatRowCallbacks(actions: ChatMessageListActions): ChatMessag
     onContinue: (...args) => latest.current.onContinue(...args),
     onGeneratedUiChange: (...args) => latest.current.onGeneratedUiChange(...args),
   }), [])
-  return useMemo(() => ({ ...handlers, generatedUiConnectorActions: actions.generatedUiConnectorActions }),
-    [handlers, actions.generatedUiConnectorActions])
 }

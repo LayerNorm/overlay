@@ -205,7 +205,6 @@ export function buildChatExperienceViewProps(
               onOpenAttachmentPreview: c.openAttachmentPreview,
               onContinue: c.handleContinue,
               onGeneratedUiChange: c.handleGeneratedUiChange,
-              generatedUiConnectorActions: c.generatedUiConnectorActions,
             },
           }
         : null,

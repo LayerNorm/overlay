@@ -16,7 +16,6 @@ import type { ChatExchangeStatus } from '@overlay/chat-core'
 import type {
   AttachmentPreview,
   AttachmentPreviewOpenOptions,
-  GeneratedUiConnectorActions,
   ChatTranscriptPresentation,
 } from '@overlay/chat-react'
 import { appendInterruptionNotice, INTERRUPTED_RESPONSE_NOTICE, normalizeAgentAssistantText } from '@/shared/chat/agent-assistant-text'
@@ -82,7 +81,6 @@ type TextChatMessageProps = CommonMessageProps & {
   ) => void
   onContinue: () => void
   onGeneratedUiChange: (messageId: string, partId: string, data: GeneratedUiData) => void
-  generatedUiConnectorActions?: GeneratedUiConnectorActions
   presentation?: Partial<ChatTranscriptPresentation>
   status: ChatExchangeStatus
 }
@@ -147,7 +145,6 @@ function sameRowInputs(prev: PlannedTextChatMessageProps, next: PlannedTextChatM
   if (prev.canonicalResponse !== next.canonicalResponse) return false
   if (prev.responseIdentity !== next.responseIdentity) return false
   if (prev.liveRun !== next.liveRun || prev.status !== next.status) return false
-  if (prev.generatedUiConnectorActions !== next.generatedUiConnectorActions) return false
   if (actionProps.some(key => prev[key] !== next[key])) return false
   if (presentationProps.some(key => prev.presentation?.[key] !== next.presentation?.[key])) return false
   return next.canonicalTranscript || prev.getResponseForExchange === next.getResponseForExchange
@@ -470,7 +467,6 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       onContinue={props.readOnly ? undefined : resolveContinueHandler(assistantPlainForReply, props.onContinue)}
       onGeneratedUiChange={!props.readOnly && responseMessageId ? (partId, data) => props.onGeneratedUiChange(responseMessageId, partId, data) : undefined}
       generatedUiReadOnly={props.readOnly}
-      generatedUiConnectorActions={props.readOnly ? undefined : props.generatedUiConnectorActions}
       presentation={props.presentation}
     />
   )

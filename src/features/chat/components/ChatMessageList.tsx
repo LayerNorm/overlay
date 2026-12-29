@@ -26,7 +26,6 @@ import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
 import type {
   AttachmentPreview,
   AttachmentPreviewOpenOptions,
-  GeneratedUiConnectorActions,
 } from '@overlay/chat-react'
 import {
   ChatTranscript,
@@ -91,7 +90,6 @@ export type ChatMessageListActions = {
   ) => void
   onContinue: () => void
   onGeneratedUiChange: (messageId: string, partId: string, data: GeneratedUiData) => void
-  generatedUiConnectorActions?: GeneratedUiConnectorActions
 }
 
 type ChatMessageListProps = {
@@ -373,7 +371,6 @@ function ChatMessages({
           onOpenAttachmentPreview={actions.onOpenAttachmentPreview}
           onContinue={actions.onContinue}
           onGeneratedUiChange={actions.onGeneratedUiChange}
-          generatedUiConnectorActions={actions.generatedUiConnectorActions}
           presentation={presentation}
           status={exchange.status}
         />

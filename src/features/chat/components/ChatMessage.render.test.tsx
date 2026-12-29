@@ -3,6 +3,7 @@ import test from 'node:test'
 import React, { act } from 'react'
 import { createRequire } from 'node:module'
 import type { AgentRunResource } from '@overlay/api-client'
+import { MarkdownConnectorActionsContext } from '@overlay/chat-react'
 import { getPerfDebugSnapshot, resetPerfDebugSnapshot } from '@overlay/chat-react/lib/perf-debug'
 import type { HydratedRemoteMessage } from '../../../../convex/lib/remoteMessageText'
 import { ChatMessage, type ChatMessageProps } from './ChatMessage'
@@ -22,6 +23,8 @@ const { create } = createRequire(import.meta.url)('react-test-renderer') as {
 const noop = () => {}
 const journal = new Map<string, PersonalPendingTurn>()
 const sdkMessages: never[] = []
+/** The person's own Gmail is connected and the workspace's is not. */
+const connectorActions = { connect: noop, isConnected: () => true, workspace: { connect: noop, isConnected: () => false } }
 const actChat = { messages: sdkMessages } as Extract<ChatMessageProps, { kind: 'text' }>['actChat']
 
 function message(id: string, turnId: string, role: 'user' | 'assistant', status?: 'completed' | 'generating') {
@@ -71,7 +74,7 @@ test('stream and live-plan updates skip completed rows while real changes remain
     } satisfies ChatMessageListActions)
     const view = buildNativeTranscriptView(projection, [])
     const run = { turnId: 'turn-2', status: 'running', plan: [], updatedAt: revision } as unknown as AgentRunResource
-    return <RunPlanContext.Provider value={run}>{view.exchanges.map((exchange, index) => (
+    return <MarkdownConnectorActionsContext.Provider value={connectorActions}><RunPlanContext.Provider value={run}>{view.exchanges.map((exchange, index) => (
       <ChatMessage key={exchange.turnId} {...actions}
         kind="text" message={exchange.user} readOnly={readOnly} canonicalTranscript
         canonicalResponse={exchange.responses.at(-1)} hasCanonicalResponse
@@ -83,7 +86,7 @@ test('stream and live-plan updates skip completed rows while real changes remain
         exitingTurnIds={[]} sourcesPanel={null} getResponseForExchange={() => null}
         status={index === view.exchanges.length - 1 ? 'streaming' : 'completed'}
       />
-    ))}</RunPlanContext.Provider>
+    ))}</RunPlanContext.Provider></MarkdownConnectorActionsContext.Provider>
   }
   await act(async () => { renderer = create(<Harness rows={rows} revision={0} />) })
   resetPerfDebugSnapshot()
@@ -111,6 +114,12 @@ test('stream and live-plan updates skip completed rows while real changes remain
   renders = getPerfDebugSnapshot().renders
   assert.ok(renders.ChatExchange > 0)
   assert.ok(JSON.stringify(renderer!.toJSON()).includes('Edited completed response'))
+  // A connect card follows the actions around the transcript, which in a workspace automation are the workspace's.
+  const offered = changed.map(row => row.message === earlier
+    ? { ...row, message: { ...earlier, content: '[Connect Gmail](https://connect.composio.dev/link/lk_test)' } } : row)
+  await act(async () => renderer!.update(<Harness rows={offered} revision={6} />))
+  assert.match(JSON.stringify(renderer!.toJSON()), /"data-state":"idle","data-account":"workspace"/)
+  await act(async () => renderer!.update(<Harness rows={edited} revision={7} />))
   resetPerfDebugSnapshot()
   await act(async () => renderer!.update(<Harness rows={edited} revision={3} readOnly />))
   assert.ok(getPerfDebugSnapshot().renders.ChatExchange > 0)

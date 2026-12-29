@@ -1,6 +1,5 @@
 'use client'
 
-import { useMarkdownConnectorActions } from '@overlay/chat-react'
 import { takeEarlyComposerDraft } from '@/features/chat/lib/early-composer-draft'
 import { useMutation } from 'convex/react'
 import { api } from '../../../../../convex/_generated/api'
@@ -251,7 +250,6 @@ export function useChatExperienceController({
     onModelReasoningChange,
   } = useChatPreferences({ activeChatId, activeWorkspaceId, isTemporaryChat })
   const [, setIsSwitchingChat] = useState(false)
-  const generatedUiConnectorActions = useMarkdownConnectorActions()
 
   const [isDragging, setIsDragging] = useState(false)
   const nativeSafetyScope = useNativePersonalSafetyScope({
@@ -1387,7 +1385,6 @@ export function useChatExperienceController({
     capabilities,
     agentRunLifecycle,
     activeChatDeleting,
-    generatedUiConnectorActions,
     hideSidebar,
     projectName,
     hideHeader,
