@@ -1,5 +1,6 @@
 "use client";
 
+import { RoomConnectorActions } from './chat/ConnectorActionsProvider'
 import { RunPlanContext } from './chat/run-plan-context';
 import React, { useCallback, useState } from 'react'
 import { Search } from 'lucide-react'
@@ -232,10 +233,13 @@ export default function ChatExperience(props: ChatExperienceProps) {
       />
       <QuestionnaireComposerProvider value={c.input} readDraft={() => c.inputRef.current} subscribe={c.subscribeToInput} onChange={c.setQuestionnaireDraft} disabled={c.isActiveLoading || c.nativeThreadSafety.readOnly}>
       <RunPlanContext.Provider value={c.agentRunLifecycle.run}>
+      {/* A workspace automation runs with only the workspace's accounts, so its thread's connect cards are for those. */}
+      <RoomConnectorActions shared={c.selectedAutomation?.scope === 'workspace'}>
       <ChatExperienceView
         {...viewProps}
         readOnlyFooter={props.readOnlyFooter}
       />
+      </RoomConnectorActions>
       </RunPlanContext.Provider>
       </QuestionnaireComposerProvider>
       {canSearch ? (

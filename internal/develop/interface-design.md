@@ -1003,7 +1003,7 @@ link, and a link inside a sentence keeps its words with the card under them. `Co
 gives every surface the same logos and state, looked up only when a card is on screen. An app Overlay does not know keeps
 the agent's link. In a thread others can read, agents use only the workspace's accounts, so the card checks and connects
 those instead of the person's own (`RoomConnectorActions`; room state's `usesWorkspaceAccounts`, which also covers a
-workspace automation's thread with one person in it), and says that everyone in the workspace can use the account.
+workspace automation's thread with one person in it; `ChatExperience` does the same for one without an agent), and says that everyone in the workspace can use the account.
 A connector mentioned in the composer or a sent message keeps its own logo.
 Sent messages draw the composer's chips: `useMessageMentions` finds what each other @name means with the @ menu's own search
 when the message is shown, so old messages have chips and a reader sees only what they can open. `SentChipCards` adds the
