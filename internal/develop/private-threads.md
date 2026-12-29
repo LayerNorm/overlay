@@ -152,9 +152,10 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
 - **Turning it off deletes the copy** (`stop`, in batches of 200). Deleting the thread does too. Files already
   mirrored stay in Overlay Files like any other file.
 - **Elsewhere.** The sidebar lists synced threads not on this computer (`localThreadCopies.list`). Opening one shows
-  the copy read-only (`SyncedThreadCopy`) with **Continue in the cloud**, which starts a cloud thread with the same
-  agent (`continueInCloud`, `conversations.continuedFrom`); that agent reads the copy's text first
-  (`continuedThreadInstructions`, at most 60,000 characters).
+  the copy (`SyncedThreadCopy`) with **Continue on your computer** while Overlay is open there (next section), and
+  **Continue in the cloud**, which starts a cloud thread with the same agent (`continueInCloud`,
+  `conversations.continuedFrom`); that agent reads the copy's text first (`continuedThreadInstructions`, at most
+  60,000 characters).
 - **Attachments.** Images go to the model as files; documents are read in the page and sent as text in an
   `<overlay-files>` block (`private-message-files.ts`). Needs the bridge capability `threadComposer` and Agent Host
   `overlay-private-thread-files`; older apps keep the text-only composer.
@@ -164,6 +165,25 @@ turn so they can read it on any device. Off, nothing of it is stored by Overlay.
   each name is, its id and which Overlay tool opens it (`mentionsNote`).
 - **The + menu** has attach, mention and Memory, and files can be dropped on the thread. It shows no tool requests (Web
   search, Browser), because `localThreads.send` has no field for them.
+
+## From a browser
+
+A synced thread can be continued in any browser while it keeps running on its computer.
+
+- **The desktop app runs it.** The browser saves a command (`agents/remoteThreads:send`, table `localThreadCommands`:
+  a message, answers to approvals and questions, or stop). The app's main window there subscribes to its own commands,
+  claims each once and sends it through the bridge like a message typed there (`RemoteThreadRunner`, `remote-turn.ts`),
+  so files, keys, approval mode and tools are the same. This is web and Convex only: it needs no host or desktop release.
+- **The reply.** While it runs, the reply goes to `localThreadReplies` about once a second (less often when long, at most
+  600 KB), then the usual Sync upload saves it and the command ends. `local-thread-upload.ts` does one upload per thread at a time.
+- **Who may.** Only the person who synced the thread, and only on their own computer, checked on send, claim and progress.
+  A computer that is off or removed runs nothing, even a message sent just before.
+- **Online here means the app is open**, not that the Agent Host answers: the window reports every 30 seconds
+  (`agents/computers:reportOpen`) and counts for 150. A message nobody claims in 30 seconds goes back in the box.
+- **One turn at a time** per thread. A claimed turn whose computer stops reporting for 150 seconds no longer holds the thread. If
+  the page there reloads, the turn goes on and the new page reports how it ended.
+- **Text only.** Files, changing the folder, retry, delete and branch still need the computer itself.
+- Commands and replies are deleted hourly once old, and with the copy.
 
 ## Activity and follow-ups
 

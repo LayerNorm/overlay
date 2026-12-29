@@ -169,7 +169,7 @@ export function RunsOnMenu({ label, local, disabled, thisComputer, computers = [
   /** The computer the desktop app is open on. */
   thisComputer?: { name: string | null; selected: boolean; canRun: boolean; onSelect(): void }
   /** The person's other connected computers. */
-  computers?: ReadonlyArray<{ id: string; name: string; online: boolean; selected: boolean; onSelect(): void }>
+  computers?: ReadonlyArray<{ id: string; name: string; online: boolean; off?: boolean; selected: boolean; onSelect(): void }>
   /** The agent may use the person's computers. */
   computersAllowed?: boolean
   hasCloud: boolean
@@ -186,9 +186,9 @@ export function RunsOnMenu({ label, local, disabled, thisComputer, computers = [
           info={thisComputer.canRun ? `Continues on ${thisComputer.name ?? 'this computer'}. With Sync on, you can read it on any device.` : LOCAL_OFF} />
       ) : null}
       {computers.map((computer) => (
-        <ComposerMenuRow key={computer.id} Icon={Laptop} label={computer.name} note={computer.online ? undefined : 'Offline'} selected={computer.selected}
-          disabled={!computersAllowed || (!computer.online && !computer.selected)} onSelect={computer.onSelect}
-          info={!computersAllowed ? LOCAL_OFF : computer.online ? 'The agent works on this computer. You can continue the thread on any device.' : 'Open Overlay on this computer to use it.'} />
+        <ComposerMenuRow key={computer.id} Icon={Laptop} label={computer.name} note={computer.off ? 'Off' : computer.online ? undefined : 'Offline'} selected={computer.selected}
+          disabled={!computersAllowed || ((!computer.online || computer.off) && !computer.selected)} onSelect={computer.onSelect}
+          info={!computersAllowed ? LOCAL_OFF : computer.off ? 'Turn it on in Settings → Computers to use it.' : computer.online ? 'The agent works on this computer. You can continue the thread on any device.' : 'Open Overlay on this computer to use it.'} />
       ))}
       <ComposerMenuRow Icon={Cloud} label="Cloud" note={cloudNeedsPlan ? 'Paid plan' : undefined} selected={!local && !thisComputer?.selected} onSelect={onCloud}
         info={cloudNeedsPlan ? 'Cloud threads need a paid plan. Choose one to run threads in the cloud.'

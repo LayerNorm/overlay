@@ -34,7 +34,7 @@ export const OnboardingActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('back'), runId: OnboardingRunIdSchema, revision }).strict(),
   z.object({ action: z.literal('draft_task'), runId: OnboardingRunIdSchema, revision, value: z.string().trim().min(1).max(3000) }).strict(),
   z.object({ action: z.literal('save_task'), runId: OnboardingRunIdSchema, revision, taskId: z.string().trim().min(1).max(200) }).strict(),
-  z.object({ action: z.literal('advance'), runId: OnboardingRunIdSchema, revision, agentIds: ids.optional(), memoryIds: ids.optional(), invitationIds: ids.optional(), connectedTools: z.array(z.enum(['gmail', 'googlecalendar', 'slack', 'notion', 'github'])).max(5).optional() }).strict(),
+  z.object({ action: z.literal('advance'), runId: OnboardingRunIdSchema, revision, agentIds: ids.optional(), /** Whether the person brought memories; they are read in the background. */ broughtMemories: z.boolean().optional(), invitationIds: ids.optional(), connectedTools: z.array(z.enum(['gmail', 'googlecalendar', 'slack', 'notion', 'github'])).max(5).optional() }).strict(),
   z.object({ action: z.literal('finish'), runId: OnboardingRunIdSchema, revision, taskId: z.string().trim().min(1).max(200), start: z.literal(false).optional() }).strict(),
 ])
 export type OnboardingAction = z.infer<typeof OnboardingActionSchema>

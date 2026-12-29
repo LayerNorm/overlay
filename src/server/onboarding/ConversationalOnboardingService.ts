@@ -19,7 +19,6 @@ import {
   type OnboardingStep,
 } from '@/shared/onboarding/session'
 import type { ConversationCollaborationRepository } from '@/server/conversations/ConversationCollaborationRepository'
-import type { MemoryService } from '@/server/memory'
 import type { WorkspaceAgentService } from '@/server/agents/WorkspaceAgentService'
 import type { WorkspaceService } from '@/server/workspaces/WorkspaceService'
 import { WorkServiceError, type WorkService } from '@/server/work/WorkService'
@@ -40,7 +39,6 @@ export type OnboardingReplyFactory = (
 export type OnboardingEffects = {
   agents: Pick<WorkspaceAgentService, 'list' | 'resolveMainThread'>
   collaboration: Pick<ConversationCollaborationRepository, 'addMessage' | 'addAgentMessage'>
-  memories: Pick<MemoryService, 'get'>
   work: Pick<WorkService, 'get'>
   workspaces: Pick<WorkspaceService, 'listInvitations' | 'getOnboardingContext'>
 }
@@ -267,14 +265,14 @@ export class ConversationalOnboardingService {
     }
     if (action.connectedTools?.length && current.step !== 'connections') throw new OnboardingServiceError('Tools are not valid at this step', 400, 'invalid_action')
     const agentNames = await this.verifyAgents(current, userId, action.agentIds ?? [])
-    await this.verifyMemories(current, userId, action.memoryIds ?? [])
+    if (action.broughtMemories && current.step !== 'memories') throw new OnboardingServiceError('Memories are not valid at this step', 400, 'invalid_action')
     const invitedEmails = await this.verifyInvitations(current, userId, action.invitationIds ?? [])
     const createdAgentIds = [...new Set([...current.createdAgentIds, ...(action.agentIds ?? [])])]
     const step = this.stepAfter(current)
     const prepared = await this.makeReply(step, current.profile, current.aiEnabled, { flowVersion: current.flowVersion })
     const revision = current.revision + 1
     const summary = current.flowVersion === 3 || current.flowVersion === 5
-      ? onboardingAdvanceReply(current.step, { agentNames, invitedEmails, tools: (action.connectedTools ?? []).map((tool) => ONBOARDING_TOOL_LABELS[tool]), memories: Boolean(action.memoryIds?.length) })
+      ? onboardingAdvanceReply(current.step, { agentNames, invitedEmails, tools: (action.connectedTools ?? []).map((tool) => ONBOARDING_TOOL_LABELS[tool]), memories: Boolean(action.broughtMemories) })
       : onboardingAdvanceSummary(current.step, action)
     const confirmation = current.flowVersion === 3 ? onboardingConfirmation(current.step, agentNames, invitedEmails) : ''
     const reply = confirmation ? { ...prepared, message: `${confirmation}\n\n${prepared.message}` } : prepared
@@ -306,17 +304,6 @@ export class ConversationalOnboardingService {
       }
       return agent.name
     })
-  }
-
-  private async verifyMemories(current: OnboardingSession, userId: string, memoryIds: string[]) {
-    if (!memoryIds.length) return
-    if (current.step !== 'memories') throw new OnboardingServiceError('Memory ids are not valid at this step', 400, 'invalid_action')
-    await Promise.all(memoryIds.map(async (memoryId) => {
-      const memory = await this.deps.effects.memories.get({ memoryId, userId, workspaceId: current.workspaceId })
-      if (!memory || memory.userId !== userId || memory.visibility === 'workspace') {
-        throw new OnboardingServiceError('One or more memories are not personal memories', 403, 'memory_forbidden')
-      }
-    }))
   }
 
   /** Returns the invited addresses, which must be pending invitations in this workspace. */

@@ -1,3 +1,4 @@
+import type { MemoryEntry } from '@/features/knowledge/hooks/useMemoryImports'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { Bot, Ellipsis, FileText, ListChecks, MessageSquare, Puzzle, Workflow } from '@overlay/ui/icons'
@@ -40,7 +41,7 @@ export type Answers = {
   uses: string
   /** The names of what is connected. */
   ai: string[]
-  memories: string
+  memories: MemoryEntry | null
   exports: { imported: number; waiting: string[] }
   import: { chats: number; settings: boolean }
   computer: boolean

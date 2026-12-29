@@ -88,6 +88,10 @@ first line level with the floating buttons (`PANEL_TITLE_PAGE`, `PANEL_TITLE`), 
 
 Email drafts, connection requests, question cards and approvals are soft groups: `--soft-group` fill, 22px radius, no border, pill buttons. The draft's subject is its title and is never repeated below. A draft never scrolls inside its card: a long one folds with a fade and "Show more", so the thread always scrolls over it. In the question popup (`NeedsYouCard`), everything under the agent's name starts at the name, never at the card's edge.
 
+## Asking before an action
+
+Never use `window.confirm`. `confirmAction({ title, description, confirmLabel })` (`src/components/dialogs/confirm-action.tsx`) asks with the app's `ConfirmDialog` and resolves to true or false; its host is mounted once, so the question stays when the panel that asked closes.
+
 ## Double-sidebar shell
 
 An optional run questionnaire skipped without an answer sends an explicit `(skipped)` reply, including a single-question panel, so the waiting run can resume. Required empty answers remain blocked.

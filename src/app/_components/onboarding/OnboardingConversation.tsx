@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { DirectMessageExperience } from '@/features/chat/components/DirectMessageExperience'
+import { useAddMemories, type MemoryEntry } from '@/features/knowledge/hooks/useMemoryImports'
 import { useAuth } from '@/contexts/AuthContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
@@ -11,6 +12,7 @@ import { AGENT_TOOL_PRESETS, toolIdsForEnabledGroups } from '@/shared/agents/too
 import type { OnboardingAction, OnboardingEmployee, OnboardingSession, OnboardingSessionResponse } from '@/shared/onboarding/session'
 import { onboardingChoices, onboardingProfileSteps } from '@/shared/onboarding/session'
 import { onboardingRequestInit, requestOnboarding } from './onboarding-client'
+import { memoryRequestId } from './memory-request'
 import { readOnboardingDraft, writeOnboardingDraft } from './onboarding-drafts'
 import { MultiChoices, SingleChoices } from './OnboardingChoices'
 import { OnboardingContext, OnboardingInvites } from './OnboardingContext'
@@ -46,6 +48,7 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
   const requestKey = `${session.workspaceId}:${session.runId}`
   const [billingRequestFor, setBillingRequestFor] = useState<string | null>(null)
   const billingRequestSent = billingRequestFor === requestKey
+  const addMemories = useAddMemories(session.workspaceId)
   const [busy, setBusy] = useState(false)
   const working = useRef(false)
   const [error, setError] = useState<string | null>(null)
@@ -123,11 +126,10 @@ export function OnboardingConversation({ session, billingSummary, workspaceName,
       await advance({ agentIds })
     })
   }
-  const saveMemories = (content: string) => {
+  const saveMemories = (entry: MemoryEntry) => {
     void perform(async () => {
-      const result = await overlayAppClient.memory.create({ content, source: 'manual', clientId: `onboarding:${session.runId}`, actor: 'user', tags: ['onboarding-import'] }, onboardingRequestInit(session, 'memories'))
-      if (!result.ids?.length) throw new Error('No memories were saved. Review your context and try again.')
-      await advance({ memoryIds: result.ids })
+      await addMemories(entry, memoryRequestId(session, entry))
+      await advance({ broughtMemories: true })
     })
   }
   const invite = (emails: string[]) => {

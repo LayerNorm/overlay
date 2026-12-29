@@ -10,6 +10,7 @@ import type { Computer } from '@overlay/workspace-contracts'
 import { useAuth } from '@/contexts/AuthContext'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import { confirmAction } from '@/components/dialogs/confirm-action'
 import { useLiveComputers } from '@/hooks/use-connections'
 import { YourComputers } from './YourComputers'
 
@@ -94,7 +95,10 @@ export function ComputerSettings() {
 
   async function destroy(computer: Computer) {
     if (!activeWorkspaceId) return
-    if (!window.confirm(`Delete ${ownerLabel(computer, agentNames)}? Its disk state is destroyed permanently.`)) return
+    if (!await confirmAction({
+      title: `Delete ${computer.name ?? `${ownerLabel(computer, agentNames)} computer`}?`,
+      description: 'Everything saved on its disk is deleted. This can’t be undone.',
+    })) return
     setBusy(computer.id)
     try {
       await overlayAppClient.computers.destroy(activeWorkspaceId, computer.id)
@@ -114,7 +118,7 @@ export function ComputerSettings() {
     <div className="space-y-4">
       <div className="rounded-[18px] bg-(--soft-group) p-4">
         <h2 className="text-sm font-semibold text-(--foreground)">Computers</h2>
-        <p className="mt-1 text-sm text-(--muted)">Your own computers, and cloud computers for you and your agents. A thread in the cloud asks before it first uses one of yours.</p>
+        <p className="mt-1 text-sm text-(--muted)">Agents ask before they first use one of your computers.</p>
       </div>
 
       <YourComputers />

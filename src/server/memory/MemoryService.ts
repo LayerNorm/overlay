@@ -1,6 +1,7 @@
 import 'server-only'
 
-import { MAX_MEMORY_INGESTION_CHUNKS, segmentMemoryForIngestion } from '@/shared/knowledge/memory-display-segments'
+import { randomUUID } from 'node:crypto'
+import { isAgentMemoryOwnerId } from '@/shared/agents/agent-memory'
 import { FREE_MEMORY_LIMIT, FREE_PLAN_LIMIT_MESSAGES, freePlanLimitCode } from '@/shared/billing/free-plan-limit-errors'
 import type {
   MemoryActor,
@@ -10,7 +11,9 @@ import type {
   MemoryType,
 } from './MemoryRepository'
 
+/** One memory. A person's longer text becomes many instead (`startImport`). */
 const MAX_MEMORY_CONTENT_CHARS = 20_000
+const LONG_TEXT_CHARS = 300
 
 export class MemoryService {
   constructor(private readonly repository: MemoryRepository) {}
@@ -49,28 +52,25 @@ export class MemoryService {
     type?: MemoryType
     userId: string
     workspaceId?: string
-  }): Promise<{ count: number; ids: string[]; memory: MemoryRecord }> {
-    const content = validateRouteContent(args.content)
-    const chunks = segmentMemoryForIngestion(content)
-    if (chunks.length > MAX_MEMORY_INGESTION_CHUNKS) throw new MemoryServiceError('memory content produced too many chunks', 413)
+  }): Promise<{ count: number; ids: string[]; importId?: string; memory: MemoryRecord | null }> {
     const source = normalizeSource(args.source)
-    const memories = await Promise.all(chunks.map((chunk) =>
-      this.repository.create({
-        ...args,
-        clientId: chunks.length === 1 ? args.clientId?.trim() || undefined : undefined,
-        content: chunk,
-        source,
-      }))).catch((error: unknown) => {
+    // What a person pastes can hold any number of facts, so it is split and sorted in the background.
+    if (source === 'manual' && args.workspaceId && !isAgentMemoryOwnerId(args.userId) && args.content.trim().length > LONG_TEXT_CHARS) {
+      const importId = await this.repository.startImport({
+        requestId: args.clientId?.trim() || randomUUID(), text: args.content, userId: args.userId, workspaceId: args.workspaceId,
+      })
+      return { count: 0, ids: [], importId, memory: null }
+    }
+    const memory = await this.repository.create({
+      ...args, clientId: args.clientId?.trim() || undefined, content: validateRouteContent(args.content), source,
+    }).catch((error: unknown) => {
       // Free holds a limited number of memories; say so plainly instead of failing.
       if (freePlanLimitCode(error) === FREE_MEMORY_LIMIT) {
         throw new MemoryServiceError(FREE_PLAN_LIMIT_MESSAGES[FREE_MEMORY_LIMIT], 402, FREE_MEMORY_LIMIT)
       }
       throw error
     })
-    const ids: string[] = memories.map((memory) => memory._id)
-    const first = memories[0] ?? null
-    if (!first) throw new MemoryServiceError('content required', 400)
-    return { count: ids.length, ids, memory: first }
+    return { count: 1, ids: [memory._id], memory }
   }
 
   async update(args: {

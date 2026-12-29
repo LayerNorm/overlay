@@ -65,7 +65,6 @@ function fixture(paid = true) {
         return `message-${messages.length}`
       },
     },
-    memories: { async get() { return null } },
     workspaces: {
       async listInvitations() { return [] },
       async getOnboardingContext() { return { workspaceName: 'Acme', personal: true, invited: false, inviterName: null, billingContactName: null } },
@@ -106,7 +105,7 @@ async function answerCurrent(fixtureValue: ReturnType<typeof fixture>, value: st
 
 async function advanceCurrent(
   fixtureValue: ReturnType<typeof fixture>,
-  options: Partial<Pick<Extract<OnboardingAction, { action: 'advance' }>, 'agentIds' | 'memoryIds' | 'invitationIds' | 'connectedTools'>> = {},
+  options: Partial<Pick<Extract<OnboardingAction, { action: 'advance' }>, 'agentIds' | 'broughtMemories' | 'invitationIds' | 'connectedTools'>> = {},
 ) {
   return await act(fixtureValue, {
     action: 'advance',
@@ -273,7 +272,6 @@ test('normal onboarding actions advance the approved sequence', async () => {
 
 test('advance replies read like the user said them', async () => {
   const f = fixture()
-  f.effects.memories.get = async ({ memoryId }) => ({ id: memoryId, userId: 'user-1', visibility: 'personal' } as never)
   f.effects.workspaces.listInvitations = async () => [{ id: 'invitation-1', status: 'pending', email: 'sam@acme.com' }] as never
   await answerOwnerProfile(f)
   await advanceCurrent(f, { agentIds: ['overlay'] })
@@ -281,7 +279,7 @@ test('advance replies read like the user said them', async () => {
   assert.match(f.messages.at(-1)?.content ?? '', /^Overlay is on your team\.\n\nWant to connect/)
   await advanceCurrent(f, { connectedTools: ['gmail', 'slack'] })
   assert.equal(f.messages.at(-2)?.content, 'Connected Gmail and Slack.')
-  await advanceCurrent(f, { memoryIds: ['memory-1'] })
+  await advanceCurrent(f, { broughtMemories: true })
   assert.equal(f.messages.at(-2)?.content, 'Here is some context from my other assistant.')
   await advanceCurrent(f, { invitationIds: ['invitation-1'] })
   assert.equal(f.messages.at(-2)?.content, 'Invite sam@acme.com.')
@@ -378,16 +376,15 @@ test('agent selections must be visible and owned by the authenticated user', asy
   )
 })
 
-test('memory and invitation selections require owned memories and listed invitations', async () => {
+test('memories can only be reported from their step, and invitations must be listed', async () => {
   const f = fixture()
   await answerOwnerProfile(f)
-  await advanceCurrent(f)
-  await advanceCurrent(f)
-  f.effects.memories.get = async () => ({ userId: 'user-2', visibility: 'personal' } as never)
   await assert.rejects(
-    () => advanceCurrent(f, { memoryIds: ['foreign-memory'] }),
-    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'memory_forbidden',
+    () => advanceCurrent(f, { broughtMemories: true }),
+    (error: unknown) => error instanceof Error && 'code' in error && error.code === 'invalid_action',
   )
+  await advanceCurrent(f)
+  await advanceCurrent(f)
   await advanceCurrent(f)
   await assert.rejects(
     () => advanceCurrent(f, { invitationIds: ['foreign-invitation'] }),

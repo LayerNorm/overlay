@@ -10,6 +10,7 @@ import { trialRefusal } from './billing/lib/trialRefusal'
 import { nativePolicySnapshotValidator } from './lib/nativePolicySchema'
 import { threadPullRequestValidator } from './lib/threadPullRequests'
 import { folderCopyEntryValidator, folderCopyFolderValidator, threadFolderChangeValidator, threadWorkValidator } from './lib/threadWork'
+import { remoteThreadInput } from './lib/remoteThreads'
 import { conversationOriginValidator, slackTables } from './lib/slackSchema'
 
 const runPlanStepValidator = v.object({
@@ -3082,6 +3083,14 @@ export default defineSchema({
     pausedAt: v.optional(v.number()),
     /** Agents whose automations may use it without asking (Settings → Computers). */
     automationAgentIds: v.optional(v.array(v.string())),
+    /** The same app connected again: the row that took this one's place (convex/lib/connectedComputers.ts). */
+    replacedByEnvironmentId: v.optional(v.string()),
+    /** When the desktop app's page there last said it is open, so a browser can continue its threads. */
+    remoteSeenAt: v.optional(v.number()),
+    /** Hashes of a few local thread ids. Chrome on the same computer sees the same threads, which is how it is matched. */
+    threadMarks: v.optional(v.array(v.string())),
+    /** A browser's: the computer it is on. */
+    computerEnvironmentId: v.optional(v.string()),
   }).index('by_environmentId', ['environmentId'])
     .index('by_workspaceId', ['workspaceId'])
     .index('by_workspaceId_status', ['workspaceId', 'status'])
@@ -3207,6 +3216,24 @@ export default defineSchema({
     copyId: v.id('localThreadCopies'), position: v.number(), messageId: v.string(), body: v.string(),
   }).index('by_copyId_position', ['copyId', 'position'])
     .index('by_copyId_messageId', ['copyId', 'messageId']),
+
+  /**
+   * What a browser asked a synced thread's computer to do (convex/agents/remoteThreads.ts). `reply` holds the reply so
+   * far while it runs. Emptied when it ends and deleted within a day.
+   */
+  localThreadCommands: defineTable({
+    commandId: v.string(), copyId: v.id('localThreadCopies'), workspaceId: v.string(), userId: v.string(),
+    environmentId: v.string(), input: v.optional(remoteThreadInput),
+    status: v.union(v.literal('pending'), v.literal('claimed'), v.literal('done'), v.literal('failed')),
+    error: v.optional(v.string()), createdAt: v.number(), deadlineAt: v.number(), updatedAt: v.number(),
+  }).index('by_commandId', ['commandId'])
+    .index('by_copyId_createdAt', ['copyId', 'createdAt'])
+    .index('by_userId_workspaceId_status', ['userId', 'workspaceId', 'status'])
+    .index('by_createdAt', ['createdAt']),
+
+  localThreadReplies: defineTable({
+    copyId: v.id('localThreadCopies'), commandId: v.string(), bodies: v.array(v.string()), updatedAt: v.number(),
+  }).index('by_copyId', ['copyId']),
 
   /**
    * A chat the person imported from another AI app (internal/develop/chat-import.md). Read-only, and only they can see

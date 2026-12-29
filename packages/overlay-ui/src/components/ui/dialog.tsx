@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { XIcon } from 'lucide-react'
 
 import { cn } from '../../utils/cn'
+import { keepOpenForToast } from './sonner'
 import { useDialogReturnFocus } from '../../hooks/useDialogReturnFocus'
 
 const DialogModalContext = React.createContext(true)
@@ -49,6 +50,7 @@ function DialogContent({
   onOpenAutoFocus,
   onFocusCapture,
   onCloseAutoFocus,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -67,6 +69,10 @@ function DialogContent({
           className,
         )}
         {...props}
+        onInteractOutside={(event) => {
+          keepOpenForToast(event)
+          onInteractOutside?.(event)
+        }}
         onFocusCapture={(event) => {
           returnFocus.onFocusCapture(event)
           onFocusCapture?.(event)

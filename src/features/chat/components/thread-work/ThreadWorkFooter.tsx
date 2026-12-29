@@ -6,6 +6,7 @@ import { toast } from '@overlay/ui/primitives'
 import { effectiveAgentEnvironmentStatus } from '@/shared/agents/environment-status'
 import { localPathName } from '@/shared/agents/local-paths'
 import { MAC_WORK_FOLDER, folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
+import { groupComputers } from '@/shared/agents/your-computers'
 import type { ThreadWorkControls } from './useThreadWork'
 import { FolderMenu, folderPlace, filesFolderRow, RunsOnMenu } from '../ComposerMenus'
 
@@ -94,15 +95,19 @@ export function ThreadWorkFooter({ controls, onMakePrivate, onMoveToComputer, cl
   const allowed = Boolean(options?.localComputer)
   const onThisComputer = started ? onMoveToComputer : onMakePrivate
   const plans = () => openSettings(UPGRADE_SETTINGS)
-  const computers = (options?.macs ?? [])
+  const computers = groupComputers((options?.macs ?? []).map((mac) => ({
+    ...mac, id: mac.environmentId, kind: 'local', status: effectiveAgentEnvironmentStatus(mac, now),
+    filesystemGrant: { mode: 'selected_roots', roots: mac.roots },
+  }))).computers
     // In the desktop app, This computer has its own row.
-    .filter((mac) => !(thisComputer.available && mac.environmentId === thisComputer.environmentId))
-    .map((mac) => ({
-      id: mac.environmentId,
+    .filter((group) => !(thisComputer.available && group.rows.some(({ id }) => id === thisComputer.environmentId)))
+    .map(({ computer: mac, rows }) => ({
+      id: mac.id,
       name: mac.name,
-      online: effectiveAgentEnvironmentStatus(mac, now) === 'online',
-      selected: computer.kind === 'mac' && computer.environmentId === mac.environmentId,
-      onSelect: () => (cloudNeedsPlan ? plans() : controls.chooseComputer({ kind: 'mac', environmentId: mac.environmentId })),
+      online: mac.status === 'online',
+      off: rows.some(({ pausedAt }) => pausedAt !== undefined),
+      selected: computer.kind === 'mac' && rows.some(({ id }) => id === computer.environmentId),
+      onSelect: () => (cloudNeedsPlan ? plans() : controls.chooseComputer({ kind: 'mac', environmentId: mac.id })),
     }))
   return (
     <>

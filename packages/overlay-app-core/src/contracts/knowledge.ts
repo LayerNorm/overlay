@@ -219,7 +219,9 @@ export interface CreateMemoryRequest {
 }
 
 export interface CreateMemoryResponse {
-  id: string
+  /** Missing for long text, which is split and sorted in the background (`importId`). */
+  id?: string
+  importId?: string
   ids: string[]
   count: number
   memory?: MemoryRow | null

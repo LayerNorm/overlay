@@ -1,11 +1,12 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Check, Minus, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { cn } from '@overlay/ui'
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Progress,
 } from '@overlay/ui/primitives'
+import { Tick } from '@/components/desktop/Tick'
 import { chatDay, plural } from '../lib/apps'
 
 export type PickableChat = { id: string; title: string; updatedAt: number; folder: string | null }
@@ -34,16 +35,6 @@ function pickerRows(shown: readonly PickableChat[], filtered: boolean): Row[] {
     { kind: 'all', key: `folder:${folder}`, label: folder, ids: chats.map(chat => chat.id) },
     ...chats.map((chat): Row => ({ kind: 'chat', key: chat.id, chat, inFolder: true })),
   ])
-}
-
-/** A square tick inside a row that is itself the checkbox. */
-export function Tick({ state }: { state: boolean | 'mixed' }) {
-  return (
-    <span aria-hidden className={cn('grid size-[17px] shrink-0 place-items-center rounded-[5px] border border-(--muted-light)',
-      state && 'border-(--foreground) bg-(--foreground) text-(--background)')}>
-      {state === 'mixed' ? <Minus size={12} strokeWidth={3} /> : state ? <Check size={12} strokeWidth={3} /> : null}
-    </span>
-  )
 }
 
 /** Choosing which chats to import. Everything offered starts ticked. */

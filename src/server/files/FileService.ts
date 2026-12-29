@@ -814,6 +814,18 @@ export class FileService {
     }
   }
 
+  /** Reads a PDF, Word or text file without storing it. */
+  async readDocumentText(file: File | null): Promise<string> {
+    if (!file?.name?.trim()) serviceError({ error: 'file required' }, 400)
+    const ext = extOf(file.name)
+    if (file.size > MAX_INGEST_BYTES) serviceError({ error: 'File too large (max 12MB)' }, 413)
+    if (!isPdf(file, ext) && !isDocx(file, ext) && !isTextLike(file, ext)) serviceError({ error: 'Unsupported format' }, 415)
+    const text = await extractTextFromBuffer(Buffer.from(await file.arrayBuffer()), file, ext)
+      .catch((_error: unknown) => serviceError({ error: 'Could not read document' }, 400))
+    if (!text.trim()) serviceError({ error: 'No extractable text in file' }, 400)
+    return text
+  }
+
   async ingestDocument(args: {
     file: File | null
     parentId?: string

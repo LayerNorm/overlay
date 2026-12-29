@@ -100,6 +100,10 @@ const ENDPOINT_RATE_LIMITS: Record<string, RateLimitSpec[]> = {
     { bucket: 'memory:write:ip', limit: 60, windowMs: TEN_MINUTES },
     { bucket: 'memory:write:user', limit: 30, windowMs: TEN_MINUTES },
   ],
+  'POST /api/v1/memory/file-text': [
+    { bucket: 'memory:file-text:ip', limit: 120, windowMs: TEN_MINUTES },
+    { bucket: 'memory:file-text:user', limit: 60, windowMs: TEN_MINUTES },
+  ],
   'POST /api/v1/memory/suggestions': [
     { bucket: 'memory:suggest:ip', limit: 20, windowMs: TEN_MINUTES },
     { bucket: 'memory:suggest:user', limit: 5, windowMs: TEN_MINUTES },

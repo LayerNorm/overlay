@@ -11,6 +11,7 @@ import { FREE_PLAN_SYNCED_THREAD_LIMIT } from '../../src/shared/billing/billing-
 import { FREE_SYNC_LIMIT } from '../../src/shared/billing/free-plan-limit-errors'
 import { CLOUD_THREADS_NEED_PLAN } from '../../src/shared/agents/thread-work'
 import { chainBodies, earlierPlaces } from './threadChain'
+import { currentEnvironment } from '../lib/connectedComputers'
 import { releaseImportedChat } from '../lib/importedChats'
 import { IMPORTED_CHAT_SOURCE_NAMES } from '@overlay/desktop-bridge/imported-chats'
 import {
@@ -27,7 +28,7 @@ import {
 
 const DELETE_BATCH = 200
 
-async function requireCopy(ctx: QueryCtx, workspaceId: string, copyId: Id<'localThreadCopies'>) {
+export async function requireCopy(ctx: QueryCtx, workspaceId: string, copyId: Id<'localThreadCopies'>) {
   const viewer = await requireNativeWorkspace(ctx, workspaceId)
   const copy = await ctx.db.get(copyId)
   if (!copy || copy.workspaceId !== workspaceId || copy.userId !== viewer.userId) throw new ConvexError('THREAD_NOT_FOUND')
@@ -36,9 +37,7 @@ async function requireCopy(ctx: QueryCtx, workspaceId: string, copyId: Id<'local
 
 async function computerName(ctx: QueryCtx, copy: Doc<'localThreadCopies'>): Promise<string | null> {
   if (!copy.environmentId) return null
-  const environment = await ctx.db.query('agentEnvironments')
-    .withIndex('by_environmentId', q => q.eq('environmentId', copy.environmentId!)).unique()
-  return environment?.name ?? null
+  return (await currentEnvironment(ctx, copy.environmentId))?.name ?? null
 }
 
 function summary(copy: Doc<'localThreadCopies'>, computer: string | null) {
@@ -237,6 +236,15 @@ async function deleteCopy(ctx: MutationCtx, copyId: Id<'localThreadCopies'>) {
     .withIndex('by_copyId_position', q => q.eq('copyId', copyId)).take(DELETE_BATCH)
   for (const row of rows) await ctx.db.delete(row._id)
   if (rows.length === DELETE_BATCH) {
+    await ctx.scheduler.runAfter(0, internal.agents.localThreadCopies.finishDeleting, { copyId })
+    return
+  }
+  const [commands, replies] = await Promise.all([
+    ctx.db.query('localThreadCommands').withIndex('by_copyId_createdAt', q => q.eq('copyId', copyId)).take(DELETE_BATCH),
+    ctx.db.query('localThreadReplies').withIndex('by_copyId', q => q.eq('copyId', copyId)).collect(),
+  ])
+  for (const row of [...commands, ...replies]) await ctx.db.delete(row._id)
+  if (commands.length === DELETE_BATCH) {
     await ctx.scheduler.runAfter(0, internal.agents.localThreadCopies.finishDeleting, { copyId })
     return
   }

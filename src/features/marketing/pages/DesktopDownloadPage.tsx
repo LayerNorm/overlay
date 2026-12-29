@@ -11,7 +11,7 @@ import { GithubMark } from '@/features/marketing/landing/GithubMark'
 import { MarketingPageHead, StaticMarketingShell } from '@/features/marketing/components/StaticMarketingShell'
 import { useVisitorPlatform } from '@/features/marketing/lib/visitor-platform'
 import { getMarketingAppHref } from '@/shared/marketing/marketing'
-import { DESKTOP_DOWNLOAD_PATH, LATEST_RELEASE_DOWNLOAD_PATH, type LatestReleaseInfo } from '@/shared/web/latest-release'
+import { DESKTOP_DOWNLOAD_PATH, type LatestReleaseInfo } from '@/shared/web/latest-release'
 
 const RELEASES_URL = 'https://github.com/LayerNorm/overlay/releases'
 const DESKTOP_SOURCE_URL = 'https://github.com/LayerNorm/overlay/tree/main/apps/desktop'
@@ -92,8 +92,8 @@ function ReleaseHead({ release }: { release: LatestReleaseInfo }) {
     if (new URLSearchParams(window.location.search).get('start') !== '1') return
     window.history.replaceState(window.history.state, '', DESKTOP_DOWNLOAD_PATH)
     markDownloadStarted()
-    window.location.assign(LATEST_RELEASE_DOWNLOAD_PATH)
-  }, [platform])
+    window.location.assign(release.downloadUrl)
+  }, [platform, release.downloadUrl])
 
   if (platform === 'windows' || platform === 'linux') {
     const windows = platform === 'windows'
@@ -136,7 +136,7 @@ function ReleaseHead({ release }: { release: LatestReleaseInfo }) {
       ) : 'Run agents on your own computer, in the folders and apps you choose.'}
     >
       <div className="actions">
-        <a className={started ? 'btn ghost' : 'btn primary'} href={LATEST_RELEASE_DOWNLOAD_PATH} onClick={markDownloadStarted}>
+        <a className={started ? 'btn ghost' : 'btn primary'} href={release.downloadUrl} onClick={markDownloadStarted}>
           <AppleMark /> {started ? 'Download again' : 'Download for Mac'}
         </a>
         <ReleaseNotes />
@@ -193,7 +193,7 @@ function PlatformDownloads({ release }: { release: LatestReleaseInfo | null }) {
           <h3 className="h3">macOS</h3>
           <p className="body">Apple silicon · M1 or later</p>
           <div className="actions left">
-            <a className="btn ghost" href={release ? LATEST_RELEASE_DOWNLOAD_PATH : latest}><AppleMark /> {release ? 'Download DMG' : 'Mac releases'}</a>
+            <a className="btn ghost" href={release?.downloadUrl ?? latest}><AppleMark /> {release ? 'Download DMG' : 'Mac releases'}</a>
           </div>
         </div>
         <div className="cell">

@@ -142,6 +142,8 @@ the agent calls `use_current_tab`, which asks about the site first (below).
 
 ## Browser control
 
+In Settings → Computers this browser is shown inside the computer it runs on (`local-computer.md`, "One entry per computer").
+
 The agent calls `chrome_browser`; the server sends it over the This Mac channel (`local-computer.md`)
 and the extension runs it. The extension enforces these rules itself, whatever the server sends:
 

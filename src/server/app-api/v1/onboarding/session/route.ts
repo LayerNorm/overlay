@@ -24,7 +24,6 @@ function service() {
     effects: {
       agents: server.workspaceAgentService,
       collaboration: server.appData.repositories.conversationCollaboration,
-      memories: server.memoryService,
       work: getWorkService(),
       workspaces: server.workspaceService,
     },

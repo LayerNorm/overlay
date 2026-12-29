@@ -36,7 +36,9 @@ reasoning, sub-agent sessions and the contents of attached files. Unknown record
 - **Checklist and one email:** opening an export page records a `chatExportRequests` row. The checklist names the app
   while it waits, and one reminder email is sent per person, ever. Overlay can't see when an export is ready, so the
   reminder is timed.
-- **Settings → Import**, on every surface.
+- **Settings → Import**, on every surface. The desktop app starts with what is on this computer: coding chats, then other
+  tools' settings, each tool closed with one tick. The web starts with memories and export files. A desktop app too old for
+  `localChats` offers its update, never the download of an app the person already has.
 - **Chats → Personal → Imported** (`view=imported`, one chat with `imported=<id>`, one app with `from=<source>`), once
   there is something in it. The routes never use `id`, which names a conversation.
 
@@ -58,6 +60,8 @@ Removing a chat deletes the imported copy. If a thread continues it, the text st
 Deleting the account deletes them all (`deleteUserMessagesByServer`), and synced thread copies too.
 
 ## Memories
+
+What another AI knows about someone is added in Settings → Memories, as text or files of any length (`memories.md`).
 
 "Learn from imported chats" runs only when asked. `POST /api/v1/memory/suggestions` reads what the person wrote in their
 newest export chats, on their own agent's model and budget, and returns up to 15 suggestions. Only what they tick is

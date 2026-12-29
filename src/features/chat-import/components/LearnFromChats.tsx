@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Lightbulb, Loader2 } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, toast } from '@overlay/ui/primitives'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { Tick } from './ChatPickerDialog'
+import { Tick } from '@/components/desktop/Tick'
 import { ImportRow } from './ExportFiles'
 
 const reason = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback
@@ -51,7 +51,7 @@ export function LearnFromChats() {
   }
 
   return (
-    <div className="overflow-hidden rounded-[18px] bg-(--soft-group)">
+    <div>
       <ImportRow icon={<Lightbulb size={16} strokeWidth={1.75} />} title="Learn from imported chats"
         detail={saved ? `${saved} ${saved === 1 ? 'memory' : 'memories'} saved` : 'Suggests memories for you to review. Uses your AI budget'}
         end={(

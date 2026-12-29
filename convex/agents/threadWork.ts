@@ -5,6 +5,7 @@ import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireServerSecret } from '../lib/auth'
 import { getReadableRow } from '../lib/resourceScope'
 import { threadWorkValidator } from '../lib/threadWork'
+import { currentEnvironment, currentWork } from '../lib/connectedComputers'
 import { visibleRow } from './directory'
 import { agentAllowsLocalComputer } from '../../src/shared/agents/tool-groups'
 import { ACTIVE_AGENT_RUN_STATUSES } from '../../src/shared/agents/agent-run'
@@ -119,7 +120,7 @@ export const get = query({
   handler: async (ctx, args) => {
     try {
       const { conversation } = await requireThread(ctx, args)
-      return storedWork(conversation)
+      return await currentWork(ctx, storedWork(conversation))
     } catch (error) {
       if (error instanceof ConvexError || (error instanceof Error && ['UNAUTHENTICATED', 'WORKSPACE_ACCESS_DENIED'].includes(error.message))) return null
       throw error
@@ -148,7 +149,7 @@ export const set = mutation({
     const work = args.work as ThreadWork
     const problem = threadWorkProblem(work)
     if (problem) throw new ConvexError(problem)
-    const current = storedWork(conversation)
+    const current = await currentWork(ctx, storedWork(conversation))
     const unchanged = sameThreadWork(current, work)
     // Nothing chosen and Cloud run the same way, but choosing Cloud is still saved: the desktop app moves a new thread
     // with nothing chosen to this computer, so an unsaved Cloud choice would be undone.
@@ -221,12 +222,13 @@ export const options = query({
     if (!await visibleRow(ctx, agentRow, viewer)) return null
     const computer = await ctx.db.query('computers')
       .withIndex('by_workspaceId_owner', q => q.eq('workspaceId', args.workspaceId).eq('ownerType', 'agent').eq('ownerId', args.agentId)).first()
-    const environments = await ctx.db.query('agentEnvironments').withIndex('by_workspaceId', q => q.eq('workspaceId', args.workspaceId)).take(200)
+    const environments = await ctx.db.query('agentEnvironments').withIndex('by_workspaceId', q => q.eq('workspaceId', args.workspaceId)).order('desc').take(200)
     const macs = environments
       .filter(row => row.kind === 'local' && row.approvedByUserId === viewer.userId && row.revokedAt === undefined
         && row.status !== 'revoked' && row.status !== 'pending')
       .map(row => ({
         environmentId: row.environmentId, name: row.name, status: row.status, lastSeenAt: row.lastSeenAt ?? null,
+        platform: row.platform, pausedAt: row.pausedAt, createdAt: row.createdAt,
         roots: grantRoots(row.filesystemGrant),
         allFiles: (row.filesystemGrant as { mode?: string } | undefined)?.mode === 'all_user_files',
       }))
@@ -254,7 +256,7 @@ export const getByServer = query({
     if (!conversation) return null
     const changes = (conversation.folderChanges ?? []) as StoredWorkChange[]
     return {
-      ...storedWork(conversation),
+      ...await currentWork(ctx, storedWork(conversation)),
       ...(changes.some(change => !sameThreadFolders(change.from, change.to)) ? { folderChanged: true as const } : {}),
       ...(changes.some(change => change.computer) ? { computerChanged: true as const } : {}),
     }
@@ -287,6 +289,6 @@ export const allowedComputerByServer = query({
     requireServerSecret(args.serverSecret)
     const id = ctx.db.normalizeId('conversations', args.conversationId)
     const conversation = id ? await ctx.db.get(id) : null
-    return conversation?.allowedComputerId ?? null
+    return conversation?.allowedComputerId ? (await currentEnvironment(ctx, conversation.allowedComputerId))?.environmentId ?? null : null
   },
 })

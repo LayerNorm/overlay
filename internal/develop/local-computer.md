@@ -18,7 +18,8 @@ execution runs on the machine. There is no third-party harness and no ACP.
 | Tool calls | `src/server/computers/local/LocalComputerService.ts`, `convex/agents/localToolCalls.ts`, routes under `agent-environments/[environmentId]/local-tool-calls` |
 | Computer tools on the Mac | `src/server/computers/local/LocalHostSandboxInstance.ts`, `computerInstanceFor` in `src/server/tools/tools/overlay-executes.ts` |
 | Desktop | Settings → Desktop → This Mac (`DesktopLocalComputerSettings.tsx`), desktop bridge `agentHost.*` / `localComputer.*` |
-| Settings → Computers | `YourComputers.tsx` (on/off, folders, automation agents) beside the cloud computers; `convex/agents/computers.ts` (owner-only `setPaused`, `setAutomationAgents`) |
+| Settings → Computers | `YourComputers.tsx` (on/off, remove, Chrome, folders, automation agents) beside the cloud computers; `convex/agents/computers.ts` (owner-only `setPaused`, `setAutomationAgents`, `remove`) |
+| One entry per computer | `src/shared/agents/your-computers.ts` (`groupComputers`), `ThisComputerLink.tsx` (reconnect, presence, matching Chrome) |
 | Asking first | `askBeforeFirstComputerUse` (agents) and `askBeforeComputerInChat` (a person's own chat with Overlay, from `prepareActTooling`) in `src/server/agents/ask-before-computer.ts`; `agents/threadWork:allowComputerByServer` |
 
 ## Enrollment and trust
@@ -39,9 +40,8 @@ The workspace's computer limit (one for free workspaces) counts pending, offline
 and online machines. At the limit, creating a code first revokes the requester's
 own offline local machines (judged by when they were last heard from, since a host
 that just disappears stays stored as `online`), longest unseen first, as many as
-needed: the product
-has no other place to remove an old machine, so a reinstall or new laptop would
-otherwise be stuck. Online machines and other members' machines are never
+needed, so a reinstall or new laptop is never
+stuck behind an old entry. Online machines and other members' machines are never
 revoked; if that isn't enough, the request fails with `environment_limit_reached`.
 
 ## Local tools
@@ -133,6 +133,25 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   Mac's reason is returned rather than the cloud's.
 - **Folders are a scope, not a sandbox.** Use a restricted account, container or
   VM when strict isolation is needed.
+
+## One entry per computer
+
+Each connection is a row, and one Mac can leave several: a reinstall, a test build with its own device key, another
+workspace. People see one entry.
+
+- **Grouping.** `groupComputers` joins a person's rows with the same name, system and work folder; the online one leads.
+  Settings and the Runs on menu both use it, and the switch and remove act on every row in the group. Two Macs with the
+  same name and the same user folder would show as one; naming them apart in System Settings fixes it.
+- **The same app connecting again replaces its old row** (same device key, owner and workspace), keeping the off switch,
+  automations and folders of every row it replaces, including one revoked moments before to make room at the computer limit. `replacedByEnvironmentId` leads threads that name the old row to the new one.
+- **The connection follows the person.** The app holds one connection, to one workspace, so a computer looked offline in
+  every other. `ThisComputerLink` moves it to the workspace on screen after five seconds there with the window focused, if this
+  computer was connected there before, is on and wasn't removed, and `canMoveConnection` finds no work in progress. A
+  workspace it was never connected to still needs Connect.
+- **Removing** revokes every row and its credentials. Only the person connects it again.
+- **Chrome is part of its computer.** Overlay in the side panel hashes the ids of the local threads it can see and the desktop
+  app does the same; `matchBrowser` joins the two when they share one (or when both have none and only one of the
+  person's computers is open). Turning the computer off turns its Chrome off too. Unmatched browsers keep their own entry.
 
 ## Browsers on the same channel
 

@@ -7,7 +7,7 @@
     "src/features/chat/components/private-threads/usePrivateThreadSwitch.ts"
   ],
   "agentEnvironments.mirrorToFiles": [
-    "src/features/chat/components/private-threads/useLocalThreadSync.ts"
+    "src/features/chat/components/private-threads/local-thread-upload.ts"
   ],
   "agents.archive": [
     "src/features/agents/components/use-agent-editor-actions.ts"
@@ -245,17 +245,14 @@
     "src/features/integrations/components/McpServersView.tsx"
   ],
   "memory.create": [
-    "src/app/_components/onboarding/OnboardingConversation.tsx",
-    "src/app/_components/onboarding/story/story-memories.ts",
     "src/features/chat-import/components/LearnFromChats.tsx"
-  ],
-  "memory.createResponse": [
-    "src/features/knowledge/components/MemoriesView.tsx"
   ],
   "memory.deleteResponse": [
     "src/features/agents/components/AgentEditorForm.tsx",
-    "src/features/agents/components/AgentSettingsPages.tsx",
-    "src/features/knowledge/components/MemoriesView.tsx"
+    "src/features/agents/components/AgentSettingsPages.tsx"
+  ],
+  "memory.readFileResponse": [
+    "src/features/knowledge/lib/memory-files.ts"
   ],
   "memory.suggestFromImports": [
     "src/features/chat-import/components/LearnFromChats.tsx"

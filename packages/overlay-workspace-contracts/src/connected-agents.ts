@@ -31,6 +31,10 @@ export type AgentEnvironment = {
   pausedAt?: number
   /** Agents whose automations may use it without asking. */
   automationAgentIds?: string[]
+  /** When the desktop app's page there last said it is open. */
+  remoteSeenAt?: number
+  /** A browser's: the computer it is on. */
+  computerEnvironmentId?: string
 }
 
 export const AGENT_SANDBOX_LEASE_STATUSES = [

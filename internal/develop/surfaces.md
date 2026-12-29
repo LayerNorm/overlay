@@ -265,6 +265,7 @@ open in a new tab there.
 | --- | --- | --- | --- |
 | Agents and agent threads | Yes | Yes | Yes |
 | Shared Workspace-agent threads: read others' threads, join by replying, leave | Yes | Yes (next build) | Yes |
+| Continue a synced thread on your own computer, from another device | Yes | Not yet | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
 | Personal channels (one person and their agents) | Yes | Not yet | Yes |

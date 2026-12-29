@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChevronDown, CircleCheck } from 'lucide-react'
 import { cn } from '@overlay/ui'
-import { Button, Checkbox } from '@overlay/ui/primitives'
+import { Button } from '@overlay/ui/primitives'
 import { ProviderLogo } from '@overlay/ui/ai'
 import type { DesktopBridge, LocalSetupImportResult, LocalSetupItem, LocalSetupScan } from '@overlay/desktop-bridge'
 import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { AGENT_TOOL_PRESETS, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
+import { Tick } from './Tick'
 import { useDesktopBridge } from './DesktopProvider'
 
 /**
@@ -20,7 +21,6 @@ const APP_LOGOS: Record<string, string> = {
   claude_code: '/assets/svg/landing/claude.svg', claude_desktop: '/assets/svg/landing/claude.svg',
   codex: '/assets/svg/landing/openai.svg', cursor: '/assets/svg/landing/cursor.svg',
 }
-const KIND_TARGET = { instructions: 'Memories', skill: 'Skills', agent: 'Agents', mcp_remote: 'MCP server', mcp_local: 'This computer' } as const
 const EMPTY_SCAN: LocalSetupScan = { apps: [], shellKeys: [] }
 
 function AppLogo({ id }: { id: string }) {
@@ -58,10 +58,12 @@ export function useLocalSetupImport(workspaceId: string | null | undefined) {
 
   useEffect(() => { void rescan() }, [rescan])
 
-  const toggle = useCallback((id: string, on: boolean) => setPicked((current) => {
+  const toggle = useCallback((ids: readonly string[], on: boolean) => setPicked((current) => {
     const next = new Set(current)
-    if (on) next.add(id)
-    else next.delete(id)
+    for (const id of ids) {
+      if (on) next.add(id)
+      else next.delete(id)
+    }
     return next
   }), [])
 
@@ -91,44 +93,74 @@ export function useLocalSetupImport(workspaceId: string | null | undefined) {
   return { available: Boolean(bridge), scan, picked, toggle, busy, error, result, importPicked, rescan }
 }
 
-export function LocalSetupList({ scan, picked, busy, onToggle, className = '', startCollapsed = false }: {
+const KINDS = [
+  { kinds: ['instructions'], title: 'Instructions', one: 'Instructions', many: 'Instructions' },
+  { kinds: ['skill'], title: 'Skills', one: 'skill', many: 'skills' },
+  { kinds: ['agent'], title: 'Agents', one: 'agent', many: 'agents' },
+  { kinds: ['mcp_remote', 'mcp_local'], title: 'MCP servers', one: 'MCP server', many: 'MCP servers' },
+] as const satisfies readonly { kinds: readonly LocalSetupItem['kind'][]; title: string; one: string; many: string }[]
+
+const byKind = (items: readonly LocalSetupItem[]) => KINDS.map(kind => ({
+  ...kind, items: items.filter(item => (kind.kinds as readonly string[]).includes(item.kind)),
+})).filter(kind => kind.items.length)
+
+/** "Instructions, 8 skills, 1 agent, 1 MCP server" */
+export function setupSummary(items: readonly LocalSetupItem[]): string {
+  return byKind(items).map(({ title, one, many, items: found }) => title === 'Instructions' ? title : `${found.length} ${found.length === 1 ? one : many}`).join(', ')
+}
+
+const canImport = (item: LocalSetupItem) => item.importable && !item.imported
+
+function itemNote(item: LocalSetupItem): string {
+  if (!item.importable) return item.kind === 'mcp_local' ? 'Can’t be imported yet' : 'Not supported'
+  return item.kind === 'instructions' ? 'Goes to Memories' : item.detail
+}
+
+/** Each tool is one closed row with one tick for all it has; opening it shows the items by kind. */
+export function LocalSetupList({ scan, picked, busy, onToggle, className = '' }: {
   scan: LocalSetupScan
   picked: ReadonlySet<string>
   busy: boolean
-  onToggle(id: string, on: boolean): void
+  onToggle(ids: readonly string[], on: boolean): void
   className?: string
-  startCollapsed?: boolean
 }) {
-  const [open, setOpen] = useState<string | null>(() => (startCollapsed ? null : scan.apps[0]?.id ?? null))
+  const [open, setOpen] = useState<string | null>(null)
   return (
-    <div className={cn('divide-y divide-(--border) overflow-hidden rounded-[10px] border border-(--border) bg-(--surface-elevated)', className)}>
+    <div className={cn('divide-y divide-(--soft-line) overflow-hidden rounded-[18px] bg-(--soft-group)', className)}>
       {scan.apps.map((app) => {
-        const count = app.items.filter((item) => picked.has(item.id)).length
+        const offered = app.items.filter(canImport).map((item) => item.id)
+        const count = offered.filter((id) => picked.has(id)).length
+        const state = count === 0 ? false : count === offered.length ? true : 'mixed'
         const expanded = open === app.id
         return <div key={app.id}>
-          <Button variant="ghost" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : app.id)}
-            className="h-auto w-full justify-start gap-3 rounded-none px-3.5 py-3 text-left font-normal text-foreground hover:bg-(--surface-subtle)">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-(--surface-subtle)"><AppLogo id={app.id} /></span>
-            <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{app.name}</span><span className="block truncate font-mono text-xs text-(--muted)">{app.location}</span></span>
-            <span className="text-xs text-(--muted)">{count ? `${count} of ${app.items.length}` : `${app.items.length} found`}</span>
-            <ChevronDown aria-hidden className={cn('size-3.5 text-(--muted) transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
-          </Button>
-          {expanded ? <div className="pb-2.5 pl-[58px] pr-3.5">
-            {app.items.map((item) => {
-              const available = item.importable && !item.imported
-              return (
-                <label key={item.id} className={`flex items-center gap-2.5 py-1.5 text-[13px] ${available ? 'cursor-pointer' : ''}`}>
-                  <Checkbox checked={picked.has(item.id) || Boolean(item.imported)} disabled={!available || busy}
-                    onCheckedChange={(value) => onToggle(item.id, value === true)} aria-label={`Import ${item.name}`} />
-                  <span className={`min-w-0 flex-1 ${available ? '' : 'text-(--muted)'}`}>{item.name}<span className="block truncate text-xs text-(--muted)">{item.detail}</span></span>
-                  {item.imported
-                    ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-(--muted)"><CircleCheck size={14} className="text-emerald-500" />Imported</span>
-                    : item.importable
-                      ? <span className="whitespace-nowrap text-xs text-(--muted)">{KIND_TARGET[item.kind]}</span>
-                      : <span className="whitespace-nowrap rounded-full border border-(--border) px-2 py-0.5 text-[11px] text-(--muted)">{item.kind === 'mcp_local' ? 'Coming later' : 'Not supported'}</span>}
-                </label>
-              )
-            })}
+          <div className="flex min-h-[58px] items-center">
+            <Button variant="ghost" aria-expanded={expanded} title={app.location} onClick={() => setOpen(expanded ? null : app.id)}
+              className="h-auto min-w-0 flex-1 justify-start gap-3 self-stretch rounded-none py-2.5 pr-1.5 pl-3.5 text-left font-normal text-foreground hover:bg-transparent">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-(--surface-subtle)"><AppLogo id={app.id} /></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{app.name}</span><span className="block truncate text-[12.5px] leading-[17px] text-(--muted)">{setupSummary(app.items)}</span></span>
+              <span className="text-[12.5px] text-(--muted)">{!offered.length ? (app.items.some((item) => item.imported) ? 'Imported' : '') : state === 'mixed' ? `${count} of ${offered.length}` : ''}</span>
+              <ChevronDown aria-hidden className={cn('size-3.5 text-(--muted) transition-transform motion-reduce:transition-none', expanded && 'rotate-180')} />
+            </Button>
+            {offered.length ? (
+              // overlay:button-style: The tick for everything this tool has.
+              <Button variant="ghost" role="checkbox" aria-checked={state} aria-label={`Import from ${app.name}`} disabled={busy} onClick={() => onToggle(offered, state !== true)}
+                className="h-auto shrink-0 self-stretch rounded-none pr-4 pl-2 hover:bg-transparent"><Tick state={state} /></Button>
+            ) : <span className="grid shrink-0 place-items-center pr-4 pl-2">{app.items.some((item) => item.imported) ? <CircleCheck size={17} className="text-emerald-500" aria-hidden /> : null}</span>}
+          </div>
+          {expanded ? <div className="pr-3.5 pb-2.5 pl-[58px] max-sm:pl-3.5">
+            {byKind(app.items).map(({ title, items }) => <div key={title} role="group" aria-label={title}>
+              <p className="pt-2 pb-0.5 text-[12.5px] text-(--muted)">{title}</p>
+              {items.map((item) => (
+                // overlay:button-style: The whole row is the checkbox.
+                <Button key={item.id} variant="ghost" role="checkbox" aria-checked={picked.has(item.id) || Boolean(item.imported)} disabled={!canImport(item) || busy}
+                  onClick={() => onToggle([item.id], !picked.has(item.id))}
+                  className="h-auto w-full justify-start gap-[11px] rounded-none px-0 py-1.5 text-left text-[13px] leading-[18px] font-normal text-foreground hover:bg-transparent">
+                  <Tick state={picked.has(item.id) || Boolean(item.imported)} />
+                  <span className="min-w-0 flex-1"><span className="block truncate">{item.name}</span><span className="block truncate text-xs leading-4 text-(--muted)">{itemNote(item)}</span></span>
+                  {item.imported ? <span className="text-xs text-(--muted)">Imported</span> : null}
+                </Button>
+              ))}
+            </div>)}
           </div> : null}
         </div>
       })}

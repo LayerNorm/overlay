@@ -1,15 +1,15 @@
 export type AgentEditSaveResult = 'saved' | 'cancelled' | 'failed'
 
-export function confirmComputerToolRemoval({
+export async function confirmComputerToolRemoval({
   shouldConfirm,
   confirm,
   revertToggle,
 }: {
   shouldConfirm: boolean
-  confirm(): boolean
+  confirm(): Promise<boolean>
   revertToggle(): void
-}): 'confirmed' | 'cancelled' {
-  if (!shouldConfirm || confirm()) return 'confirmed'
+}): Promise<'confirmed' | 'cancelled'> {
+  if (!shouldConfirm || await confirm()) return 'confirmed'
   revertToggle()
   return 'cancelled'
 }

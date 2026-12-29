@@ -38,11 +38,6 @@ const MemoriesView = dynamic(
   { loading: () => <MemoriesLoadingState /> },
 )
 
-export interface MemoriesHeaderState {
-  count: number
-  actions: ReactNode
-}
-
 type AppSettingsApi = ReturnType<typeof useAppSettings>
 type OverlayCapabilitiesApi = ReturnType<typeof useOverlayCapabilities>
 type AppShellConfig = ReturnType<typeof resolveOverlayAppShellConfig>
@@ -208,18 +203,6 @@ function CustomizationSettingsSection({
   )
 }
 
-function MemoriesSettingsSection({
-  onHeaderStateChange,
-}: {
-  onHeaderStateChange: (state: MemoriesHeaderState | null) => void
-}) {
-  return (
-    <div className="h-full">
-      <MemoriesView userId="" onHeaderStateChange={onHeaderStateChange} />
-    </div>
-  )
-}
-
 function ContactSettingsSection({
   supportEmail,
 }: {
@@ -272,7 +255,6 @@ export function SettingsSectionContent({
   billingEnabled,
   workspaceTabParam,
   updateSettings,
-  onMemoriesHeaderStateChange,
   supportEmail,
   registeredPanel,
   sectionLabel,
@@ -284,7 +266,6 @@ export function SettingsSectionContent({
   billingEnabled: OverlayCapabilitiesApi['capabilities']['billing']
   workspaceTabParam: string | null | undefined
   updateSettings: AppSettingsApi['updateSettings']
-  onMemoriesHeaderStateChange: (state: MemoriesHeaderState | null) => void
   supportEmail: AppShellConfig['brand']['supportEmail']
   registeredPanel: ReturnType<typeof resolveSettingsPanel>
   sectionLabel: string
@@ -312,9 +293,7 @@ export function SettingsSectionContent({
     return <CustomizationSettingsSection settings={settings} busy={busy} updateSettings={updateSettings} />
   }
   if (section === 'shortcuts') return <ShortcutsSettings />
-  if (section === 'memories') {
-    return <MemoriesSettingsSection onHeaderStateChange={onMemoriesHeaderStateChange} />
-  }
+  if (section === 'memories') return <MemoriesView />
   if (section === 'providers') return <ProviderConnectionsSetting />
   if (section === 'desktop') return <DesktopSettings />
   if (section === 'browser') return <ChromeBrowserSettings />

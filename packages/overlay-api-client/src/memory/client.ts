@@ -40,6 +40,11 @@ export class MemoryClient {
     return this.http.json<{ suggestions: string[] }>('/api/v1/memory/suggestions', this.http.jsonRequest({}, { ...init, method: 'POST' }))
   }
 
+  /** The text of a PDF or Word file; nothing is stored. */
+  readFileResponse(body: FormData, init?: RequestInit) {
+    return this.http.request('/api/v1/memory/file-text', { ...init, method: 'POST', body })
+  }
+
   update(body: UpdateMemoryRequest, init?: RequestInit) {
     return this.http.json<{ success: boolean; memory?: MemoryRow | null; error?: string }>(
       '/api/v1/memory',

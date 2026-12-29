@@ -6,6 +6,7 @@ import { XIcon } from 'lucide-react'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '../../utils/cn'
+import { keepOpenForToast } from './sonner'
 import { useDialogReturnFocus } from '../../hooks/useDialogReturnFocus'
 
 function Sheet(props: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -58,6 +59,7 @@ function SheetContent({
   onOpenAutoFocus,
   onFocusCapture,
   onCloseAutoFocus,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & VariantProps<typeof sheetVariants> & {
   showCloseButton?: boolean
@@ -71,6 +73,10 @@ function SheetContent({
         data-slot="sheet-content"
         className={cn(sheetVariants({ side }), className)}
         {...props}
+        onInteractOutside={(event) => {
+          keepOpenForToast(event)
+          onInteractOutside?.(event)
+        }}
         onFocusCapture={(event) => {
           returnFocus.onFocusCapture(event)
           onFocusCapture?.(event)

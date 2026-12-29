@@ -1,14 +1,14 @@
 import { isAgentMemoryOwnerId } from '@/shared/agents/agent-memory'
 
 /**
- * Paragraph/sentence-aware chunking (~300 chars) for memory ingestion and optional UI previews.
- * Stored memories are one Convex row per chunk; list API returns one row per memory (no virtual segments).
+ * Paragraph and sentence aware splitting (~300 characters) for long text that is read without a model
+ * (`memory-import.ts`). The list API returns one row per memory.
  */
 const TARGET_CHARS = 300
 const HARD_CAP = 480
 
 /**
- * Split memory text into ~TARGET_CHARS segments (sentence / paragraph aware).
+ * Splits text into ~TARGET_CHARS segments.
  */
 export function splitIntoSentences(text: string): string[] {
   const t = text.trim()
@@ -105,28 +105,6 @@ export type MemoryRowForSidebar = {
   updatedAt?: number
 }
 
-/** Most memories one pasted text becomes (POST /api/v1/memory). */
-export const MAX_MEMORY_INGESTION_CHUNKS = 20
-
-/**
- * Split pasted text into multiple stored memories when over ~300 chars
- * (paragraph/sentence aware). Used by POST /api/v1/memory.
- *
- * A long paste (a whole context brief, up to the 20,000-character limit) would
- * make far more than MAX_MEMORY_INGESTION_CHUNKS ~300-char pieces, so neighbouring
- * pieces are joined into evenly sized groups: every accepted paste is saved whole.
- */
-export function segmentMemoryForIngestion(text: string, maxChunks = MAX_MEMORY_INGESTION_CHUNKS): string[] {
-  const segments = splitIntoSentences(text)
-  if (segments.length <= maxChunks) return segments
-  const groupSize = Math.ceil(segments.length / maxChunks)
-  const grouped: string[] = []
-  for (let index = 0; index < segments.length; index += groupSize) {
-    grouped.push(segments.slice(index, index + groupSize).join('\n\n'))
-  }
-  return grouped
-}
-
 /** One row per Convex memory for Knowledge / Memories UI (no virtual segments). */
 export function memoriesToClientListRows(
   memories: Array<{
@@ -185,54 +163,4 @@ export function memoriesToClientListRows(
       updatedAt: m.updatedAt,
     }
   })
-}
-
-/** One Convex memory row → many sidebar rows (virtual segments). */
-export function expandMemoriesForSidebarList(
-  memories: Array<{
-    _id: string
-    userId: string
-    content: string
-    source: string
-    type?: 'preference' | 'fact' | 'project' | 'decision' | 'agent'
-    importance?: number
-    conversationId?: string
-    noteId?: string
-    messageId?: string
-    turnId?: string
-    tags?: string[]
-    actor?: 'user' | 'agent'
-    createdAt: number
-    updatedAt?: number
-  }>,
-): MemoryRowForSidebar[] {
-  const rows: MemoryRowForSidebar[] = []
-  for (const m of memories) {
-    const segs = splitIntoSentences(m.content)
-    segs.forEach((preview, i) => {
-      rows.push({
-        key: `${m._id}:${i}`,
-        memoryId: m._id,
-        segmentIndex: i,
-        content: preview,
-        fullContent: m.content,
-        source: m.source,
-        type: m.type,
-        importance: m.importance,
-        conversationId: m.conversationId,
-        noteId: m.noteId,
-        messageId: m.messageId,
-        turnId: m.turnId,
-        tags: m.tags,
-        actor: m.actor,
-        canDelete: false,
-        isPrivate: false,
-        creatorName: 'Workspace member',
-        creatorUserId: m.userId,
-        createdAt: m.createdAt,
-        updatedAt: m.updatedAt,
-      })
-    })
-  }
-  return rows
 }

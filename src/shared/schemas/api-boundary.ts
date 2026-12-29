@@ -856,6 +856,14 @@ export const webApiBoundaryDefinitions = [
   },
   {
     method: 'POST',
+    path: '/api/v1/memory/file-text',
+    schema: {},
+    summary: 'Read the text of a PDF or Word file',
+    tag: 'Memory',
+    publicReference: false,
+  },
+  {
+    method: 'POST',
     path: '/api/v1/memory/suggestions',
     schema: {},
     summary: 'Suggest memories from imported chats',

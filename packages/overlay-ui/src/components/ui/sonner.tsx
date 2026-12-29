@@ -3,6 +3,13 @@
 import * as React from 'react'
 import { Toaster as SonnerToaster, toast, type ToasterProps } from 'sonner'
 
+/** For a dialog's `onInteractOutside`: using a message, such as its Undo, leaves the dialog open. */
+export function keepOpenForToast(event: { detail: { originalEvent: Event }; preventDefault(): void }) {
+  const target = event.detail.originalEvent.target
+  if (target instanceof Element && target.closest('[data-sonner-toaster]')) event.preventDefault()
+}
+
+// Above dialogs (10070) and usable while one is open, when the rest of the page takes no clicks.
 function Toaster({ toastOptions, style, ...props }: ToasterProps) {
   return (
     <SonnerToaster
@@ -11,11 +18,11 @@ function Toaster({ toastOptions, style, ...props }: ToasterProps) {
       closeButton
       offset={{ bottom: 'max(24px, env(safe-area-inset-bottom))', right: 'max(24px, env(safe-area-inset-right))' }}
       mobileOffset={{ bottom: 'max(16px, env(safe-area-inset-bottom))', right: 16, left: 16 }}
-      style={{ zIndex: 80, fontFamily: 'inherit', ...style }}
+      style={{ zIndex: 10080, fontFamily: 'inherit', ...style }}
       toastOptions={{
         unstyled: true,
         classNames: {
-          toast: 'flex w-full items-center gap-3 rounded-lg border border-(--toast-border) bg-(--toast-background) px-4 py-3 text-xs text-(--foreground) shadow-lg',
+          toast: 'pointer-events-auto flex w-full items-center gap-3 rounded-lg border border-(--toast-border) bg-(--toast-background) px-4 py-3 text-xs text-(--foreground) shadow-lg',
           content: 'flex min-w-0 flex-1 flex-col gap-1',
           title: 'break-words text-(--foreground)',
           description: 'text-(--muted)',

@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { useLiveComputers } from '@/hooks/use-connections'
 import { COMPUTER_TOOL_IDS, enabledAgentToolGroupIds } from '@/shared/agents/tool-groups'
+import { confirmAction } from '@/components/dialogs/confirm-action'
 import { toast } from '@overlay/ui/primitives'
 import { changeAgentComputerControl } from '../lib/agent-computer-control'
 import { AgentComputerCoordinator } from './agent-computer-coordinator'
@@ -149,7 +150,10 @@ export function useAgentComputer({
 
   const deleteAgentComputer = async () => {
     if (!activeWorkspaceId || !currentAgentComputer || computerLifecycleBusy || !agent) return
-    if (!window.confirm(`Delete ${currentAgentComputer.name ?? "this agent's computer"}? Its disk state is destroyed permanently.`)) return
+    if (!await confirmAction({
+      title: `Delete ${currentAgentComputer.name ?? 'this agent’s computer'}?`,
+      description: 'Everything saved on its disk is deleted. This can’t be undone.',
+    })) return
     await runMutation('delete', async () => {
       await overlayAppClient.computers.destroy(activeWorkspaceId, currentAgentComputer.id)
       // The machine is already gone, so persist the merged toggle off right

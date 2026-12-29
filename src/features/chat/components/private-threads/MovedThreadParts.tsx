@@ -61,7 +61,7 @@ export function continuedFromText(source: ImportedChatSource) {
   return `Continued from ${IMPORTED_CHAT_SOURCE_NAMES[source]}`
 }
 
-const READ_ONLY = { retryDisabled: true, actionsLocked: false }
+export const READ_ONLY = { retryDisabled: true, actionsLocked: false }
 
 /** What a message says, for quoting it. */
 export function messageWords(message: UIMessage): string {

@@ -1,44 +1,21 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
-import { Check, Copy, LockKeyhole, X } from 'lucide-react'
-import { Button, Input, Textarea } from '@overlay/ui/primitives'
+import { useState } from 'react'
+import { X } from 'lucide-react'
+import { Button, Input } from '@overlay/ui/primitives'
+import { MemoryComposer, useMemoryDraft } from '@/features/knowledge/components/MemoryComposer'
+import type { MemoryEntry } from '@/features/knowledge/hooks/useMemoryImports'
 
-export const CONTEXT_IMPORT_PROMPT = 'Help me prepare a context brief for a new work assistant. Summarize my role, current projects, goals, working preferences, and recurring tasks. Separate facts I told you from your inferences. Leave out passwords, keys, financial or health details, and private information about other people. Do not invent missing information.'
-
-function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[20px_1fr] gap-2.5">
-      <span className="grid size-5 place-items-center rounded-full bg-(--surface-subtle) text-[11px] font-medium text-muted-foreground">{number}</span>
-      <div className="min-w-0"><p className="text-sm">{title}</p>{children}</div>
-    </div>
-  )
-}
-
-export function OnboardingContext({ disabled, onSave, onSkip }: { disabled: boolean; onSave(text: string): void; onSkip(): void }) {
-  const [text, setText] = useState('')
-  const [copied, setCopied] = useState(false)
-  const copy = () => {
-    void navigator.clipboard.writeText(CONTEXT_IMPORT_PROMPT).then(() => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1600)
-    }, () => setCopied(false))
-  }
+/** Bringing what other assistants know, the same way as in Settings → Memories. */
+export function OnboardingContext({ disabled, onSave, onSkip }: { disabled: boolean; onSave(entry: MemoryEntry): void; onSkip(): void }) {
+  const draft = useMemoryDraft()
+  const save = () => { if (draft.entry && !disabled) onSave(draft.entry) }
   return (
     <div>
-      <div className="space-y-3.5 rounded-[18px] bg-(--soft-group) p-4">
-        <Step number={1} title="Ask ChatGPT, Claude, or Gemini this">
-          <div className="mt-2 rounded-xl bg-(--soft-press) px-3 py-2.5"><p className="line-clamp-2 text-xs leading-[18px] text-muted-foreground">{CONTEXT_IMPORT_PROMPT}</p></div>
-          <Button variant="secondary" size="xs" className="mt-2 h-7 px-2.5" onClick={copy}>{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}{copied ? 'Copied' : 'Copy prompt'}</Button>
-        </Step>
-        <Step number={2} title="Paste its reply">
-          <Textarea aria-label="Context to save as Personal memories" value={text} onChange={(event) => setText(event.target.value)} maxLength={20000} disabled={disabled} rows={4} placeholder="Review it before saving. You can remove anything." className="mt-2 text-[13px]" />
-        </Step>
-      </div>
-      <p data-note className="mt-2.5 flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5 shrink-0" aria-hidden />Saved as Personal memories. Only you can see them.</p>
-      <div data-actions className="mt-3.5 flex items-center gap-2">
-        <Button variant="primary" size="sm" disabled={disabled || !text.trim()} onClick={() => onSave(text.trim())}>Save context</Button>
-        <Button variant="ghost" size="sm" disabled={disabled} onClick={onSkip}>Not now</Button>
+      <MemoryComposer draft={draft} disabled={disabled} rows={3} onSubmit={save} placeholder="Tell me anything, or paste everything at once" />
+      <div data-actions className="mt-3.5 flex items-center justify-end gap-2">
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={onSkip}>Skip for now</Button>
+        <Button variant="primary" size="sm" disabled={disabled || !draft.entry} onClick={save}>Continue</Button>
       </div>
     </div>
   )

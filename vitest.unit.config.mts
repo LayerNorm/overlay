@@ -35,6 +35,8 @@ export default defineConfig({
       'src/features/agents/components/AgentSettingsHome.test.tsx',
       'src/components/layout/AppSidebarAgentsPanel.test.tsx',
       'src/components/desktop/useLocalThreadArchive.test.tsx',
+      'src/components/desktop/LocalSetupList.test.tsx',
+      'src/features/knowledge/components/MemoryImportCard.test.tsx',
       'src/components/desktop/useNewAgentThread.test.tsx',
       'src/features/settings/components/ArchivedSettings.test.tsx',
       'src/components/providers/usePersonalChatTranscript.parallel.test.tsx',

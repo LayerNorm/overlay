@@ -3,10 +3,11 @@ import { query } from '../_generated/server'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 
 function safe<T extends Record<string, unknown>>(row: T) {
-  const { _id, _creationTime, publicKey, ...rest } = row as T & { _id?: unknown; _creationTime?: unknown; publicKey?: unknown }
+  const { _id, _creationTime, publicKey, threadMarks, ...rest } = row as T & { _id?: unknown; _creationTime?: unknown; publicKey?: unknown; threadMarks?: unknown }
   void _id
   void _creationTime
   void publicKey
+  void threadMarks
   return rest
 }
 

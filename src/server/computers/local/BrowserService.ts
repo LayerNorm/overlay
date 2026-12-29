@@ -57,7 +57,15 @@ export class BrowserService {
     const mine = await this.mine(input)
     const connectedThen = mine.filter((environment) => environment.approvedAt! <= requestedAt
       && (isRevoked(environment) ? (environment.revokedAt ?? 0) > requestedAt : true))
-    return { chosen: connectedThen[0], later: mine.some((environment) => environment.approvedAt! > requestedAt && !isRevoked(environment)) }
+    return { chosen: await this.offWithComputer(connectedThen[0], input), later: mine.some((environment) => environment.approvedAt! > requestedAt && !isRevoked(environment)) }
+  }
+
+  /** Turning a computer off turns Chrome on it off too. */
+  private async offWithComputer(browser: AgentEnvironment | undefined, input: BrowserRequest) {
+    if (!browser?.computerEnvironmentId || browser.pausedAt !== undefined) return browser
+    const computer = (await this.dependencies.listEnvironments({ workspaceId: input.workspaceId }))
+      .find(({ id, approvedByUserId }) => id === browser.computerEnvironmentId && approvedByUserId === input.userId)
+    return computer?.pausedAt === undefined || isRevoked(computer) ? browser : { ...browser, pausedAt: computer.pausedAt }
   }
 
   async findForUser(input: BrowserRequest): Promise<ConnectedBrowser | null> {

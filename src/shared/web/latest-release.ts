@@ -1,7 +1,6 @@
 /** Signed DMGs ship as this repository's GitHub Releases. Only desktop releases are marked latest. */
 export const GITHUB_REPO = "LayerNorm/overlay";
-export const CACHE_DURATION = 600; // 10 minutes in seconds
-export const LATEST_RELEASE_DOWNLOAD_PATH = "/api/latest-release/download";
+const CACHE_DURATION = 600; // 10 minutes in seconds
 /** The desktop download page. */
 export const DESKTOP_DOWNLOAD_PATH = "/download";
 /** The download page, starting the download as it opens. Download buttons on other pages link here. */

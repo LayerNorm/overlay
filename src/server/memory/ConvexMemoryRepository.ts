@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { cutText, MEMORY_IMPORT_PART_CHARS } from '@/shared/knowledge/memory-import'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { lazyConvex as convex } from '@/server/database/lazy-convex'
 import { getInternalApiSecret } from '@/server/shared/internal-api-secret'
@@ -46,6 +47,18 @@ export class ConvexMemoryRepository implements MemoryRepository {
       ...queryArgs,
       serverSecret: this.serverSecret,
     }) ?? []
+  }
+
+  async startImport({ text, ...args }: { requestId: string; text: string; userId: string; workspaceId: string }): Promise<string> {
+    const parts = cutText(text, MEMORY_IMPORT_PART_CHARS)
+    let importId: string | null = null
+    for (const [part, partText] of parts.entries()) {
+      importId = await convex.mutation<string>('knowledge/memoryImports:addByServer', {
+        ...args, serverSecret: this.serverSecret, text: partText, part, last: part === parts.length - 1,
+      }, { throwOnError: true })
+    }
+    if (!importId) throw new Error('Failed to start the import')
+    return importId
   }
 
   async create(args: MemoryWrite): Promise<MemoryRecord> {

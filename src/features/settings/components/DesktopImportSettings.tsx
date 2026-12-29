@@ -19,14 +19,14 @@ export function DesktopImportSettings() {
   return (
     <DesktopSection
       title="Settings from other AI tools"
-      description="Instructions, skills, subagents and MCP servers from Claude Code, Codex, Claude Desktop, Cursor and Gemini CLI on this computer. Servers that run commands stay on this computer."
+      description="Instructions, skills, agents and MCP servers on this computer."
     >
       {!scan ? (
         <SettingsGroup>
-          <DesktopRow title={<span className="flex items-center gap-2 text-(--muted)"><Loader2 size={14} className="animate-spin" />Checking known settings files…</span>} />
+          <DesktopRow title={<span className="flex items-center gap-2 text-(--muted)"><Loader2 size={14} className="animate-spin motion-reduce:animate-none" />Looking on this computer</span>} />
         </SettingsGroup>
       ) : scan.apps.length ? (
-        <LocalSetupList className="rounded-xl" scan={scan} picked={picked} busy={busy} onToggle={toggle} />
+        <LocalSetupList scan={scan} picked={picked} busy={busy} onToggle={toggle} />
       ) : (
         <SettingsGroup>
           <DesktopRow title="Nothing found" description="Overlay didn’t find settings from these apps on this computer." />
@@ -39,7 +39,7 @@ export function DesktopImportSettings() {
         <Button variant="ghost" size="sm" disabled={busy || !scan} onClick={() => void rescan()}>
           <RotateCw size={14} strokeWidth={1.75} />Scan again
         </Button>
-        <Button variant="secondary" size="sm" disabled={busy || !count} onClick={() => void importPicked()}>
+        <Button variant="primary" size="sm" disabled={busy || !count} onClick={() => void importPicked()}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : null}
           {count ? `Import ${count} ${count === 1 ? "item" : "items"}` : "Import"}
         </Button>

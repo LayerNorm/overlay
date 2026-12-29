@@ -60,6 +60,8 @@ export interface MemoryRepository {
     userId: string
     workspaceId?: string
   }): Promise<MemoryRecord[]>
+  /** Turns text of any length into the person's own memories in the background. Returns the import's id. */
+  startImport(args: { requestId: string; text: string; userId: string; workspaceId: string }): Promise<string>
   create(args: MemoryWrite): Promise<MemoryRecord>
   update(args: Omit<MemoryWrite, 'clientId' | 'userId'> & {
     memoryId: string

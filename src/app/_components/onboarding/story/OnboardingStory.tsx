@@ -11,6 +11,8 @@ import { isDesktopShell } from '@/components/desktop/desktop-bridge-loader'
 import { Creature } from '@/components/orb/Creature'
 import { useAuth } from '@/contexts/AuthContext'
 import { plural } from '@/features/chat-import/lib/apps'
+import { useAddMemories, useRecentImports } from '@/features/knowledge/hooks/useMemoryImports'
+import { memoryCount } from '@/features/knowledge/lib/memory-topics'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { PLAN_TIER_MIN_AMOUNT_CENTS, type PaidPlanTier } from '@/shared/billing/billing-pricing'
 import { currentLegalAcceptancePayload } from '@/shared/legal/legal-documents'
@@ -30,7 +32,7 @@ import { StoryRail, type Sidebar } from './StoryRail'
 import { NameForm, RoleForm, TaskForm, UsesForm } from './StoryForms'
 import { PILL } from './StoryList'
 import { StoryAgentContext, StoryExports } from './StoryImports'
-import { saveContext } from './story-memories'
+import { memoryRequestId } from '../memory-request'
 import { StoryProviders } from './StoryProviders'
 import { useConversation } from './useConversation'
 import styles from './story.module.css'
@@ -52,7 +54,7 @@ type Props = {
 type StepAction =
   | { action: 'answer'; value: string }
   | { action: 'back' }
-  | { action: 'advance'; memoryIds?: string[]; connectedTools?: typeof STORY_APPS }
+  | { action: 'advance'; broughtMemories?: boolean; connectedTools?: typeof STORY_APPS }
 
 const isCheckoutReturn = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('onboarding_billing')
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : 'Something went wrong. Your progress is saved.')
@@ -86,6 +88,8 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   const [error, setError] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan>(personal ? 'personal' : 'teams')
   const connections = useOnboardingConnections(session, { allApps: true })
+  const addMemories = useAddMemories(session.workspaceId)
+  const imports = useRecentImports(session.workspaceId)
   const { items, leaving, scroller, reduce, sleep, say, reply, clear, ask, answer, dropControl, stop, restart } = useConversation()
 
   const stage = useRef<HTMLDivElement>(null)
@@ -96,8 +100,8 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   const taskCard = useRef<HTMLDivElement>(null)
   const latest = useRef(session)
   // The script outlives renders, so it reads what changes under it through a ref.
-  const live = useRef({ billing: billingSummary, apps: connections.apps, desktop, screens })
-  useEffect(() => { live.current = { billing: billingSummary, apps: connections.apps, desktop, screens } })
+  const live = useRef({ billing: billingSummary, apps: connections.apps, desktop, screens, imports })
+  useEffect(() => { live.current = { billing: billingSummary, apps: connections.apps, desktop, screens, imports } })
   useEffect(() => { latest.current = session }, [session])
 
   /** Whether this is Overlay Desktop and its version can do all of these. Its bridge may still be answering after a reload. */
@@ -250,17 +254,27 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
     },
     memories: async () => {
       await clear()
-      await say('Now, what do your other assistants know about you?')
-      await say('Bring it over and I won’t have to start from zero.')
-      let text = await ask('memories')
+      await say('What should I know about you?')
+      await say('If you’ve used another AI, bring what it knows. The whole thing is fine, however long.')
+      let entry = await ask('memories')
+      let requestId = ''
       const save = async () => {
-        const memoryIds = text ? await saveContext(latest.current, text) : undefined
-        await move({ action: 'advance', ...(memoryIds ? { memoryIds } : {}) })
+        if (entry) requestId = await addMemories(entry, memoryRequestId(latest.current, entry))
+        await move({ action: 'advance', ...(entry ? { broughtMemories: true } : {}) })
       }
-      while (!await attempt(save)) text = await ask('memories', true)
+      while (!await attempt(save)) entry = await ask('memories', true)
       dropControl('memories')
-      reply(text ? 'Here’s what they know about me' : 'Not now')
-      await say(text ? 'Thanks. I’ll remember that.' : 'No problem. You can add memories anytime in Settings.')
+      reply(entry ? 'Here’s what you should know' : 'Skip for now')
+      if (entry) {
+        // Reading a page takes a few seconds; a long history goes on in the background.
+        let added = 0
+        for (let tries = 0; tries < 16 && !added; tries++) {
+          await sleep(500)
+          const row = live.current.imports?.find((item) => item.requestId === requestId)
+          if (row && (row.state === 'done' || row.state === 'full')) { added = row.added; break }
+        }
+        await say(added ? `Thanks. I’ll remember all of it: ${memoryCount(added)}. You can change them anytime in Settings.` : 'Thanks. I’m reading it now and I’ll remember it. You can change anything later in Settings.')
+      } else await say('No problem. You can add memories anytime in Settings.')
       await sleep(600)
     },
     exports: async () => {
@@ -410,7 +424,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       case 'role': return <RoleForm saved={session.profile.about} onAnswer={(value) => answer('role', value)} />
       case 'uses': return <UsesForm choices={onboardingChoices({ ...session, step: 'daily' }).map((choice) => choice.label)} saved={session.profile.daily} onAnswer={(value) => answer('uses', value)} />
       case 'ai': return <StoryProviders workspaceId={workspaceId} workspaceName={workspaceName} onAnswer={(names) => answer('ai', names)} />
-      case 'memories': return <div className={styles.panel}><OnboardingContext disabled={busy} onSave={(text) => answer('memories', text)} onSkip={() => answer('memories', '')} /></div>
+      case 'memories': return <div className={styles.panel}><OnboardingContext disabled={busy} onSave={(entry) => answer('memories', entry)} onSkip={() => answer('memories', null)} /></div>
       case 'exports': return <StoryExports workspaceId={workspaceId} onAnswer={(value) => answer('exports', value)} />
       case 'import': return <StoryAgentContext workspaceId={workspaceId} onAnswer={(value) => answer('import', value)} />
       case 'computer': return <StoryComputer workspaceId={workspaceId} onAnswer={(connected) => answer('computer', connected)} />

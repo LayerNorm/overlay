@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { confirmComputerToolRemoval, isAgentEditSaveFailure } from './agent-edit-save-result'
 
-test('cancelling computer removal restores the tool toggle without reporting a save failure', () => {
+test('cancelling computer removal restores the tool toggle without reporting a save failure', async () => {
   const enabledToolGroups = new Set<string>()
   let dirty = true
   let version = 1
@@ -13,9 +13,9 @@ test('cancelling computer removal restores the tool toggle without reporting a s
     else enabledToolGroups.add(groupId)
   }
 
-  const result = confirmComputerToolRemoval({
+  const result = await confirmComputerToolRemoval({
     shouldConfirm: true,
-    confirm: () => false,
+    confirm: async () => false,
     revertToggle: () => toggleToolGroup('computer'),
   })
 

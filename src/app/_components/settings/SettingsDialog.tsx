@@ -22,9 +22,9 @@ import { SETTINGS_SECTION_ICONS } from '@/components/layout/sidebar/appSidebarNa
 import { getSettingsSectionAuthorizationRequirement } from '@/shared/authorization/client-policy'
 import { readWorkspaceRouteDescriptor } from '@/shared/workspaces/routing'
 import { renderExtensionComponent } from '@/extensions/registry'
-import { MemoriesLoadingState } from '@/features/knowledge/components/MemoriesLoadingState'
+import { MemoryTotal } from '@/features/knowledge/components/MemoryTotal'
 import { connectedAppHeader } from '@/features/settings/components/connected-apps/ConnectedAppsHub'
-import { SettingsSectionContent, type MemoriesHeaderState } from './SettingsSectionContent'
+import { SettingsSectionContent } from './SettingsSectionContent'
 import { SettingsLocationContext, type SettingsLocation } from '@/components/settings/settings-location-context'
 import {
   isSettingsPathname,
@@ -199,7 +199,6 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
   const { appShell, sections } = useSettingsSections()
   const { capabilities } = useOverlayCapabilities()
   const { settings, isLoading, isSaving, updateSettings } = useAppSettings()
-  const [memoriesHeader, setMemoriesHeader] = useState<MemoriesHeaderState | null>(null)
   const { params, navigate } = location
 
   const defaultSectionId = sections[0]?.id ?? 'general'
@@ -212,7 +211,6 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
     registeredPanel?.componentKey,
     { settingsPanel: registeredPanel ?? undefined },
   )
-  const fullBleed = section === 'memories'
   const order = sections.findIndex((entry) => entry.id === section)
   const [shown, setShown] = useState<{ order: number; motion?: 'up' | 'down' }>({ order })
   const [scrolled, setScrolled] = useState(false)
@@ -226,6 +224,8 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
     <DialogContent
       showCloseButton={false}
       aria-describedby={undefined}
+      // A field that Escape closes by itself, such as search, leaves Settings open.
+      onEscapeKeyDown={(event) => { if (event.target instanceof Element && event.target.closest('[data-own-escape]')) event.preventDefault() }}
       onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus() }}
       className={cn(
         'settings-panel flex outline-none! h-[min(700px,calc(100dvh-48px))] w-[min(1000px,calc(100vw-32px))] gap-0 overflow-hidden rounded-[22px] bg-(--settings-page) p-0',
@@ -277,23 +277,18 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
               </span>
             ))}
             <span className="truncate">{title}</span>
-            {section === 'memories' && memoriesHeader && memoriesHeader.count > 0
-              ? <span className="text-sm font-normal text-(--muted-light)">{memoriesHeader.count}</span>
-              : null}
+            {section === 'memories' ? <MemoryTotal /> : null}
           </h2>
-          {section === 'memories' && memoriesHeader?.actions
-            ? <div className="flex shrink-0 items-center gap-2">{memoriesHeader.actions}</div>
-            : null}
         </div>
         <div
           key={section}
           data-motion={shown.motion}
           onScroll={(event) => { if (event.target === event.currentTarget) setScrolled(event.currentTarget.scrollTop > 6) }}
-          className={cn('settings-section min-h-0 flex-1', fullBleed ? 'overflow-hidden' : 'overflow-y-auto px-7 pt-1 pb-7 max-sm:px-4')}
+          className="settings-section min-h-0 flex-1 overflow-y-auto px-7 pt-1 pb-7 max-sm:px-4"
         >
-          <SettingsBody fullBleed={fullBleed}>
+          <SettingsBody>
             {isLoading ? (
-              fullBleed ? <MemoriesLoadingState /> : <SettingsSectionSkeleton rows={section === 'general' ? 3 : 1} />
+              <SettingsSectionSkeleton rows={section === 'general' ? 3 : 1} />
             ) : (
               <SettingsSectionContent
                 section={section}
@@ -302,7 +297,6 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
                 billingEnabled={capabilities.billing}
                 workspaceTabParam={params.get('workspace_tab')}
                 updateSettings={updateSettings}
-                onMemoriesHeaderStateChange={setMemoriesHeader}
                 supportEmail={appShell.brand.supportEmail}
                 registeredPanel={registeredPanel}
                 sectionLabel={sectionLabel}
@@ -316,7 +310,6 @@ function SettingsDialogContent({ location, onClose }: { location: SettingsLocati
   )
 }
 
-function SettingsBody({ fullBleed, children }: { fullBleed: boolean; children: ReactNode }) {
-  if (fullBleed) return <>{children}</>
+function SettingsBody({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">{children}</div>
 }

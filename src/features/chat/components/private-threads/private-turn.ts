@@ -72,7 +72,7 @@ export function usePrivateThreadFeatures(paged: boolean) {
 }
 
 const NOOP = () => {}
-const NO_ATTACHMENTS = {
+export const NO_ATTACHMENTS = {
   attachedImages: [], setAttachedImages: NOOP, pendingChatDocuments: [], removePendingDocument: NOOP,
   attachmentError: null, fileInputRef: { current: null }, docInputRef: { current: null },
   onAddImages: NOOP, onAddDocumentsFromPicker: NOOP, onOpenAttachmentPreview: NOOP, onOpenFilePreview: NOOP,

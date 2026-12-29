@@ -17,6 +17,7 @@ import {
 } from '../lib/agent-edit-save-result'
 import { AVATAR_FALLBACK_COLOR } from '../lib/agent-editor-utils'
 import { nativeAgentModelId } from '@/shared/agents/agent-model'
+import { confirmAction } from '@/components/dialogs/confirm-action'
 import { toast } from '@overlay/ui/primitives'
 import { notifyActionError } from './notification-events'
 import type { useAgentEditorForm } from './use-agent-editor-form'
@@ -117,11 +118,12 @@ export function useAgentEditorActions({
     ignoreBusy?: boolean
   } = {}): Promise<AgentEditSaveResult> => {
     if (!activeWorkspaceId || !agent || (busy && !ignoreBusy)) return 'failed'
-    const confirmation = confirmComputerToolRemoval({
+    const confirmation = await confirmComputerToolRemoval({
       shouldConfirm: Boolean(agentComputer && !enabledToolGroups.has('computer')),
-      confirm: () => window.confirm(
-        `Delete ${agent.name}'s computer? Its disk state is destroyed permanently.`,
-      ),
+      confirm: () => confirmAction({
+        title: `Delete ${agent.name}’s computer?`,
+        description: 'Everything saved on its disk is deleted. This can’t be undone.',
+      }),
       revertToggle: () => form.toggleToolGroup('computer'),
     })
     if (confirmation === 'cancelled') return 'cancelled'
@@ -171,7 +173,11 @@ export function useAgentEditorActions({
 
   const archiveAgent = async () => {
     if (!activeWorkspaceId || !agent || busy) return
-    if (!window.confirm(`Archive ${agent.name}? It will leave rooms and teams, but its message history will remain.`)) return
+    if (!await confirmAction({
+      title: `Archive ${agent.name}?`,
+      description: 'It leaves its rooms and teams. Its messages stay, and you can restore it later.',
+      confirmLabel: 'Archive',
+    })) return
     setBusy(true)
     try {
       await overlayAppClient.agents.archive(activeWorkspaceId, agent.id)

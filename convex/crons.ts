@@ -11,6 +11,7 @@ crons.interval('Harness stalled-run sweep', { minutes: 10 }, internal.harness.st
 
 
 crons.interval('expired local tool calls', { minutes: 15 }, internal.agents.localToolCalls.cleanupExpired)
+crons.interval('old commands for synced threads', { hours: 1 }, internal.agents.remoteThreads.cleanup)
 
 crons.interval(
   'expired harness context artifacts',

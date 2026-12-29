@@ -11,6 +11,9 @@
   --soft-line: color-mix(in srgb, var(--foreground) calc(var(--soft-tint) + 5%), var(--background));
 }
 
+/* The usual outline disappears on a dark soft group. */
+[data-theme='dark'] .settings-section [data-variant='outline'] { border-color: color-mix(in srgb, var(--foreground) 18%, transparent); }
+
 .soft-title {
   display: flex;
   width: 100%;

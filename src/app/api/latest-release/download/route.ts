@@ -1,9 +1,6 @@
 import { logger } from '@/server/observability/logger'
-import { NextResponse } from "next/server";
-import {
-  CACHE_DURATION,
-  fetchLatestReleaseInfo,
-} from "@/shared/web/latest-release";
+import { connection, NextResponse } from "next/server";
+import { fetchLatestReleaseInfo } from "@/shared/web/latest-release";
 import { areOfficialDesktopDownloadsEnabled } from '@/server/releases/desktop-download-policy'
 
 const DOWNLOADS_FROZEN_HEADERS = {
@@ -12,6 +9,9 @@ const DOWNLOADS_FROZEN_HEADERS = {
 } as const
 
 export async function GET() {
+  // Only the release lookup is cached. Saving this redirect too kept sending people to the old installer.
+  await connection()
+
   if (!areOfficialDesktopDownloadsEnabled()) {
     return NextResponse.json(
       { error: 'Desktop downloads are temporarily unavailable' },
@@ -23,10 +23,7 @@ export async function GET() {
     const { downloadUrl } = await fetchLatestReleaseInfo();
     const response = NextResponse.redirect(downloadUrl, 307);
 
-    response.headers.set(
-      "Cache-Control",
-      `public, s-maxage=${CACHE_DURATION}, stale-while-revalidate=86400`
-    );
+    response.headers.set("Cache-Control", "no-store");
 
     return response;
   } catch (error) {
