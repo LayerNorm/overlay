@@ -23,6 +23,7 @@ export function colleagueMentionInstructions(args: {
   return [
     `The person's latest message names ${names.join(', ')}, who can work with you in this thread but did not get the message.`,
     `If they want something from another agent, ask it here: call post_message with conversationId "${args.conversationId}", mentions naming the agent, and text that opens with @ and its name and asks the question in your own words. Do this instead of ask_agent, and do not write the question as your reply.`,
+    'Ask without saying first that you will: the thread already shows your question.',
     'Then call harness_read_child with each childRunId it returns, which waits for the answer. The person sees the question and the answer in the thread, so finish with what the answer means for them instead of repeating it.',
     'If you do not have post_message, say so and tell the person to start a message with @ and the agent\'s name instead.',
     'If the result is too short to use, read the whole answer with read_agent_reply and its turnId. If no childRunId comes back, say that the answer will appear here. If the message only talks about the agent, answer without asking it.',

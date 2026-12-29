@@ -292,6 +292,9 @@ function MarkdownMessageImpl({
     (): Pluggable[] => [...streamdownRemarkPlugins, [remarkOverlayMentions, { mentions: mentions ?? [] }]],
     [mentions],
   )
+  // Streamdown keeps a drawn block until its text changes, so it must start over for a mention that is looked up later.
+  const mentionsKey = useMemo(() => JSON.stringify((mentions ?? []).map(({ type, id, name, description, logoUrl }) =>
+    [type, id, name, description, logoUrl])), [mentions])
   const showInlineMarker = isStreaming && !suppressTypingIndicator
 
   if (!normalizedDisplay.trim() && !isStreaming) {
@@ -303,6 +306,7 @@ function MarkdownMessageImpl({
   return (
     <div ref={rootRef} className="typeset markdown-content">
       <Streamdown
+        key={mentionsKey}
         mode="streaming"
         isAnimating={isStreaming}
         parseIncompleteMarkdown
