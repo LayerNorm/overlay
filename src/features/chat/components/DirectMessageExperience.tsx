@@ -235,6 +235,11 @@ function roomIsShared(
   })
 }
 
+/** The agent a message goes to when it names nobody, for the composer's note on who will answer. */
+function threadAgentName(vm: ReturnType<typeof useDirectMessageRoom>['vm']) {
+  return vm.soloAgentParticipant ? vm.headerAgent?.name : undefined
+}
+
 function agentFollowUp(vm: ReturnType<typeof useDirectMessageRoom>['vm'], guided: boolean, responding: boolean) {
   return !guided && vm.soloAgentParticipant && !responding ? completedReply(vm.mainMessages.at(-1)) : undefined
 }
@@ -486,7 +491,7 @@ export function DirectMessageExperience({
                 onOpenAttachmentPreview: panels.openAttachmentPreview,
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
-                threadAgentName: vm.soloAgentParticipant ? vm.headerAgent?.name : undefined,
+                threadAgentName: threadAgentName(vm),
                 blocked: agentPanel?.blocked,
                 queue: room.composerQueue,
                 followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),
