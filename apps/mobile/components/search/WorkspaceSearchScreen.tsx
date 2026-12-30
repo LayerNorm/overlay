@@ -238,6 +238,8 @@ export function WorkspaceSearchScreen() {
     .filter((section) => kind === 'all' || section.kind === kind)
     .map((section) => ({ ...section, rows: section.rows.filter((row) => inPlace(row.scope)) }))
     .filter((section) => section.rows.length)
+    // A group with all of the typed words in one name comes before those that only match some of them.
+    .sort((a, b) => Number(b.rows.some((row) => hit(row.title))) - Number(a.rows.some((row) => hit(row.title))))
   const waiting = [found, latest, work, people, sharedApps, ownApps].some((part) => part.loading) || text.searching
   const settled = query === asked && !waiting && (!shared || sharedAgents !== undefined) && (!own || ownAgents !== undefined)
   const error = found.error ?? work.error ?? (text.failed ? 'Some messages could not be searched.' : undefined)
