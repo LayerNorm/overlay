@@ -4,8 +4,19 @@ import {
   type ToolVisualBlock,
 } from '@overlay/chat-core'
 
-import type { RoomTranscriptMessage as ActivityMessage } from '@/components/providers/RoomTranscriptProvider'
-import { NATIVE_AGENT_INPUT_PART, readNativeAgentInput } from '@/shared/agents/native-agent-input'
+import { NATIVE_AGENT_INPUT_PART, readNativeAgentInput } from './native-agent-input'
+
+/** A message as its plan and tool calls need it, whichever app loaded it. */
+export type ActivityMessage = {
+  id: string
+  authorKind: string
+  createdAt: number
+  status?: 'generating' | 'completed' | 'error'
+  parts?: unknown[]
+  /** Waits for the person, when no part of the message says so. */
+  waiting?: boolean
+  agentPlan?: ReadonlyArray<{ id: string; title: string; status: string }>
+}
 
 export type ThreadPlan = {
   steps: ReadonlyArray<{ id: string; title: string; status: string }>

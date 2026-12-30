@@ -7,6 +7,9 @@ import { DEFAULT_CURATED_CHAT_MODEL_IDS } from '../../../../packages/overlay-llm
 import { canonicalLogoProvider, PROVIDER_MARKS } from '../../../../packages/overlay-ui/src/components/ui/provider-marks'
 import type { Theme } from '../../constants/theme'
 import { providerLabel, sortChatModels, type ModelItem } from '../../lib/chatModels'
+import { modelFacts, modelLine } from '../../lib/modelDetails'
+import { ChoiceSheet } from '../ui/ChoiceSheet'
+import { Group, GroupRow } from '../ui/Grouped'
 import { NativeSegmented } from '../navigation/NativeSegmented'
 import { T } from '../shell/primitives'
 
@@ -66,10 +69,11 @@ export function pickerSections(models: readonly ModelItem[], favoriteIds: readon
  * a search field, then a rail (Recommended, Favorites, one logo per provider)
  * beside the chosen group's models. Plain React Native rows, so it opens at once.
  */
-export function ModelPicker({ theme, models, imageModels = [], videoModels = [], selectedId, favoriteIds, onFavorite, onSelect, onAuto, autoSelected = false, mode: initialMode = 'text', isLocked = () => false, fill = false }: { /** Fill the parent's height (inside a sheet) instead of a fixed-height list. */ fill?: boolean; theme: Theme; models: readonly ChatModel[]; imageModels?: readonly ImageModel[]; videoModels?: readonly VideoModel[]; selectedId?: string; favoriteIds: readonly string[]; onFavorite: (id: string) => void; onSelect: (mode: ModelMode, id: string) => void; onAuto: () => void; autoSelected?: boolean; mode?: ModelMode; isLocked?: (model: ModelItem) => boolean }) {
+export function ModelPicker({ theme, models, imageModels = [], videoModels = [], selectedId, favoriteIds, onFavorite, onSelect, onAuto, autoSelected = false, mode: initialMode = 'text', isLocked = () => false, fill = false, textOnly = false }: { /** Only models that write, with no Text / Image / Video switch. */ textOnly?: boolean; /** Fill the parent's height (inside a sheet) instead of a fixed-height list. */ fill?: boolean; theme: Theme; models: readonly ChatModel[]; imageModels?: readonly ImageModel[]; videoModels?: readonly VideoModel[]; selectedId?: string; favoriteIds: readonly string[]; onFavorite: (id: string) => void; onSelect: (mode: ModelMode, id: string) => void; onAuto: () => void; autoSelected?: boolean; mode?: ModelMode; isLocked?: (model: ModelItem) => boolean }) {
   const [mode, setMode] = useState(initialMode)
   const [query, setQuery] = useState('')
   const [chosen, setChosen] = useState<string | null>(null)
+  const [about, setAbout] = useState<ModelItem | null>(null)
   const catalog: readonly ModelItem[] = mode === 'text' ? models : mode === 'image' ? imageModels : videoModels
   const recommendedIds = useMemo(() => mode === 'text' ? DEFAULT_CURATED_CHAT_MODEL_IDS as readonly string[] : catalog.map(model => model.id), [catalog, mode])
   const sections = useMemo(() => pickerSections(catalog, favoriteIds, recommendedIds), [catalog, favoriteIds, recommendedIds])
@@ -104,7 +108,7 @@ export function ModelPicker({ theme, models, imageModels = [], videoModels = [],
   )
 
   return <View style={{ gap: 10, ...(fill ? { flex: 1 } : { height: 600 }) }}>
-    <NativeSegmented value={mode} onChange={chooseMode} options={MODES} />
+    {textOnly ? null : <NativeSegmented value={mode} onChange={chooseMode} options={MODES} />}
     <View style={{ height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
       <Symbol name="magnifyingglass" size={15} color={theme.muted as string} />
       {/* overlay:raw-control — the search field sits inside a filled pill, like web's model search. */}
@@ -142,13 +146,16 @@ export function ModelPicker({ theme, models, imageModels = [], videoModels = [],
           const favorite = favoriteIds.includes(model.id)
           const locked = !selected && isLocked(model)
           return row(`${current.id}:${model.id}`, model.name, <ProviderLogo provider={model.provider} theme={theme} size={20} />, selected, () => onSelect(mode, model.id), <>
+            {mode === 'text' ? <Pressable accessibilityRole="button" accessibilityLabel={`About ${model.name}`} hitSlop={{ top: 6, bottom: 6, left: 6 }} onPress={() => setAbout(model)} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+              <Symbol name="info.circle" size={16} color={theme.mutedLight as string} />
+            </Pressable> : null}
             <Pressable accessibilityRole="button" accessibilityLabel={favorite ? `Remove ${model.name} from favorites` : `Add ${model.name} to favorites`} hitSlop={6} onPress={() => onFavorite(model.id)} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
               <Symbol name={favorite ? 'star.fill' : 'star'} size={15} color={(favorite ? theme.foreground : theme.mutedLight) as string} />
             </Pressable>
             <View style={{ width: 24, alignItems: 'center' }}>
               {selected ? <Symbol name="checkmark" size={15} color={theme.foreground as string} /> : locked ? <Symbol name="lock.fill" size={13} color={theme.muted as string} /> : null}
             </View>
-          </>, !searching && current.subscription ? undefined : model.connectionName)
+          </>, mode === 'text' ? (!searching && current.subscription ? undefined : modelLine(model)) : model.connectionName)
         })}
         {!rows.length && !showAuto ? (
           <T style={{ fontSize: 15, color: theme.muted, paddingHorizontal: 12, paddingVertical: 16 }}>
@@ -157,5 +164,10 @@ export function ModelPicker({ theme, models, imageModels = [], videoModels = [],
         ) : null}
       </ScrollView>
     </View>
+    <ChoiceSheet visible={about !== null} title={about?.name ?? ''} hint={about?.description} onClose={() => setAbout(null)}>
+      <Group inset={16}>
+        {about ? [{ label: 'Made by', value: providerLabel(about.provider) }, ...modelFacts(about)].map((fact) => <GroupRow key={fact.label} title={fact.label} value={fact.value} />) : null}
+      </Group>
+    </ChoiceSheet>
   </View>
 }

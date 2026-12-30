@@ -7,7 +7,7 @@ import { useRoomTranscript, type RoomTranscript, type RoomTranscriptMessage } fr
 import { useMessageWindow } from '@/components/providers/useMessageWindow'
 import { usePrivateThreadActivity, type ActivityPager } from '@/components/desktop/usePrivateThreadActivity'
 import { AI_THREAD_PAGE_MESSAGES } from '@/shared/chat/transcript-limits'
-import { threadActivity, withLiveActivity, type ThreadActivity } from './thread-activity'
+import { threadActivity, withLiveActivity, type ThreadActivity } from '@/shared/agents/thread-steps'
 
 export type PagedThreadActivity = ThreadActivity & {
   /** For the whole thread, or null when only what is loaded can be counted. */

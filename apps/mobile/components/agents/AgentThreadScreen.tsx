@@ -36,11 +36,13 @@ import {
 } from '../../services/agentThreadService'
 import { AgentThreadView, END_LINE, type AgentActions, type ThreadRoom } from './AgentThreadViews'
 import { EarlierThread } from './EarlierThread'
+import { NeedsModelBar } from './AgentSetupPages'
 import { MovedToComputerBar } from './MovedToComputerBar'
 import { ThreadPlaceChip } from './ThreadPlace'
 import { folderChangeText, placeFolderChanges } from '../../../../src/shared/agents/folder-changes'
 import { movedToCloudText } from '../../../../src/shared/agents/thread-move-text'
 import { useLiveResource } from '../../hooks/useLiveResource'
+import { useAgentNeedsModel } from '../../hooks/useAgentNeedsModel'
 import { useThreadPlace } from '../../hooks/useThreadPlace'
 import { useAttachments } from '../../hooks/useAttachments'
 import { useDictation } from '../../hooks/useDictation'
@@ -460,6 +462,7 @@ function ConnectedAgentThread({
       stop?.()
     }
   }, [workspaceId])
+  const needsModel = useAgentNeedsModel(agent)
   const place = useThreadPlace({ workspaceId, agentId, conversationId, enabled: allowed })
   const moves = useLiveResource(api.agents.threadMoves.forConversation, allowed ? { workspaceId, conversationId } : null).data
   // As one string, so a reply being written does not draw every row again.
@@ -514,7 +517,7 @@ function ConnectedAgentThread({
     return (
       <AgentGone
         title="This agent isn't available"
-        detail="It was archived, made private, or removed from this workspace. Restore archived agents from Settings › Archived on the web."
+        detail="It was archived, made private, or removed from this workspace. You can bring archived agents back from Archived in your account."
       />
     )
   if (!allowed || !compatibility)
@@ -528,7 +531,7 @@ function ConnectedAgentThread({
     (item) => item.conversationId === conversationId,
   )
   const movedAway = moves?.movedToComputer ?? null
-  const canSend = !compatibility.compatibility.readOnly && !thread?.archivedAt && !movedAway
+  const canSend = !compatibility.compatibility.readOnly && !thread?.archivedAt && !movedAway && !needsModel
   const earlierPart = moves?.importId ? { kind: 'import' as const, id: moves.importId } : moves?.earlier ? { kind: 'computer' as const, id: moves.earlier.copyId } : null
   const searchAuthor = (match: ThreadSearchMatch) =>
     match.authorName ??
@@ -645,7 +648,8 @@ function ConnectedAgentThread({
             after={moves?.earlier ? movedToCloudText(moves.earlier.folderName) : undefined} />
         ) : undefined}
         place={(replying) => <ThreadPlaceChip place={place} agentName={agent.name} workspaceId={workspaceId} busy={replying} />}
-        footer={movedAway ? <MovedToComputerBar workspaceId={workspaceId} moved={movedAway} /> : undefined}
+        footer={movedAway ? <MovedToComputerBar workspaceId={workspaceId} moved={movedAway} />
+          : needsModel ? <NeedsModelBar agent={agent} onChoose={() => router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId, section: 'model' } })} /> : undefined}
       />
       <ThreadSearchSheet
         open={searching}

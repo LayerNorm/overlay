@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { threadActivity, withLiveActivity } from './thread-activity'
+import { threadActivity, withLiveActivity } from './thread-steps'
 
 const call = (toolCallId: string, toolName: string, toolInput: Record<string, unknown>, toolOutput?: unknown, state = 'output-available') => ({
   type: 'tool-invocation', toolInvocation: { toolCallId, toolName, state, toolInput, toolOutput },

@@ -128,3 +128,8 @@ export async function sendAgentGreeting(args: {
     // Greeting is decorative; creation already succeeded.
   }
 }
+
+/** Brings an archived agent back, with everything it knew. */
+export async function restoreAgent(workspaceId: string, agentId: string): Promise<void> {
+  await mobileOverlayAppClient.agents.restore(workspaceId, agentId)
+}

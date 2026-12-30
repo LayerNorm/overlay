@@ -12,11 +12,14 @@ import { useAppSession } from '../../contexts/AppSessionContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAgentRecord } from '../../hooks/useAgentRecord'
+import { useAgentCheckIn } from '../../hooks/useAgentCheckIn'
+import { useAgentNeedsModel } from '../../hooks/useAgentNeedsModel'
+import { useThreadSteps } from '../../hooks/useThreadSteps'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useTheme } from '../../hooks/useTheme'
 import type { ChatModel } from '@overlay/app-core'
 import { modelsForAgentVisibility } from '../../../../src/shared/ai/gateway/byok-model-conversion'
-import { agentModelChoices, defaultAgentModelId } from '../../lib/agentModelChoice'
+import { agentModelChoices } from '../../lib/agentModelChoice'
 import { agentModelName } from '../../lib/agentModelName'
 import { DEFAULT_AGENT_AVATAR_COLOR } from '../../lib/agentCreature'
 import { AGENT_TOOL_GROUPS, enabledAgentToolGroupIds, toolIdsForEnabledGroups } from '../../lib/agentToolGroups'
@@ -25,7 +28,7 @@ import { formatSchedule } from '../../lib/automationSchedule'
 import { errorText } from '../../lib/errorText'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { archiveAgent, destroyAgentComputer, provisionAgentComputer } from '../../services/agentsService'
-import { archiveAgentThread, removeAgentThread, type AgentComputer, type AgentRecord } from '../../services/agentThreadService'
+import { archiveAgentThread, removeAgentThread, renameAgentThread, type AgentComputer, type AgentRecord } from '../../services/agentThreadService'
 import { removeRoomParticipant, updateRoomParticipantState } from '../../services/collaborationService'
 import { api, type Id } from '../../services/convexClient'
 import { openAgentThread } from '../../services/shellService'
@@ -37,6 +40,9 @@ import { FeatureGate } from '../ui/FeatureGate'
 import { Group, GroupRow, Hint } from '../ui/Grouped'
 import { AgentComputerPanel } from './AgentComputerPreview'
 import { agentRoleLine } from './AgentDirectory'
+import { Page, type SectionProps } from './AgentPageFrame'
+import { CheckInPage, MemoriesPage, ModelPage } from './AgentSetupPages'
+import { AssignmentsPage, ChangesPage, ProgressPage, planSummary } from './AgentThreadPages'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { LookPicker } from './LookPicker'
 
@@ -68,13 +74,13 @@ export function AgentPage({ agentId, conversationId, section }: PageProps): Reac
   if (section === 'apps') return <AppsPage {...shared} />
   if (section === 'computer') return <ComputerPage {...shared} />
   if (section === 'files') return <FilesPage {...shared} conversationId={conversationId} />
+  if (section === 'progress') return <ProgressPage {...shared} conversationId={conversationId} />
+  if (section === 'changes') return <ThreadChanges {...shared} conversationId={conversationId} />
+  if (section === 'assignments') return <AssignmentsPage {...shared} conversationId={conversationId} />
+  if (section === 'memories') return <MemoriesPage {...shared} />
+  if (section === 'check-in') return <CheckInPage {...shared} />
+  if (section === 'model') return <ModelPage {...shared} />
   return <Overview {...shared} conversationId={conversationId} />
-}
-
-type SectionProps = {
-  workspaceId: string
-  agent: AgentRecord
-  save: ReturnType<typeof useAgentRecord>['save']
 }
 
 /** This agent's own computer: undefined while it loads, null when it has none. */
@@ -88,6 +94,14 @@ function useAgentComputer(workspaceId: string, agentId: string): AgentComputer |
 }
 
 
+/** The thread's changed files, with the pull requests it opened. */
+function ThreadChanges(props: SectionProps & { conversationId?: string }) {
+  const ready = useNativeDataReady()
+  const bundle = useLiveResource(api.agents.threads.bundle, ready ? { workspaceId: props.workspaceId, agentId: props.agent.id } : null)
+  const thread = bundle.data?.threads.find((item) => item.conversationId === props.conversationId)
+  return <ChangesPage {...props} pullRequests={bundle.loading ? undefined : thread?.pullRequests ?? []} />
+}
+
 function Overview({ workspaceId, agent, save, conversationId }: SectionProps & { conversationId?: string }) {
   const { theme, isDark } = useTheme()
   const router = useRouter()
@@ -96,8 +110,6 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
   // A workspace agent works for everyone, so it never runs on one person's own subscription.
   const chatModels = useMemo(() => modelsForAgentVisibility<ChatModel>(allChatModels, agent.visibility), [allChatModels, agent.visibility])
   const [threadsOpen, setThreadsOpen] = useState(false)
-  const [modelOpen, setModelOpen] = useState(false)
-  const [allModels, setAllModels] = useState(false)
   const [accessOpen, setAccessOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const scope = ready ? { workspaceId } : null
@@ -106,6 +118,9 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
   const automations = useLiveResource(api.automations.browse.list, scope && isFeatureEnabled('automations') ? { ...scope, includeAgentBound: true } : null)
   const room = useLiveResource(api.collaboration.rooms.state, scope && conversationId ? { ...scope, conversationId: conversationId as Id<'conversations'> } : null)
   const computer = useAgentComputer(workspaceId, agent.id)
+  const steps = useThreadSteps(workspaceId, conversationId).activity
+  const checkIn = useAgentCheckIn(workspaceId, agent.id)
+  const needsModel = useAgentNeedsModel(agent)
 
   const editable = Boolean(agent.canEdit)
   // The Overlay agent keeps its own name, job and mark.
@@ -113,7 +128,9 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
   const chief = agent.agentRole === 'personal_chief' || agent.agentRole === 'workspace_chief'
   const threads = bundle.data?.threads ?? []
   const thread = threads.find((item) => item.conversationId === conversationId)
-  const mine = automations.data?.filter((item) => item.agentId === agent.id) ?? []
+  // It has a row of its own.
+  const checkInId = checkIn.state?.exists && checkIn.state.ownedByViewer ? checkIn.state.automationId : undefined
+  const mine = automations.data?.filter((item) => item.agentId === agent.id && item._id !== checkInId) ?? []
   const groups = enabledAgentToolGroupIds(agent.allowedToolIds, agent.isDefault)
   const apps = AGENT_TOOL_GROUPS.filter((group) => group.id !== 'computer' && groups.has(group.id)).length
   const choices = useMemo(() => agentModelChoices(chatModels, uiSettings.defaultActModelId), [chatModels, uiSettings.defaultActModelId])
@@ -135,6 +152,21 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
       setBusy(false)
     }
   }
+  const auto = agent.permissionMode === 'auto'
+  const setAuto = (on: boolean) => {
+    if (!on) { void save({ permissionMode: 'ask' }); return }
+    Alert.alert(`Let ${agent.name} act without asking?`, 'It will type, run commands, click and use apps without your approval, including in automations.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Allow', onPress: () => void save({ permissionMode: 'auto' }) },
+    ])
+  }
+  const rename = () => Alert.prompt('Rename thread', undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Save', onPress: (title?: string) => {
+      const next = title?.trim()
+      if (next && next !== thread?.title) void run(() => renameAgentThread(workspaceId, agent.id, conversationId!, next), 'Could not rename the thread')
+    } },
+  ], 'plain-text', thread?.title ?? '')
   const newThread = () => void run(async () => {
     const result = await openAgentThread(workspaceId, agent.id, true)
     if (result && getRequestWorkspaceId() === workspaceId) router.replace(`/dm/${result.conversationId}` as never)
@@ -151,6 +183,9 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
             onPress={() => router.dismissTo({ pathname: '/dm/[id]', params: { id: conversationId!, search: String(Date.now()) } })}
           >
             Search in thread
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="pencil" hidden={!thread || (startedByOther && !thread.joined)} disabled={busy} onPress={rename}>
+            Rename thread
           </Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction
             icon="rectangle.portrait.and.arrow.right"
@@ -239,6 +274,15 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
           <GroupRow symbol="square.and.pencil" title="New thread" chevron={false} disabled={busy} onPress={newThread} />
         </Group>
 
+        {thread ? (
+          <Group label="This thread">
+            <GroupRow symbol="checklist" title="Progress" value={planSummary(steps?.plan)} onPress={() => openSection('progress')} />
+            <GroupRow symbol="plus.forwardslash.minus" title="Changes" value={steps?.edits.length ? `${steps.edits.length} ${steps.edits.length === 1 ? 'file' : 'files'}` : ''} onPress={() => openSection('changes')} />
+            <GroupRow symbol="arrow.triangle.branch" title="Assignments" onPress={() => openSection('assignments')} />
+            <GroupRow symbol="folder" title="Files" onPress={() => openSection('files')} />
+          </Group>
+        ) : null}
+
         {styled ? (
           <Group label="Look">
             <LookPicker
@@ -256,7 +300,8 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
           {capabilities.computers && (editable || computer) ? (
             <GroupRow symbol="desktopcomputer" title="Computer" value={computerStatusLabel(computer)} onPress={() => openSection('computer')} />
           ) : null}
-          <GroupRow symbol="folder" title="Files" onPress={() => openSection('files')} />
+          <GroupRow symbol="bookmark" title="Memories" onPress={() => openSection('memories')} />
+          {thread ? null : <GroupRow symbol="folder" title="Files" onPress={() => openSection('files')} />}
         </Group>
 
         {isFeatureEnabled('automations') ? (
@@ -270,12 +315,13 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
                 onPress={() => router.push({ pathname: '/automations', params: { id: item._id } })}
               />
             ))}
+            {checkIn.state ? <GroupRow symbol="sun.max" title="Daily check-in" value={checkIn.summary} onPress={() => openSection('check-in')} /> : null}
             <GroupRow symbol="plus" title="Add automation" chevron={false} onPress={() => router.push({ pathname: '/automation-edit', params: { agentId: agent.id } })} />
           </Group>
         ) : null}
 
         <Group hint={me ? `You hear from ${agent.name} in this thread when it finishes or needs you.` : undefined}>
-          <GroupRow symbol="cpu" title="Model" value={modelLabel} onPress={editable && choices.length ? () => setModelOpen(true) : undefined} />
+          <GroupRow symbol="cpu" title="Model" value={needsModel ? 'Choose one' : modelLabel} onPress={editable ? () => openSection('model') : undefined} />
           <GroupRow
             symbol="person.2"
             title="Who can use it"
@@ -291,6 +337,12 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
             />
           ) : null}
         </Group>
+
+        {editable ? (
+          <Group hint={auto ? `${agent.name} runs everything without asking, including in automations.` : `${agent.name} asks before it types, runs commands or uses your apps.`}>
+            <GroupRow symbol="checkmark.shield" title="Act without asking" on={auto} onToggle={setAuto} />
+          </Group>
+        ) : null}
       </ScrollView>
 
       <AgentThreadsSheet
@@ -307,24 +359,6 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
         }}
         onNewThread={() => { setThreadsOpen(false); newThread() }}
       />
-
-      <ChoiceSheet visible={modelOpen} title="Model" hint="Auto picks the best one for most jobs." onClose={() => { setModelOpen(false); setAllModels(false) }}>
-        <Group inset={16}>
-          {choices.map((choice) => (
-            <GroupRow key={choice.label} title={choice.label} detail={choice.detail} chosen={choice.modelId === agent.modelId} chevron={false}
-              onPress={() => { setModelOpen(false); setAllModels(false); void save({ modelId: choice.modelId }) }} />
-          ))}
-          <GroupRow title={allModels ? 'Hide other models' : 'All models'} value={choices.some((choice) => choice.modelId === agent.modelId) ? undefined : modelLabel} chevron={false} onPress={() => setAllModels(!allModels)} />
-        </Group>
-        {allModels ? (
-          <Group inset={16}>
-            {[...chatModels].sort((a, b) => a.name.localeCompare(b.name)).map((model) => (
-              <GroupRow key={model.id} title={model.name} detail={model.connectionName} chosen={model.id === agent.modelId} chevron={false}
-                onPress={() => { setModelOpen(false); setAllModels(false); void save({ modelId: model.id || defaultAgentModelId(chatModels) }) }} />
-            ))}
-          </Group>
-        ) : null}
-      </ChoiceSheet>
 
       <ChoiceSheet visible={accessOpen} title="Who can use it" hint={`Only you can use ${agent.name}. Sharing it with everyone in the workspace can’t be undone.`} onClose={() => setAccessOpen(false)}>
         <Group inset={16}>
@@ -415,16 +449,6 @@ function InstructionsPage({ agent, save }: SectionProps) {
           <Hint>{`Tell ${agent.name} what to do and how to do it, in your own words.`}</Hint>
         </View>
       </KeyboardAvoidingView>
-    </>
-  )
-}
-
-function Page({ title, children }: { title: string; children: React.ReactNode }) {
-  const { theme } = useTheme()
-  return (
-    <>
-      <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60, gap: 22 }}>{children}</ScrollView>
     </>
   )
 }

@@ -62,7 +62,7 @@ test('model ordering follows shared web quality rather than names or provider al
 test('picker matches web: mode tabs, Recommended with Auto, rail of groups, star and check per row, locked rows', () => {
   const states = []
   const reactWithState = { ...react, useState: value => { states.push(value); return [value, () => {}] } }
-  const mocks = { ...ui, react: reactWithState, 'react-native-svg': { default: 'Svg', Path: 'Path' }, '../shell/primitives': { T: 'T' }, '../../../../packages/overlay-llm-gateway/src/model-sorting': { DEFAULT_CURATED_CHAT_MODEL_IDS: ['m'] } }
+  const mocks = { ...ui, react: reactWithState, 'react-native-svg': { default: 'Svg', Path: 'Path' }, '../shell/primitives': { T: 'T' }, '../ui/ChoiceSheet': { ChoiceSheet: 'ChoiceSheet' }, '../ui/Grouped': { Group: 'Group', GroupRow: 'GroupRow' }, '../../../../packages/overlay-llm-gateway/src/model-sorting': { DEFAULT_CURATED_CHAT_MODEL_IDS: ['m'] } }
   const { ModelPicker, pickerSections } = load('components/chat/ModelPicker.tsx', mocks)
   const calls = [], props = { theme: {}, models: [{ id: 'm', name: 'Plain', provider: 'openai' }, { id: 'n', name: 'Paid', provider: 'google', cost: 2 }], favoriteIds: [], selectedId: 'm', onFavorite: id => calls.push(id), onSelect: (...args) => calls.push(args), onAuto: () => calls.push('auto'), isLocked: model => (model.cost ?? 0) > 0 }
   assert.deepEqual(clean(pickerSections(props.models, ['n'], ['m']).map(section => [section.label, section.models.map(model => model.id)])), [['Recommended', ['m']], ['Favorites', ['n']], ['OpenAI', ['m']], ['Google', ['n']]])
@@ -78,6 +78,8 @@ test('picker matches web: mode tabs, Recommended with Auto, rail of groups, star
   byLabel('Plain').props.onPress()
   assert.deepEqual(calls, ['auto', 'm', ['text', 'm']])
   assert.ok(nodes(byLabel('Plain')).some(node => node.props?.name === 'checkmark'))
+  assert.ok(byLabel('About Plain'), 'each model says more about itself')
+  assert.ok(!nodes(ModelPicker({ ...props, textOnly: true })).some(node => node.type === 'NativeSegmented'), 'an agent chooses from text models only')
   const google = nodes(ModelPicker(props)).find(node => node.props?.accessibilityLabel === 'Google')
   assert.ok(google, 'Google group is on the rail')
   for (const mode of ['image', 'video']) {

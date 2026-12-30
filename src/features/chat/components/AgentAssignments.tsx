@@ -5,24 +5,8 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowUpRight, ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { ThreadActivityIndicator } from '@/components/layout/sidebar/ThreadActivityIndicator'
-import { THREAD_ACTIVITY_LABELS, type ThreadActivityStatus } from '@/shared/agents/thread-activity'
-
-export function assignmentActivityStatus(status: string): ThreadActivityStatus {
-  switch (status) {
-    case 'queued':
-    case 'publication_pending':
-    case 'running':
-    case 'waiting_for_children': return 'working'
-    case 'waiting_for_input':
-    case 'waiting_for_approval':
-    case 'waiting_for_authorization':
-    case 'waiting_for_resources': return 'needs_input'
-    case 'completed': return 'completed'
-    case 'failed': return 'failed'
-    case 'cancelled': return 'cancelled'
-    default: return 'idle'
-  }
-}
+import { assignmentActivityStatus } from '@/shared/agents/assignment-status'
+import { THREAD_ACTIVITY_LABELS } from '@/shared/agents/thread-activity'
 
 export type AssignmentNavigation = {
   assignmentId: string

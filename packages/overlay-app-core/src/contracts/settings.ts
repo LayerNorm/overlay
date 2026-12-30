@@ -142,6 +142,8 @@ export interface ChatModel {
   speedTier: 1 | 2 | 3
   supportsVision: boolean
   supportsReasoning: boolean
+  /** How hard it can be asked to think. Absent when that can't be chosen. */
+  reasoningLevels?: readonly { value: 'provider-default' | 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'; label: string }[]
   supportsSearch: boolean
   supportsZeroDataRetention?: boolean
   /** Price per 1M blended tokens ($). */
