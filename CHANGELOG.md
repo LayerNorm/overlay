@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Making or editing a mini-app from your own HTML on the iPhone shows its fields again; the sheet was opening empty. Quotes typed quickly stay plain instead of turning curly and breaking the page, and an open mini-app's title is readable in dark mode.
 - Work on the iPhone remembers whether you last chose the list, board or timeline. A short board also stays in place instead of scrolling out of view, and swiping below its cards moves it sideways.
 - Photos added to notes and chats on the iPhone no longer have a thin pale line along one edge. Shrinking a photo could leave a fraction of a pixel unfilled.
 - Typing quickly in a spreadsheet cell on the iPhone now saves every character. Keys that arrived together could be left out of the file while the sheet still said it was saved.

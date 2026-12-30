@@ -9,6 +9,7 @@ import { useLiveWorkspaceId } from '../../hooks/useExtensions'
 import { useTheme } from '../../hooks/useTheme'
 import { errorText } from '../../lib/errorText'
 import { hapticNotify } from '../../lib/haptics'
+import { plainTyping } from '../../lib/plainTyping'
 import { api, type Id } from '../../services/convexClient'
 import { createMiniApp, updateMiniApp, type MiniAppValues } from '../../services/miniAppsService'
 import { NativeSegmented } from '../navigation/NativeSegmented'
@@ -35,15 +36,6 @@ export function MiniAppEditorScreen() {
   }
   const start = APP_TEMPLATES.find(item => item.id === template)
   return <Editor key={id ?? 'new'} id={id} savedAt={live.data?.updatedAt} start={live.data ?? start} />
-}
-
-/** The keyboard turns typed quotes and dashes into curly ones, which break code. Puts back what was typed. */
-export function plainTyping(before: string, after: string): string {
-  if (Math.abs(after.length - before.length) > 1) return after
-  let at = 0
-  while (at < after.length && after[at] === before[at]) at += 1
-  const plain = { '“': '"', '”': '"', '‘': "'", '’': "'", '—': '--', '–': '--' }[after[at] ?? '']
-  return plain ? after.slice(0, at) + plain + after.slice(at + 1) : after
 }
 
 function Editor({ id, savedAt, start }: { id?: string; savedAt?: number; start?: MiniAppValues }) {
