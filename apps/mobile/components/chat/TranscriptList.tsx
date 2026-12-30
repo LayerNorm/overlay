@@ -5,7 +5,7 @@ import {
 } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
-import { TopFade } from '../ui/TopFade'
+import { BottomFade, TopFade } from '../ui/TopFade'
 import { GlidingBox } from './GlidingBox'
 import {
   applyPageRequest, placeRows, requestNearReader, rowsToMount, UNMEASURED_ROW_HEIGHT,
@@ -449,6 +449,7 @@ export function TranscriptList<Row extends { id: string }>({
         </ScrollView>
       </Animated.View>
       <TopFade />
+      <BottomFade />
       {rows.length && !atEnd ? (
         <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' }}>
           <Pressable

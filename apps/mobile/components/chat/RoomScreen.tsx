@@ -81,6 +81,7 @@ import { TimeLine, useReducedMotion, type Hold, type ReactionChip } from './bubb
 import { FaceCluster, SymbolAvatar } from './ConversationRow'
 import { MentionList } from './MentionList'
 import { MessageCapsule } from './MessageCapsule'
+import { WritingContext } from './cards'
 import { ConversationGestures } from './MessageRow'
 import { RoomMessageItem, type RoomAuthor } from './RoomMessageItem'
 import { TranscriptList, type TranscriptTarget } from './TranscriptList'
@@ -358,6 +359,8 @@ function RoomScreenOwner({
     },
     [conversationId, sessionId],
   )
+  /** Lets an agent's suggested answers fill the message box, but not over a message being edited. */
+  const writing = useMemo(() => editingMessageId ? null : { text: input, write: handleInputChange }, [editingMessageId, input, handleInputChange])
 
   const setItems = attachments.setItems
   const resetComposer = useCallback(() => {
@@ -765,6 +768,7 @@ function RoomScreenOwner({
               </T>
             </View>
           ) : (
+            <WritingContext value={writing}>
             <ConversationGestures>
             <TranscriptList
               rows={displayRecords}
@@ -784,6 +788,7 @@ function RoomScreenOwner({
               ) : null}
             />
             </ConversationGestures>
+            </WritingContext>
           )}
         </View>
 
