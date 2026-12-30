@@ -113,6 +113,8 @@ const router = {
       state.routeParamSetter?.(params)
     }
   },
+  canGoBack: () => state.canGoBack,
+  back() { state.backs += 1 },
   replace(params) { state.replaceCalls.push(params) },
   setParams(params) { state.globalRouteParams = params; state.foregroundRouteParams = { ...state.foregroundRouteParams, ...params } },
 }
@@ -173,7 +175,7 @@ Module._load = function (request, parent, isMain) {
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }, '@expo/vector-icons': { Feather: 'Feather' },
       'expo-image-picker': { requestMediaLibraryPermissionsAsync: async () => ({ status: 'granted' }), requestCameraPermissionsAsync: async () => ({ status: 'granted' }), launchImageLibraryAsync: async () => state.picker?.promise ?? ({ canceled: true, assets: [] }), launchCameraAsync: async () => ({ canceled: true, assets: [] }) },
       'expo-document-picker': { getDocumentAsync: async () => state.documentPicker?.promise ?? ({ canceled: true, assets: [] }) }, '../../lib/haptics': { hapticImpact() {}, hapticNotify() {} },
-      'expo-clipboard': { setStringAsync: async text => { state.copied = text } }, '../motion/HoldMenu': { openMenuAt: (at, groups) => { state.menu = { at, items: groups.flat() } } }, '../motion/Toast': { showToast() {} },
+      'expo-clipboard': { setStringAsync: async text => { state.copied = text } }, '../motion/HoldMenu': { openMenuAt: (at, groups) => { state.menu = { at, items: groups.flat() } } }, '../motion/Toast': { showToast: toast => { state.toast = toast } },
       './WaitingMessages': { WaitingMessages: props => { state.waiting = props; return null } }, './SelectTextSheet': { SelectTextSheet: () => null },
       '../../services/collaborationService': { createDirectMessage: async (workspaceId, input) => { state.directMessages.push({ workspaceId, input }); return { conversationId: 'dm-1' } }, sendRoomMessage: async input => { state.roomMessages.push(input) } },
       '../../services/chatTypes': {
@@ -187,6 +189,7 @@ Module._load = function (request, parent, isMain) {
       '../../services/chatStorage': storage, '../../services/aiService': ai, '../../services/conversationActionsService': {
         generateImage: async input => { state.mediaCalls.push(input); return state.mediaGate ? state.mediaGate.promise : {} },
         generateVideo: async input => { state.mediaCalls.push(input); return state.mediaGate ? state.mediaGate.promise : {} },
+        unarchiveConversation: async id => { state.lifecycle.push(['unarchive', id]) },
         archiveConversation: async id => { state.lifecycle.push(['archive', id]); if (state.lifecycleGate) await state.lifecycleGate.promise },
         deleteConversation: async id => { state.lifecycle.push(['delete', id]) },
         renameConversation: async (id, title) => { state.lifecycle.push(['rename', id, title]) },
@@ -255,7 +258,7 @@ function reset() {
     uploadCalls: [], mediaGate: null, mediaCalls: [], preferenceGate: null, modelPreferences: [], saveCalls: [], createCalls: [],
     lastOpenedWrites: [], lastOpenedGate: null, lastOpenedError: null, skillCalls: [], skillGate: null, approvalGate: null, approvalCalls: [], answers: [], answerError: null, runListeners: [], runStops: 0,
    snapshots: [], domRenders: 0, composer: null, modelPicker: null, nativeProps: null, draftReviewProps: null, search: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, headerProps: null, draftIds: [], prompts: [], shares: [], lifecycle: [], confirmation: null,
-    historyLoads: 0, replaceCalls: [],
+    historyLoads: 0, replaceCalls: [], backs: 0, canGoBack: true, toast: null,
     domProps: null, stopCalls: [], stopGate: null, personalChatListeners: [], pageCalls: [], openTurn: true, refreshed: null,
     focused: true, listRows: new Map(), directMessages: [], roomMessages: [], menu: null, waiting: null, copied: null, stored: new Map(),
     routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
@@ -644,6 +647,18 @@ test('chat menu actions target the open chat and ignore results after the route 
   state.lifecycleGate = null
   assert.deepEqual(state.lifecycle.find(entry => entry[0] === 'archive'), ['archive', CHAT_A])
   assert.equal(state.replaceCalls.length, replaceCount)
+  assert.equal(state.backs, 0)
+
+  // Archiving the chat on screen goes back, and Undo brings it back. With nowhere to go back to, a new chat opens.
+  await act(async () => { state.listRows.get('Archive').onPress(); await tick() })
+  assert.equal(state.backs, 1)
+  assert.equal(state.toast.text, 'Archived')
+  await act(async () => { state.toast.undo(); await tick() })
+  assert.deepEqual(state.lifecycle.at(-1), ['unarchive', CHAT_B])
+  state.canGoBack = false
+  await act(async () => { state.listRows.get('Archive').onPress(); await tick() })
+  assert.equal(state.backs, 1)
+  assert.equal(state.replaceCalls.length, replaceCount + 1)
   await act(async () => renderer.unmount())
 })
 

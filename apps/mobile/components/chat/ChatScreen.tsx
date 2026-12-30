@@ -54,6 +54,7 @@ import {
   setConversationShareVisibility,
   submitRunApproval,
   submitRunInput,
+  unarchiveConversation,
 } from '../../services/conversationActionsService'
 import { mentionToRequestBody } from '../../lib/chatMentions'
 import { branchPersonalChat, deletePersonalTurn, submitPersonalTurn, watchPersonalExecution, type PersonalRun, type PersonalTurn } from '../../services/personalChatService'
@@ -2562,7 +2563,19 @@ function ChatScreenOwner({
       // iOS shares `url` as a link; adding it as the message too would share it twice.
       if (url) await Share.share(Platform.OS === 'ios' ? { url } : { message: url })
     })
-  const archiveChat = () => chatAction('Could not archive the chat', (id) => archiveConversation(id), () => void startFreshConversation())
+  /** A chat that is gone goes back to where it was opened from. */
+  const leaveChat = () => { if (router.canGoBack()) router.back(); else void startFreshConversation() }
+  const archiveChat = () => {
+    const id = savedChat?.id
+    chatAction('Could not archive the chat', archiveConversation, () => {
+      showToast({
+        text: 'Archived', icon: 'archivebox',
+        undo: () => void unarchiveConversation(id!).then(() => router.push(`/chat/${id}`),
+          (error: unknown) => Alert.alert('Could not bring the chat back', error instanceof Error ? error.message : 'Try again in a moment.')),
+      })
+      leaveChat()
+    })
+  }
   /** Leaves the settings sheet first: only one sheet or alert can be opening at a time. */
   const afterSettings = (next: () => void) => { setSettingsOpenFor(null); setTimeout(next, 450) }
   const modelLabel = (generationKind === 'image' ? imageModels.find(model => model.id === selectedImageModelId)?.name ?? 'Image'
@@ -2598,7 +2611,7 @@ function ChatScreenOwner({
               message: 'This can’t be undone.',
               label: 'Delete chat',
               destructive: true,
-              run: () => chatAction('Could not delete the chat', (id) => deleteConversation(id), () => void startFreshConversation()),
+              run: () => chatAction('Could not delete the chat', (id) => deleteConversation(id), leaveChat),
             })
           }
         >
