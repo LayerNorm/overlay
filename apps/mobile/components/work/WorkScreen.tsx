@@ -20,7 +20,8 @@ import { Button } from '../shell/primitives'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { useAssignments } from './Assignments'
 import { WorkDetailView } from './WorkDetail'
-import { WorkListView, workLayouts, type WorkLayout } from './WorkList'
+import { useWorkLayout, workLayouts } from '../../hooks/useWorkLayout'
+import { WorkListView } from './WorkList'
 import type { Ask } from './NeedsYouCards'
 import { workError, workFilter } from './WorkParts'
 import { TabToolbar } from '../navigation/nativeHeader'
@@ -52,7 +53,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const router = useRouter()
   // Work follows the app's Workspace | Personal mode.
   const { mode: view } = useMode()
-  const [layout, setLayout] = useState<WorkLayout>('List')
+  const [layout, setLayout] = useWorkLayout()
   const [busy, setBusy] = useState(false)
   const saving = useRef(Promise.resolve(true))
   const [error, setError] = useState<string | null>(null)

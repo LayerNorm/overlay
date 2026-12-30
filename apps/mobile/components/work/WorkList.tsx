@@ -22,12 +22,13 @@ import { T } from '../shell/primitives'
 import { ApprovalAsk, ProposalCard, QuestionCard, ReviewCard, type Ask } from './NeedsYouCards'
 import { AssignmentRow } from './Assignments'
 import { TaskRow, taskMenu, type TaskActions } from './TaskRow'
+import type { WorkLayout } from '../../hooks/useWorkLayout'
 import { WorkBoard } from './WorkBoard'
 import { useWorkClock } from './WorkParts'
 import { WorkTimeline } from './WorkTimeline'
 
-export const workLayouts = ['List', 'Board', 'Timeline'] as const
-export type WorkLayout = (typeof workLayouts)[number]
+/** The space under the last row. */
+const END = 24
 
 type Dates = { startDate: string | null; dueDate: string | null }
 type Change = Partial<Pick<WorkItem, 'status' | 'rank' | 'startDate' | 'dueDate'>> & { gone?: boolean }
@@ -327,7 +328,7 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
     automaticallyAdjustKeyboardInsets: true,
     keyboardDismissMode: 'interactive',
     keyboardShouldPersistTaps: 'handled',
-    contentContainerStyle: { flexGrow: 1, paddingBottom: 24 },
+    contentContainerStyle: { paddingBottom: END },
   } as const
 
   return (
@@ -370,6 +371,7 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
           above={askEntries.map(cell)}
           below={limit}
           scroll={scroll}
+          end={END}
         />
       ) : (
         <WorkTimeline

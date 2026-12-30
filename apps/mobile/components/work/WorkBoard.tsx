@@ -3,6 +3,7 @@ import { View, useWindowDimensions, type ScrollViewProps } from 'react-native'
 import { ImpactFeedbackStyle } from 'expo-haptics'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useDerivedValue, useScrollOffset, useSharedValue, type SharedValue } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { scheduleOnRN } from 'react-native-worklets'
 import type { WorkItem, WorkStatus } from '@overlay/app-core'
 import { neighborsForSlot, slotFromPointer } from '../../../../src/shared/work/placement'
@@ -28,7 +29,7 @@ type Place = { status: WorkStatus; slot: number }
  * Every status side by side. Hold a card and drag it to another place or column; the board scrolls along when it nears
  * an edge. Held and let go without moving, a card shows its menu.
  */
-export function WorkBoard({ columns, label, row, canEdit, menu, onDrop, glide, above, below, scroll }: {
+export function WorkBoard({ columns, label, row, canEdit, menu, onDrop, glide, above, below, scroll, end }: {
   columns: readonly WorkGroup[]
   label: (status: WorkStatus) => string
   row: (item: WorkItem) => React.ReactNode
@@ -39,10 +40,14 @@ export function WorkBoard({ columns, label, row, canEdit, menu, onDrop, glide, a
   above?: React.ReactNode
   below?: React.ReactNode
   scroll: ScrollViewProps
+  /** The space `scroll` leaves under everything. */
+  end: number
 }) {
   const { theme, isDark } = useTheme()
   const { width: pageWidth } = useWindowDimensions()
   const [pageHeight, setPageHeight] = useState(0)
+  const { bottom } = useSafeAreaInsets()
+  const [top, setTop] = useState(0)
   const contentHeight = useSharedValue(0)
   const box = useRef<View>(null)
   const page = useAnimatedRef<Animated.ScrollView>()
@@ -65,7 +70,6 @@ export function WorkBoard({ columns, label, row, canEdit, menu, onDrop, glide, a
   /** Where this view starts on the screen. */
   const origin = useSharedValue({ x: 0, y: 0 })
   // Measured by the layout, relative to the row of columns and to the column.
-  const top = useRef(0)
   const columnAt = useRef(new Map<WorkStatus, number>())
   const cardAt = useRef(new Map<string, { y: number; height: number }>())
   useEdgeScroll({ list: strip, offset: stripX, end: stripEnd, finger: x, size: pageWidth, horizontal: true, active: Boolean(held) })
@@ -84,7 +88,7 @@ export function WorkBoard({ columns, label, row, canEdit, menu, onDrop, glide, a
     const column = [...columns].sort((a, b) => distance(columnAt.current.get(a.status), across) - distance(columnAt.current.get(b.status), across))[0]
     // Only an agent proposes, so nothing is dropped into Proposed. Moving an idea out of it approves it.
     if (!column || (column.status === 'proposed' && card.item.status !== 'proposed')) return go(null)
-    const middle = cardTop + card.height / 2 + scrolledY - top.current
+    const middle = cardTop + card.height / 2 + scrolledY - top
     const others = column.items.filter((item) => item.id !== card.item.id)
     go({ status: column.status, slot: slotFromPointer(others.map((item) => { const at = cardAt.current.get(item.id); return at ? at.y + at.height / 2 : 0 }), middle) })
   }
@@ -149,14 +153,15 @@ export function WorkBoard({ columns, label, row, canEdit, menu, onDrop, glide, a
     >
       <Animated.ScrollView {...scroll} ref={page} scrollEnabled={!held} onContentSizeChange={(_, height) => contentHeight.set(height)}>
         {above}
-        <View onLayout={(event) => { top.current = event.nativeEvent.layout.y }}>
+        <View onLayout={(event) => { setTop(event.nativeEvent.layout.y) }}>
           <Animated.ScrollView
             ref={strip}
             horizontal
             scrollEnabled={!held}
             showsHorizontalScrollIndicator={false}
             onContentSizeChange={(width) => stripEnd.set(Math.max(0, width - pageWidth))}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 10, alignItems: 'flex-start' }}
+            // Short columns leave room below them, which moves the board sideways too.
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 10, alignItems: 'flex-start', minHeight: Math.max(0, pageHeight - top - bottom - end) }}
           >
             {columns.map((group) => {
               const slot = held && place?.status === group.status ? place.slot : -1
