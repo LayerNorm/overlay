@@ -130,7 +130,8 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   a point through accessibility, even in a covered window. Where there is none it refuses if a menu or dialog might open
   or if any window is on top, and it counts the Dock's clear full-display window (vercel-labs/agent-desktop#1076). After
   such a refusal, which sends nothing, the host posts the click to the window's app itself (`macWindowClick`), so covered
-  windows work too. A control that may open a menu or dialog is left alone: the agent gets `would_interrupt`.
+  windows work too. Around the click it tells that app alone that it is active and the window is its key one, because
+  some apps ignore clicks otherwise; the front app and the keyboard don't change. A control that may open a menu or dialog is left alone: the agent gets `would_interrupt`.
 - **One agent-desktop session per host.** Private turns share it (`SharedDesktopUi`), so refs survive an approval, which
   continues in a new turn. A new host ends sessions a killed one left open; each keeps a cursor process running.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,

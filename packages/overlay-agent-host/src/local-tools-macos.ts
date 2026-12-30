@@ -91,7 +91,40 @@ function windowClick(request) {
     for (const [field, value] of fields) $.SLEventSetIntegerValueField(event, field, value)
     $.CGEventPostToPid(request.pid, event)
   }
-  send(5, 2, 0); delay(0.03); send(1, 3, 1); delay(0.01); send(2, 3, 1)
+  // Some apps (iPhone Mirroring is one) ignore clicks unless they believe they are active and this is their key window.
+  // This tells only this app so, around the click: macOS keeps the front app, the keyboard and the window order as they
+  // are. Shorter waits, without the key window, did nothing in iPhone Mirroring.
+  const active = $.NSRunningApplication.runningApplicationWithProcessIdentifier(request.pid).active
+  const believe = active ? () => {} : belief(request.pid, request.windowNumber)
+  believe(true); delay(0.5)
+  try { send(5, 2, 0); delay(0.1); send(1, 3, 1); delay(0.12); send(2, 3, 1); delay(0.6) } finally { believe(false) }
+}
+function belief(pid, windowNumber) {
+  ObjC.bindFunction('GetProcessForPID', ['int', ['int', 'void *']])
+  ObjC.bindFunction('SLPSPostEventRecordTo', ['int', ['void *', 'void *']])
+  const process = $.NSMutableData.dataWithLength(8)
+  if ($.GetProcessForPID(pid, process.mutableBytes) !== 0) return () => {}
+  const post = (fields) => {
+    const record = new Array(0xf8).fill(0)
+    record[0x04] = 0xf8
+    for (const [at, value] of fields) record[at] = value
+    for (let byte = 0; byte < 4; byte++) record[0x3c + byte] = (windowNumber >>> (8 * byte)) & 0xff
+    const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    let text = ''
+    for (let at = 0; at < 0xf8; at += 3) {
+      const three = (record[at] << 16) | ((record[at + 1] || 0) << 8) | (record[at + 2] || 0)
+      text += digits[three >> 18 & 63] + digits[three >> 12 & 63] + (at + 1 < 0xf8 ? digits[three >> 6 & 63] : '=') + (at + 2 < 0xf8 ? digits[three & 63] : '=')
+    }
+    const data = $.NSMutableData.alloc.initWithBase64EncodedStringOptions($(text), 0)
+    $.SLPSPostEventRecordTo(process.mutableBytes, data.mutableBytes)
+  }
+  return (on) => {
+    post([[0x08, 0x0d], [0x8a, on ? 1 : 2]])
+    if (!on) return
+    // Makes the window the app's key one: a press and release outside its content.
+    const outside = Array.from({ length: 16 }, (_, index) => [0x20 + index, 0xff])
+    post([[0x08, 1], [0x3a, 0x10], ...outside]); post([[0x08, 2], [0x3a, 0x10], ...outside])
+  }
 }
 function run(argv) {
   try {
