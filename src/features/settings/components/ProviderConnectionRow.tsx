@@ -22,13 +22,13 @@ import { subscriptionLogo, subscriptionRequest, type SubscriptionProgress } from
 import type { GatewayCatalogModel } from '@/shared/ai/gateway/gateway-catalog'
 import type { ByokConnectionRow } from '@/shared/ai/gateway/byok-model-conversion'
 import { byokPresetLogo, isApiKeySubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
+import { getEffectiveSettingsModelIds, settingsAfterModelToggle } from '@/shared/ai/gateway/connection-models'
 import {
   buildProviderModelOptions,
   filterModels,
   formatPrice,
   formatRelativeTime,
   getDiscoveredModelCount,
-  getEffectiveSettingsModelIds,
   isDefaultGatewayConnection,
   payloadErrorMessage,
   type DiscoveredModel,
@@ -141,28 +141,11 @@ function useProviderConnectionActions({
 
   const toggleModel = useCallback(async (model: ProviderModelOption) => {
     const isEnabled = effectiveSettingsIds.has(model.appModelId)
-    const nextSettingsIds = getEffectiveSettingsModelIds(settingsEnabledModelIds)
-    const nextSettingsSet = new Set(nextSettingsIds)
-    if (isEnabled) {
-      nextSettingsSet.delete(model.appModelId)
-    } else {
-      nextSettingsSet.add(model.appModelId)
-    }
-    const nextEnabledSettingsIds = Array.from(nextSettingsSet)
-
     const rawSet = new Set(connection.enabledModelIds)
     if (!defaultGateway) {
       if (isEnabled) rawSet.delete(model.rawId)
       else rawSet.add(model.rawId)
     }
-
-    const nextOrder = settingsModelOrder.length > 0
-      ? isEnabled
-        ? settingsModelOrder.filter((id) => id !== model.appModelId)
-        : settingsModelOrder.includes(model.appModelId)
-          ? [...settingsModelOrder]
-          : [...settingsModelOrder, model.appModelId]
-      : undefined
 
     setSavingModelId(model.rawId)
     setRowError(null)
@@ -182,10 +165,8 @@ function useProviderConnectionActions({
         }
         onUpdateConnection(connection._id, { enabledModelIds: Array.from(rawSet) })
       }
-      await onSettingsChange({
-        enabledChatModelIds: nextEnabledSettingsIds,
-        ...(nextOrder ? { modelOrder: nextOrder } : {}),
-      })
+      await onSettingsChange(settingsAfterModelToggle(
+        { enabledChatModelIds: settingsEnabledModelIds, modelOrder: settingsModelOrder }, model.appModelId, !isEnabled))
     } catch (value) {
       setRowError(value instanceof Error ? value.message : 'Failed to update model')
     } finally {

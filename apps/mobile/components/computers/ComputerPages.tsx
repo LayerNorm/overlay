@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native'
+import { Alert, Linking, Pressable, View } from 'react-native'
 import { Image } from 'expo-image'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { localPathName } from '../../../../src/shared/agents/local-paths'
 import { MAC_WORK_FOLDER } from '../../../../src/shared/agents/thread-work'
 import { grantRoots } from '../../../../src/shared/agents/your-computers'
@@ -25,40 +25,13 @@ import { AgentAvatar } from '../shell/AgentAvatar'
 import { OverlayMark } from '../shell/Brand'
 import { T } from '../shell/primitives'
 import { Group, GroupRow } from '../ui/Grouped'
+import { Hero, PageLoading, SettingsPage, useChange } from '../ui/SettingsPage'
 
 /** Settings › Computers: the person's own computers, and the ones in the cloud (internal/develop/local-computer.md). */
 
-function Page({ title, children }: { title?: string; children: React.ReactNode }) {
-  const { theme } = useTheme()
-  return (
-    <>
-      {title === undefined ? null : <Stack.Screen options={{ title }} />}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60, gap: 22 }}>{children}</ScrollView>
-    </>
-  )
-}
-
-function Loading() {
-  const { theme } = useTheme()
-  return <ActivityIndicator style={{ paddingTop: 40 }} color={theme.muted as string} />
-}
-
 function Gone({ title, detail }: { title: string; detail: string }) {
   const router = useRouter()
-  return <Page title=""><CreatureEmpty title={title} detail={detail} shape="cloud" color="#94a3b8" action="Back to Computers" onAction={() => router.back()} /></Page>
-}
-
-function Hero({ symbol, title, detail }: { symbol: string; title: string; detail: string }) {
-  const { theme } = useTheme()
-  return (
-    <View style={{ alignItems: 'center', paddingTop: 14, paddingBottom: 4 }}>
-      <View style={{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceSubtle }}>
-        <Image alt="" source={`sf:${symbol}`} style={{ width: 50, height: 42 }} contentFit="contain" tintColor={theme.foreground as string} />
-      </View>
-      <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 23, lineHeight: 29, letterSpacing: -0.4, fontFamily: 'GeistSemibold', textAlign: 'center', paddingTop: 14 }}>{title}</T>
-      <T style={{ color: theme.muted, fontSize: 15, lineHeight: 21, textAlign: 'center', paddingTop: 2, maxWidth: 290 }}>{detail}</T>
-    </View>
-  )
+  return <SettingsPage title=""><CreatureEmpty title={title} detail={detail} shape="cloud" color="#94a3b8" action="Back to Computers" onAction={() => router.back()} /></SettingsPage>
 }
 
 function useAgentsById(workspaceId: string | null): ReadonlyMap<string, DirectoryAgent> {
@@ -77,9 +50,9 @@ export function ComputersPage() {
   const [creating, setCreating] = useState(false)
   const error = own.error ?? cloud.error
   if (error) {
-    return <Page><CreatureEmpty title="Could not load your computers" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={() => { own.retry(); cloud.retry() }} /></Page>
+    return <SettingsPage><CreatureEmpty title="Could not load your computers" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={() => { own.retry(); cloud.retry() }} /></SettingsPage>
   }
-  if (!own.computers || cloud.loading) return <Page><Loading /></Page>
+  if (!own.computers || cloud.loading) return <SettingsPage><PageLoading /></SettingsPage>
   const mine = (cloud.computers ?? []).some((computer) => computer.ownerType === 'user' && computer.ownerId === user?.id)
   const create = async () => {
     if (!own.workspaceId || !user || creating) return
@@ -93,7 +66,7 @@ export function ComputersPage() {
     }
   }
   return (
-    <Page>
+    <SettingsPage>
       <Group label="Your computers" hint="Agents ask before they first use one of your computers.">
         {own.computers.map((group) => (
           <GroupRow key={group.id} symbol="laptopcomputer" title={group.computer.name} detail={stateOf(group, own.now)}
@@ -121,7 +94,7 @@ export function ComputersPage() {
         })}
         {mine ? null : <GroupRow symbol="plus" title={creating ? 'Starting your computer…' : 'New computer'} chevron={false} disabled={creating} onPress={() => void create()} />}
       </Group>
-    </Page>
+    </SettingsPage>
   )
 }
 
@@ -129,27 +102,11 @@ const isOn = (rows: readonly OwnComputerRow[]) => rows.every((row) => row.paused
 const rowState = (row: OwnComputerRow, now: number) => computerStateLabel({ online: row.status === 'online', off: row.pausedAt !== undefined, lastSeenAt: row.lastSeenAt }, now)
 const stateOf = (group: OwnComputer, now: number) => computerStateLabel({ online: group.computer.status === 'online', off: !isOn(group.rows), lastSeenAt: group.computer.lastSeenAt }, now)
 
-/** Changes that show at once and go back if they could not be saved. */
-function useChange() {
-  const [pending, setPending] = useState<Record<string, boolean>>({})
-  const change = async (key: string, on: boolean, run: () => Promise<unknown>) => {
-    setPending((current) => ({ ...current, [key]: on }))
-    try {
-      await run()
-    } catch (reason) {
-      Alert.alert('Not changed', errorText(reason, 'Check your connection and try again.'))
-    } finally {
-      setPending(({ [key]: _done, ...rest }) => rest)
-    }
-  }
-  return { change, shown: (key: string, saved: boolean) => pending[key] ?? saved }
-}
-
 /** One of the person's computers, or a browser on a computer without the Overlay app. */
 export function OwnComputerPage() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const own = useYourComputers()
-  if (!own.computers) return <Page title=""><Loading /></Page>
+  if (!own.computers) return <SettingsPage title=""><PageLoading /></SettingsPage>
   const group = own.computers.find((item) => item.id === id || item.rows.some((row) => row.id === id))
   const browser = own.browsers?.find((item) => item.id === id)
   if (!own.workspaceId || (!group && !browser)) return <Gone title="Computer removed" detail="It isn’t connected to your account anymore." />
@@ -188,7 +145,7 @@ function ComputerDetails({ workspaceId, group, now }: { workspaceId: string; gro
     return Promise.all(rows.map((row) => mutateConvex(api.agents.computers.setAutomationAgents, { workspaceId, environmentId: row.id, agentIds: [...agentIds] })))
   })
   return (
-    <Page title="">
+    <SettingsPage title="">
       <Hero symbol="laptopcomputer" title={computer.name} detail={stateOf(group, now)} />
       <Group inset={16} hint="Agents ask you the first time they need it.">
         <GroupRow title="Agents can use it" on={on} onToggle={(next) => void change('on', next, () => pause(workspaceId, rows, next))} />
@@ -214,7 +171,7 @@ function ComputerDetails({ workspaceId, group, now }: { workspaceId: string; gro
         <GroupRow title="Remove this computer" destructive onPress={() => remove(`Remove ${computer.name}?`,
           `Agents lose access to it${browsers.length ? ' and to Chrome on it' : ''}. Threads and files on the computer stay there. To add it back, open Overlay on it.`, [...rows, ...browsers])} />
       </Group>
-    </Page>
+    </SettingsPage>
   )
 }
 
@@ -222,7 +179,7 @@ function BrowserDetails({ workspaceId, browser, now }: { workspaceId: string; br
   const { change, shown } = useChange()
   const remove = useRemove(workspaceId)
   return (
-    <Page title="">
+    <SettingsPage title="">
       <Hero symbol="globe" title={browser.name} detail={rowState(browser, now)} />
       <Group inset={16} hint="This browser is connected without the Overlay app on that computer.">
         <GroupRow title="Agents can use it" on={shown('on', browser.pausedAt === undefined)} onToggle={(next) => void change('on', next, () => pause(workspaceId, [browser], next))} />
@@ -230,7 +187,7 @@ function BrowserDetails({ workspaceId, browser, now }: { workspaceId: string; br
       <Group inset={16}>
         <GroupRow title="Remove this browser" destructive onPress={() => remove(`Remove ${browser.name}?`, 'Agents lose access to this browser. To add it back, open the Overlay extension in it.', [browser])} />
       </Group>
-    </Page>
+    </SettingsPage>
   )
 }
 
@@ -255,14 +212,14 @@ export function ConnectComputerPage() {
     .catch(() => Alert.alert('No email app', `On that computer, open ${DOWNLOAD_PAGE.replace(/^https?:\/\//, '')}`))
   if (found) {
     return (
-      <Page>
+      <SettingsPage>
         <Hero symbol="checkmark" title={`${found.computer.name} is connected`} detail="Agents ask you the first time they need it." />
         <PillButton label="Choose what agents can do" onPress={() => router.replace({ pathname: '/computers/[id]', params: { id: found.id } })} />
-      </Page>
+      </SettingsPage>
     )
   }
   return (
-    <Page>
+    <SettingsPage>
       <Hero symbol="laptopcomputer" title="Work on your own computer" detail="From your phone, while it sits at home or at work." />
       <View style={{ borderRadius: 20, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle, paddingVertical: 8 }}>
         {STEPS.map((step, index) => (
@@ -282,7 +239,7 @@ export function ConnectComputerPage() {
         <OverlayMark size={26} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
         <T style={{ color: theme.muted, fontSize: 15 }}>Waiting for your computer</T>
       </View>
-    </Page>
+    </SettingsPage>
   )
 }
 
@@ -297,7 +254,7 @@ export function CloudComputerPage() {
   const agents = useAgentsById(cloud.workspaceId)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<'start' | 'stop' | 'delete' | null>(null)
-  if (cloud.loading) return <Page title=""><Loading /></Page>
+  if (cloud.loading) return <SettingsPage title=""><PageLoading /></SettingsPage>
   const computer = cloud.computers?.find((item) => item.id === id)
   const workspaceId = cloud.workspaceId
   if (!computer || !workspaceId) return <Gone title="Computer deleted" detail="It isn’t in this workspace anymore." />
@@ -330,7 +287,7 @@ export function CloudComputerPage() {
     },
   ])
   return (
-    <Page title="">
+    <SettingsPage title="">
       <View style={{ alignItems: 'center', paddingTop: 8 }}>
         <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 23, lineHeight: 29, letterSpacing: -0.4, fontFamily: 'GeistSemibold', textAlign: 'center' }}>{name}</T>
         <T style={{ color: theme.muted, fontSize: 15, lineHeight: 21 }}>{cloudComputerState(computer, agent?.name ?? null, user?.id, now)}</T>
@@ -357,6 +314,6 @@ export function CloudComputerPage() {
       </Group>
       <Group inset={16}><GroupRow title={busy === 'delete' ? 'Deleting…' : 'Delete this computer'} destructive disabled={busy !== null} onPress={remove} /></Group>
       {open ? <AgentComputerScreen computer={computer} agent={agent} onClose={() => setOpen(false)} /> : null}
-    </Page>
+    </SettingsPage>
   )
 }

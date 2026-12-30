@@ -31,8 +31,6 @@ import type { SFSymbol } from 'sf-symbols-typescript'
 import type { Theme } from '../../constants/theme'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { MemberAvatar } from '../identity/IdentityAvatar'
-import { ProviderLogo, providerLogoFromLabel } from '../identity/ProviderLogo'
-import { SUBSCRIPTION_PROVIDERS, byokPresetLogo } from '../../../../src/shared/ai/gateway/subscription-providers'
 import { PushPrePrompt } from './SettingsPrompts'
 import type { MemoryRow } from '@overlay/app-core'
 import type {
@@ -46,12 +44,12 @@ import { GroupedListSkeleton } from '../ui/Skeleton'
 export const SETTINGS_PAGES = [
   ['memories', 'Memories', 'sparkles'],
   ['members', 'Members', 'person.2'],
-  ['models', 'Models and connections', 'cpu'],
+  ['models', 'Models', 'cpu'],
   ['billing', 'Billing', 'creditcard'],
   ['notifications', 'Notifications', 'bell'],
   ['webhooks', 'Webhooks', 'arrow.triangle.branch'],
   ['voice', 'Voice and transcription', 'waveform'],
-  ['account', 'Account', 'person.crop.circle'],
+  ['account', 'You', 'person.crop.circle'],
   ['help', 'Help and feedback', 'questionmark.circle'],
 ] as const satisfies readonly (readonly [string, string, SFSymbol])[]
 /** Pages with their own row on Settings itself (`app/account.tsx`). */
@@ -73,23 +71,7 @@ export type SettingsViewData = {
   dark?: boolean
   rooms?: { id: string; title: string }[]
   workspaceName?: string
-  providers?: {
-    _id: string
-    displayName: string
-    status: string
-    providerId?: string
-    authKind?: string
-    subscriptionProvider?: string
-    isDeletable?: boolean
-  }[]
-  defaultModel?: string
   billing?: WorkspaceBillingSummaryResponse | null
-  profile?: {
-    displayName: string
-    email: string
-    photoUrl?: string | null
-    headers?: Record<string, string>
-  }
   bannerPreferences?: BannerPreferences
   permission?: string
   voiceEnabled?: boolean
@@ -104,17 +86,11 @@ export type SettingsActions = {
   memory: (memory?: MemoryRow) => void
   invite: () => void
   invitation: (member: WorkspaceManagementItem) => void
-  connection: (id?: string) => void
-  defaultModel: () => void
   banner: (category: BannerCategory, enabled: boolean) => void
   room: (id: string) => void
   voice: (enabled: boolean) => void
   retention: (days?: number) => void
   clearHistory: () => void
-  saveName: (name: string) => Promise<void>
-  photo: () => void
-  signOut: () => void
-  deleteAccount: () => void
   help: (kind: 'docs' | 'email' | 'bug') => void
   appearance: (mode?: AppearanceMode) => void
   permission: () => void
@@ -166,57 +142,6 @@ export function ActionRow({ title, icon, onPress }: { title: string; icon: SFSym
   )
 }
 
-type Connection = NonNullable<SettingsViewData['providers']>[number]
-
-/** Provider names for API-key connections whose display name is the account or key label. */
-const API_KEY_PROVIDERS: Record<string, string> = {
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  google: 'Google',
-  xai: 'xAI',
-  deepseek: 'DeepSeek',
-  groq: 'Groq',
-  mistral: 'Mistral',
-  openrouter: 'OpenRouter',
-  'opencode-go': 'OpenCode Go',
-  'opencode-zen': 'OpenCode Zen',
-}
-
-/**
- * One subscription or API key, as web `ProviderConnectionRow`: the provider's
- * logo, the provider as the title and the account (or key name) beneath it,
- * each on one line. The status shows only when it needs attention.
- */
-function ConnectionRow({ item, onPress }: { item: Connection; onPress: () => void }) {
-  const subscription = item.authKind === 'subscription'
-  const providerId = item.providerId ?? ''
-  const logo = subscription
-    ? (item.subscriptionProvider ?? providerId)
-    : (byokPresetLogo(providerId) ?? (providerId in API_KEY_PROVIDERS ? providerId : providerLogoFromLabel(item.displayName) ?? providerId))
-  const provider = subscription
-    ? SUBSCRIPTION_PROVIDERS.find((row) => row.id === item.subscriptionProvider)?.label
-    : API_KEY_PROVIDERS[providerId]
-  const title = provider ?? item.displayName
-  const account = provider && item.displayName.trim() !== provider ? item.displayName : undefined
-  const status = item.status && item.status !== 'active' ? sentence(item.status) : undefined
-  return (
-    <Button onPress={onPress}>
-      <HStack spacing={12}>
-        <HostedView>
-          <ProviderLogo provider={logo} label={title} size={24} />
-        </HostedView>
-        <VStack alignment="leading" spacing={2}>
-          <Text modifiers={[lineLimit(1)]}>{title}</Text>
-          {account ? <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 }), lineLimit(1)]}>{account}</Text> : null}
-        </VStack>
-        <Spacer />
-        {status ? <Text modifiers={[secondary, lineLimit(1)]}>{status}</Text> : null}
-        <RowArrow />
-      </HStack>
-    </Button>
-  )
-}
-
 function formatDate(seconds: number) {
   return new Date(seconds * (seconds < 1e12 ? 1000 : 1)).toLocaleDateString('en-US', {
     month: 'long',
@@ -226,15 +151,6 @@ function formatDate(seconds: number) {
 
 export function sentence(value: string) {
   return value ? value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ') : value
-}
-
-function initials(name: string) {
-  return name
-    .split(' ')
-    .map((value) => value[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase()
 }
 
 /**
@@ -264,14 +180,7 @@ export function SettingsView({
   onRetry?: () => void
   webhooks?: React.ReactNode
 }) {
-  // A name edit only counts against the saved name it started from, so a
-  // refreshed profile (or the field reporting its initial value) never shows Save.
   const switchTint = useSwitchTint()
-  const [edit, setEdit] = useState<{ base: string; value: string } | null>(null)
-  const savedName = data.profile?.displayName ?? ''
-  const name = edit && edit.base === savedName && edit.value.trim() !== savedName ? edit.value : null
-  const [nameError, setNameError] = useState<string | null>(null)
-  const [savingName, setSavingName] = useState(false)
   const title =
     page === 'settings'
       ? 'More settings'
@@ -324,8 +233,6 @@ export function SettingsView({
   ) : null
   const members = data.members?.filter((item) => item.kind === 'member') ?? []
   const invitations = data.members?.filter((item) => item.kind === 'invitation') ?? []
-  const subscriptions = data.providers?.filter((item) => item.authKind === 'subscription') ?? []
-  const apiConnections = data.providers?.filter((item) => item.authKind !== 'subscription') ?? []
   const billing = data.billing
 
   return (
@@ -408,29 +315,6 @@ export function SettingsView({
                 {invitations.map((item) => (
                   <NavRow key={item.id} title={item.name} icon="envelope" value={item.detail ?? item.status} onPress={() => actions.invitation(item)} />
                 ))}
-              </Section>
-            </>
-          ) : null}
-
-          {page === 'models' ? (
-            <>
-              <Section>
-                <NavRow title="Default model" icon="cpu" value={data.defaultModel ?? 'Auto'} onPress={actions.defaultModel} />
-              </Section>
-              <Section
-                title="Subscriptions"
-                footer={<Text>Use a ChatGPT or other AI subscription you already pay for.</Text>}
-              >
-                {subscriptions.map((item) => (
-                  <ConnectionRow key={item._id} item={item} onPress={() => actions.connection(item._id)} />
-                ))}
-                <ActionRow title="Connect a subscription" icon="plus" onPress={() => actions.connection()} />
-              </Section>
-              <Section title="API keys">
-                {apiConnections.map((item) => (
-                  <ConnectionRow key={item._id} item={item} onPress={() => actions.connection(item._id)} />
-                ))}
-                <ActionRow title="Add an API key" icon="plus" onPress={() => actions.connection('new-api')} />
               </Section>
             </>
           ) : null}
@@ -557,71 +441,6 @@ export function SettingsView({
                   label={`Clear history (${data.historyCount ?? 0})`}
                   onPress={actions.clearHistory}
                 />
-              </Section>
-            </>
-          ) : null}
-
-          {page === 'account' ? (
-            <>
-              <Section>
-                <HStack spacing={14}>
-                  <HostedView>
-                    <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: theme.surfaceSubtle, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                      {data.profile?.photoUrl ? (
-                        <RNImage
-                          alt="Your profile"
-                          accessibilityLabel="Account photo"
-                          source={{ uri: data.profile.photoUrl, headers: data.profile.headers }}
-                          style={{ width: 56, height: 56 }}
-                        />
-                      ) : (
-                        <RNInitials text={initials(data.profile?.displayName ?? '?')} color={theme.muted as string} size={18} />
-                      )}
-                    </View>
-                  </HostedView>
-                  <Text modifiers={[lineLimit(1)]}>{data.profile?.displayName ?? ''}</Text>
-                  <Spacer />
-                </HStack>
-                <ActionRow title="Change photo" icon="camera" onPress={actions.photo} />
-              </Section>
-              <Section
-                title="Name"
-                footer={nameError ? <Text>{nameError}</Text> : undefined}
-              >
-                <TextField
-                  key={savedName}
-                  // Keep an unsaved edit if SwiftUI rebuilds the field (e.g. when an error appears).
-                  defaultValue={name ?? savedName}
-                  placeholder="Your name"
-                  onValueChange={(value) => setEdit({ base: savedName, value })}
-                  modifiers={[textInputAutocapitalization('words'), submitLabel('done')]}
-                />
-                {name !== null ? (
-                  <Button
-                    label={savingName ? 'Saving…' : 'Save name'}
-                    onPress={() => {
-                      if (savingName || busy) return
-                      setSavingName(true)
-                      setNameError(null)
-                      void actions
-                        .saveName(name ?? '')
-                        .then(() => setEdit(null))
-                        .catch((value) =>
-                          setNameError(value instanceof Error ? value.message : 'Could not save name.'),
-                        )
-                        .finally(() => setSavingName(false))
-                    }}
-                  />
-                ) : null}
-              </Section>
-              <Section footer={<Text>Email is managed by your sign-in provider.</Text>}>
-                <LabeledContent label="Email">
-                  <Text>{data.profile?.email ?? ''}</Text>
-                </LabeledContent>
-              </Section>
-              <Section>
-                <Button label="Sign out" onPress={actions.signOut} />
-                <Button role="destructive" label="Delete account" onPress={actions.deleteAccount} />
               </Section>
             </>
           ) : null}

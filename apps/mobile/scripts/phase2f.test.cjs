@@ -375,46 +375,21 @@ test('native Settings adapters use generated native reads, propagate empty/error
   )
   await assert.rejects(native.saveAccountName('  '), /Enter a name/)
 })
-test('API-key compatibility list excludes subscription credentials and preserves empty/error behavior', async () => {
-  let rows = [
-    { _id: 'oauth', authKind: 'subscription', status: 'pending' },
-    { _id: 'key', authKind: 'api_key', status: 'pending' },
-  ]
-  let error = null
-  const service = load('services/providersService.ts', {
-    './appApi': {},
-    './settingsNativeService': {
-      readProviders: async () => {
-        if (error) throw error
-        return rows
-      },
-    },
-  })
-  assert.deepEqual(clean(await service.listProviderConnections()), [
-    { _id: 'key', authKind: 'api_key', status: 'untested' },
-  ])
-  rows = []
-  assert.deepEqual(clean(await service.listProviderConnections()), [])
-  rows = null
-  await assert.rejects(service.listProviderConnections(), /unavailable/)
-  error = new Error('Denied')
-  await assert.rejects(service.listProviderConnections(), (value) => value === error)
-})
 test('identity photos forward credentials only to the app own API', () => {
-  const { accountPhotoSource } = load('lib/settingsPhoto.ts')
+  const { identityImageSource } = load('lib/settingsPhoto.ts')
   const base = 'https://isolated.invalid'
-  assert.equal(accountPhotoSource('http://untrusted.invalid/pic', base, 'token'), null)
-  assert.equal(accountPhotoSource('https://user:pass@isolated.invalid/api/x', base, 'token'), null)
-  assert.equal(accountPhotoSource('https://cdn.invalid/pic', base, 'token').headers, undefined)
-  assert.equal(accountPhotoSource('https://cdn.invalid/api/v1/account/profile/photo', base, 'token').headers, undefined)
-  assert.equal(accountPhotoSource('/static/pic.png', base, 'token').headers, undefined)
+  assert.equal(identityImageSource('http://untrusted.invalid/pic', base, 'token'), null)
+  assert.equal(identityImageSource('https://user:pass@isolated.invalid/api/x', base, 'token'), null)
+  assert.equal(identityImageSource('https://cdn.invalid/pic', base, 'token').headers, undefined)
+  assert.equal(identityImageSource('https://cdn.invalid/api/v1/account/profile/photo', base, 'token').headers, undefined)
+  assert.equal(identityImageSource('/static/pic.png', base, 'token').headers, undefined)
   // Member photos and workspace icons are also private images on the app's own /api/ routes.
-  assert.equal(accountPhotoSource('/api/v1/workspaces/w/icon', base, 'token').headers.Authorization, 'Bearer token')
+  assert.equal(identityImageSource('/api/v1/workspaces/w/icon', base, 'token').headers.Authorization, 'Bearer token')
   assert.equal(
-    accountPhotoSource('/api/v1/account/profile/photo?v=1', base, 'token').headers.Authorization,
+    identityImageSource('/api/v1/account/profile/photo?v=1', base, 'token').headers.Authorization,
     'Bearer token',
   )
-  assert.equal(accountPhotoSource(null, base, 'token'), null)
+  assert.equal(identityImageSource(null, base, 'token'), null)
 })
 function hooks() {
   const state = []
@@ -457,18 +432,13 @@ function views(h) {
     '../knowledge/ResourceViews': { ResourceState: 'State' },
     '../shell/AgentAvatar': { AgentAvatar: 'AgentAvatar' },
     '../identity/IdentityAvatar': { MemberAvatar: 'MemberAvatar' },
-    '../identity/ProviderLogo': { ProviderLogo: 'ProviderLogo' },
-    '../../../../src/shared/ai/gateway/subscription-providers': {
-      SUBSCRIPTION_PROVIDERS: [{ id: 'codex', label: 'ChatGPT/Codex' }, { id: 'devin', label: 'Devin' }],
-      byokPresetLogo: () => undefined,
-    },
     '../ui/Skeleton': { GroupedListSkeleton: 'GroupedListSkeleton' },
     './SettingsPrompts': { PushPrePrompt: 'PushPrePrompt' },
     '../../lib/nativeControls': { useSwitchTint: () => [] },
   })
 }
 const text = (tree) => JSON.stringify(tree)
-test('Settings views cover all ten pages, empty/error states and billing has no purchasing actions', () => {
+test('Settings views cover every page, empty/error states and billing has no purchasing actions', () => {
   const h = hooks(),
     { SettingsView, SETTINGS_PAGES } = views(h)
   const actions = {},
@@ -482,7 +452,7 @@ test('Settings views cover all ten pages, empty/error states and billing has no 
   assert.match(text(empty), /No memories yet/)
   const failure = h.render(SettingsView, {
     ...props,
-    page: 'models',
+    page: 'billing',
     blocked: true,
     error: 'Unavailable',
   })
@@ -507,29 +477,6 @@ test('Settings views cover all ten pages, empty/error states and billing has no 
     false,
   )
   assert.doesNotMatch(JSON.stringify(billing), /checkout|portal|purchase|Manage on/)
-  // Connections show the provider's logo, the provider as the title and the account beneath it.
-  const models = h.render(SettingsView, {
-    ...props,
-    page: 'models',
-    data: {
-      providers: [
-        { _id: 'a', displayName: 'me@example.com', status: 'active', authKind: 'subscription', subscriptionProvider: 'codex', providerId: 'subscription:codex' },
-        { _id: 'b', displayName: 'Devin', status: 'error', authKind: 'subscription', subscriptionProvider: 'devin', providerId: 'subscription:devin' },
-        { _id: 'c', displayName: 'Work key', status: 'active', authKind: 'api_key', providerId: 'openai' },
-      ],
-    },
-  })
-  const rendered = nodes(models)
-    .filter((node) => typeof node.type === 'function' && node.type.name === 'ConnectionRow')
-    .flatMap((node) => nodes(node.type(node.props)))
-  const logos = rendered.filter((node) => node.type === 'ProviderLogo').map((node) => node.props.provider)
-  assert.deepEqual(logos, ['codex', 'devin', 'openai'])
-  const rows = text(rendered)
-  assert.match(rows, /ChatGPT\/Codex/)
-  assert.match(rows, /me@example\.com/)
-  assert.match(rows, /"Error"/)
-  assert.doesNotMatch(rows, /"Active"/)
-  assert.equal(rendered.some((node) => node.props.systemName === 'bolt' || node.props.systemName === 'key'), false)
 })
 const swiftUi = new Proxy({}, { get: (_, key) => key })
 const swiftModifiers = new Proxy({}, { get: (_, key) => (...args) => ({ modifier: key, args }) })
@@ -631,36 +578,4 @@ test('deletion confirmation requires the exact word, blocks busy/disabled submit
     .props.onPress()
   assert.equal(permitted, 1)
   assert.equal(dismissed, 1)
-})
-test('failed profile saves keep the edited name; retry can succeed without changing email', async () => {
-  const h = hooks(),
-    { SettingsView } = views(h)
-  let fail = true,
-    saved
-  const props = {
-    theme: {},
-    page: 'account',
-    data: { profile: { displayName: 'Original', email: 'viewer@example.com' } },
-    actions: {
-      saveName: async (value) => {
-        saved = value
-        if (fail) throw new Error('Offline')
-      },
-    },
-  }
-  const render = () => h.render(SettingsView, props)
-  const save = () => nodes(render()).find((node) => node.type === 'Button' && node.props.label === 'Save name')
-  assert.equal(save(), undefined)
-  nodes(render())
-    .find((node) => node.type === 'TextField')
-    .props.onValueChange('Changed')
-  save().props.onPress()
-  await new Promise(setImmediate)
-  // The edit survives a failed save (the field is rebuilt from it) and can be retried.
-  assert.equal(nodes(render()).find((node) => node.type === 'TextField').props.defaultValue, 'Changed')
-  assert.match(text(render()), /Offline/)
-  fail = false
-  save().props.onPress()
-  await new Promise(setImmediate)
-  assert.equal(saved, 'Changed')
 })

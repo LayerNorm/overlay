@@ -5,6 +5,7 @@ import { Host, Slider } from '@expo/ui/swift-ui'
 import { tint } from '@expo/ui/swift-ui/modifiers'
 import { agentBubbleColors } from '../lib/agentBubbleColors'
 import { Bubble, PlainText, ReplyText } from '../components/chat/bubbles'
+import { ColorThemes } from '../components/settings/ColorThemes'
 import { T } from '../components/shell/primitives'
 import { useChatTextSize } from '../hooks/useChatTextSize'
 import { useTheme } from '../hooks/useTheme'
@@ -57,6 +58,7 @@ export default function LookPage(): React.ReactElement {
         </Host>
         <T style={{ color: theme.foreground, fontSize: 24 }}>A</T>
       </View>
+      <View style={{ paddingTop: 26 }}><ColorThemes /></View>
       <View style={{ paddingTop: 26, gap: 12 }}>
         <Bubble mine background={mine.background}><PlainText text="What’s on today?" color={mine.text} /></Bubble>
         <Bubble flush background={isDark ? '#1c1c20' : theme.surfaceSubtle}><ReplyText text="Just the dentist at 1:30. You’re free after 3." theme={theme} dark={isDark} /></Bubble>

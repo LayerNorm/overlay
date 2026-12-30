@@ -23,15 +23,6 @@ export function identityImageSource(
   }
 }
 
-export function accountPhotoSource(
-  photoUrl: string | null | undefined,
-  baseUrl: string,
-  accessToken?: string,
-) {
-  const source = identityImageSource(photoUrl, baseUrl, accessToken)
-  return source ? { photoUrl: source.uri, headers: source.headers } : null
-}
-
 /** Up to two initials, for an avatar with no picture. */
 export function identityInitials(name: string, fallback = 'U'): string {
   return (

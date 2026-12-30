@@ -85,6 +85,7 @@ export default function SettingsHome(): React.ReactElement {
       ) : null}
       <Group>
         {capabilities.computers ? <GroupRow symbol="laptopcomputer" title="Computers" value={online ? `${online} online` : undefined} onPress={go('/computers')} /> : null}
+        <GroupRow symbol="link" title="Connections" onPress={go('/connections')} />
         {showShellExtensions(bootstrap?.featureFlagRegistry, isFeatureEnabled('extensions')) ? <GroupRow symbol="square.grid.2x2" title="Apps" onPress={go('/tools')} /> : null}
         {isFeatureEnabled('automations') ? <GroupRow symbol="clock" title="Automations" onPress={go('/automations')} /> : null}
         <GroupRow symbol="brain" title="Memories" onPress={go('/settings?section=memories')} />

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Linking } from 'react-native'
+import { Alert } from 'react-native'
 import type { GitHubRepositoryResource } from '@overlay/api-client'
 import {
   applyComputerChoice, applyFolderChoice, threadWorkErrorText, type ThreadComputer, type ThreadFolder, type ThreadWork,
 } from '../../../src/shared/agents/thread-work'
-import { AUTH_BASE_URL } from '../services/appConfig'
+import { errorText } from '../lib/errorText'
+import { connectGitHub } from '../services/connectedAppsService'
 import { api, mutateConvex, type Id } from '../services/convexClient'
 import { mobileOverlayAppClient } from '../services/overlayClient'
 import { useLiveResource } from './useLiveResource'
@@ -59,8 +60,8 @@ export function useThreadPlace(args: { workspaceId: string; agentId: string; con
     chooseComputer: (next: ThreadComputer) => { if (work) void update(applyComputerChoice(work, next)) },
     chooseFolder: (next: ThreadFolder | null) => { if (work) void update(applyFolderChoice(work, next)) },
     loadRepositories,
-    connectGitHub: () => void Linking.openURL(`${AUTH_BASE_URL}${mobileOverlayAppClient.github.connectUrl(workspaceId, '/app')}`)
-      .catch(() => Alert.alert('Could not open GitHub', 'Try again in a moment.')),
+    connectGitHub: () => void connectGitHub(workspaceId)
+      .catch((reason: unknown) => Alert.alert('GitHub wasn’t connected', errorText(reason, 'Try again in a moment.'))),
   }
 }
 

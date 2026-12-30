@@ -23,6 +23,7 @@ import {
   type OverlayFeatureFlagId,
   type VideoModel,
 } from '@overlay/app-core'
+import { modelSupportsZeroDataRetention } from '../../../src/shared/ai/gateway/model-data'
 import { useAuth } from './AuthContext'
 import { isWorkspaceSetupRequired } from '../services/workspaceSetup'
 import { getRequestWorkspaceId } from '../services/appApi'
@@ -241,10 +242,11 @@ export function AppSessionProvider({
   )
 
   // One list for as long as its models are the same: screens reload their model choice when it changes.
-  const chatModels = useMemo(
-    () => [...(bootstrap?.chatModels ?? []), ...(bootstrap ? connectedModels ?? [] : [])],
-    [bootstrap, connectedModels],
-  )
+  const { onlyAllowZdrModels } = uiSettings
+  const chatModels = useMemo(() => {
+    const all = [...(bootstrap?.chatModels ?? []), ...(bootstrap ? connectedModels ?? [] : [])]
+    return onlyAllowZdrModels ? all.filter((model) => model.supportsZeroDataRetention || modelSupportsZeroDataRetention(model.id)) : all
+  }, [bootstrap, connectedModels, onlyAllowZdrModels])
 
   const value = useMemo<AppSessionContextValue>(
     () => ({

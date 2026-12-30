@@ -54,6 +54,7 @@ function session() {
   const api = load('contexts/AppSessionContext.tsx', {
     react: hook.react,
     '@overlay/app-core': { CANONICAL_APP_DESTINATIONS: [], deriveOverlayCapabilities: () => ({}) },
+    '../../../src/shared/ai/gateway/model-data': { modelSupportsZeroDataRetention: () => false },
     './AuthContext': { useAuth: () => ({ user, isAuthenticated: !!user, isLoading: authLoading }) },
     '../services/workspaceSetup': load('services/workspaceSetup.ts', {}),
     '../services/bootstrapService': {

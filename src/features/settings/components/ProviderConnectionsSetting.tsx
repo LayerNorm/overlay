@@ -6,12 +6,8 @@ import { useCallback, useState } from 'react'
 import { useSettingsParams } from '@/components/settings/settings-location-context'
 import { AlertCircle, KeyRound, Loader2, Plus } from 'lucide-react'
 import { ConfirmDialog } from '@overlay/ui/overlays'
-import {
-  DEFAULT_CURATED_CHAT_MODEL_IDS,
-} from '@/shared/ai/gateway/model-data'
-import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import type { ByokConnectionRow } from '@/shared/ai/gateway/byok-model-conversion'
-import { byokModelId } from '@/shared/ai/gateway/byok-model-conversion'
+import { settingsAfterDisconnect } from '@/shared/ai/gateway/connection-models'
 import { useAppSettings } from '@/components/providers/AppSettingsProvider'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { usePanelScope } from '@/hooks/use-panel-scope'
@@ -19,10 +15,7 @@ import { useGatewayModelCatalog } from '@/components/providers/useGatewayModelCa
 import { ProviderConnectionRow } from './ProviderConnectionRow'
 import { ProviderDialog } from './ProviderDialog'
 import { ConnectProviderDialog } from './ConnectProviderDialog'
-import {
-  getEffectiveSettingsModelIds,
-  type DialogState,
-} from './provider-connections-models'
+import { type DialogState } from './provider-connections-models'
 
 // ─── Main Component ───
 
@@ -63,26 +56,7 @@ export function ProviderConnectionsSetting() {
 
   const handleDeleted = useCallback(async (connection: ByokConnectionRow) => {
     await refresh()
-    const subscription = connection.providerId.startsWith('subscription:')
-    const removedModelIds = new Set(
-      connection.enabledModelIds.map((rawModelId) => byokModelId(connection._id, rawModelId)),
-    )
-    const nextEnabledModelIds = getEffectiveSettingsModelIds(settings.enabledChatModelIds)
-      .filter((modelId) => !removedModelIds.has(modelId))
-    const nextAskModelIds = settings.defaultAskModelIds
-      .filter((modelId) => !removedModelIds.has(modelId))
-    await updateSettings({
-      enabledChatModelIds: nextEnabledModelIds.length > 0
-        ? nextEnabledModelIds
-        : [...DEFAULT_CURATED_CHAT_MODEL_IDS],
-      modelOrder: settings.modelOrder.filter((modelId) => !removedModelIds.has(modelId)),
-      ...(!subscription && removedModelIds.has(settings.defaultActModelId ?? '')
-        ? { defaultActModelId: DEFAULT_MODEL_ID }
-        : {}),
-      ...(!subscription && nextAskModelIds.length !== settings.defaultAskModelIds.length
-        ? { defaultAskModelIds: nextAskModelIds.length > 0 ? nextAskModelIds : [DEFAULT_MODEL_ID] }
-        : {}),
-    })
+    await updateSettings(settingsAfterDisconnect(settings, connection))
     setDeleteTarget(null)
   }, [refresh, settings, updateSettings])
 

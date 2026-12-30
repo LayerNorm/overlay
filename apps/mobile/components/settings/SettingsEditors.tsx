@@ -21,6 +21,7 @@ import {
   Toggle,
 } from '@expo/ui/swift-ui'
 import { AppForm, Section } from '../ui/AppForm'
+import { AddProviderPage, ProviderPage } from '../connections/ProviderPages'
 import {
   autocorrectionDisabled,
   keyboardType,
@@ -51,17 +52,6 @@ import {
   getAccountDeletionState,
   subscribeAccountDeletion,
 } from '../../services/accountDeletionService'
-import {
-  BYOK_PROVIDER_PRESETS,
-  createProviderConnection,
-  deleteProviderConnection,
-  discoveredModelsOf,
-  getByokPreset,
-  listProviderConnections,
-  testProviderConnection,
-  updateProviderConnection,
-  type ProviderConnection,
-} from '../../services/providersService'
 import {
   WEBHOOK_EVENT_TYPES,
   createWebhookSubscription,
@@ -194,9 +184,9 @@ export function SettingsEditorScreen({ editor }: { editor: SettingsEditor }) {
     case 'default-model':
       return <DefaultModelEditor />
     case 'provider':
-      return <ProviderEditor />
+      return <ProviderPage />
     case 'add-provider':
-      return <AddProviderEditor />
+      return <AddProviderPage />
     case 'subscription':
       return <SubscriptionEditor />
     case 'webhook':
@@ -437,164 +427,6 @@ function DefaultModelEditor() {
         {error ? <Text>{error}</Text> : null}
       </ScrollView>
     </>
-  )
-}
-
-function ProviderEditor() {
-  const id = useParam('id')
-  const router = useRouter()
-  const [connection, setConnection] = useState<ProviderConnection | null | undefined>()
-  const [apiKey, setApiKey] = useState('')
-  const [result, setResult] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
-  const [version, reload] = useState(0)
-  const load = useCallback(() => reload((value) => value + 1), [])
-  useEffect(() => {
-    let active = true
-    listProviderConnections()
-      .then((rows) => active && setConnection(rows.find((row) => row._id === id) ?? null))
-      .catch(() => active && setConnection(null))
-    return () => {
-      active = false
-    }
-  }, [id, version])
-  if (connection === undefined) return <Loading title="API key" />
-  if (!connection) return <EditorPage title="API key"><ErrorSection error="This connection is no longer available." /></EditorPage>
-  const preset = getByokPreset(connection.providerId)
-  const discovered = discoveredModelsOf(connection)
-  const test = () =>
-    void run(async () => {
-      setResult(null)
-      const outcome = await testProviderConnection({ connectionId: connection._id })
-      if (!outcome.ok) {
-        setResult(outcome.error ?? 'Connection test failed.')
-        return
-      }
-      await updateProviderConnection({
-        connectionId: connection._id,
-        status: 'active',
-        lastTestedAt: Date.now(),
-        discoveredModelsJson: JSON.stringify({ data: outcome.models }),
-        discoveredAt: Date.now(),
-        enabledModelIds: outcome.models.map((model) => model.id),
-      })
-      setResult(`Connected · ${outcome.models.length} models found`)
-      load()
-    }, 'Connection test failed.')
-  const rotate = () =>
-    void run(async () => {
-      await updateProviderConnection({ connectionId: connection._id, apiKey: apiKey.trim() })
-      setApiKey('')
-      setResult('Key saved. Test the connection to confirm it works.')
-      load()
-    }, 'Could not update the key.')
-  return (
-    <EditorPage
-      title={connection.displayName}
-      save={!connection.isDefault ? { label: 'Save key', disabled: busy || !apiKey.trim(), onPress: rotate } : undefined}
-    >
-      <Section>
-        <LabeledContent label="Provider"><Text>{preset?.label ?? connection.providerId}</Text></LabeledContent>
-        <LabeledContent label="Status"><Text>{sentence(connection.status)}</Text></LabeledContent>
-        <LabeledContent label="Models">
-          <Text>{String(discovered.length || connection.enabledModelIds.length)}</Text>
-        </LabeledContent>
-        <Text modifiers={[secondary, lineLimit(2)]}>{connection.endpoint}</Text>
-      </Section>
-      <Section footer={result ? <Text>{result}</Text> : connection.lastError ? <Text>{connection.lastError}</Text> : undefined}>
-        <ActionRow title={busy ? 'Testing…' : 'Test connection'} icon="bolt.horizontal" onPress={test} />
-        {preset?.docsURL ? <ActionRow title="Provider docs" icon="book" onPress={() => void Linking.openURL(preset.docsURL)} /> : null}
-      </Section>
-      {connection.isDefault ? (
-        <Section footer={<Text>The built-in Overlay provider can&apos;t be edited or removed.</Text>}>{null}</Section>
-      ) : (
-        <Section title="Replace API key" footer={<Text>Saved keys are never shown. Enter a new key and tap the check to replace it.</Text>}>
-          <SecureField key={`key:${result ?? ''}`} placeholder="New API key" onValueChange={setApiKey} />
-        </Section>
-      )}
-      <ErrorSection error={error} />
-      {connection.isDeletable && !connection.isDefault ? (
-        <Section>
-          <Button
-            role="destructive"
-            label="Remove connection"
-            onPress={() =>
-              Alert.alert('Remove this connection?', `${connection.displayName} and its API key are deleted.`, [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Remove',
-                  style: 'destructive',
-                  onPress: () => void run(() => deleteProviderConnection(connection._id), 'Could not remove.').then((ok) => ok && router.back()),
-                },
-              ])
-            }
-          />
-        </Section>
-      ) : null}
-    </EditorPage>
-  )
-}
-
-function AddProviderEditor() {
-  const router = useRouter()
-  const [presetId, setPresetId] = useState<string>(BYOK_PROVIDER_PRESETS[0].id)
-  const preset = BYOK_PROVIDER_PRESETS.find((item) => item.id === presetId) ?? BYOK_PROVIDER_PRESETS[0]
-  const [name, setName] = useState('')
-  const [endpoint, setEndpoint] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [result, setResult] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
-  const target = preset.allowsCustomEndpoint ? endpoint.trim() : preset.defaultBaseURL
-  const canSave =
-    !busy && name.trim().length > 0 && (!preset.requiresApiKey || apiKey.trim().length > 0) && (!preset.allowsCustomEndpoint || target.startsWith('https://'))
-  const test = () =>
-    void run(async () => {
-      setResult(null)
-      const outcome = await testProviderConnection({
-        providerId: preset.id,
-        ...(target ? { endpoint: target } : {}),
-        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-      })
-      setResult(outcome.ok ? `Connected · ${outcome.models.length} models found` : (outcome.error ?? 'Connection test failed.'))
-    }, 'Connection test failed.')
-  const save = () =>
-    void run(
-      () =>
-        createProviderConnection({
-          providerId: preset.id,
-          displayName: name.trim(),
-          ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-          ...(preset.allowsCustomEndpoint && target ? { endpoint: target } : {}),
-        }),
-      'Could not add the provider.',
-    ).then((ok) => ok && router.back())
-  return (
-    <EditorPage title="Add API key" save={{ label: 'Add provider', disabled: !canSave, onPress: save }}>
-      <Section>
-        <Picker label="Provider" selection={presetId} onSelectionChange={(value: string) => setPresetId(value)} modifiers={[pickerStyle('menu')]}>
-          {BYOK_PROVIDER_PRESETS.map((option) => (
-            <Text key={option.id} modifiers={[tag(option.id)]}>{option.label}</Text>
-          ))}
-        </Picker>
-        <TextField placeholder={`Name (e.g. ${preset.label})`} onValueChange={setName} modifiers={[textInputAutocapitalization('words')]} />
-        {preset.allowsCustomEndpoint ? (
-          <TextField
-            placeholder="https://your-endpoint/v1"
-            onValueChange={setEndpoint}
-            modifiers={[keyboardType('url'), textInputAutocapitalization('never'), autocorrectionDisabled(true)]}
-          />
-        ) : (
-          <LabeledContent label="Endpoint"><Text modifiers={[lineLimit(1)]}>{preset.defaultBaseURL}</Text></LabeledContent>
-        )}
-      </Section>
-      <Section footer={<Text>Keys are stored on Overlay&apos;s servers, never on this device.</Text>}>
-        <SecureField placeholder={preset.requiresApiKey ? 'API key' : 'API key (optional)'} onValueChange={setApiKey} />
-      </Section>
-      <Section footer={result ? <Text>{result}</Text> : undefined}>
-        <ActionRow title={busy ? 'Testing…' : 'Test connection'} icon="bolt.horizontal" onPress={test} />
-      </Section>
-      <ErrorSection error={error} />
-    </EditorPage>
   )
 }
 

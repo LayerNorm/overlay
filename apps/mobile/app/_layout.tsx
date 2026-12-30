@@ -179,6 +179,12 @@ function RootLayoutNav(): React.ReactElement {
           ['computers/connect', 'Connect a computer'],
           ['computers/[id]', ''],
           ['computers/cloud', ''],
+          ['connections/index', 'Connections'],
+          ['connections/slack', 'Slack'],
+          ['connections/github', 'GitHub'],
+          ['connections/apps', 'Other apps'],
+          ['connections/outside', 'Agents from outside'],
+          ['connections/chats', 'Chat preferences'],
         ].map(([name, title]) => (
           <Stack.Screen key={name} name={name} options={{ ...nativeHeader, title, headerLargeTitle: false }} />
         ))}

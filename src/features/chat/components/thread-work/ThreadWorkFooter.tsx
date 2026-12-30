@@ -7,6 +7,7 @@ import { effectiveAgentEnvironmentStatus } from '@/shared/agents/environment-sta
 import { localPathName } from '@/shared/agents/local-paths'
 import { MAC_WORK_FOLDER, folderKey, folderLabel, type ThreadFolder } from '@/shared/agents/thread-work'
 import { groupComputers } from '@/shared/agents/your-computers'
+import { GITHUB_RESULTS } from '@/shared/integrations/github-connect'
 import type { ThreadWorkControls } from './useThreadWork'
 import { FolderMenu, folderPlace, filesFolderRow, RunsOnMenu } from '../ComposerMenus'
 
@@ -15,16 +16,6 @@ import { FolderMenu, folderPlace, filesFolderRow, RunsOnMenu } from '../Composer
  * replies. Cloud and the person's connected computers are offered everywhere; in the desktop app, This computer turns a
  * new thread into one that runs here, or moves a started one.
  */
-
-const GITHUB_RESULTS: Record<string, string> = {
-  not_configured: 'GitHub isn’t set up on this Overlay server yet.',
-  expired: 'Connecting GitHub took too long. Try again.',
-  signed_in_as_someone_else: 'You came back signed in as someone else. Sign in as the person who started connecting GitHub.',
-  not_installed: 'The Overlay GitHub App isn’t installed on any account you can access. Install it on GitHub, then connect again.',
-  cancelled: 'Connecting GitHub was cancelled.',
-  workspace: 'That workspace isn’t available to you.',
-  connect_failed: 'Connecting GitHub didn’t work. Try again.',
-}
 
 /** GitHub sends people back here with the result in the address; show it once and tidy the address. */
 function useGitHubConnectResult() {
