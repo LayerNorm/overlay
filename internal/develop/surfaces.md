@@ -288,13 +288,13 @@ open in a new tab there.
 | --- | --- | --- | --- |
 | Agents and agent threads | Yes | Yes | Yes |
 | Shared Workspace-agent threads: read others' threads, join by replying, leave | Yes | Yes (next build) | Yes |
-| Continue a synced thread on your own computer, from another device | Yes | Not yet | Yes |
+| Continue a synced thread on your own computer, from another device | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
-| Personal channels (one person and their agents) | Yes | Not yet | Yes |
+| Personal channels (one person and their agents) | Yes | Yes | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | @mention agents into an agent thread | Yes | Yes | Yes |
-| Temporary agents and Keep as agent | Yes | Not yet | Yes |
+| Temporary agents and Keep as agent | Yes | Yes (Assignments) | Yes |
 | Tasks that continue in a thread or start on an email (shown on the task) | Yes | Yes | Yes |
 | Work (tasks) | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
@@ -306,7 +306,7 @@ open in a new tab there.
 | Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
-| Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send in agent threads) | Yes | Yes (next build; personal chats steer only) | Yes |
+| Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send). Waiting messages can be edited, reordered, sent now or removed, and stay after leaving the chat | Yes | Yes | Yes |
 | Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Yes (Needs you) | Yes |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |

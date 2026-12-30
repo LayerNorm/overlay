@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { AccessibilityInfo, Alert, Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check, CircleAlert, LoaderCircle, MessageCircleQuestion, Square } from 'lucide-react-native'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticSelect } from '../../lib/haptics'
@@ -15,9 +16,15 @@ import { MemberAvatar } from '../identity/IdentityAvatar'
 import { SkeletonRows } from '../ui/Skeleton'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useLiveResource } from '../../hooks/useLiveResource'
+import { useNow } from '../../hooks/useNow'
 import type { ComputerThread } from '../../lib/syncedThread'
 import { api } from '../../services/convexClient'
+import { archiveAgentThread, renameAgentThread } from '../../services/agentThreadService'
+import { updateRoomParticipantState } from '../../services/collaborationService'
+import { errorText } from '../../lib/errorText'
+import { HoldMenu, type MenuGroups } from '../motion/HoldMenu'
 import { Group, GroupRow } from '../ui/Grouped'
+import { SheetGrip, SheetModal } from '../ui/SheetModal'
 
 type Thread = NonNullable<ThreadBundle>['threads'][number]
 
@@ -64,7 +71,8 @@ function relativeTime(at: number, now: number): string {
 
 /**
  * An agent's threads, as web lists them under the agent in the sidebar: the
- * newest first, with live status, and archived threads folded at the end.
+ * pinned ones first and then the newest, with live status, and archived threads folded at the end. Hold one for its
+ * actions.
  */
 export function AgentThreadsSheet({
   visible,
@@ -101,20 +109,53 @@ export function AgentThreadsSheet({
     setTimeout(() => router.push({ pathname: '/computer-thread/[id]', params: { id: copyId } }), 320)
   }
   const threads = bundle?.threads ?? []
-  const active = threads.filter((thread) => !thread.archivedAt)
+  const active = threads.filter((thread) => !thread.archivedAt).sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.lastModified - a.lastModified)
   const archived = threads.filter((thread) => thread.archivedAt)
-  const [now, setNow] = useState(() => Date.now())
+  const now = useNow()
+  const { top } = useSafeAreaInsets()
+  const change = (action: Promise<unknown>, failed: string) =>
+    void action.catch((reason: unknown) => Alert.alert(failed, errorText(reason, 'Check your connection and try again.')))
+  const rename = (thread: Thread) => Alert.prompt('Rename thread', undefined, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Save', onPress: (value?: string) => {
+      const title = value?.trim()
+      if (title && title !== thread.title && activeWorkspaceId) change(renameAgentThread(activeWorkspaceId, agent.id, thread.conversationId, title), 'Could not rename the thread')
+    } },
+  ], 'plain-text', thread.title)
+  // The same choices as holding a thread on the web. A thread you only read has none.
+  const actions = (thread: Thread): MenuGroups => {
+    if (!activeWorkspaceId || thread.joined === false) return []
+    const id = thread.conversationId
+    const status = statuses.get(id)
+    const unread = status === 'ready' || status === 'failed' || status === 'cancelled'
+    const set = (state: Parameters<typeof updateRoomParticipantState>[1]) => change(updateRoomParticipantState(id, state), 'Could not update the thread')
+    const archive = () => change(archiveAgentThread(activeWorkspaceId, agent.id, id, !thread.archivedAt), thread.archivedAt ? 'Could not bring it back' : 'Could not archive the thread')
+    if (thread.archivedAt) return [[{ label: 'Restore', icon: 'tray.and.arrow.up', onPress: archive }]]
+    return [
+      [
+        ...(thread.startedBy ? [] : [{ label: 'Rename', icon: 'pencil', onPress: () => rename(thread) }]),
+        { label: thread.pinnedAt ? 'Unpin' : 'Pin to top', icon: thread.pinnedAt ? 'pin.slash' : 'pin', onPress: () => set({ pinned: !thread.pinnedAt }) },
+        // Only a finished reply can be read or unread.
+        ...(unread ? [{ label: 'Mark as read', icon: 'envelope.open', onPress: () => set({ markRead: true }) }]
+          : status === 'completed' ? [{ label: 'Mark as unread', icon: 'envelope.badge', onPress: () => set({ markUnread: true }) }] : []),
+        { label: thread.muted ? 'Turn on notifications' : 'Turn off notifications', icon: thread.muted ? 'bell' : 'bell.slash', onPress: () => set({ notificationLevel: thread.muted ? 'all' : 'muted' }) },
+      ],
+      [{ label: 'Archive', icon: 'archivebox', onPress: archive }],
+    ]
+  }
   const row = (thread: Thread, index: number) => {
     const status = statuses.get(thread.conversationId)
     const current = thread.conversationId === currentId
     return (
       <View key={thread.conversationId}>
         {index ? <View style={{ height: 0.5, marginLeft: 16, backgroundColor: theme.border }} /> : null}
+        <HoldMenu groups={() => actions(thread)} background={theme.surfaceSubtle as string} radius={18}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: current }}
           accessibilityLabel={[
             thread.title,
+            thread.pinnedAt ? 'pinned' : null,
             status && status !== 'idle' && status !== 'completed' ? THREAD_ACTIVITY_LABELS[status] : null,
             thread.startedBy ? `started by ${thread.startedBy.displayName}` : null,
           ].filter(Boolean).join(', ')}
@@ -142,6 +183,7 @@ export function AgentThreadsSheet({
           >
             {thread.title || 'Untitled thread'}
           </Text>
+          {thread.pinnedAt && !thread.archivedAt ? <Image alt="" source="sf:pin.fill" style={{ width: 11, height: 11 }} contentFit="contain" tintColor={theme.mutedLight as string} /> : null}
           <ThreadStatus status={status} />
           {/* Someone else's shared thread shows who started it. */}
           {thread.startedBy ? <MemberAvatar name={thread.startedBy.displayName} photoUrl={thread.startedBy.photoUrl} size={18} /> : null}
@@ -150,14 +192,18 @@ export function AgentThreadsSheet({
           </Text>
           {current ? <Image source="sf:checkmark" style={{ width: 13, height: 13 }} tintColor={theme.foreground as string} /> : null}
         </Pressable>
+        </HoldMenu>
       </View>
     )
   }
   const card = { borderRadius: 18, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle, overflow: 'hidden' } as const
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => setNow(Date.now())} onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: theme.background }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 }}>
+    // Not a system page sheet: the menu over a held thread is placed by where the thread is in the window.
+    <SheetModal visible={visible} onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close" style={{ height: top + 12 }} onPress={onClose} />
+      <View style={{ flex: 1, borderTopLeftRadius: 34, borderTopRightRadius: 34, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: theme.background }}>
+        <SheetGrip>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, paddingTop: 8 }}>
           <SheetButton symbol="xmark" label="Close" onPress={onClose} />
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={24} />
@@ -165,6 +211,7 @@ export function AgentThreadsSheet({
           </View>
           <SheetButton symbol="square.and.pencil" label="New thread" onPress={onNewThread} />
         </View>
+        </SheetGrip>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 22 }}>
           {bundle === undefined ? (
             <View style={[card, { padding: 16 }]}>
@@ -208,7 +255,7 @@ export function AgentThreadsSheet({
           ) : null}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   )
 }
 

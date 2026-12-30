@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 
 const storageKey = (workspaceId: string) => `overlay_pinned_rows:${workspaceId}`
 
-/** Agents and conversations kept at the top of their list on this phone. */
+/** Agents kept at the top of their list on this phone. Chats are pinned in your account. */
 export function usePinnedRows(workspaceId: string | null) {
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {

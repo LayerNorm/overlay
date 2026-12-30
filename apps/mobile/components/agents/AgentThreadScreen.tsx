@@ -697,6 +697,7 @@ function ConnectedAgentThread({
             await sendAgentMessage(workspaceId, conversationId, message, nonce, mentioned.map((item) => item.principalId))
           }}
           onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
+          queueScope={`${workspaceId}:${conversationId}`}
           foldWork={uiSettings.collapseAgentWork !== false}
           lines={lines}
           earlier={earlierPart ? (

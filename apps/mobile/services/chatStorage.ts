@@ -150,6 +150,9 @@ export async function setPersonalChatRead(id: string, unread = false, throughMes
   if (signal?.aborted) return
   await mutateConvex(api.chat.personal.setRead, { ...personalArgs(id, workspaceId), unread, throughMessageId: throughMessageId as Id<'conversationMessages'> | undefined })
 }
+export async function setPersonalChatPinned(id: string, pinned: boolean): Promise<void> {
+  await mutateConvex(api.chat.personal.setPinned, { ...personalArgs(id), pinned })
+}
 export async function setPersonalChatArchived(id: string, archived: boolean): Promise<void> {
   await mutateConvex(api.chat.personal.setArchived, { ...personalArgs(id), archived })
 }

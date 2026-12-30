@@ -6,6 +6,7 @@ import { Starters } from '../chat/Starters'
 import { MessageCapsule } from '../chat/MessageCapsule'
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -53,6 +54,8 @@ import { liveLabel } from '../../lib/liveLabel'
 import { SavedCards } from '../chat/SavedCard'
 import { FOLDER_SAVES_PART, readFolderSaves } from '../../../../src/shared/agents/folder-saves'
 import { UserMessageBody } from '../chat/UserMessageBody'
+import { WaitingMessages } from '../chat/WaitingMessages'
+import { useMessageQueue } from '../../hooks/useMessageQueue'
 import { errorText } from '../../lib/errorText'
 import { outgoingMessage, type Attachment, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { LOCAL_MESSAGE_ID, withLocalMessages } from '../../lib/roomMessages'
@@ -411,6 +414,9 @@ export const AgentReply = memo(function AgentReply({
   )
 })
 
+/** What was in the box when Send was held. */
+type WaitingDraft = { text: string; files: Attachment[]; reply: ReplyTarget | null; agents: MentionableAgent[] }
+
 const STARTERS = ['What can you do for me?', 'Help me plan my week', 'Look something up for me'] as const
 
 export function AgentThreadView({
@@ -442,7 +448,10 @@ export function AgentThreadView({
   earlier,
   place,
   footer,
+  queueScope,
 }: {
+  /** Names the thread, so messages waiting for the reply are still there after leaving it. */
+  queueScope?: string
   foldWork?: boolean
   /** Lines for where the thread's place changed, by the message they come before. The one under `end` follows the last. */
   lines?: ReadonlyMap<string, string>
@@ -488,8 +497,6 @@ export function AgentThreadView({
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
-  /** Messages held (long press on send) until the running reply finishes, oldest first. */
-  const [queued, setQueued] = useState<Array<{ text: string; message: OutgoingMessage; agents: MentionableAgent[] }>>([])
   const lock = useRef(false)
   // Agents the person picked from the @ list: only these are added or addressed, never a guess from the text.
   const picked = useRef<MentionableAgent[]>([])
@@ -701,43 +708,52 @@ export function AgentThreadView({
     }
   }
   function queue() {
-    const message = outgoingMessage(draft, attachments?.items, reply)
+    const files = attachments?.items ?? []
+    const message = outgoingMessage(draft, files, reply)
     if (!message.content && !message.parts?.length) return
-    setQueued((items) => [...items, { text: draft.trim() || 'Photo', message, agents: mentionedAgents(draft, picked.current) }])
+    waiting.add(draft.trim() || (files.length > 1 ? `${files.length} files` : 'Photo'), { text: draft, files, reply, agents: mentionedAgents(draft, picked.current) })
     picked.current = []
     nonce.current = null
     setDraft('')
     setReply(null)
     attachments?.setItems([])
   }
-  // A held message goes once the reply settles, one per reply: after each one, the next waits for its reply to start.
-  const [recheck, setRecheck] = useState(0)
-  const startGrace = useRef(0)
-  useEffect(() => {
-    if (generating) startGrace.current = 0
-    if (generating || queued.length === 0 || lock.current || !canSend) return
-    const wait = startGrace.current - Date.now()
-    if (wait > 0) {
-      const timer = setTimeout(() => setRecheck((value) => value + 1), wait)
-      return () => clearTimeout(timer)
-    }
-    const [next, ...rest] = queued
-    lock.current = true
-    setQueued(rest)
-    setBusy(true)
-    void deliver(next.message, `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, next.agents)
-      .catch((reason: unknown) => {
-        setQueued((items) => [next, ...items])
+  const waiting = useMessageQueue<WaitingDraft>({
+    scope: queueScope ?? null,
+    saved: Boolean(queueScope),
+    running: Boolean(generating),
+    ready: canSend,
+    send: async (held) => {
+      setBusy(true)
+      setFailure('')
+      try {
+        await deliver(outgoingMessage(held.text, held.files, held.reply), `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, held.agents)
+        return true
+      } catch (reason) {
         setFailure(errorText(reason, 'Your message could not be sent. Try again.'))
-      })
-      .finally(() => {
-        startGrace.current = Date.now() + 3_000
-        lock.current = false
+        return false
+      } finally {
         setBusy(false)
-      })
-    // `deliver` only reads the latest messages for the time it stamps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSend, generating, onSend, queued, recheck])
+      }
+    },
+    stop: async () => { if (generating) await onStop(generating.id) },
+  })
+  /** Back into the box to change it. */
+  function editWaiting(id: string) {
+    if (draft.trim() || attachments?.items.length) {
+      Alert.alert('Finish this message first', 'Send or clear what is in the box, then edit the waiting one.')
+      return
+    }
+    const held = waiting.take(id)
+    if (!held) return
+    const { text, files, reply: answering, agents } = held.message
+    setDraft(text)
+    setReply(answering)
+    attachments?.setItems(files)
+    picked.current = agents
+    nonce.current = null
+    setTimeout(() => inputRef.current?.focus(), 60)
+  }
   const writing = useMemo(() => canSend ? {
     text: draft,
     write: (text: string) => {
@@ -749,6 +765,7 @@ export function AgentThreadView({
     if (!generating || lock.current) return
     lock.current = true
     setStopping(true)
+    waiting.pause()
     setFailure('')
     try {
       await onStop(generating.id)
@@ -818,17 +835,7 @@ export function AgentThreadView({
           {failure || error}
         </T>
       ) : null}
-      {queued.length > 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 6 }}>
-          <T numberOfLines={1} style={{ flex: 1, color: theme.muted, fontSize: 13 }}>
-            {queued.length === 1 ? `Sends after the reply: ${queued[0].text}` : `${queued.length} messages send after the reply`}
-          </T>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel waiting messages" hitSlop={8}
-            onPress={() => setQueued([])}>
-            <X size={16} color={theme.muted as string} />
-          </Pressable>
-        </View>
-      ) : null}
+      {canSend ? <WaitingMessages queue={waiting} onEdit={editWaiting} /> : null}
       {canSend && mentionQuery !== null ? (
         <AgentMentionList
           query={mentionQuery}

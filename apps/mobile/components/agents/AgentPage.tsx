@@ -29,7 +29,7 @@ import { formatSchedule } from '../../lib/automationSchedule'
 import { errorText } from '../../lib/errorText'
 import { hapticSelect } from '../../lib/haptics'
 import { getRequestWorkspaceId } from '../../services/appApi'
-import { archiveAgent, destroyAgentComputer, provisionAgentComputer } from '../../services/agentsService'
+import { archiveAgent, destroyAgentComputer, provisionAgentComputer, restoreAgent } from '../../services/agentsService'
 import { archiveAgentThread, removeAgentThread, renameAgentThread, type AgentComputer } from '../../services/agentThreadService'
 import { removeRoomParticipant, updateRoomParticipantState } from '../../services/collaborationService'
 import { api, type Id } from '../../services/convexClient'
@@ -47,6 +47,7 @@ import { AssignmentsPage, ChangesPage, ProgressPage, planSummary } from './Agent
 import { agentRoleLine } from '../../lib/agentRoleLine'
 import { listTimeLabel } from '../../lib/replyBubbles'
 import { Fold } from '../motion/Fold'
+import { showToast } from '../motion/Toast'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { LiveCreature, LookPicker } from './LookPicker'
 
@@ -196,6 +197,10 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
     else router.replace(`/dm/${id}` as never)
   }
   const toAgents = () => router.dismissTo('/(tabs)/agents')
+  const archived = (text: string, restore: () => Promise<unknown>) => () => {
+    toAgents()
+    showToast({ text, icon: 'archivebox', undo: () => void restore().catch((reason: unknown) => Alert.alert('Could not bring it back', errorText(reason, 'Check your connection and try again.'))) })
+  }
 
   return (
     <>
@@ -237,7 +242,7 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
             onPress={() => void run(
               () => archiveAgentThread(workspaceId, agent.id, conversationId!, !thread?.archivedAt),
               'Could not update the thread',
-              thread?.archivedAt ? undefined : toAgents,
+              thread?.archivedAt ? undefined : archived('Thread archived', () => archiveAgentThread(workspaceId, agent.id, conversationId!, false)),
             )}
           >
             {thread?.archivedAt ? 'Unarchive thread' : 'Archive thread'}
@@ -261,7 +266,7 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
             disabled={busy}
             onPress={() => Alert.alert(`Archive ${agent.name}?`, 'It leaves your agents and stops answering. You can bring it back from Archived.', [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Archive', style: 'destructive', onPress: () => void run(() => archiveAgent(workspaceId, agent.id), 'Could not archive this agent', toAgents) },
+              { text: 'Archive', style: 'destructive', onPress: () => void run(() => archiveAgent(workspaceId, agent.id), 'Could not archive this agent', archived(`${agent.name} archived`, () => restoreAgent(workspaceId, agent.id))) },
             ])}
           >
             {`Archive ${agent.name}`}

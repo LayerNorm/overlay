@@ -43,6 +43,9 @@ export type SidebarChat = {
   unreadCount?: number
   /** Last activity. */
   at?: number
+  pinned?: boolean
+  /** Its notifications are off. */
+  muted?: boolean
 }
 const destinations = [
   { id: 'work', label: 'Work', icon: ListChecks },

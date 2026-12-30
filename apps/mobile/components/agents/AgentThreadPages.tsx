@@ -4,8 +4,6 @@ import { ActivityIndicator, Alert, Linking, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import type { FunctionReturnType } from 'convex/server'
-import { assignmentActivityStatus } from '../../../../src/shared/agents/assignment-status'
-import { THREAD_ACTIVITY_LABELS } from '../../../../src/shared/agents/thread-activity'
 import type { ReplyPlan } from '../../../../src/shared/agents/thread-steps'
 import { formatWorkStartAt } from '../../../../src/shared/work/dates'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
@@ -24,6 +22,7 @@ import { AgentAvatar } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
 import { Group, GroupRow, Hint } from '../ui/Grouped'
 import { Page, type SectionProps } from './AgentPageFrame'
+import { AssignedWork } from './AssignedWork'
 
 type ThreadPageProps = SectionProps & { conversationId?: string }
 type PullRequest = NonNullable<NonNullable<ThreadBundle>['threads'][number]['pullRequests']>[number]
@@ -151,7 +150,7 @@ export function AssignmentsPage({ workspaceId, agent, conversationId }: ThreadPa
   const helpers = useLiveResource(api.harness.threadSubagents.forConversation, args)
   const [keeping, setKeeping] = useState<string | null>(null)
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
-  const assignments = [...(work.data?.assignments ?? [])].reverse()
+  const assignments = work.data?.assignments ?? []
   const named = (helpers.data ?? []).filter((helper) => helper.name)
   const unnamed = (helpers.data ?? []).filter((helper) => !helper.name)
   const parent = work.data?.parent
@@ -186,17 +185,7 @@ export function AssignmentsPage({ workspaceId, agent, conversationId }: ThreadPa
           : empty ? <Empty agent={agent} title="Nothing handed off" detail={`Work ${agent.name} gives to other agents shows up here.`} /> : null}
       {parent ? <Group label="Given by"><GroupRow symbol="arrow.turn.up.left" title={parent.title} onPress={() => open(parent.conversationId)} /></Group> : null}
       {assignments.length ? (
-        <Group inset={58}>
-          {assignments.map((item) => {
-            const status = assignmentActivityStatus(item.status)
-            const reason = item.disposition === 'excluded' ? 'Not used' : status === 'failed' ? item.failureReason : undefined
-            return (
-              <GroupRow key={item.assignmentId} title={item.title} detail={[item.agentName, THREAD_ACTIVITY_LABELS[status], reason].filter(Boolean).join(' · ')}
-                picture={<AgentAvatar agent={{ name: item.agentName, ...item.agent }} dark={isDark} foreground={theme.foreground} size={28} />}
-                onPress={() => open(item.conversationId)} />
-            )
-          })}
-        </Group>
+        <AssignedWork assignments={assignments} />
       ) : null}
       {named.length ? (
         <View style={{ gap: 10 }}>
