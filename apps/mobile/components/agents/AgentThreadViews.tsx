@@ -804,7 +804,8 @@ export function AgentThreadView({
         keepMounted={liveIds}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 10 }}
         keyboardShouldPersistTaps="handled"
-        empty={
+        // A thread that carries on from somewhere already has a start: its earlier part, just above where you type.
+        empty={earlier ? undefined : (
           <View style={{ flex: 1, justifyContent: 'space-between', paddingTop: 60, paddingBottom: 6 }}>
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 30 }}>
               <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={96} working reducedMotion={reducedMotion} />
@@ -819,7 +820,7 @@ export function AgentThreadView({
               <Starters texts={STARTERS} theme={theme} onPick={(text) => { setDraft(text); setTimeout(() => inputRef.current?.focus(), 60) }} />
             ) : null}
           </View>
-        }
+        )}
       />
       </ConversationGestures>
       </WritingContext>
