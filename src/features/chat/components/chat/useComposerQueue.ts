@@ -40,6 +40,10 @@ function newQueuedMessage(text: string, mentions: MentionItem[]): QueuedMessage 
   return { id: crypto.randomUUID(), text, mentions }
 }
 
+function joinMessages(first: QueuedMessage, second: QueuedMessage): QueuedMessage {
+  return { ...first, text: `${first.text}\n\n${second.text}`, mentions: [...first.mentions, ...second.mentions] }
+}
+
 /**
  * Queue and steer for one conversation composer. Steering never shows the message in the queue: with `steerNow` the
  * surface stops its running response and sends at once; without it the message is held out of sight and sent the
@@ -177,7 +181,8 @@ export function useComposerQueue({
       deliverSteer(message, stateRef.current.key, () => now(message))
       return
     }
-    setState(current => ({ ...current, paused: false, steering: message }))
+    // A second message sent before the first one leaves joins it, so neither is lost.
+    setState(current => ({ ...current, paused: false, steering: current.steering ? joinMessages(current.steering, message) : message }))
     interrupt()
   }, [deliverSteer, interrupt])
 

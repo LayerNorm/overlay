@@ -131,6 +131,16 @@ test('steering stops the running response and sends ahead of queued messages wit
   assert.deepEqual(view.queue.items.map(item => item.text), ['later'])
 })
 
+test('two messages steered before the response stops are both sent, in order', async (t) => {
+  browser(t)
+  const view = await mountQueue(t, { conversationId: 'c1', running: true })
+  await view.run(queue => queue.steer('one', []))
+  await view.run(queue => queue.steer('two', []))
+  await view.render({ conversationId: 'c1', running: false })
+  assert.deepEqual(view.sent, ['one\n\ntwo'])
+  assert.equal(view.queue.items.length, 0)
+})
+
 test('steering a queued message takes it out of the queue and stops the response', async (t) => {
   browser(t)
   const view = await mountQueue(t, { conversationId: 'c1', running: true })
