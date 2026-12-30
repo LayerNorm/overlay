@@ -39,6 +39,11 @@ export type GeneratedUiConnectorActions = {
   isMonochromeLogo?: (serviceName: string, slug?: string) => boolean
   openExternalUrl?: (url: string) => void
   openEmailDraft?: (data: GeneratedEmailDraftData) => void
+  /**
+   * Set in a thread others can read, where agents use the workspace's accounts and never the person's own: connect cards
+   * check and connect these instead.
+   */
+  workspace?: Pick<GeneratedUiConnectorActions, 'canConnect' | 'isConnected' | 'connect' | 'prepare' | 'connectProgress'>
 }
 
 type GeneratedUiCardProps = {

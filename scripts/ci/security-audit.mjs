@@ -25,21 +25,8 @@ import { auditBase, auditFindings } from './security-audit-findings.mjs'
 
 const TODAY = new Date().toISOString().slice(0, 10)
 
-// GHSA-25mm-r35j-6hgm (tar sync-stream extraction hangs after a failing entry;
-// tar >=7.5.22 <8.0.0, fixed only in the tar 8 rewrite). Our only production copy
-// comes from e2b, which still requires tar ^7 in its latest release and imports
-// it only for the async `create` that uploads Template build context. We use
-// e2b's Sandbox, never Template builds, and nothing we ship extracts archives
-// with UnpackSync or `x({ sync: true })`. Remove when e2b allows tar 8 or a
-// patched tar 7 is published.
-const AUDIT_EXCEPTIONS = [
-  {
-    package: 'tar@7.5.22',
-    advisories: ['GHSA-25mm-r35j-6hgm'],
-    expires: '2026-12-15',
-    reason: 'e2b uses only async tar create for Template builds, which we do not run; the vulnerable sync extraction is never reached.',
-  },
-]
+// Entries look like { package: 'name@1.2.3', advisories: ['GHSA-…'], expires: 'YYYY-MM-DD', reason: '…' }.
+const AUDIT_EXCEPTIONS = []
 
 const args = process.argv.slice(2)
 const selected = []

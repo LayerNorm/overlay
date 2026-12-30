@@ -51,7 +51,8 @@ rises from the composer (`just-sent.ts` in `@overlay/chat-react`), the words of 
 (`useWordFade` in `@overlay/chat-react`), and the selected row's background slides to the next one
 (`SelectionGlide`). Search and the command menu open at once. Nothing moves with reduced motion.
 
-The word fade colors text ranges with the CSS Custom Highlight API. Never wrap streaming words in elements (Streamdown's
+The word fade colors text ranges with the CSS Custom Highlight API. Its colors come from `--foreground`, never
+`currentColor`, which Chrome reads as black there. Never wrap streaming words in elements (Streamdown's
 `animated` does): text can't be selected while the reply streams, and the selection is lost when it ends.
 
 A live reply shows one thing at a time (`useReplyPace` in `@overlay/chat-react`). Text finishes before the step after it
@@ -894,7 +895,9 @@ stream turns interactive in place with Release control below it, and the panel e
 A reply's text, steps, plan and cards share one right edge, `.reply-column`: at most 46rem, and a little short of the
 column's own edge above 900px. Steps are `StepMark` + `StepLabel`: the working orb becomes a drawn check in the same place,
 and the label changes from what it is doing to what it did (`getDescriptiveToolLabel` with phase `complete`). Marks start on
-the text's left edge. Past six steps the earlier ones fold into one row. Once an answer reaches 240 characters its steps fold
+the text's left edge. A running batch shows its steps, and past six the earlier ones fold into one row. Once the agent moves
+on from a batch, two or more calls fold into one line, "{n} tools called" with a chevron and no mark; a single call keeps its
+own line, and a request to upgrade stays in view (`ToolSteps` with `finished`). Once an answer reaches 240 characters its steps fold
 into "Worked for" while it is still being written. Everything that opens or closes uses `Fold`. Styles are in `reply-steps.css`.
 
 Drafted automations and skills are cards in the thread (`DraftCards.tsx`), never a dialog. The card edits in place, and once
@@ -1000,8 +1003,14 @@ is open, then Connected; a refused sign-in says so, and ten minutes after the re
 offers a new one. A reply shows each app once (`oneConnectCardPerApp`): the last offer stays, a tool card wins over a
 link, and a link inside a sentence keeps its words with the card under them. `ConnectorActionsProvider` in the app shell
 gives every surface the same logos and state, looked up only when a card is on screen. An app Overlay does not know keeps
-the agent's link.
-A connector mentioned in the composer or a sent message keeps its own logo. Inline provider
+the agent's link. In a thread others can read, agents use only the workspace's accounts, so the card checks and connects
+those instead of the person's own (`RoomConnectorActions`; room state's `usesWorkspaceAccounts`, which also covers a
+workspace automation's thread with one person in it; `ChatExperience` does the same for one without an agent), and says that everyone in the workspace can use the account.
+A connector mentioned in the composer or a sent message keeps its own logo.
+Sent messages draw the composer's chips: `useMessageMentions` finds what each other @name means with the @ menu's own search
+when the message is shown, so old messages have chips and a reader sees only what they can open. `SentChipCards` adds the
+hover card, also on keyboard focus. A task handed to an agent is stored as written for the agent, and `readAssignmentText`
+shows people the task without IDs, status or tool instructions. Inline provider
 marks use monochrome foreground paths; discard filled export backgrounds.
 
 ## Native desktop surfaces

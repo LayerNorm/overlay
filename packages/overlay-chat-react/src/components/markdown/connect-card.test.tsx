@@ -58,9 +58,21 @@ test('an old link says it expired, and offers a new one only when Overlay can ma
   assert.match(old({ connect: () => undefined }), /data-state="expired".*This link expired.*Get new link/)
   assert.doesNotMatch(old(), /href=/)
   assert.match(old({ isConnected: () => true }), /data-state="connected"/)
+  assert.match(old({ workspace: { connect: () => undefined } }), /data-state="idle".*Everyone in the workspace can use the account.*>Connect</)
 })
 
 test('a sign-in in progress or refused shows on the card', () => {
   assert.match(render({ connect: () => undefined, connectProgress: () => 'connecting' }), /Finish in the tab.*Open again/)
   assert.match(render({ connect: () => undefined, connectProgress: () => 'failed' }), /Could not connect.*Try again/)
+})
+
+test('in a shared thread the card is about the workspace account, not your own', () => {
+  const own = { isConnected: () => true, connect: () => undefined }
+  const idle = render({ ...own, workspace: { isConnected: () => false, connect: () => undefined } })
+  assert.match(idle, /data-state="idle"/)
+  assert.match(idle, /Gmail for this workspace/)
+  assert.match(idle, /own account isn&#x27;t used in shared threads/)
+  assert.match(idle, />Connect</)
+  const linked = render({ isConnected: () => false, workspace: { isConnected: () => true } })
+  assert.match(linked, /data-state="connected".*Ready for everyone in the workspace/)
 })

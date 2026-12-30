@@ -50,6 +50,8 @@ export interface AssistantVisualBlocksProps {
   /** Hide the trailing caret while a separate loading row already signals progress. */
   suppressTypingIndicator?: boolean
   resolveFileHref?: AssistantSegmentRenderContext['resolveFileHref']
+  mentions?: AssistantSegmentRenderContext['mentions']
+  renderMentionAvatar?: AssistantSegmentRenderContext['renderMentionAvatar']
   /** Persisted turn duration when the host has one; the live-measured value otherwise. */
   workedDurationMs?: number | null
   /** Agent replies: the collapsed view is the final answer only (earlier text folds with the work). */
@@ -105,6 +107,8 @@ export function AssistantVisualBlocks({
   sourceCitations,
   suppressTypingIndicator = false,
   resolveFileHref,
+  mentions,
+  renderMentionAvatar,
   workedDurationMs,
   foldWorkIntoSummary = false,
   collapseWork = true,
@@ -200,6 +204,8 @@ export function AssistantVisualBlocks({
     webSources,
     suppressTypingIndicator,
     resolveFileHref,
+    mentions,
+    renderMentionAvatar,
     toolResourceHrefs,
     onOpenDraft,
     onCreateAutomationDraft,
@@ -210,7 +216,7 @@ export function AssistantVisualBlocks({
   }), [
     blockKeyPrefix, markdownKeyPrefix, blocks.length, lastTextBlockIndex,
     isStreaming, isTextStreaming, animateNew, waiting, onWriting, sourceCitations, webSources,
-    suppressTypingIndicator, resolveFileHref, toolResourceHrefs, onOpenDraft, onCreateAutomationDraft,
+    suppressTypingIndicator, resolveFileHref, mentions, renderMentionAvatar, toolResourceHrefs, onOpenDraft, onCreateAutomationDraft,
     onOpenAttachmentPreview, generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange,
   ])
 
@@ -240,7 +246,7 @@ export function AssistantVisualBlocks({
         return (
           <Fold key={assistantSegmentKey(blockKeyPrefix, seg, isStreaming)} open={workExpanded || !collapsedSet.has(segIdx)}
             enter={animateNew && seg.kind !== 'tools' && seg.kind !== 'reasoning'}>
-            <ReplyTimeContext.Provider value={repliedAt}><AssistantSegmentItem seg={seg} ctx={segmentCtx} /></ReplyTimeContext.Provider>
+            <ReplyTimeContext.Provider value={repliedAt}><AssistantSegmentItem seg={seg} ctx={segmentCtx} followed={segIdx < segments.length - 1} /></ReplyTimeContext.Provider>
           </Fold>
         )
       })}

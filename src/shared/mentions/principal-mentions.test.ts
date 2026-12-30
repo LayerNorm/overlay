@@ -1,3 +1,4 @@
+import { addressedPrincipalIds } from './principal-mentions'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
@@ -80,4 +81,12 @@ test('selecting a suggestion replaces the token and leaves the caret after it', 
   assert.equal(result.text, 'ping @Scout ')
   assert.equal(result.caret, result.text.length)
   assert.deepEqual(resolveMentionedPrincipalIds(result.text, PRINCIPALS), ['p_scout'])
+})
+
+test('a message is addressed to whoever it opens by naming, and nobody named further in', () => {
+  const people = [{ principalId: 'atlas', displayName: 'Atlas' }, { principalId: 'atlas-two', displayName: 'Atlas Two' }, { principalId: 'quill', displayName: 'Quill' }]
+  assert.deepEqual(addressedPrincipalIds('@Atlas can you ask @Quill', people), ['atlas'])
+  assert.deepEqual(addressedPrincipalIds('  @atlas two, @Quill and @Atlas: hi', people), ['atlas-two', 'quill', 'atlas'])
+  assert.deepEqual(addressedPrincipalIds('ask @Atlas what worries it', people), [])
+  assert.deepEqual(addressedPrincipalIds('@Atlasian is a name', people), [])
 })

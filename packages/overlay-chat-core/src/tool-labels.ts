@@ -154,7 +154,7 @@ function describeMcpToolSearch(input: Record<string, unknown> | undefined, phase
 }
 
 const DONE_VERB: Record<string, string> = {
-  Adding: 'Added', Archiving: 'Archived', Asking: 'Asked', Checking: 'Checked', Commenting: 'Commented',
+  Adding: 'Added', Archiving: 'Archived', Asking: 'Asked', Posting: 'Posted', Checking: 'Checked', Commenting: 'Commented',
   Controlling: 'Controlled', Creating: 'Created', Deleting: 'Deleted', Drafting: 'Drafted', Editing: 'Edited', Exploring: 'Explored',
   Fetching: 'Fetched', Finding: 'Found', Generating: 'Generated', Interacting: 'Interacted', Listing: 'Listed',
   Looking: 'Looked', Managing: 'Managed', Moving: 'Moved', Opening: 'Opened', Pausing: 'Paused', Reading: 'Read', Recording: 'Recorded',
@@ -232,6 +232,8 @@ const TOOL_LABELS: Record<string, string> = {
   chrome_browser: 'Using your browser',
   computer_terminal: 'Managing a terminal session on the computer',
   ask_agent: 'Asking an agent',
+  post_message: 'Posting a message',
+  read_agent_reply: 'Reading an agent’s reply',
   list_automations: 'Listing automations',
   create_automation: 'Creating an automation',
   update_automation: 'Updating an automation',

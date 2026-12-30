@@ -13,6 +13,8 @@ export function resolveMentionFirstInvocations(args: {
   repliedToAgentPrincipalId?: string
   /** An agent thread's own agent, which answers the person when they mention nobody. */
   threadAgentPrincipalId?: string
+  /** Who the message opens by naming (`addressedPrincipalIds`), when a person wrote it. */
+  addressedPrincipalIds?: readonly string[]
 }): string[] {
   if (args.authorKind !== 'human' || args.conversationType === 'personal') return []
   const activeAgents = args.participants
@@ -29,7 +31,16 @@ export function resolveMentionFirstInvocations(args: {
   // joined it (a shared agent thread). Naming only a person is talking to them, so no agent answers.
   if (args.conversationType === 'dm' && explicit.size === 0 && args.threadAgentPrincipalId
     && activeAgents.includes(args.threadAgentPrincipalId)) return [args.threadAgentPrincipalId]
-  return activeAgents.filter((principalId) => explicit.has(principalId))
+  const invoked = activeAgents.filter((principalId) => explicit.has(principalId))
+  // In an agent thread, a person writes to another agent by opening with its name. Naming one further in ("can you ask
+  // @Atlas…") is a request to the thread's own agent, which asks that agent here and finishes with the answer.
+  if (args.conversationType === 'dm' && invoked.length > 0 && args.addressedPrincipalIds && args.threadAgentPrincipalId
+    && activeAgents.includes(args.threadAgentPrincipalId)) {
+    const direct = invoked.filter((principalId) => args.addressedPrincipalIds!.includes(principalId)
+      || principalId === args.repliedToAgentPrincipalId)
+    return direct.length > 0 ? direct : [args.threadAgentPrincipalId]
+  }
+  return invoked
 }
 
 /**

@@ -1,5 +1,6 @@
 'use client'
 
+import { SentChipCards } from './chat-interface/ComposerChipLayer'
 import {
   MessageScroller,
   MessageScrollerContent,
@@ -25,7 +26,6 @@ import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
 import type {
   AttachmentPreview,
   AttachmentPreviewOpenOptions,
-  GeneratedUiConnectorActions,
 } from '@overlay/chat-react'
 import {
   ChatTranscript,
@@ -90,7 +90,6 @@ export type ChatMessageListActions = {
   ) => void
   onContinue: () => void
   onGeneratedUiChange: (messageId: string, partId: string, data: GeneratedUiData) => void
-  generatedUiConnectorActions?: GeneratedUiConnectorActions
 }
 
 type ChatMessageListProps = {
@@ -169,6 +168,7 @@ export function ChatMessageList({
   }, [messagesScrollRef, onTurnOpened, openingTurnId, paging.pagesOf, turnCount])
 
   return (
+    <SentChipCards>
     <MessageScrollerProvider key={nextIdentity.key} defaultScrollPosition="end" autoScroll>
       <MessageScroller className="overlay-chat-surface min-h-0 flex-1">
         <MessageScrollerViewport
@@ -203,6 +203,7 @@ export function ChatMessageList({
         ) : null}
       </MessageScroller>
     </MessageScrollerProvider>
+    </SentChipCards>
   )
 }
 
@@ -370,7 +371,6 @@ function ChatMessages({
           onOpenAttachmentPreview={actions.onOpenAttachmentPreview}
           onContinue={actions.onContinue}
           onGeneratedUiChange={actions.onGeneratedUiChange}
-          generatedUiConnectorActions={actions.generatedUiConnectorActions}
           presentation={presentation}
           status={exchange.status}
         />

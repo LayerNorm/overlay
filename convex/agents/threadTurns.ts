@@ -62,22 +62,41 @@ async function resolveTurnTrigger(
   return triggerId ? await ctx.db.get(triggerId) : null
 }
 
+/** How far after a message its agents' questions to each other are looked for. */
+const EXCHANGE_ROWS = 200
+
+/** Every agent's reply to a message, the questions those turns asked other agents in this thread, and their answers. */
+async function repliesWithQuestions(
+  ctx: MutationCtx,
+  conversationId: Id<'conversations'>,
+  trigger: Doc<'conversationMessages'>,
+): Promise<Doc<'conversationMessages'>[]> {
+  const repliesTo = (messageId: Id<'conversationMessages'>) => ctx.db.query('conversationMessages')
+    .withIndex('by_conversationId_turnId_role', q => q.eq('conversationId', conversationId)
+      .gte('turnId', `agent_${messageId}_`).lt('turnId', `agent_${messageId}\``))
+    .collect()
+  const questions = (await ctx.db.query('conversationMessages')
+    .withIndex('by_conversationId_createdAt', q => q.eq('conversationId', conversationId).gte('createdAt', trigger.createdAt))
+    .take(EXCHANGE_ROWS))
+    .filter(row => row.authorKind === 'agent' && row.turnId?.startsWith('post_'))
+  const found = await repliesTo(trigger._id)
+  for (let index = 0; index < found.length; index++) {
+    const asked = questions.filter(row => row.parts?.some(part => part.type === 'data-agent-lineage'
+      && 'data' in part && part.data?.askedInTurnId === found[index]!.turnId))
+    for (const question of asked) if (!found.includes(question)) found.push(question, ...await repliesTo(question._id))
+  }
+  return found
+}
+
 /**
  * Removes one exchange from an agent thread, the way deleting a turn works in a
- * chat: the person's message and every agent reply to it. Refuses while a reply
+ * chat: the person's message, every agent reply to it, and what those agents asked each other here. Refuses while a reply
  * is still being written, because the run would keep writing into a deleted row.
  */
 export async function deleteAgentThreadTurn(ctx: MutationCtx, args: TurnArgs) {
   const { conversation, message } = await requireOwnThreadMessage(ctx, args)
   const trigger = await resolveTurnTrigger(ctx, conversation, message)
-  const replies = trigger
-    ? await ctx.db.query('conversationMessages')
-      .withIndex('by_conversationId_turnId_role', q => q
-        .eq('conversationId', conversation._id)
-        .eq('turnId', `agent_${trigger._id}_${conversation.agentId}`)
-        .eq('role', 'assistant'))
-      .collect()
-    : []
+  const replies = trigger ? await repliesWithQuestions(ctx, conversation._id, trigger) : []
   const rows = [
     ...(trigger && trigger.conversationId === conversation._id && !trigger.deletedAt ? [trigger] : []),
     ...replies.filter(reply => !reply.deletedAt),

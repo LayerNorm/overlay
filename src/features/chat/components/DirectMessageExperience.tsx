@@ -1,5 +1,6 @@
 "use client";
 
+import { SentChipCards } from './chat-interface/ComposerChipLayer'
 import { SharedThreadJoinNote } from './collaboration/SharedAgentThread'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
@@ -46,6 +47,8 @@ import {
 import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
 import { ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
+import { RoomConnectorActions } from './chat/ConnectorActionsProvider'
+import { isSharedRoom } from '@/shared/agents/room-access'
 import { useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
 import { MovedAwayOr, useMoveToComputer, useThreadMoves } from './thread-work/useThreadMoves'
@@ -220,6 +223,23 @@ function GuidedPendingMessage({
   )
 }
 
+/** Whether agents here use only the workspace's accounts, as the server decides it (`conversationAudienceIsShared`). */
+function roomIsShared(
+  conversationType: 'dm' | 'channel',
+  { collab, roster, transcript }: Pick<ReturnType<typeof useDirectMessageRoom>, 'collab' | 'roster' | 'transcript'>,
+) {
+  return collab.usesWorkspaceAccounts || collab.audience?.kind === 'workspace' || Boolean(transcript.surfacePlatform) || isSharedRoom({
+    conversationType,
+    channelVisibility: collab.channel?.visibility,
+    humanParticipants: roster.participants.filter((participant) => participant.principalType === 'human').length,
+  })
+}
+
+/** The agent a message goes to when it names nobody, for the composer's note on who will answer. */
+function threadAgentName(vm: ReturnType<typeof useDirectMessageRoom>['vm']) {
+  return vm.soloAgentParticipant ? vm.headerAgent?.name : undefined
+}
+
 function agentFollowUp(vm: ReturnType<typeof useDirectMessageRoom>['vm'], guided: boolean, responding: boolean) {
   return !guided && vm.soloAgentParticipant && !responding ? completedReply(vm.mainMessages.at(-1)) : undefined
 }
@@ -386,6 +406,8 @@ export function DirectMessageExperience({
         conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
       <RoomTranscriptProvider value={panelTranscript}>
+      <SentChipCards>
+      <RoomConnectorActions shared={roomIsShared(conversationType, room)}>
       <AppScreenShell
         contentClassName="flex min-h-0"
         rightPanel={rightPanel}
@@ -469,6 +491,7 @@ export function DirectMessageExperience({
                 onOpenAttachmentPreview: panels.openAttachmentPreview,
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
+                threadAgentName: threadAgentName(vm),
                 blocked: agentPanel?.blocked,
                 queue: room.composerQueue,
                 followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),
@@ -478,6 +501,8 @@ export function DirectMessageExperience({
           </AppScreenBody>
         </div>
       </AppScreenShell>
+      </RoomConnectorActions>
+      </SentChipCards>
       </RoomTranscriptProvider>
       </AgentAssignmentsProvider>
 

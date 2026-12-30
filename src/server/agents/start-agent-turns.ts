@@ -20,6 +20,8 @@ type WorkspaceAgentTurnsArgs = {
   mentionedPrincipalIds: string[]
   initiatorPrincipalId: string
   prompt: string
+  /** The message's text, when a person wrote it (`resolveWorkspaceAgentInvocations`). */
+  personText?: string
   memoryEnabled: boolean
   /** The browser tab the person shared with this message; the run drops it in a room others can read. */
   currentTab?: CurrentTab | null

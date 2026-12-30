@@ -81,6 +81,7 @@ function sameRowContextValue(key: keyof RoomMessageContext, prev: RoomMessageCon
     case 'editingId': return (prev.editingId === id) === (next.editingId === id)
     case 'editingContent': return prev.editingId !== id && next.editingId !== id
     case 'highlightedMessageId': return (prev.highlightedMessageId === id) === (next.highlightedMessageId === id)
+    case 'askedAgents': return JSON.stringify(prev.askedAgents.get(id)) === JSON.stringify(next.askedAgents.get(id))
     case 'agentThreadTurns': return turnFlags(prev, message) === turnFlags(next, message)
     default: return false
   }

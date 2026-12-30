@@ -516,14 +516,15 @@
   .working-orb .m { opacity: 1; }
 }
 
-/* The words of a reply as they arrive (`lib/word-fade.ts`). */
-::highlight(reply-fade-1) { color: color-mix(in srgb, currentColor 5%, transparent); }
-::highlight(reply-fade-2) { color: color-mix(in srgb, currentColor 15%, transparent); }
-::highlight(reply-fade-3) { color: color-mix(in srgb, currentColor 25%, transparent); }
-::highlight(reply-fade-4) { color: color-mix(in srgb, currentColor 35%, transparent); }
-::highlight(reply-fade-5) { color: color-mix(in srgb, currentColor 45%, transparent); }
-::highlight(reply-fade-6) { color: color-mix(in srgb, currentColor 55%, transparent); }
-::highlight(reply-fade-7) { color: color-mix(in srgb, currentColor 65%, transparent); }
-::highlight(reply-fade-8) { color: color-mix(in srgb, currentColor 75%, transparent); }
-::highlight(reply-fade-9) { color: color-mix(in srgb, currentColor 85%, transparent); }
-::highlight(reply-fade-10) { color: color-mix(in srgb, currentColor 95%, transparent); }
+/* The words of a reply as they arrive (`lib/word-fade.ts`). Never `currentColor`: Chrome reads it as black in a highlight,
+   so dark mode wrote black words that then turned white. */
+::highlight(reply-fade-1) { color: color-mix(in srgb, var(--foreground) 0.25%, transparent); }
+::highlight(reply-fade-2) { color: color-mix(in srgb, var(--foreground) 2.25%, transparent); }
+::highlight(reply-fade-3) { color: color-mix(in srgb, var(--foreground) 6.25%, transparent); }
+::highlight(reply-fade-4) { color: color-mix(in srgb, var(--foreground) 12.25%, transparent); }
+::highlight(reply-fade-5) { color: color-mix(in srgb, var(--foreground) 20.25%, transparent); }
+::highlight(reply-fade-6) { color: color-mix(in srgb, var(--foreground) 30.25%, transparent); }
+::highlight(reply-fade-7) { color: color-mix(in srgb, var(--foreground) 42.25%, transparent); }
+::highlight(reply-fade-8) { color: color-mix(in srgb, var(--foreground) 56.25%, transparent); }
+::highlight(reply-fade-9) { color: color-mix(in srgb, var(--foreground) 72.25%, transparent); }
+::highlight(reply-fade-10) { color: color-mix(in srgb, var(--foreground) 90.25%, transparent); }

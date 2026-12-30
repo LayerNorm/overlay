@@ -22,9 +22,9 @@ function useLinkExpired(since: number | undefined): boolean {
 
 type ConnectState = 'idle' | 'connecting' | 'failed' | 'expired' | 'connected'
 
-function connectDetail(state: ConnectState, canConnect: boolean, description?: string): string {
+function connectDetail(state: ConnectState, canConnect: boolean, description?: string, workspace = false): string {
   switch (state) {
-    case 'connected': return 'Ready to use'
+    case 'connected': return workspace ? 'Ready for everyone in the workspace' : 'Ready to use'
     case 'connecting': return 'Finish in the tab that opened'
     case 'failed': return 'Could not connect. Try again.'
     case 'expired': return canConnect ? 'This link expired' : 'This link expired. Ask for a new one.'
@@ -59,8 +59,16 @@ function ConnectAction({ state, href, onConnect }: { state: ConnectState; href?:
   )
 }
 
+/** Connecting for the workspace shares the account, so the card says that instead of what the app is for. */
+function workspaceDescription(ownConnected: boolean): string {
+  return ownConnected
+    ? "Your own account isn't used in shared threads. Everyone can use the one you connect here."
+    : 'Everyone in the workspace can use the account you connect here.'
+}
+
 /**
  * An app to connect, the same however the agent offered it: its logo, its name, and one button that turns into Connected.
+ * In a thread others can read it is about the workspace's account, because that is the only one the agent can use there.
  * Built from spans because a link in a reply puts it inside a paragraph.
  */
 export function ConnectCard({ serviceName, slug, href, description, connected = false, readOnly = false, actions = {} }: {
@@ -73,21 +81,29 @@ export function ConnectCard({ serviceName, slug, href, description, connected = 
   readOnly?: boolean
   actions?: GeneratedUiConnectorActions
 }) {
-  const { prepare, connect } = actions
-  useEffect(() => { prepare?.(serviceName, slug) }, [prepare, serviceName, slug])
-  const linkExpired = useLinkExpired(useReplyTime()) && Boolean(href)
-  const canConnect = Boolean(connect && (actions.canConnect?.(serviceName, slug) ?? true))
-  const state: ConnectState = connected || actions.isConnected?.(serviceName, slug) ? 'connected'
-    : actions.connectProgress?.(serviceName, slug) ?? (linkExpired ? 'expired' : 'idle')
+  const { workspace } = actions
+  const account = workspace ?? actions
+  const { prepare: prepareOwn } = actions
+  const { prepare, connect } = account
+  useEffect(() => {
+    prepareOwn?.(serviceName, slug)
+    if (prepare !== prepareOwn) prepare?.(serviceName, slug)
+  }, [prepare, prepareOwn, serviceName, slug])
+  const canConnect = Boolean(connect && (account.canConnect?.(serviceName, slug) ?? true))
+  // Connecting for the workspace makes its own link, so an old reply still says who will share the account.
+  const linkExpired = useLinkExpired(useReplyTime()) && Boolean(href) && !(workspace && canConnect)
+  const state: ConnectState = (connected && !workspace) || account.isConnected?.(serviceName, slug) ? 'connected'
+    : account.connectProgress?.(serviceName, slug) ?? (linkExpired ? 'expired' : 'idle')
+  const about = workspace ? workspaceDescription(actions.isConnected?.(serviceName, slug) ?? false) : description
 
   return (
-    <span data-slot="connect-card" data-state={state}
+    <span data-slot="connect-card" data-state={state} data-account={workspace ? 'workspace' : 'own'}
       className="message-appear my-1 flex w-full max-w-[min(100%,30rem)] items-center gap-3 rounded-[22px] bg-(--soft-group) py-3 pr-4 pl-3.5 align-top font-normal">
       <ExtensionCatalogLogoTile name={serviceName}
         logo={{ kind: 'image', src: actions.getLogoUrl?.(serviceName, slug), invertInDark: actions.isMonochromeLogo?.(serviceName, slug) }} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm leading-5 font-medium text-(--foreground)">{serviceName}</span>
-        <span role="status" className="line-clamp-2 text-[13px] leading-[18px] text-(--muted)">{connectDetail(state, canConnect, description)}</span>
+        <span className="block truncate text-sm leading-5 font-medium text-(--foreground)">{workspace ? `${serviceName} for this workspace` : serviceName}</span>
+        <span role="status" className="line-clamp-2 text-[13px] leading-[18px] text-(--muted)">{connectDetail(state, canConnect, about, Boolean(workspace))}</span>
       </span>
       {readOnly && state !== 'connected' ? null
         : <ConnectAction state={state} href={href} onConnect={canConnect ? () => void connect?.(serviceName, slug) : undefined} />}

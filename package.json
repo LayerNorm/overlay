@@ -280,12 +280,12 @@
     "dagre": "^0.8.5",
     "docx": "^9.6.1",
     "dompurify": "3.5.0",
-    "e2b": "^2.52.0",
+    "e2b": "^2.68.0",
     "eventsource": "^4.1.0",
     "framer-motion": "^12.26.2",
     "groq-sdk": "^1.1.1",
-    "hast-util-from-html": "^2.0.3",
-    "hast-util-raw": "^9.1.0",
+    "hast-util-from-html": "^2.1.0",
+    "hast-util-raw": "^9.2.2",
     "hast-util-sanitize": "^5.0.2",
     "hast-util-to-html": "^9.0.4",
     "hast-util-to-mdast": "^10.1.2",
@@ -378,7 +378,6 @@
     "postcss": "8.5.26",
     "protobufjs": "8.6.6",
     "sharp": "0.35.5",
-    "tar": "7.5.22",
     "fast-uri": "3.1.8",
     "hono": "4.13.8",
     "ip-address": "10.3.1",
@@ -392,9 +391,11 @@
     "@grpc/grpc-js": "1.14.5",
     "proxy-addr": "2.0.8",
     "source-map-js": "1.2.2",
-    "undici8": "npm:undici@8.12.2",
     "@vercel/cli-config": "0.4.0",
     "@vercel/cli-auth": "0.4.2",
+    "@mintlify/previewing": {
+      "tar": "7.5.24"
+    },
     "convex": {
       "ws": "8.23.0"
     },

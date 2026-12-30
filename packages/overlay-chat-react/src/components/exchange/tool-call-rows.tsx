@@ -206,28 +206,58 @@ function ToolStep({ row, enter, animateNew }: { row: ToolVisualBlock[]; enter: b
   )
 }
 
-/** Tool calls (and the thinking between them) as one line each. */
-export function ToolSteps({ items, isStreaming, animateNew }: {
+/** The one line a finished batch folds into: "6 tools called", which opens it. */
+function BatchLine({ label, open, enter, onToggle }: { label: string; open: boolean; enter: boolean; onToggle: () => void }) {
+  const [entrance] = useState(enter ? 'step-enter' : undefined)
+  return (
+    <div className={entrance}>
+      <Button variant="ghost" aria-expanded={open} onClick={onToggle}
+        className={unstyledButton('flex min-h-7 w-fit max-w-full min-w-0 items-center gap-1 rounded-lg bg-transparent p-0 text-[13px] font-normal leading-5 text-(--muted) transition-colors hover:bg-transparent hover:text-(--foreground)')}>
+        <span className="truncate">{label}</span>
+        <ChevronRight size={16} aria-hidden className={cn('shrink-0 transition-transform duration-200', open && 'rotate-90')} />
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Tool calls (and the thinking between them) as one line each. Once the batch is `finished`, two or more calls fold into
+ * one line; a single call keeps its own.
+ */
+export function ToolSteps({ items, isStreaming, animateNew, finished = false }: {
   items: ToolGroupItem[]
   isStreaming: boolean
   /** The reply is arriving on screen, so a step that starts now makes its own room. */
   animateNew: boolean
+  /** The agent has moved on from these calls. */
+  finished?: boolean
 }) {
+  const [open, setOpen] = useState(false)
+  const summary = summarizeToolGroup(items)
+  const calls = new Set(items.filter((item) => item.kind === 'tool').map((item) => item.key)).size
+  // A request to upgrade is for the person to act on, so it stays in view.
+  const folds = finished && calls > 1 && !summary.runningTool
+    && !items.some((item) => item.kind === 'tool' && isOverlayGatedToolOutput(item.toolOutput))
   const rows = stepRows(items)
-  const earlier = rows.length > MAX_STEPS ? rows.slice(0, -LATEST_STEPS) : []
+  const earlier = !(folds && open) && rows.length > MAX_STEPS ? rows.slice(0, -LATEST_STEPS) : []
   const running = rows.filter((row) => row.some((item) => item.kind === 'tool' && isRunning(item))).length
   return (
     <div className="flex min-w-0 flex-col">
-      {earlier.length ? <ToolCallsCollapsedGroup items={earlier.flat()} /> : null}
-      {rows.slice(earlier.length).map((row) => {
-        const item = row[0]!
-        return item.kind === 'reasoning' ? (
-          <ReasoningBlock key={`r-${item.key}`} text={item.text} streaming={isStreaming && item.state === 'streaming'} />
-        ) : (
-          <ToolStep key={`${item.name}:${item.key}`} row={row as ToolVisualBlock[]} animateNew={animateNew}
-            enter={animateNew && (running > 1 || !isRunning(item))} />
-        )
-      })}
+      {folds ? <BatchLine label={summary.label} open={open} enter={animateNew} onToggle={() => setOpen((value) => !value)} /> : null}
+      <Fold open={!folds || open}>
+        <div className="flex min-w-0 flex-col">
+          {earlier.length ? <ToolCallsCollapsedGroup items={earlier.flat()} /> : null}
+          {rows.slice(earlier.length).map((row) => {
+            const item = row[0]!
+            return item.kind === 'reasoning' ? (
+              <ReasoningBlock key={`r-${item.key}`} text={item.text} streaming={isStreaming && item.state === 'streaming'} />
+            ) : (
+              <ToolStep key={`${item.name}:${item.key}`} row={row as ToolVisualBlock[]} animateNew={animateNew}
+                enter={animateNew && (running > 1 || !isRunning(item))} />
+            )
+          })}
+        </div>
+      </Fold>
     </div>
   )
 }

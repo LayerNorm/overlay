@@ -205,7 +205,7 @@ test('an agent asks another by name; the question is posted by the asking agent 
   assert.equal(posted[0]!.authorPrincipalId, 'p-scout')
   assert.match(String(posted[0]!.content), /^Asked by Scout: Make a plan/)
   const lineage = (posted[0]!.parts as Array<{ type: string; data?: unknown }>).find((part) => part.type === 'data-agent-lineage')!.data
-  assert.deepEqual(lineage, { rootTurnId: 'human-turn-1', hop: 1, chain: ['scout', 'planner'], askedByAgentId: 'scout', askedByName: 'Scout', parentConversationId: 'c1' })
+  assert.deepEqual(lineage, { rootTurnId: 'human-turn-1', hop: 1, chain: ['scout', 'planner'], askedByAgentId: 'scout', askedByName: 'Scout', parentConversationId: 'c1', askedInTurnId: 'agent_m1_scout' })
   assert.deepEqual(started[0]!.mentionedPrincipalIds, ['p-planner'])
   assert.equal(started[0]!.initiatorPrincipalId, 'human-1', 'the asked agent acts for the person, not for the asking agent')
 })
@@ -346,7 +346,8 @@ test('the question carries a link back to the conversation the asking turn was i
 test('an agent posts into a conversation it is part of; mentioned agents answer there and count as questions', async () => {
   const room = setup({ roomParticipants: ['p-scout', 'p-planner', 'human-1'] })
   const result = await room.post({ mentions: ['Planner'] })
-  assert.deepEqual(result, { posted: true, messageId: 'q1', conversationId: 'channel-1', asked: ['Planner'] })
+  assert.deepEqual(result, { posted: true, messageId: 'q1', conversationId: 'channel-1', asked: ['Planner'],
+    replies: [{ agent: 'Planner', turnId: 'agent_q1_planner' }] })
   assert.equal(room.posted[0]!.conversationId, 'channel-1')
   assert.equal(room.posted[0]!.authorPrincipalId, 'p-scout')
   const lineage = (room.posted[0]!.parts as Array<{ type: string; data?: unknown }>).find((part) => part.type === 'data-agent-lineage')!.data as { hop: number; chain: string[] }

@@ -145,3 +145,16 @@ test('a folder with more children than one read is reported incomplete', async (
   const root = await as('bob').query(fn.children, { workspaceId: 'ws', parentId: null, view: 'workspace' }) as { complete: boolean }
   expect(root.complete).toBe(false)
 })
+
+test('names resolves only the ids the viewer can read', async () => {
+  const { t, as } = await fixture()
+  const names = makeFunctionReference<'query'>('search/browse:names')
+  const rows = await t.run(ctx => ctx.db.query('files').collect())
+  const id = (name: string) => rows.find(row => row.name === name)!._id
+  const ids = [id('Roadmap private.md'), id('Roadmap note'), id('Roadmap folder'), id('Roadmap deleted.md'), 'not-an-id']
+  const read = async (user: string) => (await as(user).query(names, { workspaceId: 'ws', ids }) as Array<{ name: string; detail: string }> | null)
+    ?.map(row => [row.name, row.detail])
+  expect(await read('alice')).toEqual([['Roadmap private.md', 'file'], ['Roadmap note', 'note']])
+  expect(await read('bob')).toEqual([['Roadmap note', 'note']])
+  expect(await as('stranger').query(names, { workspaceId: 'ws', ids })).toBeNull()
+})

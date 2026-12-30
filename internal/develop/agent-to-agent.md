@@ -11,7 +11,7 @@ Every workspace agent has these five tools at run time (`AGENT_COLLEAGUE_TOOL_ID
 - `list_agents`: the agents the person can see, except the caller, and only those in the caller's own scope.
 - `ask_agent(agent, message, wait?)`: `agent` is an id or exact name. With `wait` (default) it returns the reply, or a handle (`conversationId`, `turnId`) if the agent is still working after about 80 seconds. The message must stand alone: the asked agent does not see the asker's conversation.
 - `read_agent_reply(conversationId, turnId)`: the reply to an earlier ask that was still working.
-- `post_message(conversationId, text, mentions?)`: post into a thread, channel or group chat the person can see and the agent is part of, optionally mentioning up to 20 agents; they answer there. It does not wait. A mention is a question: the same chain limits and budgets apply, and the message carries the lineage. A post that mentions nobody starts nothing. In an agent thread a mentioned agent of the same scope that is not in it yet is added first (see "Bringing agents into a thread"). Refused for a personal chat, a conversation the person cannot see, a room the agent is not in, or, outside agent threads, a mention of someone not in the room.
+- `post_message(conversationId, text, mentions?)`: post into a thread, channel or group chat the person can see and the agent is part of, optionally mentioning up to 20 agents; they answer there. It does not wait, but returns each `childRunId` for `harness_read_child` and each reply's `turnId`. A mention is a question: the same chain limits and budgets apply, and the message carries the lineage. A post that mentions nobody starts nothing. In an agent thread a mentioned agent of the same scope that is not in it yet is added first (see "Bringing agents into a thread"). Refused for a personal chat, a conversation the person cannot see, a room the agent is not in, or, outside agent threads, a mention of someone not in the room.
 
 ## Same scope only
 
@@ -29,6 +29,18 @@ and a personal thread takes only its owner's personal agents (`PERSONAL_AGENT_NO
 (`conversations.agentId`) stays its face in the header and answers messages that mention nobody
 (`threadAgentPrincipalId` in `resolveMentionFirstInvocations`). The web composer lists the thread's agents and then
 other agents of its scope marked "Add to this thread".
+
+**Who answers a person.** A message that opens by naming agents is written to them, and they answer. An agent named further
+in ("can you ask @Atlas…") is only talked about, so the message goes to the thread's own agent
+(`addressedPrincipalIds`, `resolveMentionFirstInvocations`; the web client mirrors it in `getInvokedAgents`). That agent is
+told how to ask (`colleagueMentionInstructions`): `post_message` here, `harness_read_child` to wait, then finish with the
+answer. Channels, agents' own posts and task assignments still go straight to whoever they mention. Threads on This Computer
+have one agent, which already gets every message with a note about the agents it names, so the rule does not apply there.
+
+The question records the turn that asked it (`askedInTurnId` in its lineage). The web thread uses that to show "Waiting for
+Atlas", then "Atlas replied", under the question, and to place the asking agent's reply after the answer
+(`asked-in-thread.ts`). Deleting the exchange removes the question and answer too. In a task thread, where turns queue, such
+a question skips the queue, because the turn ahead of it is the one waiting.
 
 ## Agents an agent creates
 

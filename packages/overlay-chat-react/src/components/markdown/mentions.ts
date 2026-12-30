@@ -8,6 +8,9 @@ export type ChatMessageMention = {
   isDefault?: boolean
   /** Person mentions carry the account photo. */
   photoUrl?: string
+  /** What its hover card says under the name. */
+  description?: string
+  logoUrl?: string
 }
 
 type MarkdownNode = {
@@ -90,5 +93,9 @@ export function isMentionHref(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith('#overlay-mention-')
 }
 
-export const mentionChipClass =
-  'mx-0.5 inline-flex items-center rounded-md border border-(--border) bg-(--surface-muted) px-1.5 py-0.5 align-middle text-xs font-medium text-(--foreground) no-underline!'
+const CHIP =
+  'mx-0.5 inline-flex h-[22px] max-w-full cursor-default items-center gap-1 align-middle text-[13px] font-medium leading-5 text-(--foreground) bg-(--surface-elevated) shadow-[inset_0_0_0_1px_var(--border)] transition-shadow outline-none hover:shadow-[inset_0_0_0_1px_var(--muted-light)] focus-visible:ring-3 focus-visible:ring-(--foreground)/15'
+
+/** The same pill the message box draws (`mention-input-dom.ts`): round for people and agents. */
+export const mentionChipClass = (type: string | undefined) =>
+  `${CHIP} ${type === 'agent' || type === 'person' ? 'rounded-full pl-[3px] pr-2' : 'rounded-md px-1.5'}`

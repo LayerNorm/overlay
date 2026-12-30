@@ -99,3 +99,19 @@ test('a member mutes only their own state, and presence goes stale without heart
   vi.setSystemTime(1_000_000 + 121_000)
   expect((await as('alice').query(state, room) as State)!.presence).toEqual([expect.objectContaining({ principalId: 'p-bob', status: 'offline', typing: false })])
 })
+
+test('a room says when its agents use only workspace accounts, also in a workspace automation thread with one person', async () => {
+  const { t, as } = await fixture()
+  const conversationId = await t.run(async ctx => {
+    const id = await ctx.db.insert('conversations', { workspaceId: 'ws', userId: 'alice', title: 'Digest', conversationType: 'dm', scope: 'workspace',
+      askModelIds: ['model'], actModelId: 'model', lastMode: 'act', createdAt: 1, lastModified: 1 } as never)
+    await ctx.db.insert('conversationParticipants', { conversationId: id, workspaceId: 'ws', principalId: 'p-alice', principalType: 'human',
+      role: 'moderator', status: 'active', notificationLevel: 'all', joinedAt: 1, updatedAt: 1 })
+    return id
+  })
+  const read = async () => (await as('alice').query(state, { workspaceId: 'ws', conversationId }) as { usesWorkspaceAccounts: boolean }).usesWorkspaceAccounts
+  expect(await read()).toBe(false)
+  await t.run(ctx => ctx.db.insert('automations', { workspaceId: 'ws', userId: 'alice', name: 'Digest', description: '', scope: 'workspace',
+    conversationId, enabled: true, createdAt: 1, updatedAt: 1 } as never))
+  expect(await read()).toBe(true)
+})

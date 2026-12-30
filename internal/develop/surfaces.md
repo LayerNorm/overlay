@@ -50,8 +50,7 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   for `trustedDependencies` in `package.json`; CI installs with `--frozen-lockfile`.
   An urgent security fix may skip the wait only with the owner's approval and a review of its code: list only that
   package in `minimumReleaseAgeExcludes`, pin the exact version in `overrides`, and remove the entry when that version
-  is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others: adding
-  the cross-spawn override downgraded `undici8`.
+  is seven days old. Check the `bun.lock` diff after any override change. A full install can also move others.
   Overrides can't be range-keyed. Prefer a parent update within its range, then a top-level
   override when one version fits everyone. When a parent pins an exact vulnerable version and
   other users need another major (as with `ws` 7.x for React Native), scope it:
@@ -60,8 +59,10 @@ runtime (Node.js for Next.js and scripts, Convex's runtime, Electron, Hermes).
   block and the affected entries), then confirm `bun install --frozen-lockfile` and a plain
   `bun install` leave it byte-identical. To move one parent's stale copy, scope an override to that
   parent (`"vitest": { "vite": "8.3.8" }`): deleting its lock entry makes Bun fall back to the
-  hoisted version even when it doesn't satisfy the range. Bun also re-resolves the `npm:` alias
-  `undici8` to an older version on re-resolving installs; restore its lock entry by hand.
+  hoisted version even when it doesn't satisfy the range.
+- **`tar` is on two majors on purpose.** e2b, the only production user, brings `tar` 8. Build tools stay on 7.5.24:
+  node-gyp 12 pipes a Node stream into `extract()` and Mintlify calls `x({ sync: true })`, and `tar` 8 removed both.
+  Don't add a repository-wide `tar` override.
 - **Production audit and licenses** walk `bun.lock` from a workspace's production
   dependencies (`scripts/ci/bun-lock.mjs`): `bun run security:audit` (web),
   `bun scripts/ci/security-audit.mjs --workspace apps/desktop` (desktop),

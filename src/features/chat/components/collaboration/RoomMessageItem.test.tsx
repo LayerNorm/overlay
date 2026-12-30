@@ -211,7 +211,7 @@ test('agent replies render markdown and tool output through the shared block ren
 
 test('room members named in a message render as mention chips', () => {
   const html = render(record({ id: 'message_6', content: '@Maya Chen can you take this?' }))
-  assert.match(html, /class="mx-0\.5 inline-flex items-center rounded-md[^"]*">[\s\S]*?Maya Chen<\/span>/)
+  assert.match(html, /<span class="mx-0\.5 inline-flex[^"]*rounded-full[^"]*" data-mention="true"[^>]*tabindex="0"[\s\S]*?Maya Chen<\/span>/i)
   assert.doesNotMatch(html, /@Maya Chen<\/span>/)
 })
 

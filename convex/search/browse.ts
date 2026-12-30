@@ -5,7 +5,8 @@ import type { QueryCtx } from '../_generated/server'
 import { query } from '../_generated/server'
 import { nativePersonalChatScope, requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireNativeCapability } from '../lib/nativeCapabilities'
-import { scopeContextLoader } from '../lib/resourceScope'
+import { getReadableRow, scopeContextLoader } from '../lib/resourceScope'
+import { loadWorkItem } from '../lib/workItems'
 
 const LIMIT = 10
 const SCAN = LIMIT * 5
@@ -207,5 +208,34 @@ export const mentions = query({
       /** Connectors come from the integration provider over HTTP; this says whether to show them. */
       connectorsAllowed: canConnectors,
     }
+  },
+})
+
+const NAMED_IDS = 40
+
+/**
+ * The names of tasks, notes and files a message refers to by id, so it can show them as people know them. An id the
+ * viewer can't read, or that is something else, is left out. Null without workspace access.
+ */
+export const names = query({
+  args: { workspaceId: v.string(), ids: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    let viewer: Viewer
+    try {
+      viewer = await requireNativeWorkspace(ctx, args.workspaceId)
+    } catch {
+      return null
+    }
+    const canFiles = await allowed(ctx, viewer, 'files.read')
+    const found = await Promise.all([...new Set(args.ids)].slice(0, NAMED_IDS).map(async (id) => {
+      const reader = { userId: viewer.userId, workspaceId: viewer.workspaceId }
+      const task = await getReadableRow(ctx, { ...reader, row: await loadWorkItem(ctx, id) })
+      if (task) return { id, type: 'task' as const, name: task.title, detail: task.status }
+      const fileId = canFiles ? ctx.db.normalizeId('files', id) : null
+      const file = fileId ? await getReadableRow(ctx, { ...reader, row: await ctx.db.get(fileId) }) : null
+      if (!file || file.deletedAt !== undefined || file.type === 'folder' || file.kind === 'folder') return null
+      return { id, type: 'file' as const, name: file.name, detail: file.kind === 'note' ? 'note' : 'file' }
+    }))
+    return found.filter((row) => row !== null)
   },
 })

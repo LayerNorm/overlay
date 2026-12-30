@@ -1,6 +1,7 @@
 'use client'
 
 
+import { ThreadAgentNameContext } from './chat-interface/ComposerChipLayer'
 import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ComponentProps, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { useSearchParams, type useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -55,6 +56,7 @@ import { AppScreenSidePanel } from '@overlay/modules-react/shell'
 import { placeFolderChanges, type TimedFolderChange } from '@/shared/agents/folder-changes'
 import { FolderChangeLine } from './private-threads/MovedThreadParts'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
+import { silentlyWaiting } from './collaboration/asked-in-thread'
 import { sameRoomMessageRowProps, type RoomMessageRowProps } from './collaboration/room-message-row'
 import {
   roomMessageDomId,
@@ -478,6 +480,7 @@ export const RoomMessage = memo(function RoomMessage({
     authorShape: authorAgent?.avatarShape,
     authorIsDefault: authorAgent?.isDefault,
     mentions: ctx.participantMentions,
+    askedHere: ctx.askedAgents.get(message.id),
     streaming: message.status === 'generating',
   })
   const teaserMessage = inThread ? null : ctx.threadTeasers.get(message.id) ?? null
@@ -607,6 +610,7 @@ export function RoomTranscript({
       .map(({ id, createdAt, delivery }) => ({ id, createdAt, pending: Boolean(delivery) })),
     folderChanges, hasMoreMessages,
   ), [folderChanges, hasMoreMessages, mainMessages])
+  const waiting = useMemo(() => silentlyWaiting(mainMessages, ctx.askedAgents), [ctx.askedAgents, mainMessages])
   const [waited, setWaited] = useState(loading)
   if (loading && !waited) setWaited(true)
   return (
@@ -639,6 +643,7 @@ export function RoomTranscript({
             <RoomEmptyState conversationType={conversationType} title={title} channelTopic={channelTopic} vm={vm} />
           ) : (
             mainMessages.map((message, index) => {
+              if (waiting.has(message.id)) return null
               const previous = mainMessages[index - 1]
               const isUnreadBoundary = message.id === unreadBoundaryMessageId
               const grouped = Boolean(
@@ -945,6 +950,7 @@ export function RoomComposer({
   blocked,
   queue,
   currentTabScope,
+  threadAgentName,
 }: {
   followUp?: import('./chat/reply-suggestions').FollowUp
   composer: ReturnType<typeof useRoomComposer>
@@ -968,6 +974,8 @@ export function RoomComposer({
   queue?: ReturnType<typeof useRoomComposerQueue>
   /** Set only in a thread with one person and one agent, where nobody else can read what the agent says. */
   currentTabScope?: string
+  /** The agent whose thread this is, which asks other agents named in a message. */
+  threadAgentName?: string
 }) {
   recordRender('RoomComposer')
   const activeQueue = guided ? undefined : queue
@@ -977,6 +985,7 @@ export function RoomComposer({
   const { containerProps, isSendBlocked } = roomInputState(checking, guided)
   return (
     <div {...containerProps}>
+    <ThreadAgentNameContext.Provider value={threadAgentName ?? null}>
     <ChatComposer
       mode="chat"
       surface={{
@@ -1048,6 +1057,7 @@ export function RoomComposer({
         onSend: guided ? () => { if (!guided.disabled) guided.onSubmit() } : () => void composer.handleSend(),
       }}
     />
+    </ThreadAgentNameContext.Provider>
     </div>
   )
 }

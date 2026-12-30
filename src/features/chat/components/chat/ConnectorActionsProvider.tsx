@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { MONOCHROME_CONNECTOR_LOGOS, type ConnectedIntegrationsResponse } from '@overlay/app-core'
 import { CONNECT_LINK_TTL_MS } from '@overlay/chat-core/connect-cards'
 import type { GeneratedEmailDraftData } from '@overlay/chat-core/generated-ui'
-import { MarkdownConnectorActionsContext, type GeneratedUiConnectorActions } from '@overlay/chat-react'
+import { MarkdownConnectorActionsContext, useMarkdownConnectorActions, type GeneratedUiConnectorActions } from '@overlay/chat-react'
+import { toast } from '@overlay/ui/primitives'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { safeHttpUrl } from '@/shared/security/safe-url'
@@ -50,8 +51,11 @@ function openEmailDraft(data: GeneratedEmailDraftData) {
   window.open(gmailComposeUrl(data), '_blank', 'noopener,noreferrer')
 }
 
-/** One live view of the person's connections. Nothing loads until a card on screen asks about an app. */
-function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
+/**
+ * One live view of the person's connections, or of the workspace's own (`account: 'workspace'`). Nothing loads until a card
+ * on screen asks about an app.
+ */
+function useConnectorActions(enabled: boolean, account: 'own' | 'workspace' = 'own'): GeneratedUiConnectorActions {
   const [active, setActive] = useState(false)
   const [connected, setConnected] = useState<ReadonlySet<string>>(() => new Set())
   const [attempts, setAttempts] = useState<Readonly<Record<string, Attempt>>>({})
@@ -59,7 +63,7 @@ function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
 
   const loadConnected = useCallback(async () => {
     try {
-      const data = await overlayAppClient.integrations.get<ConnectedIntegrationsResponse>()
+      const data = await overlayAppClient.integrations.get<ConnectedIntegrationsResponse>(account === 'workspace' ? { view: 'workspace' } : undefined)
       const next = new Set(data.connected ?? [])
       setConnected((current) => current.size === next.size && [...next].every((slug) => current.has(slug)) ? current : next)
       for (const item of data.items ?? data.data ?? []) {
@@ -68,7 +72,7 @@ function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
     } catch {
       // Keep what is known; the next check tries again.
     }
-  }, [])
+  }, [account])
 
   useEffect(() => {
     if (!enabled || !active) return
@@ -122,8 +126,10 @@ function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
     failureListeners.current.get(resolved)?.()
     failureListeners.current.set(resolved, subscribeIntegrationsFailed(id, () => settle('failed')))
     try {
-      const res = await overlayAppClient.integrations.connectResponse({ action: 'connect', providerKey: resolved })
-      const data = (await res.json().catch(() => ({}))) as { redirectUrl?: string | null; connectionId?: string | null }
+      const res = await overlayAppClient.integrations.connectResponse({
+        action: 'connect', providerKey: resolved, ...(account === 'workspace' ? { scope: 'workspace' as const } : {}),
+      })
+      const data = (await res.json().catch(() => ({}))) as { redirectUrl?: string | null; connectionId?: string | null; error?: unknown }
       const redirectUrl = res.ok ? safeHttpUrl(data.redirectUrl) : null
       if (redirectUrl) {
         if (tab) tab.location.href = redirectUrl
@@ -131,7 +137,11 @@ function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
         return
       }
       tab?.close()
-      if (!res.ok || !data.connectionId) return settle('failed')
+      if (!res.ok || !data.connectionId) {
+        // Trying again can't help when only admins may connect for the workspace, or someone already did.
+        if ((res.status === 403 || res.status === 409) && typeof data.error === 'string') toast.error(data.error)
+        return settle('failed')
+      }
       settle(null)
       setConnected((current) => new Set([...current, resolved]))
       notifyIntegrationsChanged()
@@ -139,7 +149,7 @@ function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
       tab?.close()
       settle('failed')
     }
-  }, [])
+  }, [account])
 
   const prepare = useCallback((serviceName: string, slug?: string) => {
     if (!enabled) return
@@ -168,4 +178,16 @@ function useConnectorActions(enabled: boolean): GeneratedUiConnectorActions {
 export function ConnectorActionsProvider({ children }: { children: ReactNode }) {
   const { capabilities } = useOverlayCapabilities()
   return <MarkdownConnectorActionsContext.Provider value={useConnectorActions(capabilities.integrations)}>{children}</MarkdownConnectorActionsContext.Provider>
+}
+
+/**
+ * Around a conversation. In one others can read, agents use only the workspace's accounts (`workspaceToolsOnly`), so its
+ * connect cards do too. The person's own connections stay for what they do themselves, such as opening a draft in Gmail.
+ */
+export function RoomConnectorActions({ shared, children }: { shared: boolean; children: ReactNode }) {
+  const { capabilities } = useOverlayCapabilities()
+  const own = useMarkdownConnectorActions()
+  const workspace = useConnectorActions(capabilities.integrations, 'workspace')
+  const value = useMemo(() => shared && own ? { ...own, workspace } : own, [own, shared, workspace])
+  return <MarkdownConnectorActionsContext.Provider value={value}>{children}</MarkdownConnectorActionsContext.Provider>
 }

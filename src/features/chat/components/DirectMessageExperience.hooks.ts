@@ -1,4 +1,5 @@
 'use client'
+import { askedAgents, placeRepliesAfterQuestions, type AskedAgent } from './collaboration/asked-in-thread'
 import { quoteReply } from './chat/quote-reply'
 import type { AgentThreadAudience } from './collaboration/SharedAgentThread'
 import { humanThreadMessage } from '@/shared/agents/thread-message'
@@ -50,7 +51,7 @@ import type { AttachmentPreview, AttachmentPreviewOpenOptions } from '@overlay/c
 import { toast } from '@overlay/ui/primitives'
 import type { MentionCategory, MentionItem } from '@/shared/knowledge/mention-types'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { resolveMentionedPrincipalIds } from '@/shared/mentions/principal-mentions'
+import { addressedPrincipalIds, resolveMentionedPrincipalIds } from '@/shared/mentions/principal-mentions'
 import { clearDraft, readDraft, writeDraft } from '@/shared/chat/conversation-drafts'
 import { DEFAULT_CHAT_TITLE } from './chat-interface/constants'
 import { buildNativeThreadHandoff } from '@/shared/chat/native-thread-handoff'
@@ -292,6 +293,8 @@ export function useRoomCollaboration({ room }: { room: RoomStateApi }) {
   return {
     channel: (state?.channel as ChannelSummary | null | undefined) ?? null,
     audience: (state?.audience as AgentThreadAudience | null | undefined) ?? null,
+    /** Also true in a workspace automation's thread, which has one person in it. */
+    usesWorkspaceAccounts: Boolean(state?.usesWorkspaceAccounts),
     reactions: (state?.reactions as MessageReaction[] | undefined) ?? NO_REACTIONS,
     pins: (state?.pins as ConversationPin[] | undefined) ?? NO_PINS,
     savedMessages: (state?.saved as ConversationSavedMessage[] | undefined) ?? NO_SAVED,
@@ -778,7 +781,9 @@ function useRoomMessageDerivations({
   /** Agent threads drop deleted turns like a chat instead of leaving a "Message deleted" row. */
   hideDeleted: boolean
 }) {
-  const mainMessages = messages.filter((message) => !message.threadRootMessageId && !message.outsideTimeline && !(hideDeleted && message.deletedAt))
+  const mainMessages = useMemo(() => placeRepliesAfterQuestions(messages.filter((message) => (
+    !message.threadRootMessageId && !message.outsideTimeline && !(hideDeleted && message.deletedAt)
+  ))), [hideDeleted, messages])
   const threadRoot = messages.find((message) => message.id === threadRootId)
   const threadReplies = messages.filter((message) => (
     Boolean(threadRootId) && message.threadRootMessageId === threadRootId
@@ -811,6 +816,7 @@ function useRoomMessageDerivations({
   }, [messages])
   return { mainMessages, threadRoot, threadReplies, unreadBoundaryMessageId, replyCounts, threadTeasers }
 }
+
 
 export function useRoomViewModels({
   participants,
@@ -888,6 +894,14 @@ export function useRoomViewModels({
       isDefault: agent.isDefault,
     }))], [directoryAgentsByPrincipal, participants])
 
+  const asked = useMemo(() => {
+    const agents = participantMentions.filter(({ type }) => type === 'agent')
+    return askedAgents(mainMessages, (principalId) => agents.find(({ id }) => id === principalId)?.name, (text, asker) => {
+      const named = resolveMentionedPrincipalIds(text, agents.map(({ id, name }) => ({ principalId: id, displayName: name, principalType: 'agent' as const })))
+      return agents.filter(({ id }) => id !== asker && named.includes(id)).map(({ name }) => name)
+    })
+  }, [mainMessages, participantMentions])
+
   const mentionCategories: MentionCategory[] = useMemo(() => {
     const threadAgentEntry = soloAgentParticipant && threadAgentId ? directoryAgentsByPrincipal.get(soloAgentParticipant.principalId) : undefined
     const items = participants
@@ -938,6 +952,7 @@ export function useRoomViewModels({
     replyCounts,
     threadTeasers,
     participantMentions,
+    askedAgents: asked,
     mentionCategories,
   }
 }
@@ -1112,7 +1127,7 @@ export function useSendMessage({
   }
 
   /** `joined` are agents this message brings into the thread: they count as participants, so naming one doesn't also wake the thread's own agent. */
-  function getInvokedAgents(mentionedPrincipalIds: string[], threadRootMessageId: string | undefined, joined: ConversationParticipant[]) {
+  function getInvokedAgents(text: string, mentionedPrincipalIds: string[], threadRootMessageId: string | undefined, joined: ConversationParticipant[]) {
     const roomParticipants = [...participants.filter((participant) => !joined.some((agent) => agent.principalId === participant.principalId)), ...joined]
     const agentParticipants = roomParticipants.filter((participant) => participant.principalType === 'agent')
     const humanParticipants = roomParticipants.filter((participant) => participant.principalType === 'human')
@@ -1126,11 +1141,17 @@ export function useSendMessage({
       && mentionedPrincipalIdSet.size === 0 && !threadAgentId) {
       return agentParticipants.filter((participant) => participant.principalId === solo.principalId)
     }
-    return agentParticipants.filter((participant) => (
+    const invoked = agentParticipants.filter((participant) => (
       (conversationType === 'dm' && agentParticipants.length === 1 && humanParticipants.length === 1)
       || mentionedPrincipalIdSet.has(participant.principalId)
       || threadAgentId === participant.principalId
     ))
+    if (conversationType !== 'dm' || !solo || !invoked.length) return invoked
+    // As on the server (`resolveMentionFirstInvocations`): an agent named further in is asked by the thread's own agent.
+    const addressed = addressedPrincipalIds(text, [...roomParticipants,
+      ...mentions.filter((mention) => mention.type === 'person').map((mention) => ({ principalId: mention.id, displayName: mention.name }))])
+    const direct = invoked.filter(({ principalId }) => addressed.includes(principalId) || principalId === threadAgentId)
+    return direct.length ? direct : agentParticipants.filter(({ principalId }) => principalId === solo.principalId)
   }
 
   function appendPendingAgentReplies(
@@ -1320,7 +1341,7 @@ export function useSendMessage({
         threadRenameRequestedRef.current = conversationId
       }
       const joined = await joinMentionedAgents({ mentionedPrincipalIds, participants, addAgentToThread, agentThread: conversationType === 'dm' && Boolean(soloAgentParticipantRef.current) })
-      const invokedAgents = getInvokedAgents(mentionedPrincipalIds, threadRootMessageId, joined)
+      const invokedAgents = getInvokedAgents(text, mentionedPrincipalIds, threadRootMessageId, joined)
       appendPendingAgentReplies(clientNonce, threadRootMessageId, invokedAgents)
       await options?.beforeSave?.()
       const saved = await overlayAppClient.conversations.addMessage({
@@ -2271,6 +2292,8 @@ export type RoomMessageContext = {
     isDefault?: boolean
     photoUrl?: string
   }>
+  /** Per question one agent asked another here: who was asked and whether they answered. */
+  askedAgents: ReadonlyMap<string, AskedAgent[]>
   reactions: MessageReaction[]
   pins: ConversationPin[]
   savedMessages: ConversationSavedMessage[]
@@ -2355,6 +2378,7 @@ export function buildRoomMessageContext({
     participants: roster.participants,
     directoryAgentsByPrincipal,
     participantMentions: vm.participantMentions,
+    askedAgents: vm.askedAgents,
     reactions: collab.reactions,
     pins: collab.pins,
     savedMessages: collab.savedMessages,
