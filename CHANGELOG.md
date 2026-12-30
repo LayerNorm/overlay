@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Web pages in Files and mini-apps on the iPhone now show on a white page at phone size, as they do on the web. In dark mode a plain page used to be black text on black, and too small to read.
 - Archiving or deleting an open chat on the iPhone now returns you to where you opened it, and archiving offers Undo. It used to drop you into a new, empty chat.
 - Suggested next questions no longer show up as raw text in a reply when a model misspells their hidden tag, and holding your own message on the iPhone opens only its menu, without the text selection bar on top.
 - Chats and notes saved as Word files, on the web and the iPhone, now have real tables, numbered lists, tick boxes, code blocks and links. Tables used to come out as rows of dashes and words around code could appear twice.

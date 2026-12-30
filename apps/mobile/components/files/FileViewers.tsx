@@ -4,6 +4,7 @@ import { requireNativeView } from 'expo'
 import { WebView } from 'react-native-webview'
 import { useHeaderHeight } from '@react-navigation/elements'
 import type { Theme } from '../../constants/theme'
+import { fitPhone, PAGE_BACKGROUND } from '../../lib/webPage'
 import { FilePageError } from './FilePageError'
 
 /** Apple's own PDF pages on the app's background (`modules/overlay-pdf`). */
@@ -73,7 +74,7 @@ export function WebPageView({ html, theme }: { html: string; theme: Theme }) {
   return (
     <BelowHeader theme={theme}>
       <WebView
-        source={{ html, baseUrl: 'about:blank' }}
+        source={{ html: fitPhone(html), baseUrl: 'about:blank' }}
         originWhitelist={['*']}
         incognito
         onShouldStartLoadWithRequest={(request) => {
@@ -81,7 +82,7 @@ export function WebPageView({ html, theme }: { html: string; theme: Theme }) {
           if (request.navigationType === 'click' && request.url.startsWith('https://')) void Linking.openURL(request.url).catch(() => undefined)
           return false
         }}
-        style={{ flex: 1, backgroundColor: theme.background }}
+        style={{ flex: 1, backgroundColor: PAGE_BACKGROUND }}
       />
     </BelowHeader>
   )
