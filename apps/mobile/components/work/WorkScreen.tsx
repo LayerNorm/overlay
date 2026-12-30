@@ -59,8 +59,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const filter = workFilter.use()
   const ready = useNativeDataReady()
   const needsYou = useLiveResource(api.collaboration.needsYou.list, !id && ready && workspaceId ? { workspaceId } : null)
-  // Reviews come from the tasks themselves. The server only sends what this person's own agents ask.
-  const asks = (needsYou.data ?? []).filter((item): item is Ask => item.kind !== 'review' && item.thread.scope === view)
+  // Reviews come from the tasks themselves. The server only sends what this person's own agents ask. It shows in both
+  // Personal and Workspace, as on the web: a waiting agent must not be out of sight.
+  const asks = (needsYou.data ?? []).filter((item): item is Ask => item.kind !== 'review')
   const working = data.thread?.visible && data.thread.state === 'working' ? data.thread.conversationId : undefined
   const steps = useLiveSteps(workspaceId, working ? [working] : [])
   const directory = useAgentDirectory(id ? null : workspaceId)

@@ -79,7 +79,7 @@ import { errorText } from '../../lib/errorText'
 import { applyPageRequest, NO_TRANSCRIPT_PAGING, type TranscriptPageRequest } from '../../lib/transcriptPaging'
 import { isByokModelId } from '../../../../src/shared/ai/gateway/byok-model-conversion'
 import { MAX_ATTACHMENTS, MESSAGE_PHOTO_BUDGET } from '../../lib/photoFit'
-import { TopFade } from '../ui/TopFade'
+import { BottomFade, TopFade } from '../ui/TopFade'
 import { shrinkPhoto, type PhotoSource } from '../../lib/shrinkPhoto'
 import { loadTranscriptPicture } from '../../services/transcriptPictureLoader'
 import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTranscriptScrollIntent, type TrustedReplyTarget } from './NativePersonalChatTranscript'
@@ -2664,6 +2664,7 @@ function ChatScreenOwner({
                   loadPicture={loadPicture}
                 />
                 <TopFade />
+                <BottomFade />
               </View>
             )}
           </View>

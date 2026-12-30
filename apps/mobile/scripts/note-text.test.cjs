@@ -92,3 +92,16 @@ test('what the editor shows is checked against what it was given', () => {
   assert.equal(editorKept(note.html, note), true)
   assert.equal(editorKept('<p>Water is H2O and <strong>wet</strong></p>', note), false)
 })
+
+test('photos come back whole, wherever they are and however large', () => {
+  const photo = (letter, length) => `data:image/jpeg;base64,${letter.repeat(length)}+/==`
+  const markdown = `Before\n\n![One](${photo('A', 260_000)})\n\n1. Pears\n\n   ![](${photo('B', 90_000)})\n\n| a | b |\n| - | - |\n| ![](${photo('C', 400)}) | two |\n`
+  const note = open(markdown)
+  assert.ok(note)
+  assert.ok(note.html.includes(photo('A', 260_000)))
+  const back = readEditor(note.html, note)
+  for (const url of [photo('A', 260_000), photo('B', 90_000), photo('C', 400)]) assert.equal(back.split(url).length, 2)
+  assert.equal(editorKept(note.html, note), true)
+  assert.equal(readEditor(open(back).html, note), back)
+  assert.doesNotMatch(back + note.html, /SetAsidePhoto/)
+})

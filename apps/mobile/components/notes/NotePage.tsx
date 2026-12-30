@@ -69,6 +69,9 @@ const START = 'Start writing…'
 
 const title = (color: string) => ({ fontFamily: 'GeistSemibold', fontSize: 30, lineHeight: 35, letterSpacing: -0.8, color })
 
+/** The native text gives a picture inside a list one line of room, so there it gets a paragraph of its own. */
+const withPicturesApart = (markdown: string) => markdown.replace(/^[ \t]+(!\[[^\]\n]*\]\([^)\n]*\))[ \t]*$/gm, '\n$1\n')
+
 /** The note as it will look in the editor, so there is something to read while that starts. */
 function NoteReader({ draft, markdown, onPress }: { draft: TextDraft; markdown: string; onPress?: () => void }) {
   const { theme } = useTheme()
@@ -76,7 +79,7 @@ function NoteReader({ draft, markdown, onPress }: { draft: TextDraft; markdown: 
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 7.5, paddingBottom: 80 }}>
       <Pressable accessible={false} disabled={!onPress} onPress={onPress} style={{ flexGrow: 1 }}>
         <T accessibilityRole="header" style={[title((nameOf(draft.title) ? theme.foreground : theme.mutedLight) as string), { marginBottom: 9.7 }]}>{nameOf(draft.title) || 'Untitled'}</T>
-        {markdown.trim() ? <DocumentMarkdown theme={theme} text={markdown} /> : <T style={{ marginTop: 2.8, color: theme.mutedLight, fontSize: 17, lineHeight: 26 }}>{START}</T>}
+        {markdown.trim() ? <DocumentMarkdown theme={theme} text={withPicturesApart(markdown)} /> : <T style={{ marginTop: 2.8, color: theme.mutedLight, fontSize: 17, lineHeight: 26 }}>{START}</T>}
       </Pressable>
     </ScrollView>
   )
