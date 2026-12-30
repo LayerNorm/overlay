@@ -13,6 +13,7 @@ import { DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import type { McpPrincipal } from './McpAccessService'
 import { joinedAgentTools, joinRequestTools, joinStatusText, joinStatusTools, withUnreadNotice } from './agent-network/mcp-agent-tools'
 import { isMcpAgentNetworkEnabled } from './agent-network/mcp-agent-network-flag'
+import { localAgentTools } from './local-agent-tools'
 import { buildPrivateThreadMcpTools } from './private-thread-tools'
 import { defaultWorkspaceAdminDeps } from './workspace-admin/default-deps'
 import { workspaceAdminTools, workspaceOverviewTools } from './workspace-admin/workspace-admin-tools'
@@ -34,6 +35,7 @@ function instructionsFor(principal: McpPrincipal, workspaceName: string | null, 
       `Access is limited to what the owner chose for ${principal.clientName}: ${MCP_ACCESS_LABEL[principal.access].toLowerCase()}. ` +
       'Notes are Markdown — read one with get_note and change it with edit_note, replace_note_section, or append_to_note rather than rewriting it. ' +
       'Memory is shared with the owner\'s other apps, so save only what is worth remembering.',
+    ...(toolNames.includes('ask_local_agent') ? ['For This computer use list_local_agent_targets and ask_local_agent. Never fall back to a cloud run.'] : []),
     `Available: ${toolNames.join(', ')}.`,
   ].join('\n')
 }
@@ -105,6 +107,7 @@ export async function buildOverlayMcpTools(principal: McpPrincipal): Promise<{ t
     const adminDeps = defaultWorkspaceAdminDeps()
     Object.assign(tools, workspaceOverviewTools(principal, adminDeps), workspaceAdminTools(principal, adminDeps))
     const workspace = await server.workspaceService.resolveActiveWorkspace(principal.userId, principal.workspaceId).catch((_error) => null)
+    if (!agent && !join && (lookup.ok || !isMcpAgentNetworkEnabled())) Object.assign(tools, localAgentTools(principal))
     const base = instructionsFor(principal, workspace?.workspace.name ?? null, Object.keys(tools))
     if (!lookup.ok) return { tools, instructions: base }
     if (!agent) {

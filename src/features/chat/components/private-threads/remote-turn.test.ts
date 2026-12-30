@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { UIMessage } from 'ai'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
+import type { PrivateTurnSettings } from './desktop-chat-transport'
 import { withAnswers } from './remote-answers'
 import { resumeRemoteTurn, runRemoteTurn, stopRemoteTurn, type RemoteCommand, type RemoteTurnDeps } from './remote-turn'
 
@@ -32,7 +33,7 @@ function world(options: {
       log.push(method)
       if (method === 'localThreads.get') {
         if (options.missing) throw new Error('gone')
-        return { thread: { id: threadId, title: 'Thread' }, messages: options.messages ?? [], running: options.running ?? false }
+        return { thread: { id: threadId, title: 'Thread', agentId: 'atlas' }, messages: options.messages ?? [], running: options.running ?? false }
       }
       if (method === 'localThreads.send') {
         if (options.refuse) throw new Error(options.refuse)
@@ -133,4 +134,51 @@ test('answers mark only what the reply waits for', () => {
   const next = withAnswers(reply, { approvals: [{ id: 'x', approved: false }], answers: [{ toolCallId: 'b', answer: 'no' }] })
   assert.deepEqual(next.parts.map((part) => (part as { state: string }).state), ['approval-responded', 'output-available'])
   assert.equal(withAnswers(reply, { approvals: [], answers: [] }), reply)
+})
+
+const localSettings: PrivateTurnSettings = {
+  model: { provider: 'anthropic', modelId: 'model' }, agent: { name: 'Atlas' }, approvalMode: 'auto',
+}
+
+test('a metered Overlay model cannot be selected for a local MCP assignment', async () => {
+  const w = world()
+  w.deps.mcp = { reply: async () => assert.fail('unexpected reply') }
+  await runRemoteTurn({ ...w.command(), create: true }, settings, w.deps)
+  assert.equal(w.sent.length, 0)
+  assert.deepEqual(w.finished, [{ error: 'MODEL_UNAVAILABLE', unsent: true }])
+})
+
+test('a local assignment creates a visible thread once, keeps approvals and sends only reply text without Sync', async () => {
+  const w = world({ reply: ({ chunk, end }) => { for (const part of text('r1', 'Hello')) chunk(part); end() } })
+  const replies: string[] = []
+  w.deps.mcp = { reply: async (_, body) => { replies.push(body) } }
+  await runRemoteTurn({ ...w.command(), create: true }, localSettings, w.deps)
+  assert.equal(w.log[0], 'localThreads.create')
+  assert.equal(w.sent.length, 1)
+  assert.equal((w.sent[0] as { approvalMode: string }).approvalMode, 'ask')
+  assert.deepEqual(replies, ['Hello'])
+  assert.deepEqual(w.shown, [])
+  assert.equal(w.log.includes('upload'), false)
+  assert.equal(w.listening(), 0)
+})
+
+test('no claim, mismatched agent or unavailable model cannot send a desktop assignment', async () => {
+  for (const scenario of ['unclaimed', 'different agent', 'no model']) {
+    const w = world({ claimed: scenario !== 'unclaimed' })
+    w.deps.mcp = { reply: async () => assert.fail('unexpected reply') }
+    await runRemoteTurn({ ...w.command(), agentId: scenario === 'different agent' ? 'other' : 'atlas' },
+      scenario === 'no model' ? 'MODEL_UNAVAILABLE' : localSettings, w.deps)
+    assert.equal(w.sent.length, 0)
+    assert.equal(w.log.includes('localThreads.create'), false)
+    assert.equal(w.log.includes('upload'), false)
+  }
+})
+
+test('stopping a local assignment never publishes a partial reply as success', async () => {
+  const w = world({ reply: ({ chunk, end }) => { for (const part of text('r1', 'Partial')) chunk(part); end('stopped') } })
+  const replies: string[] = []
+  w.deps.mcp = { reply: async (_, body) => { replies.push(body) } }
+  await runRemoteTurn(w.command(), localSettings, w.deps)
+  assert.deepEqual(replies, [])
+  assert.deepEqual(w.finished, [{ error: 'STOPPED', unsent: true }])
 })

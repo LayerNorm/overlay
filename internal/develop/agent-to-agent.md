@@ -150,3 +150,7 @@ replay raises a Sentry alert (`harness_run_retrying`). A reserved call is
 settled as a zero-usage interrupted receipt first, and this workflow must
 still own the run. Authorization, funding, deadline and provider-account
 failures are never replayed.
+
+## Requests to a desktop
+
+External clients acting as a person can use [local agent assignments](mcp-access.md#local-agent-assignments) after device consent. These requests use the private thread runner and do not enter hosted agent delegation. Existing `ask_agent` callers keep their current behavior.

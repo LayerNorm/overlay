@@ -636,3 +636,7 @@ The model relay replaces paired failed native image and video calls with a failu
 ## Synced copy notice
 
 Keep side padding outside the width cap. The continuation button wraps based on the conversation pane so opening either sidebar preserves both gutters.
+
+## From an MCP client
+
+The main desktop window subscribes to `mcp/localTurns:waiting` alongside synced commands. The queues have separate authority. Only the owner can allow an exact connection, agent and computer. A claim expires after 30 seconds if nobody takes it. The desktop checks the local grant, uses the saved agent model, creates a folderless thread or resumes the thread of the same assignment, and requires tool approvals even for Auto agents. It does not navigate, enable Sync or upload transcript parts. An interrupted claim is never replayed. See [MCP access](mcp-access.md#local-agent-assignments) for retry and recovery.
