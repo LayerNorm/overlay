@@ -20,6 +20,20 @@ function tighten(node: AnyNode): void {
   node.children?.forEach(tighten)
 }
 
+const PHOTO = /(data:image\/[\w.+-]+;base64,)([A-Za-z0-9+/=]{200,})/g
+const PHOTO_NAME = 'SetAsidePhoto'
+
+/**
+ * A photo is a few hundred thousand letters inside the note, and converting them one by one froze the page for seconds.
+ * So the conversion sees a short name in place of each, and `back` puts the photos in again.
+ */
+function setPhotosAside(text: string): { text: string; back: (converted: string) => string } {
+  if (text.includes(PHOTO_NAME)) return { text, back: (converted) => converted }
+  const photos: string[] = []
+  const short = text.replace(PHOTO, (_, start: string, photo: string) => `${start}${PHOTO_NAME}${photos.push(photo) - 1}Z`)
+  return { text: short, back: (converted) => photos.length ? converted.replace(/SetAsidePhoto(\d+)Z/g, (name, at: string) => photos[Number(at)] ?? name) : converted }
+}
+
 function tidy(markdown: string): string {
   const tree = parseNoteMarkdown(markdown)
   tighten(tree as AnyNode)
@@ -30,8 +44,9 @@ function tidy(markdown: string): string {
  * A note ready for the rich editor, or null when turning it into rich text would change more than how its Markdown is
  * written. Such a note is edited as plain text, so nothing in it can be lost.
  */
-export function openInEditor(markdown: string, colors: BlockColors, token: string): EditorNote | null {
+export function openInEditor(note: string, colors: BlockColors, token: string): EditorNote | null {
   try {
+    const { text: markdown, back } = setPhotosAside(note)
     const tree = parseNoteMarkdown(markdown)
     const blocks: string[] = []
     const keep = (parent: AnyNode) => {
@@ -47,15 +62,20 @@ export function openInEditor(markdown: string, colors: BlockColors, token: strin
     keep(tree as AnyNode)
     // Pictures are blocks in the editor, not words in a paragraph.
     const html = noteMarkdownToEditorHtml(serializeNoteMarkdown(tree)).replace(/<p>(<img [^>]*>)<\/p>/g, '$1')
-    const note = { html, token, blocks }
-    return readEditor(html, note) === tidy(markdown) ? note : null
+    if (readEditor(html, { token, blocks }) !== tidy(markdown)) return null
+    return { html: back(html), token, blocks: blocks.map(back) }
   } catch {
     return null
   }
 }
 
 /** What the editor holds as Markdown, with every kept block back in its place. */
-export function readEditor(html: string, { token, blocks }: Pick<EditorNote, 'token' | 'blocks'>): string {
+export function readEditor(page: string, note: Pick<EditorNote, 'token' | 'blocks'>): string {
+  const { text, back } = setPhotosAside(page)
+  return back(readPage(text, note))
+}
+
+function readPage(html: string, { token, blocks }: Pick<EditorNote, 'token' | 'blocks'>): string {
   // The phone's web view rewrites a highlight's color as rgb(); the web editor writes it as it was chosen.
   const markdown = editorHtmlToNoteMarkdown(html.replace(/<mark data-color="([^"]+)" style="[^"]*">/g, '<mark data-color="$1" style="background-color: $1; color: inherit">'))
   if (!markdown.includes(token)) return markdown
