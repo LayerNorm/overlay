@@ -635,7 +635,7 @@ test('computer_ui asks before typing, keys and confirmed clicks, and fails close
   }
   const ui = build({ computerApprovalContext: 'work' })
   assert.match(ui.description, /snapshot/)
-  assert.match(ui.description, /computer_screenshot and computer_input only when the tree/)
+  assert.match(ui.description, /computer_screenshot and computer_input last/)
   const ref = '@s1:e4'
   for (const [input, expected] of [
     [{ action: 'snapshot', app: 'Finder' }, false],

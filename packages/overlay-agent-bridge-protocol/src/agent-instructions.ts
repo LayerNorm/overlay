@@ -191,7 +191,7 @@ function computerCapabilityNote(availableTools: ReadonlySet<string>, surface: Ag
       ? `Use computer_browser to drive the browser inside ${computer} for UI interaction, authenticated browsing, and screenshots. Use available web_search, deep_search, or web_fetch tools for information lookup that does not require browser interaction.`
       : '',
     availableTools.has('computer_ui')
-      ? 'For apps on the user’s own Mac, use computer_ui: take a snapshot, act on its refs, and snapshot again to check. Fall back to computer_screenshot and computer_input only when its tree is empty or unclear.'
+      ? 'For apps on the user’s own Mac, use computer_ui: take a snapshot, act on its refs, and snapshot again to check. When its tree is empty or unclear, use its screenshot and click_at on that window. Use computer_screenshot and computer_input last, because they take over the user’s pointer and keyboard.'
       : '',
     'Use only explicitly available file tools or computer_exec for Computer filesystem operations. Never claim to read or change a file without a confirming tool result.',
   ].filter(Boolean).join('\n')

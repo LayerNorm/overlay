@@ -46,8 +46,9 @@ agent-desktop's own cursor shows each action on screen. Typing, values and
 keys need approval in Ask. A click, choice or switch on a control whose name looks like sending, posting, buying or
 deleting is held until the agent passes `confirm: true`, which then needs approval like a risky `computer_input`
 click. Trees are marked as untrusted for the model and never logged. Without a target it goes to the Mac; on a cloud
-Computer it answers `not_available_here`. It joined the computer groups through `LATER_GROUP_MEMBERS`. Screenshots and
-`computer_input` stay as the fallback when a tree is empty or unclear.
+Computer it answers `not_available_here`. It joined the computer groups through `LATER_GROUP_MEMBERS`. When a tree is
+empty or unclear, `screenshot` pictures that one window and `click_at` clicks a point in it, both in the background.
+`computer_screenshot` and `computer_input` come last, because they take over the pointer and keyboard.
 
 Every `computer_*` tool except `computer_recording` and `computer_ui` also runs on the user's own connected Mac (Settings →
 Desktop → This Mac) through its Agent Host. Each takes an optional `target`:

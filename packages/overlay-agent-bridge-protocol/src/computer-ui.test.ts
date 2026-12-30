@@ -34,6 +34,8 @@ test('computer_ui accepts each action with only its own fields', () => {
     { action: 'windows', app: 'Finder' },
     { action: 'focus', app: 'Finder' },
     { action: 'launch', app: 'System Settings' },
+    { action: 'screenshot', app: 'Preview' },
+    { action: 'click_at', windowId: 'w-516', x: 0, y: 1200 },
   ]) assert.equal(computerUiVariants.safeParse(input).success, true, JSON.stringify(input))
 
   for (const input of [
@@ -45,6 +47,9 @@ test('computer_ui accepts each action with only its own fields', () => {
     { action: 'snapshot', root: ref, surface: 'menu' },
     { action: 'type', ref, text: 'x'.repeat(10_001) },
     { action: 'press', keys: '' },
+    { action: 'screenshot' },
+    { action: 'click_at', windowId: 'w-516', x: 1.5, y: 2 },
+    { action: 'click_at', x: 1, y: 2 },
   ]) assert.equal(computerUiVariants.safeParse(input).success, false, JSON.stringify(input))
 
   const schema = computerToolInputSchema(computerUiFields, computerUiVariants)
@@ -60,6 +65,9 @@ test('typing, keys and confirmed clicks on the Mac wait for the person', () => {
     [{ action: 'select', ref, option: 'Delete', confirm: true }, true],
     [{ action: 'toggle', ref, confirm: true }, true],
     [{ action: 'click', ref }, false],
+    [{ action: 'click_at', windowId: 'w-1', x: 1, y: 1 }, false],
+    [{ action: 'click_at', windowId: 'w-1', x: 1, y: 1, confirm: true }, true],
+    [{ action: 'screenshot', app: 'Finder' }, false],
     [{ action: 'toggle', ref }, false],
     [{ action: 'snapshot', app: 'Finder' }, false],
     [{ action: 'scroll', ref, direction: 'down', amount: 2 }, false],
@@ -87,6 +95,6 @@ test('trees are marked as untrusted for the model; actions are not', () => {
 })
 
 test('a host can advertise the desktop_ui feature and receive the ui command', () => {
-  assert.equal(localToolsCapabilitySchema.safeParse({ version: 1, os: 'darwin', features: ['desktop_ui'], homeDirectory: '/Users/a' }).success, true)
+  assert.equal(localToolsCapabilitySchema.safeParse({ version: 1, os: 'darwin', features: ['desktop_ui', 'desktop_ui_window'], homeDirectory: '/Users/a' }).success, true)
   assert.equal(localToolRequestSchema.safeParse({ kind: 'driver', command: 'ui', args: { action: 'apps' } }).success, true)
 })

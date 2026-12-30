@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Agents can picture and click inside one app window in the background, for apps whose controls can't be read. This needs the next Agent Host.
+- Updated agent-desktop to 1.4.1, which also reads windows on other desktops.
+- Leftover Overlay cursor processes are cleaned up.
+
 ## [0.16.1] - 2026-12-30
 
 - In full screen on a Mac, the empty strip kept for the window buttons is gone, so the space above matches the space below.
