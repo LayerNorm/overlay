@@ -6,6 +6,7 @@ import test from 'node:test'
 import { OVERLAY_AGENT_PROTOCOL_VERSION, localToolCallSchema, type LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools'
 import { SharedDesktopUi } from './local-tools-desktop-ui'
+import type { MacWindowClick } from './local-tools-macos'
 
 const posixOnly = process.platform === 'win32' ? 'the fake agent-desktop is a POSIX shell script' : false
 
@@ -40,17 +41,21 @@ async function fakeAgentDesktop() {
     .filter((call) => call[0] !== 'session' && call[0] !== 'cursor-overlay')
     .map((call) => call.at(-2) === '--session' && call.at(-1) === 'run-test-1' ? call.slice(0, -2) : call)
   const stateDirectory = join(base, 'state')
+  const sentClicks: MacWindowClick[] = []
   const executor = new LocalToolExecutor({
     stateDirectory, grant: () => ({ mode: 'selected_roots', roots: [base] }), platform: 'darwin',
     agentDesktop: { binary, helper: join(base, 'helper') },
-    captureWindow: async () => ({ width: 756, height: 1660, imageBase64: 'cGljdHVyZQ==', mediaType: 'image/jpeg' }),
+    macWindows: {
+      capture: async () => ({ width: 756, height: 1660, imageBase64: 'cGljdHVyZQ==', mediaType: 'image/jpeg' }),
+      click: async (click) => { sentClicks.push(click) },
+    },
   })
   const run = async (args: Record<string, unknown>) => await executor.execute(localToolCallSchema.parse({
     protocolVersion: OVERLAY_AGENT_PROTOCOL_VERSION, callId: `call-${Math.random().toString(16).slice(2)}`, environmentId: 'env',
     workspaceId: 'ws', issuedAt: Date.now(), deadlineAt: Date.now() + 60_000,
     request: { kind: 'driver', command: 'ui', args } satisfies LocalToolRequest,
   }))
-  return { base, stateDirectory, executor, reply, calls, allCalls, run, cleanup: () => rm(base, { recursive: true, force: true }) }
+  return { sentClicks, base, stateDirectory, executor, reply, calls, allCalls, run, cleanup: () => rm(base, { recursive: true, force: true }) }
 }
 
 const ok = (command: string, data: unknown) => ({ version: '2.6', ok: true, command, data })
@@ -272,7 +277,7 @@ test('a binary named per platform runs through a link named agent-desktop, so it
 })
 
 
-const phone = { id: 'w-516', app_name: 'iPhone Mirroring', title: 'iPhone Mirroring', visible: true, bounds: { x: 573, y: 34, width: 378, height: 830 } }
+const phone = { id: 'w-516', pid: 4242, app_name: 'iPhone Mirroring', title: 'iPhone Mirroring', visible: true, bounds: { x: 573, y: 34, width: 378, height: 830 } }
 
 test('a window is pictured on its own, and click_at turns picture pixels into points of that window', { skip: posixOnly }, async () => {
   const f = await fakeAgentDesktop()
@@ -365,5 +370,55 @@ test('a session left open by a host that was killed is ended before a new one st
     await f.reply('list-apps', ok('list-apps', { apps: [] }))
     await f.run({ action: 'apps' })
     assert.deepEqual((await f.allCalls()).filter((call) => call[1] === 'end'), [['session', 'end', 'run-old']])
+  } finally { await f.cleanup() }
+})
+
+const mayOpenDialog = {
+  version: '2.0', ok: false, command: 'mouse-click',
+  error: { code: 'POLICY_DENIED', message: 'mouse-click takes key focus or raises a window', disposition: { delivery: 'not_delivered', retry: 'safe' } },
+}
+
+test('click_at still clicks a window that only draws a picture, where agent-desktop cannot tell what is at the point', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [phone]))
+    await f.reply('snapshot', ok('snapshot', { tree: { role: 'window', name: 'iPhone Mirroring' }, ref_count: 0 }))
+    await f.reply('mouse-click', mayOpenDialog, 1)
+    await f.run({ action: 'screenshot', windowId: 'w-516' })
+    const clicked = await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })
+    assert.equal(clicked.ok && clicked.result.success, true)
+    // Under another window, the Dock's clear one included, the click still goes to this window's app alone.
+    await f.reply('mouse-click', {
+      version: '2.0', ok: false, command: 'mouse-click',
+      error: { code: 'ACTION_FAILED', message: 'covered', details: { covering_pid: 852, covering_window: 'w-42' }, disposition: { delivery: 'not_delivered', retry: 'safe' } },
+    }, 1)
+    assert.equal((await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })).ok, true)
+    const sent = { pid: 4242, windowNumber: 516, x: 188.75, y: 414.75, screenX: 761.75, screenY: 448.75 }
+    assert.deepEqual(f.sentClicks, [sent, sent])
+    // One that may already have been sent is never repeated.
+    await f.reply('mouse-click', {
+      version: '2.0', ok: false, command: 'mouse-click',
+      error: { code: 'ACTION_FAILED', message: 'failed', details: { covering_pid: 852 }, disposition: { delivery: 'delivered_unverified', retry: 'unsafe' } },
+    }, 1)
+    assert.equal((await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })).ok, false)
+    assert.equal(f.sentClicks.length, 2)
+  } finally { await f.cleanup() }
+})
+
+test('click_at leaves a control that opens a menu or dialog alone, also when the window cannot be read', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [phone]))
+    await f.reply('mouse-click', mayOpenDialog, 1)
+    await f.run({ action: 'screenshot', windowId: 'w-516' })
+    for (const tree of [
+      { role: 'window', name: 'Editor', children: [{ role: 'button', name: 'Options', ref_id: '@s1:e1', bounds: { x: 573, y: 34, width: 100, height: 100 } }] },
+      undefined,
+    ]) {
+      await f.reply('snapshot', ok('snapshot', { tree }))
+      const refused = await f.run({ action: 'click_at', windowId: 'w-516', x: 40, y: 40, confirm: true })
+      assert.equal(!refused.ok && refused.error.code, 'would_interrupt')
+    }
+    assert.deepEqual(f.sentClicks, [])
   } finally { await f.cleanup() }
 })

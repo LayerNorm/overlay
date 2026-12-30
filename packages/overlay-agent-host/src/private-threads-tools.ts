@@ -384,5 +384,5 @@ export function privateComputerTools(options: {
   return tools
 }
 
-export const IMAGE_NOT_KEPT = 'An image viewed earlier; it is not kept. View the file again to see it.'
-export const SCREENSHOT_NOT_KEPT = 'An earlier screenshot; its image is not kept. Take a new one to see the screen.'
+export const IMAGE_NOT_KEPT = 'You saw this image here. It was removed later to save space, so what you said about it then still stands. View the file again to see it.'
+export const SCREENSHOT_NOT_KEPT = 'You saw a screenshot here. It was removed later to save space, so what you said about it then still stands. Take a new one to see the screen now.'

@@ -19,7 +19,7 @@ import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
 import { isCommandOutputLog, keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
-import { SharedDesktopUi, type AgentDesktopPaths, type LocalDesktopUi, type WindowCapture } from './local-tools-desktop-ui.js'
+import { SharedDesktopUi, type AgentDesktopPaths, type LocalDesktopUi, type MacWindows } from './local-tools-desktop-ui.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { resolveLocalToolPath } from './local-tools-paths.js'
@@ -47,8 +47,8 @@ export type LocalToolsOptions = {
   outputDirectory?: string
   /** The agent-desktop binary for `computer_ui`; found beside the host or in its package when left out. Tests pass a fake. */
   agentDesktop?: AgentDesktopPaths | null
-  /** Tests replace the picture of a window. */
-  captureWindow?: WindowCapture
+  /** Tests replace pictures of a window and clicks in it. */
+  macWindows?: MacWindows
   /** `computer_ui` shared by several executors, which leave it running. Refs and window pictures then outlive one of them. */
   desktopUi?: SharedDesktopUi
   /**
@@ -171,7 +171,7 @@ export class LocalToolExecutor {
   /** agent-desktop on a Mac, or null where there is none. */
   private ui(): Promise<LocalDesktopUi | null> {
     if (this.options.desktopUi) return this.options.desktopUi.get()
-    this.ownDesktopUi ??= new SharedDesktopUi(this.options.stateDirectory, this.platform, this.options.agentDesktop, this.options.captureWindow)
+    this.ownDesktopUi ??= new SharedDesktopUi(this.options.stateDirectory, this.platform, this.options.agentDesktop, this.options.macWindows)
     return this.ownDesktopUi.get()
   }
 

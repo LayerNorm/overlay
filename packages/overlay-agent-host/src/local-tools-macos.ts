@@ -78,6 +78,21 @@ function typeText(text) {
     if (previous && !previous.isNil()) board.setStringForType(previous, $.NSPasteboardTypeString)
   }
 }
+// Clicks a point of one window by sending the click to its app alone. The pointer, the front app and the window order
+// stay as they are, and windows on top don't matter. The two private functions name the window, which no public one does.
+function windowClick(request) {
+  ObjC.bindFunction('SLEventSetIntegerValueField', ['void', ['void *', 'unsigned int', 'long long']])
+  ObjC.bindFunction('CGEventSetWindowLocation', ['void', ['void *', 'double', 'double']])
+  const group = Date.now() % 1000000000
+  const send = (type, phase, clicks) => {
+    const event = $.CGEventCreateMouseEvent(null, type, $.CGPointMake(request.screenX, request.screenY), 0)
+    $.CGEventSetWindowLocation(event, request.x, request.y)
+    const fields = [[0, phase], [1, clicks], [3, 0], [7, 3], [40, request.pid], [51, request.windowNumber], [58, group], [91, request.windowNumber], [92, request.windowNumber]]
+    for (const [field, value] of fields) $.SLEventSetIntegerValueField(event, field, value)
+    $.CGEventPostToPid(request.pid, event)
+  }
+  send(5, 2, 0); delay(0.03); send(1, 3, 1); delay(0.01); send(2, 3, 1)
+}
 function run(argv) {
   try {
     const request = JSON.parse(argv[0])
@@ -90,7 +105,9 @@ function run(argv) {
     const g = geometry()
     if (command === 'geometry') return JSON.stringify(g)
     if (!$.AXIsProcessTrusted()) return fail('permission_required', 'Overlay needs the Accessibility permission on this computer to click and type. Ask the user to allow Overlay in System Settings → Privacy & Security → Accessibility.', ['accessibility'])
-    if (command === 'click') {
+    if (command === 'window_click') {
+      windowClick(request)
+    } else if (command === 'click') {
       const point = toPoint(g, request.x, request.y)
       const button = BUTTONS[request.button || 'left']
       if (!button) throw {code:'invalid_input', message:'button must be left, middle, or right.'}
@@ -215,6 +232,21 @@ async function capture(target: string[], widthFor: (size: { width: number; heigh
 
 export async function macInput(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   return await jxa({ ...args, command })
+}
+
+export type MacWindowClick = {
+  pid: number
+  windowNumber: number
+  /** In points from the window's top left corner, and the same point on the screen. */
+  x: number
+  y: number
+  screenX: number
+  screenY: number
+}
+
+/** Clicks a point of one window in the background, even when other windows cover it. */
+export async function macWindowClick(click: MacWindowClick): Promise<void> {
+  await jxa({ ...click, command: 'window_click' })
 }
 
 /** Reads the frame size from a baseline or progressive JPEG header. */

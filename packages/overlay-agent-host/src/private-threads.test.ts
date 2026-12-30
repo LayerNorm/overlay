@@ -409,6 +409,12 @@ test('screenshot images of finished turns are not kept or sent again', () => {
   assert.deepEqual((stripped[1]!.parts[0] as { output: object }).output, { width: 10, height: 10, mediaType: 'image/jpeg', message: SCREENSHOT_NOT_KEPT })
   assert.equal(stripped[3], messages[3], 'a turn that is continuing keeps its images')
   assert.ok(!JSON.stringify(withoutToolImages(messages, { keepLast: false })).includes('AAAA'))
+  // Without this the model takes the note for a failed screenshot and takes back what it said.
+  const window = { type: 'tool-computer_ui', toolCallId: 'w1', state: 'output-available', input: { action: 'screenshot', app: 'Preview' },
+    output: { success: true, action: 'screenshot', text: 'Preview: 10 by 10 pixels.', mediaType: 'image/jpeg', imageBase64: 'BBBB' } }
+  const output = (withoutToolImages([{ id: 'a3', role: 'assistant', parts: [window as never] }], { keepLast: false })[0]!.parts[0] as { output: { text: string } }).output
+  assert.match(output.text, /^You saw a picture of this window here\. .*still stands/)
+  assert.ok(!('imageBase64' in output))
 })
 
 function f_user(text: string): PrivateUIMessage {
