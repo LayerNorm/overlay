@@ -143,7 +143,7 @@ export function ChatExchange({
         data-exchange-turn={turnIdForActions ?? undefined}
       >
         <ExchangeUserMessage
-          onDeleteTurn={presentation?.showActions !== false && turnIdForActions && !actionsLocked && !isExiting ? onDeleteTurn : undefined}
+          onDeleteTurn={canDeleteTurn({ presentation, turnIdForActions, actionsLocked, isExiting }) ? onDeleteTurn : undefined}
           replyThreadMeta={replyThreadMeta}
           onJumpToReply={onJumpToReply}
           userImages={userImages}
@@ -156,17 +156,9 @@ export function ChatExchange({
           isExiting={isExiting}
         />
 
-        <MessageContextMenu actions={responseSettled ? {
-          text: copyPlainText,
-          ...(showFooter ? {
-            onReply,
-            onRetry: retryDisabled ? undefined : onRetry,
-            onBranch: turnIdForActions ? onBranch : undefined,
-            onDelete: turnIdForActions ? onDeleteTurn : undefined,
-            deleteLabel: 'Delete message and reply',
-            locked: actionsLocked || isExiting,
-          } : {}),
-        } : { text: copyPlainText }}>
+        <MessageContextMenu actions={showFooter ? replyMenuActions({
+          text: copyPlainText, turnId: turnIdForActions, onReply, onRetry, retryDisabled, onBranch, onDeleteTurn, locked: actionsLocked || isExiting,
+        }) : { text: copyPlainText }}>
         <div>
         <Message>
           <MessageContent className="reply-column gap-2 [--reply-gap:8px]">
@@ -233,6 +225,28 @@ export function ChatExchange({
         </MessageContextMenu>
       </div>
     )
+}
+
+function canDeleteTurn({ presentation, turnIdForActions, actionsLocked, isExiting }: Pick<ChatExchangeProps,
+  'presentation' | 'turnIdForActions' | 'actionsLocked' | 'isExiting'>) {
+  return presentation?.showActions !== false && Boolean(turnIdForActions) && !actionsLocked && !isExiting
+}
+
+function replyMenuActions({ text, turnId, onReply, onRetry, retryDisabled, onBranch, onDeleteTurn, locked }: {
+  text: string
+  turnId: string | null
+  retryDisabled: boolean
+  locked: boolean
+} & Pick<ChatExchangeProps, 'onReply' | 'onRetry' | 'onBranch' | 'onDeleteTurn'>) {
+  return {
+    text,
+    onReply,
+    onRetry: retryDisabled ? undefined : onRetry,
+    onBranch: turnId ? onBranch : undefined,
+    onDelete: turnId ? onDeleteTurn : undefined,
+    deleteLabel: 'Delete message and reply',
+    locked,
+  }
 }
 
 function interruptedCopyText(
