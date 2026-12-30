@@ -1906,7 +1906,10 @@ export async function executeComputerUi(
     )
     if (!result) return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
     if (result.success === false) return result
-    return { success: true as const, action: action.action, text: computerUiText(action.action, result), computerId: resolved.computer.id }
+    return {
+      success: true as const, action: action.action, text: computerUiText(action.action, result), computerId: resolved.computer.id,
+      ...(typeof result.imageBase64 === 'string' ? { image: new Uint8Array(Buffer.from(result.imageBase64, 'base64')) } : {}),
+    }
   } catch (err) {
     return computerErrorResult(err, 'The app action failed')
   }

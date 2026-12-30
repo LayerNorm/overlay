@@ -6,6 +6,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - The repository's checks pass again after the right-click menus: their new files are in the lists of files that call the server, and two chat components are simpler.
 - Sending two messages quickly while a chat is replying no longer loses the first one. Both are sent together, in order.
+- Agents can take a picture of one Mac window and click inside it without moving your pointer or bringing it forward, so apps with no readable controls also work in the background. The Overlay cursor no longer leaves processes running after each private turn. It needs the next Overlay Desktop release.
 - Right-click a thread, agent, chat, channel, message, file or task for its actions, such as rename, pin, mute, copy link and archive. The ⋯ button in a thread shows the same list, and pinned threads and chats stay on top.
 - ⌘K now searches the text of your threads, chats, channels, files and tasks, not only titles, and shows the sentence that matched. ⌘F opens a small bar that finds words in the open thread and steps through every match, including messages that aren't loaded yet.
 - Queued messages and replies sit in one tidy row above the message box, where you can edit, reorder, send now or remove them.

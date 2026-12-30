@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { isBrowserDebugAction } from '@layernorm/overlay-agent-bridge-protocol'
+import { isBrowserDebugAction, isComputerUiWindowAction } from '@layernorm/overlay-agent-bridge-protocol'
 import type { ComputerFileRead, LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import type {
   SandboxCapabilities,
@@ -69,6 +69,10 @@ export class LocalHostSandboxInstance implements SandboxInstance {
     if (command === 'ui' && !this.computer.capability.features.includes('desktop_ui')) {
       throw new LocalComputerError('desktop_ui_unsupported',
         `${this.name} can't use apps through their accessibility tree yet. Ask the user to update Overlay Desktop on it. Until then, use computer_screenshot and computer_input.`)
+    }
+    if (command === 'ui' && isComputerUiWindowAction(args.action) && !this.computer.capability.features.includes('desktop_ui_window')) {
+      throw new LocalComputerError('desktop_ui_window_unsupported',
+        `${this.name} can't take pictures of one window or click in it yet. Ask the user to update Overlay Desktop on it. Other computer_ui actions still work.`)
     }
     return await this.send({ kind: 'driver', command, args }, DRIVER_ACTION_TIMEOUT_MS)
   }
