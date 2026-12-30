@@ -13,7 +13,7 @@ import { usePanelListView, usePanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { newItemScope, scopeForNewItem } from '@/shared/workspaces/panel-scope'
 import { useAppCommands, useLiveApp, useLiveApps, type AppSummary } from '@/hooks/use-apps'
-import { APP_TEMPLATES, BLANK_APP_HTML, type AppTemplate } from '@/features/extension-apps/lib/app-templates'
+import { APP_TEMPLATES, BLANK_APP_HTML, type AppTemplate } from '@/shared/extension-apps/app-templates'
 import { AppFrame } from '@/features/extension-apps/components/AppFrame'
 
 type Screen =

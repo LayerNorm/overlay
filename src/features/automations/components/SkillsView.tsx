@@ -19,6 +19,7 @@ import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { newItemScope, scopeForNewItem } from '@/shared/workspaces/panel-scope'
 import { ExtensionsScreen } from '@/components/layout/extensions/ExtensionsScreen'
 import { useExtensionsIntent, useExtensionsRoute } from '@/hooks/use-extensions-route'
+import { parseSkillMarkdown } from '@/shared/integrations/skill-markdown'
 
 interface DialogState {
   mode: 'create' | 'edit'
@@ -32,27 +33,6 @@ const TEMPLATE_ICONS: Record<SkillTemplateIcon, LucideIcon> = {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 const canEdit = (skill: SkillSummary) => (skill as { canEdit?: boolean }).canEdit !== false
-
-/** Reads an uploaded SKILL.md: optional `name`/`description` front matter, the rest is the instructions. */
-function parseSkillMarkdown(text: string, fileName: string): Partial<SkillFormValues> {
-  const lines = text.replace(/\r\n/g, '\n').split('\n')
-  const fields: Record<string, string> = {}
-  let body = lines
-  const end = lines[0]?.trim() === '---' ? lines.findIndex((line, index) => index > 0 && line.trim() === '---') : -1
-  if (end > 0) {
-    for (const line of lines.slice(1, end)) {
-      const colon = line.indexOf(':')
-      if (colon > 0) fields[line.slice(0, colon).trim()] = line.slice(colon + 1).trim().replace(/^["']|["']$/g, '')
-    }
-    body = lines.slice(end + 1)
-  }
-  const fallbackName = fileName.replace(/\.md$/i, '')
-  return {
-    name: fields.name || (fallbackName.toUpperCase() === 'SKILL' ? '' : fallbackName),
-    description: fields.description ?? '',
-    instructions: body.join('\n').trim(),
-  }
-}
 
 export default function SkillsView({ userId: _userId }: { userId: string; selectedSkillId?: string }) {
   void _userId
