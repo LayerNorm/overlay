@@ -75,7 +75,7 @@ export function WorkspaceHome() {
       <Group>
         <GroupRow symbol="shield" title="Rules" onPress={() => open('sharing')} />
         {team ? <GroupRow symbol="chart.bar" title="Usage" onPress={() => open('usage')} /> : null}
-        <GroupRow symbol="creditcard" title="Plan" value={!team ? 'Yours' : billing === undefined ? undefined : paid ? (plan?.planTier === 'teams' ? 'Teams' : 'Personal') : 'None'} onPress={() => open('billing')} />
+        <GroupRow symbol="creditcard" title="Plan" value={!team ? 'Yours' : billing === undefined ? undefined : paid ? (plan?.planTier === 'teams' ? 'Teams' : 'Personal') : 'None'} onPress={() => team ? open('billing') : router.push({ pathname: '/settings', params: { section: 'billing' } })} />
       </Group>
       {storage?.limitBytes ? (
         <View style={{ paddingHorizontal: 16, gap: 8 }}>

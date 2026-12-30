@@ -65,7 +65,7 @@ export function ModelsPage() {
   const row = (item: ProviderConnection) => {
     const { title, logo, second } = describe(item)
     const all = modelsOf(item).length
-    const state = item.status === 'error' ? 'Needs attention' : item.status === 'pending' ? 'Not finished' : all ? `${item.enabledModelIds.length} of ${all} models on` : undefined
+    const state = item.status === 'error' ? 'Needs attention' : item.status === 'pending' ? 'Not finished' : all ? `${item.enabledModelIds.length} of ${all} on` : undefined
     return <GroupRow key={item._id} picture={<ProviderLogo provider={logo} label={title} size={22} />} title={title} detail={[second, state].filter(Boolean).join(' · ') || undefined} onPress={() => open('provider', { id: item._id })} />
   }
   return (

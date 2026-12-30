@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- On the iPhone, Plan now opens billing directly when a workspace uses your own plan, and a provider's model count fits on one line.
 - Continuing an imported chat on the iPhone now shows the earlier messages above where you type, as on the web. They were hidden under the title.
 - Tapping a text field in a mini-app on the iPhone no longer zooms in and pushes buttons off the screen, and the mini-app editor's name field is no longer hidden under its title.
 - On the iPhone, opening a memory no longer jumps to Files without a Back button, choosing several memories or archived things is no longer blocked by the search field, and short pages can't be scrolled out of sight.
