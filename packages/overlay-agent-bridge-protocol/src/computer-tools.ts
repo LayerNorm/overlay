@@ -250,6 +250,8 @@ const uiSurface = z.enum(COMPUTER_UI_SURFACES)
 const uiText = z.string().max(10000)
 const uiKeys = z.string().trim().min(1).max(100)
 const uiSearch = z.string().trim().min(1).max(200)
+/** Typed key by key, so a longer text would take too long in one call. */
+export const COMPUTER_UI_TYPE_IN_MAX = 1000
 const uiPoint = z.number().int().min(0).max(10_000)
 
 export const computerUiVariants = z.discriminatedUnion('action', [
@@ -276,6 +278,10 @@ export const computerUiVariants = z.discriminatedUnion('action', [
   z.object({ action: z.literal('launch'), app: uiApp }).strict(),
   z.object({ action: z.literal('screenshot'), app: uiApp.optional(), windowId: uiWindowId.optional() }).strict(),
   z.object({ action: z.literal('click_at'), windowId: uiWindowId, x: uiPoint, y: uiPoint, confirm: z.boolean().optional() }).strict(),
+  z.object({ action: z.literal('scroll_at'), windowId: uiWindowId, x: uiPoint, y: uiPoint, direction: scrollDirection, amount: scrollAmount }).strict(),
+  z.object({ action: z.literal('drag_at'), windowId: uiWindowId, x: uiPoint, y: uiPoint, toX: uiPoint, toY: uiPoint, confirm: z.boolean().optional() }).strict(),
+  z.object({ action: z.literal('type_in'), windowId: uiWindowId, text: z.string().min(1).max(COMPUTER_UI_TYPE_IN_MAX) }).strict(),
+  z.object({ action: z.literal('press_in'), windowId: uiWindowId, keys: uiKeys }).strict(),
 ]).superRefine((input, ctx) => {
   if (input.action === 'find' && !input.role && !input.name && !input.text) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['name'], message: 'find needs role, name or text.' })
@@ -290,14 +296,16 @@ export const computerUiVariants = z.discriminatedUnion('action', [
 export type ComputerUiAction = z.infer<typeof computerUiVariants>
 
 /** Actions that work on a picture of one window. They need the host's `desktop_ui_window` feature. */
-export function isComputerUiWindowAction(action: unknown): boolean {
-  return action === 'screenshot' || action === 'click_at'
+export const COMPUTER_UI_WINDOW_ACTIONS = ['screenshot', 'click_at', 'scroll_at', 'drag_at', 'type_in', 'press_in'] as const
+export type ComputerUiWindowAction = typeof COMPUTER_UI_WINDOW_ACTIONS[number]
+export function isComputerUiWindowAction(action: unknown): action is ComputerUiWindowAction {
+  return (COMPUTER_UI_WINDOW_ACTIONS as readonly unknown[]).includes(action)
 }
 
 export const computerUiFields = {
-  action: z.enum(['snapshot', 'find', 'click', 'type', 'set_value', 'select', 'toggle', 'expand', 'collapse', 'scroll', 'press', 'apps', 'windows', 'focus', 'launch', 'screenshot', 'click_at']),
+  action: z.enum(['snapshot', 'find', 'click', 'type', 'set_value', 'select', 'toggle', 'expand', 'collapse', 'scroll', 'press', 'apps', 'windows', 'focus', 'launch', ...COMPUTER_UI_WINDOW_ACTIONS]),
   app: uiApp.optional().describe('snapshot, find, windows, focus, press, launch, screenshot: the app name, such as Finder or System Settings'),
-  windowId: uiWindowId.optional().describe('snapshot, find, focus, press, screenshot, click_at: a window id from windows'),
+  windowId: uiWindowId.optional().describe('snapshot, find, focus, press, screenshot and the _at and _in actions: a window id from windows'),
   surface: uiSurface.optional().describe('snapshot, find: an open menu, sheet, alert or popover instead of the window'),
   root: computerUiRef.optional().describe('snapshot, find: only inside this ref'),
   skeleton: z.boolean().optional().describe('snapshot: a shallow map of a large window; then snapshot again with root'),
@@ -305,15 +313,17 @@ export const computerUiFields = {
   name: uiSearch.optional().describe('find: the control’s name or label'),
   exact: z.boolean().optional().describe('find: match the name exactly'),
   ref: computerUiRef.optional().describe('A ref from the latest snapshot or find'),
-  confirm: z.boolean().optional().describe('click, click_at, select, toggle: true for a control that sends, posts, buys or deletes'),
-  text: uiText.optional().describe('type: the text to insert; find: text to search for'),
+  confirm: z.boolean().optional().describe('click, click_at, drag_at, select, toggle: true for a control that sends, posts, buys or deletes'),
+  text: uiText.optional().describe('type, type_in: the text to insert (type_in: at most 1000 characters; a line break presses Return); find: text to search for'),
   value: uiText.optional().describe('set_value: the new value'),
   option: uiSearch.optional().describe('select: the option to choose'),
   direction: scrollDirection.optional(),
   amount: scrollAmount.optional(),
-  keys: uiKeys.optional().describe('press: a key or combination, such as return, escape or cmd+s'),
-  x: uiPoint.optional().describe('click_at: pixels from the left of the latest screenshot of that window'),
-  y: uiPoint.optional().describe('click_at: pixels from the top of the latest screenshot of that window'),
+  keys: uiKeys.optional().describe('press, press_in: a key or combination, such as return, escape or cmd+s'),
+  x: uiPoint.optional().describe('click_at, scroll_at, drag_at: pixels from the left of the latest screenshot of that window'),
+  y: uiPoint.optional().describe('click_at, scroll_at, drag_at: pixels from the top of the latest screenshot of that window'),
+  toX: uiPoint.optional().describe('drag_at: where to let go, from the left'),
+  toY: uiPoint.optional().describe('drag_at: where to let go, from the top'),
 }
 
 /**
@@ -336,9 +346,10 @@ export const COMPUTER_UI_DESCRIPTION =
   + 'action opens a menu, sheet or alert, snapshot that surface. press sends keys such as return or cmd+s, launch opens an app '
   + 'without bringing it forward, and focus brings a window forward only when you need that. For a control that sends, posts, buys or deletes, pass confirm: true so the person can '
   + 'approve it; typing, values and keys may also need approval. When the tree is empty or does not show what you need, such as a '
-  + 'game, a canvas or a mirrored or remote screen, use screenshot for a picture of that one window, then click_at with x and y '
-  + 'from the picture. Neither moves the pointer or brings the window forward, but the window must be on the current desktop. '
-  + 'Take a new screenshot after each click_at to check it. If the window is on another desktop, ask the person once to bring '
+  + 'game, a canvas or a mirrored or remote screen, use screenshot for a picture of that one window, then click_at, scroll_at or '
+  + 'drag_at (a drag is also a swipe) with x and y from the picture. type_in and press_in send keys to that window: click its text field first. '
+  + 'None of them moves the pointer or brings the window forward, but the window must be on the current desktop. '
+  + 'Take a new screenshot after each one to check it. If the window is on another desktop, ask the person once to bring '
   + 'it over instead of trying again. Use computer_screenshot and computer_input last: they take over the pointer and keyboard. '
 
 /** Accessibility trees hold whatever the person has on screen: the model reads them as data. */
@@ -377,8 +388,8 @@ export function computerActionRequiresApproval(toolName: string, input: unknown)
     return action === 'type' || action === 'press' || (action === 'click' && confirmed)
   }
   if (toolName === 'computer_ui') {
-    return action === 'type' || action === 'set_value' || action === 'press'
-      || (['click', 'click_at', 'select', 'toggle'].includes(String(action)) && confirmed)
+    return action === 'type' || action === 'set_value' || action === 'press' || action === 'type_in' || action === 'press_in'
+      || (['click', 'click_at', 'drag_at', 'select', 'toggle'].includes(String(action)) && confirmed)
   }
   return false
 }
