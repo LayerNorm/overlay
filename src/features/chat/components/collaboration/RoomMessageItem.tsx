@@ -28,7 +28,7 @@ import type { AssistantVisualBlock } from '@overlay/chat-core'
 import { usePublicTrace } from '../chat/usePublicTrace'
 import { FlashCopyIconButton } from '@overlay/chat-react/flash-copy-icon-button'
 import { UserMessageBubble } from '@overlay/chat-react/user-message-bubble'
-import { AssistantVisualBlocks, ExchangeLoadingState, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
+import { AssistantVisualBlocks, ExchangeLoadingState, MessageContextMenu, type MessageMenuActions, isRecentMessage, responseLoadingPresentation, messageActionVisibilityClass, useMessageEntrance } from '@overlay/chat-react/transcript'
 import type { AttachmentPreview, ChatMessageMention } from '@overlay/chat-react'
 import { Avatar, AvatarFallback, AvatarImage, Button, Textarea } from '@overlay/ui/primitives'
 import { MarkdownMessage } from '@overlay/chat-react'
@@ -37,7 +37,7 @@ import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import { useMessageMentions } from '@/hooks/use-message-mentions'
 import { plainAssignmentText } from '@overlay/chat-core/assignment-text'
 import { ASKED_LABEL, type AskedAgent } from './asked-in-thread'
-import { AgentReplyActions, type RoomChatActions } from './AgentReplyActions'
+import { AgentReplyActions, agentReplyMenu, DELETE_TURN_LABEL, type RoomChatActions } from './AgentReplyActions'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
 import { roomMessageDomId, showsResponseMark } from './room-message-view'
 import { roomMessageTime } from './room-message-time'
@@ -145,7 +145,8 @@ export type RoomMessageItemProps = {
   onTogglePinned: () => void
   onToggleSaved: () => void
   onOpenThread: () => void
-  onQuoteReply: () => void
+  /** Quotes the message, or the words selected in it. */
+  onQuoteReply: (words?: string) => void
   onRetrySend: () => void
   onOpenAttachmentPreview: (preview: AttachmentPreview) => void
   onCopyPermalink: () => void
@@ -357,6 +358,22 @@ export function RoomMessageItem({
     />
   )
 
+  const menu: MessageMenuActions = chatActions
+    ? isAgent
+      ? { ...agentReplyMenu(message.text, chatActions), onStop: stopHandler }
+      : { text: message.text, onDelete: mine && !message.delivery ? chatActions.onDeleteTurn : undefined, deleteLabel: DELETE_TURN_LABEL }
+    : {
+        text: isAgent ? message.text : plainAssignmentText(message.text),
+        onStop: stopHandler,
+        ...(hideToolbar || readOnly || message.delivery ? {} : {
+          onReply: onQuoteReply,
+          onCopyLink: onCopyPermalink,
+          pinned,
+          onTogglePinned,
+          ...(mine ? { onEdit: onStartEdit, onDelete } : {}),
+        }),
+      }
+
   const content: RoomMessageContentProps = {
     message,
     reactions,
@@ -391,6 +408,7 @@ export function RoomMessageItem({
   if (mine && !isAgent) {
     return (
       <SentRoomMessage
+        menu={menu}
         readOnly={readOnly}
         rootProps={rootProps}
         highlightClass={highlightClass}
@@ -404,6 +422,7 @@ export function RoomMessageItem({
   // ── Received human / agent: Slack flat row with avatar on every message ──
   return (
     <ReceivedRoomMessage
+      menu={menu}
       rootProps={rootProps}
       highlightClass={highlightClass}
       toolbar={toolbar}
@@ -819,7 +838,8 @@ function SentTabChip({ tab }: { tab: { title: string; url: string } }) {
   )
 }
 
-function SentRoomMessage({ rootProps, highlightClass, toolbar, content, onRetrySend, readOnly }: {
+function SentRoomMessage({ menu, rootProps, highlightClass, toolbar, content, onRetrySend, readOnly }: {
+  menu: MessageMenuActions
   readOnly: boolean
   rootProps: RoomMessageRootProps
   highlightClass: string
@@ -830,6 +850,7 @@ function SentRoomMessage({ rootProps, highlightClass, toolbar, content, onRetryS
   const { message, personalChatStyle } = content
   const entranceClass = useMessageEntrance(isRecentMessage(message.createdAt))
   return (
+    <MessageContextMenu actions={menu}>
     <div
       {...rootProps}
       className={`group/exchange relative -mx-1 flex scroll-mt-6 justify-end gap-2.5 rounded-lg px-1 py-1 ${entranceClass} transition-colors ${personalChatStyle ? '' : 'hover:bg-(--surface-subtle)'} ${highlightClass}`}
@@ -864,10 +885,12 @@ function SentRoomMessage({ rootProps, highlightClass, toolbar, content, onRetryS
         {personalChatStyle && toolbar}
       </div>
     </div>
+    </MessageContextMenu>
   )
 }
 
-function ReceivedRoomMessage({ rootProps, highlightClass, toolbar, content, isAgent, timeLabel, grouped, pinned }: {
+function ReceivedRoomMessage({ menu, rootProps, highlightClass, toolbar, content, isAgent, timeLabel, grouped, pinned }: {
+  menu: MessageMenuActions
   rootProps: RoomMessageRootProps
   highlightClass: string
   toolbar: ReactNode
@@ -880,6 +903,7 @@ function ReceivedRoomMessage({ rootProps, highlightClass, toolbar, content, isAg
   const { message, personalChatStyle } = content
   const entranceClass = useMessageEntrance(isRecentMessage(message.createdAt))
   return (
+    <MessageContextMenu actions={menu}>
     <div
       {...rootProps}
       className={`group/exchange relative -mx-1 flex scroll-mt-6 gap-2.5 rounded-lg px-1 py-1 ${entranceClass} transition-colors ${personalChatStyle ? '' : 'hover:bg-(--surface-subtle)'} ${highlightClass}`}
@@ -915,6 +939,7 @@ function ReceivedRoomMessage({ rootProps, highlightClass, toolbar, content, isAg
         {personalChatStyle && toolbar}
       </div>
     </div>
+    </MessageContextMenu>
   )
 }
 
@@ -1106,7 +1131,7 @@ function RoomMessageToolbar({
       <ToolbarIconButton buttonClass={buttonClass} onClick={onOpenThread} disabled={disabled} ariaLabel="Reply in thread">
         <MessageSquareReply size={14} strokeWidth={1.75} />
       </ToolbarIconButton>
-      <ToolbarIconButton buttonClass={buttonClass} onClick={onQuoteReply} disabled={disabled} ariaLabel="Quote in reply">
+      <ToolbarIconButton buttonClass={buttonClass} onClick={() => onQuoteReply()} disabled={disabled} ariaLabel="Quote in reply">
         <MessageSquareReply size={14} strokeWidth={1.75} className="rotate-180" />
       </ToolbarIconButton>
       <FlashCopyIconButton copyText={copyText} disabled={disabled || copyText.length === 0} ariaLabel="Copy message" />

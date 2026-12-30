@@ -5,7 +5,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { FloatingMenu, MenuItem, Button } from '@overlay/ui/primitives'
 import type { WorkPerson, WorkStatus } from '@overlay/app-core'
-import { isAgentInWorkScope } from '../lib/work-scope'
+import { assignablePeople } from '../lib/work-scope'
 import { WORK_STATUSES, WORK_STATUS_LABELS } from '@/shared/work/status'
 import { Avatar, StatusIcon } from './work-ui'
 
@@ -120,8 +120,7 @@ export function OwnerPicker({
   className?: string
   label?: string
 }) {
-  const humans = people.filter((person) => person.type === 'human' && (scope !== 'personal' || person.principalId === myPrincipalId))
-  const agents = people.filter((person) => person.type === 'agent' && isAgentInWorkScope(person, scope))
+  const { humans, agents } = assignablePeople(people, scope, myPrincipalId)
   return (
     <Picker
       label={`${label}: ${assignee?.displayName ?? 'Unassigned'}`}

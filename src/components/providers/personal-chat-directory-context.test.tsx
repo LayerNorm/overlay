@@ -26,7 +26,7 @@ test('stream-only parent updates do not notify directory consumers; real list an
   const value: PersonalChatDirectoryValue = {
     available: true, workspaceId: 'workspace-a', viewerUserId: 'viewer', selectedConversationId: 'chat',
     selectedSummary: null, active: list, archived: list,
-    rename: async () => {}, setArchived: async () => {}, setRead: async () => {},
+    rename: async () => {}, setArchived: async () => {}, setRead: async () => {}, setPinned: async () => {},
   }
   const render = (next: PersonalChatDirectoryValue) => <PersonalChatDirectoryProvider value={next}><Consumer /></PersonalChatDirectoryProvider>
   let tree!: ReturnType<typeof create>

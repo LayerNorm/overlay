@@ -195,6 +195,8 @@ export type Handshake = {
   platform: string;
   /** The floating question card is a "panel"; everything else is the main window. */
   surface?: "main" | "panel";
+  /** The window fills the screen, so a Mac draws no window buttons over the page. Absent in older apps. */
+  fullScreen?: boolean;
   capabilities: Capability[];
 };
 export type HostStatus = {
@@ -295,6 +297,8 @@ export type Results = LocalThreadResults & LocalChatResults & {
 };
 export type Events = LocalThreadEvents & LocalChatEvents & {
   "window.focus": boolean;
+  /** The window entered or left full screen. */
+  "window.fullScreen": boolean;
   "notifications.click": string;
   /** The person opened the question card from the menu bar: show everything again, closed cards included. */
   "attention.reopen": undefined;

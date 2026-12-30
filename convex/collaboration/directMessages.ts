@@ -252,6 +252,7 @@ function participantView(
     lastReadSequence: participant.lastReadSequence,
     markedUnreadAt: participant.markedUnreadAt,
     archivedAt: participant.archivedAt,
+    pinnedAt: participant.pinnedAt,
   }
 }
 
@@ -1925,6 +1926,7 @@ const updateParticipantStateArgs = {
     conversationId: v.id('conversations'),
     markRead: v.optional(v.boolean()),
     markUnread: v.optional(v.boolean()),
+    pinned: v.optional(v.boolean()),
     readSequence: v.optional(v.number()),
     notificationLevel: v.optional(v.union(v.literal('all'), v.literal('mentions'), v.literal('muted'))),
     workspaceId: v.string(),
@@ -1981,6 +1983,7 @@ export async function updateParticipantStateFor(ctx: MutationCtx, args: ObjectTy
     ...(args.markRead ? { lastReadAt: now, lastReadSequence: readSequence ?? 0, markedUnreadAt: undefined } : {}),
     ...(readSequence !== undefined && !args.markRead ? { lastReadSequence: readSequence } : {}),
     ...(args.markUnread ? { markedUnreadAt: now } : {}),
+    ...(args.pinned !== undefined ? { pinnedAt: args.pinned ? now : undefined } : {}),
     updatedAt: now,
   }
   await ctx.db.patch(participant._id, patch)

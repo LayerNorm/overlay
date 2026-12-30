@@ -449,6 +449,7 @@ export type ConversationParticipant = {
   /** Durable event cursor last actually seen in this conversation. */
   lastReadSequence?: number
   markedUnreadAt?: number
+  pinnedAt?: number
   archivedAt?: number
 }
 
@@ -752,6 +753,10 @@ export type WorkspaceAgentThread = {
   startedBy?: { principalId: string; displayName: string; photoUrl?: string } | null
   /** On someone else's shared thread: whether the caller has joined it by replying. Readers who have not get no unread state. */
   joined?: boolean
+  /** The caller keeps it at the top of the list. */
+  pinnedAt?: number
+  /** The caller gets no notifications from it. */
+  muted?: boolean
 }
 
 /** An automation created inside an agent thread; runs append to its own thread. */

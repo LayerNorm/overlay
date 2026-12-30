@@ -1,150 +1,122 @@
 'use client'
 
 /**
- * Global search (Cmd+K) container. Search + navigation wiring stays here;
- * presentation and modal lifecycle live in @overlay/ui CommandPalette.
- * The sidebar alone owns Cmd/Ctrl+K; cmdk must not filter these ranked rows.
- *
- * Chats, files, automations, skills, MCP servers, and connectors come from
- * the shared mention index. Agents are not mentionable, so they are fetched
- * here and filtered client-side.
+ * Global search (Cmd+K): everything the person can open, by its name and by the text inside it. Search and navigation
+ * are wired here, ranking is in `global-search.ts`, and the window itself is @overlay/ui's CommandPalette. The sidebar
+ * alone owns Cmd/Ctrl+K; cmdk must not filter these ranked rows.
  */
 
-import { useAgentDirectory } from '@/hooks/use-agent-directory'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { CommandPalette, type CommandPaletteRow } from '@overlay/ui/overlays'
-import {
-  Bot,
-  FileText,
-  ListChecks,
-  MessageSquare,
-  Plug,
-  Server,
-  Sparkles,
-  Zap,
-} from 'lucide-react'
 import { useConvexAuth, useQuery } from 'convex/react'
+import { FileText, ListChecks, MessageSquare, MessagesSquare, Plug, Server, Sparkles, Zap, type LucideIcon } from 'lucide-react'
 import type { WorkItem } from '@overlay/app-core'
-import { useMentionSearch } from '@/hooks/use-mention-search'
-import { api } from '../../../convex/_generated/api'
-import type { MentionCategory, MentionItem, MentionType } from '@/shared/knowledge/mention-types'
-import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
+import { cn } from '@overlay/ui'
+import { unstyledButton } from '@overlay/ui/control-reset'
+import { CommandPalette, type CommandPaletteRow } from '@overlay/ui/overlays'
+import { Button } from '@overlay/ui/primitives'
+import { AgentCreature } from '@/components/orb/Creature'
 import { useAuthorization } from '@/components/providers/AuthorizationProvider'
-import { hrefForTask } from '@/shared/work/context-links'
-import { WORK_STATUS_LABELS } from '@/shared/work/status'
-import { useWorkspaceHref } from '@/hooks/use-workspace-href'
-import { usePanelScope } from '@/hooks/use-panel-scope'
+import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { ScopeTag } from '@/components/layout/ScopeTag'
 import { SearchScopeFilter, type SearchScope } from '@/components/layout/SearchScopeFilter'
+import { useAgentDirectory } from '@/hooks/use-agent-directory'
+import { useMentionSearch } from '@/hooks/use-mention-search'
+import { usePanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceHref } from '@/hooks/use-workspace-href'
+import { findRequest } from '@/shared/chat/find-request'
+import { searchSpots } from '@/shared/chat/search-text'
+import type { MentionCategory, MentionType } from '@/shared/knowledge/mention-types'
+import { hrefForTask } from '@/shared/work/context-links'
+import { WORK_STATUS_LABELS } from '@/shared/work/status'
+import { api } from '../../../convex/_generated/api'
+import {
+  answers, bestPassage, mergeResults, rankResults, SEARCH_KINDS, shortAge, snippetText, type SearchKind, type SearchResult,
+} from './global-search'
+import { agentThreadHref } from './sidebar-nav'
+import { useTextSearch } from './useTextSearch'
 
-/** Mention categories plus the search-only categories that have no mention type. */
-type SearchType = MentionType | 'agent' | 'work'
-
-interface SearchItem extends Omit<MentionItem, 'type'> {
-  type: SearchType
+const ICONS: Record<Exclude<SearchKind, 'agent'>, LucideIcon> = {
+  thread: MessagesSquare, chat: MessageSquare, file: FileText, work: ListChecks, automation: Zap, skill: Sparkles, mcp: Server, connector: Plug,
 }
+const RECENT = 8
+const SHOWN = 60
+const NO_CATEGORIES: MentionCategory[] = []
 
-interface SearchCategory extends Omit<MentionCategory, 'type' | 'items'> {
-  type: SearchType
-  items: SearchItem[]
-}
-
-const EMPTY_SEARCH_ITEMS: SearchItem[] = []
-
-const ICON_MAP: Record<string, React.FC<{ size?: number; className?: string; strokeWidth?: number }>> = {
-  Bot,
-  FileText,
-  ListChecks,
-  Plug,
-  Zap,
-  Sparkles,
-  Server,
-  MessageSquare,
-}
-
-const CATEGORY_ORDER: Array<{ type: SearchType; label: string; icon: string }> = [
-  { type: 'chat', label: 'Chats', icon: 'MessageSquare' },
-  { type: 'agent', label: 'Agents', icon: 'Bot' },
-  { type: 'work', label: 'Tasks', icon: 'ListChecks' },
-  { type: 'file', label: 'Files', icon: 'FileText' },
-  { type: 'automation', label: 'Automations', icon: 'Zap' },
-  { type: 'skill', label: 'Skills', icon: 'Sparkles' },
-  { type: 'mcp', label: 'MCP Servers', icon: 'Server' },
-  { type: 'connector', label: 'Connectors', icon: 'Plug' },
-]
-
-function isScope(value: unknown): value is 'personal' | 'workspace' {
-  return value === 'personal' || value === 'workspace'
-}
-
-function CategoryIcon({ icon, className, size = 16 }: { icon: string; className?: string; size?: number }) {
-  const Icon = ICON_MAP[icon]
-  if (!Icon) return null
-  return <Icon size={size} strokeWidth={1.75} className={className} />
-}
-
-function hrefForItem(item: SearchItem): string {
-  switch (item.type) {
-    case 'chat':
-      return `/app/chat?id=${encodeURIComponent(item.id)}`
-    case 'agent':
-      return `/app/agents?agentId=${encodeURIComponent(item.id)}`
-    case 'work':
-      return hrefForTask(item.id)
-    case 'file':
-      if (item.description === 'note') return `/app/notes?id=${encodeURIComponent(item.id)}`
-      return `/app/files?file=${encodeURIComponent(item.id)}`
-    case 'automation':
-      return `/app/automations?automationId=${encodeURIComponent(item.id)}`
-    case 'skill':
-      return `/app/tools?view=skills&id=${encodeURIComponent(item.id)}`
-    case 'mcp':
-      return `/app/tools?view=mcps&id=${encodeURIComponent(item.id)}`
-    case 'connector':
-      return `/app/tools?view=apps&slug=${encodeURIComponent(item.id)}`
-    default:
-      return '/app'
+function hrefFor(result: SearchResult, messageId: string | undefined): string {
+  const id = encodeURIComponent(result.id)
+  switch (result.kind) {
+    case 'thread': {
+      const href = agentThreadHref('/app/agents', result.agentId ?? '', result.id, result.scope)
+      return messageId ? `${href}&message=${encodeURIComponent(messageId)}` : href
+    }
+    case 'chat': return `/app/chat?id=${id}${result.room && messageId ? `&message=${encodeURIComponent(messageId)}` : ''}`
+    case 'agent': return `/app/agents?agentId=${id}`
+    case 'work': return hrefForTask(result.id)
+    case 'file': return result.note ? `/app/notes?id=${id}` : `/app/files?file=${id}`
+    case 'automation': return `/app/automations?automationId=${id}`
+    case 'skill': return `/app/tools?view=skills&id=${id}`
+    case 'mcp': return `/app/tools?view=mcps&id=${id}`
+    case 'connector': return `/app/tools?view=apps&slug=${id}`
   }
+}
+
+/** Text with the words that were searched for marked. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const parts: ReactNode[] = []
+  let from = 0
+  for (const [start, end] of searchSpots(text, query)) {
+    if (start < from) continue
+    parts.push(text.slice(from, start), <mark key={start} className="search-mark">{text.slice(start, end)}</mark>)
+    from = end
+  }
+  return <>{parts}{text.slice(from)}</>
+}
+
+function fromMentions(categories: MentionCategory[]): SearchResult[] {
+  return categories.flatMap(({ items }) => items.map((item): SearchResult => {
+    const scope = item.meta?.scope
+    return {
+      kind: item.type as SearchKind, id: item.id, title: item.name, logoUrl: item.logoUrl,
+      scope: scope === 'personal' || scope === 'workspace' ? scope : undefined,
+      ...(item.type === 'file' ? { note: item.description === 'note' } : { description: item.description }),
+    }
+  }))
 }
 
 interface GlobalSearchDialogProps {
   open: boolean
   onClose: () => void
   initialCategory?: MentionType | null
-  onNewChat: () => void
-  /** Scopes agent results to the workspace the user is viewing. */
+  initialQuery?: string
+  /** Scopes results to the workspace the user is viewing. */
   workspaceId?: string | null
 }
 
-type RowSource =
-  | { kind: 'category'; type: SearchType; label: string; icon: string }
-  | { kind: 'item'; item: SearchItem; categoryType: SearchType }
-
-export function GlobalSearchDialog({
-  open,
-  onClose,
-  initialCategory = null,
-  onNewChat,
-  workspaceId = null,
-}: GlobalSearchDialogProps) {
+export function GlobalSearchDialog({ open, onClose, initialCategory = null, initialQuery = '', workspaceId = null }: GlobalSearchDialogProps) {
   const router = useRouter()
   const buildWorkspaceHref = useWorkspaceHref()
   const currentScope = usePanelScope()
   const [query, setQuery] = useState('')
-  const [selectedCategory, setSelectedCategory] = useState<SearchType | null>(initialCategory)
-  const [scopeFilter, setScopeFilter] = useState<SearchScope>('all')
-  const [categories, setCategories] = useState<MentionCategory[]>([])
+  const [kind, setKind] = useState<SearchKind | null>(null)
+  const [scope, setScope] = useState<SearchScope>('all')
+  const [openedAt, setOpenedAt] = useState(0)
+  const words = query.trim()
+
+  useEffect(() => {
+    if (!open) return
+    queueMicrotask(() => {
+      setQuery(initialQuery)
+      setKind(initialCategory === 'person' ? null : initialCategory)
+      setOpenedAt(Date.now())
+    })
+  }, [open, initialCategory, initialQuery])
+
   const directory = useAgentDirectory({ enabled: open })
-  const agents = useMemo<SearchItem[]>(() => (
-    workspaceId && directory.workspaceId === workspaceId ? directory.agents ?? [] : []
-  ).map((agent) => ({
-    type: 'agent' as const,
-    id: agent.id,
-    name: agent.name,
-    description: agent.description || agent.instructions || '',
-    icon: 'Bot',
-  })), [directory.agents, directory.workspaceId, workspaceId])
+  const agents = useMemo(() => (workspaceId && directory.workspaceId === workspaceId ? directory.agents ?? [] : []).filter(agent => !agent.archivedAt),
+    [directory.agents, directory.workspaceId, workspaceId])
+  const agentById = useMemo(() => new Map(agents.map(agent => [agent.id, agent])), [agents])
+
   const { capabilities } = useOverlayCapabilities()
   const { allows } = useAuthorization()
   const workEnabled = capabilities.work && allows({ all: ['work.use'] })
@@ -154,200 +126,116 @@ export function GlobalSearchDialog({
     api.work.browse.list,
     open && workEnabled && workspaceId && isAuthenticated && !convexAuthLoading ? { workspaceId } : 'skip',
   ) as WorkItem[] | null | undefined
-  const tasks = useMemo<SearchItem[]>(() => {
-    if (!liveTasks) return EMPTY_SEARCH_ITEMS
-    const titles = new Map(liveTasks.map((task) => [task.id, task.title]))
-    return liveTasks.map((task) => ({
-      type: 'work' as const,
-      id: task.id,
-      name: task.title,
-      description: [WORK_STATUS_LABELS[task.status], task.parentId ? titles.get(task.parentId) : null].filter(Boolean).join(' · '),
-      icon: 'ListChecks',
-      meta: { scope: task.scope },
-    }))
-  }, [liveTasks])
+
+  const here = useMemo<SearchResult[]>(() => [
+    ...agents.map((agent): SearchResult => ({ kind: 'agent', id: agent.id, title: agent.name, description: agent.description || agent.instructions || '' })),
+    ...(liveTasks ?? []).map((task): SearchResult => ({
+      kind: 'work', id: task.id, title: task.title, detail: WORK_STATUS_LABELS[task.status], description: task.description ?? '', scope: task.scope, at: task.updatedAt,
+    })),
+  ], [agents, liveTasks])
+
   const searchMentions = useMentionSearch()
-  const [loading, setLoading] = useState(false)
-
+  const [named, setNamed] = useState<{ query: string; categories: MentionCategory[] } | null>(null)
   useEffect(() => {
     if (!open) return
-    queueMicrotask(() => {
-      setQuery('')
-      setSelectedCategory(initialCategory)
-    })
-  }, [open, initialCategory])
-
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    queueMicrotask(() => {
-      if (cancelled) return
-      setLoading(true)
-    })
+    let live = true
     // Each keystroke's answer replaces the previous one only while it is still the current query.
-    void searchMentions(query)
-      .then((cats) => {
-        if (cancelled) return
-        setCategories(cats)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setCategories([])
-      })
-      .finally(() => {
-        if (cancelled) return
-        setLoading(false)
-      })
-    return () => {
-      cancelled = true
+    searchMentions(words).catch(() => NO_CATEGORIES).then((categories) => { if (live) setNamed({ query: words, categories }) })
+    return () => { live = false }
+  }, [open, searchMentions, words])
+
+  const text = useTextSearch({ open, workspaceId, query })
+  const loading = named?.query !== words || text.searching
+
+  // Until the new words are answered, the last answer that still fits them stays, so the list never blinks empty.
+  const mentioned = useMemo(() => fromMentions(named?.categories ?? NO_CATEGORIES), [named])
+  const all = useMemo(() => {
+    const inScope = (result: SearchResult) => scope === 'all' || result.scope === scope
+    if (!words) {
+      const recent = text.recent.toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
+      const listed = kind ? mergeResults([recent, mentioned, here]).filter(result => result.kind === kind) : recent.length ? recent.slice(0, RECENT) : mentioned
+      return listed.filter(inScope)
     }
-  }, [open, query, searchMentions])
+    const byName = named?.query === words ? mentioned : mentioned.filter(result => answers(result, words))
+    return rankResults(mergeResults([byName, here.filter(result => answers(result, words)), text.results]).filter(inScope), words)
+  }, [here, kind, mentioned, named?.query, scope, text.recent, text.results, words])
+  const counts = useMemo(() => {
+    const count = new Map<SearchKind, number>()
+    for (const result of all) count.set(result.kind, (count.get(result.kind) ?? 0) + 1)
+    return count
+  }, [all])
+  const results = useMemo(() => (kind ? all.filter(result => result.kind === kind) : all).slice(0, SHOWN), [all, kind])
 
-  const allCategories: SearchCategory[] = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    // A scope filter keeps only items with that scope; agents and connectors have none, so they show under All only.
-    const inScope = (item: SearchItem) => scopeFilter === 'all' || item.meta?.scope === scopeFilter
-    const matches = (item: SearchItem) =>
-      inScope(item) && (needle === '' ||
-      item.name.toLowerCase().includes(needle) ||
-      (item.description || '').toLowerCase().includes(needle))
-
-    const extras: SearchCategory[] = [
-      { type: 'agent' as const, label: 'Agents', icon: 'Bot', items: agents.filter(matches).slice(0, 10) },
-      { type: 'work' as const, label: 'Tasks', icon: 'ListChecks', items: workEnabled ? tasks.filter(matches).slice(0, 10) : [] },
-    ].filter((cat) => cat.items.length > 0)
-
-    const scoped = (categories as SearchCategory[])
-      .map((cat) => ({ ...cat, items: cat.items.filter(inScope) }))
-      .filter((cat) => cat.items.length > 0)
-    return [...scoped, ...extras]
-  }, [agents, categories, query, scopeFilter, tasks, workEnabled])
-
-  const rowSources: RowSource[] = useMemo(() => {
-    const list: RowSource[] = []
-    const trimmed = query.trim()
-
-    if (selectedCategory === null) {
-      if (trimmed === '') {
-        const availableTypes = new Set(allCategories.map((cat) => cat.type))
-        for (const cat of CATEGORY_ORDER.filter((item) => availableTypes.has(item.type))) {
-          list.push({ kind: 'category', type: cat.type, label: cat.label, icon: cat.icon })
-        }
-        return list
-      }
-      for (const cat of allCategories) {
-        for (const item of cat.items) {
-          list.push({ kind: 'item', item, categoryType: cat.type })
-        }
-      }
-      return list
+  const rows = useMemo(() => results.map((result): CommandPaletteRow => {
+    const agent = result.kind === 'agent' ? agentById.get(result.id) : undefined
+    const Icon = result.kind === 'agent' ? null : ICONS[result.kind]
+    const passage = words ? bestPassage(result, words) : undefined
+    const more = result.passages?.length ?? 0
+    // Only an item from the other mode is tagged, and only under All: a filtered list already says what it holds.
+    const tagged = scope === 'all' && result.scope && result.scope !== currentScope
+    return {
+      kind: 'item', id: `${result.kind}-${result.id}`, label: result.title, logoUrl: result.logoUrl,
+      title: words ? <Marked text={result.title} query={words} /> : result.title,
+      description: result.detail ?? (result.agentId ? agentById.get(result.agentId)?.name : undefined),
+      icon: agent ? <AgentCreature agent={agent} isDefault={agent.isDefault} size={18} /> : Icon ? <Icon size={15} strokeWidth={1.75} /> : undefined,
+      trailing: tagged ? <ScopeTag scope={result.scope!} /> : undefined,
+      time: result.at ? shortAge(result.at, openedAt) : undefined,
+      snippet: passage ? <>{passage.author ? `${passage.author}: ` : ''}<Marked text={snippetText(passage.text, words)} query={words} /></> : undefined,
+      note: more > 1 ? `${more} matches` : undefined,
     }
+  }), [agentById, currentScope, openedAt, results, scope, words])
 
-    const cat = allCategories.find((c) => c.type === selectedCategory)
-    if (cat) {
-      for (const item of cat.items) {
-        list.push({ kind: 'item', item, categoryType: cat.type })
-      }
+  const activate = useCallback((row: CommandPaletteRow) => {
+    const result = results.find(candidate => `${candidate.kind}-${candidate.id}` === row.id)
+    if (!result) return
+    const passage = words ? bestPassage(result, words) : undefined
+    // Opens where the words are, with the find bar on them.
+    if (passage?.id && (result.kind === 'thread' || result.kind === 'chat')) {
+      findRequest.ask({ conversationId: result.id, query: words, id: passage.id, linked: result.kind === 'thread' || result.room })
     }
-    return list
-  }, [allCategories, query, selectedCategory])
+    router.push(buildWorkspaceHref(workspaceId, hrefFor(result, passage?.id), result.scope ?? currentScope))
+    onClose()
+  }, [buildWorkspaceHref, currentScope, onClose, results, router, words, workspaceId])
 
-  const rows: CommandPaletteRow[] = useMemo(() => {
-    return rowSources.map((row) => {
-      if (row.kind === 'category') {
-        return {
-          kind: 'category' as const,
-          id: `cat-${row.type}`,
-          label: row.label,
-          icon: <CategoryIcon icon={row.icon} className="shrink-0 opacity-70" />,
-        }
-      }
-      const fallbackIcon = CATEGORY_ORDER.find((c) => c.type === row.categoryType)?.icon || 'FileText'
-      return {
-        kind: 'item' as const,
-        id: `${row.categoryType}-${row.item.id}`,
-        label: row.item.name,
-        description: row.item.description,
-        logoUrl: row.item.logoUrl,
-        icon: row.item.logoUrl ? undefined : (
-          <CategoryIcon icon={row.item.icon || fallbackIcon} className="shrink-0 opacity-70" />
-        ),
-        // Only an item from the other mode is tagged (Personal while in Workspace, and the reverse), and only under
-        // All: a filtered list already says what it holds.
-        trailing: scopeFilter === 'all' && isScope(row.item.meta?.scope) && row.item.meta.scope !== currentScope
-          ? <span className="ml-2 flex shrink-0"><ScopeTag scope={row.item.meta.scope} /></span>
-          : undefined,
-      }
-    })
-  }, [currentScope, rowSources, scopeFilter])
-
-  const selectedCategoryMeta = selectedCategory
-    ? CATEGORY_ORDER.find((c) => c.type === selectedCategory)
-    : null
-
-  const placeholder = selectedCategoryMeta
-    ? `Search ${selectedCategoryMeta.label.toLowerCase()}...`
-    : 'Type a command or search...'
-
-  const emptyState: ReactNode | undefined =
-    !loading && rows.length === 0
-      ? query.trim() !== ''
-        ? <>No results for &ldquo;{query}&rdquo;</>
-        : <>Nothing here yet</>
-      : undefined
-
-  const handleActivateRow = useCallback(
-    (row: CommandPaletteRow) => {
-      if (row.kind === 'action') {
-        if (row.id === 'new-chat') {
-          onNewChat()
-          onClose()
-        }
-        return
-      }
-      if (row.kind === 'category') {
-        const source = rowSources.find(candidate => candidate.kind === 'category' && `cat-${candidate.type}` === row.id)
-        if (source?.kind === 'category') setSelectedCategory(source.type)
-        return
-      }
-      const source = rowSources.find(
-        (candidate) => candidate.kind === 'item' && `${candidate.categoryType}-${candidate.item.id}` === row.id,
-      )
-      if (source?.kind === 'item') {
-        const itemScope = isScope(source.item.meta?.scope) ? source.item.meta.scope : currentScope
-        router.push(buildWorkspaceHref(workspaceId, hrefForItem(source.item), itemScope))
-        onClose()
-      }
-    },
-    [buildWorkspaceHref, currentScope, onClose, onNewChat, router, rowSources, workspaceId],
-  )
-
-  const handleBreadcrumbBack = useCallback(() => {
-    setSelectedCategory(null)
-    setQuery('')
-  }, [])
-
+  const kinds = SEARCH_KINDS.filter(option => counts.has(option.kind) || option.kind === kind)
   return (
     <CommandPalette
       open={open}
       onClose={onClose}
       query={query}
       onQueryChange={setQuery}
-      placeholder={placeholder}
-      breadcrumb={
-        selectedCategoryMeta
-          ? {
-              label: selectedCategoryMeta.label,
-              icon: <CategoryIcon icon={selectedCategoryMeta.icon} size={11} />,
-            }
-          : null
-      }
-      onBreadcrumbBack={handleBreadcrumbBack}
+      placeholder="Search messages, files, chats and tasks"
       rows={rows}
+      resetKey={`${words}:${kind}:${scope}`}
       loading={loading}
-      emptyState={emptyState}
-      onActivateRow={handleActivateRow}
-      filter={<SearchScopeFilter value={scopeFilter} onChange={setScopeFilter} />}
+      heading={!words && !kind && rows.length ? 'Recent' : undefined}
+      emptyState={loading || rows.length ? undefined : words ? <>Nothing found for “{words}”</> : <>Nothing here yet</>}
+      onActivateRow={activate}
+      filter={<SearchScopeFilter value={scope} onChange={setScope} />}
+      filters={(words || kind) && kinds.length ? (
+        <div role="group" aria-label="Kinds of results" className="flex shrink-0 gap-0.5 overflow-x-auto px-2.5 pb-1.5 [scrollbar-width:none]">
+          <KindButton label="Everything" count={words ? all.length : undefined} active={!kind} onSelect={() => setKind(null)} />
+          {kinds.map(option => (
+            <KindButton key={option.kind} label={option.label} count={words ? counts.get(option.kind) ?? 0 : undefined}
+              active={kind === option.kind} onSelect={() => setKind(option.kind)} />
+          ))}
+        </div>
+      ) : null}
     />
+  )
+}
+
+function KindButton({ label, count, active, onSelect }: { label: string; count?: number; active: boolean; onSelect(): void }) {
+  return (
+    <Button
+      variant="ghost" type="button" aria-pressed={active}
+      // Keep focus in the search input so typing and arrow keys keep working.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onSelect}
+      className={unstyledButton(cn('h-7 shrink-0 rounded-lg px-[9px] text-xs hover:text-(--foreground)',
+        active ? 'bg-(--foreground)/9 text-(--foreground)' : 'text-(--muted)'))}
+    >
+      {label}{count === undefined ? null : <span className="ml-[5px] text-(--muted-light) tabular-nums">{count}</span>}
+    </Button>
   )
 }

@@ -40,6 +40,8 @@ function createMain(): BrowserWindow {
   loadWebShell(main)
   main.on('focus', () => main?.webContents.send('overlay-desktop:event', 'window.focus', true))
   main.on('blur', () => main?.webContents.send('overlay-desktop:event', 'window.focus', false))
+  main.on('enter-full-screen', () => main?.webContents.send('overlay-desktop:event', 'window.fullScreen', true))
+  main.on('leave-full-screen', () => main?.webContents.send('overlay-desktop:event', 'window.fullScreen', false))
   return main
 }
 function deepLink(value: string): void {

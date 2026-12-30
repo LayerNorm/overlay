@@ -274,7 +274,7 @@ function AgentConversationWorkspaceContent() {
   const agentId = searchParams?.get('agent') ?? searchParams?.get('agentId') ?? null
   const { requestedThreadId, privateThreadId, conversationId, panels } = threadIdsFrom(searchParams?.get('id') ?? null)
   const { settings } = useAppSettings()
-  const panel = useThreadPanel({ threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), panels })
+  const panel = useThreadPanel({ agentId, threadId: requestedThreadId, threadOpen: Boolean(agentId && requestedThreadId), panels })
   const [editorMode, setEditorMode] = useState<EditorMode>(null)
   const [panelMode, setPanelModeState] = useState<'dialog' | 'side'>(() => getAgentEditorPanelMode())
   const setPanelMode = useCallback((next: 'dialog' | 'side') => {

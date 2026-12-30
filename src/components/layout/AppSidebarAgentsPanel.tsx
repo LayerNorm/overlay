@@ -15,7 +15,7 @@ import {
 import { Plus } from '@overlay/ui/icons'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
-import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, TooltipProvider, toast } from '@overlay/ui/primitives'
+import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, ItemContextMenu, type MenuGroups, TooltipProvider, toast } from '@overlay/ui/primitives'
 import { announceArchived } from '@/shared/app/archive-toast'
 import { beginNavigationIntent } from '@/shared/app/navigation-intent'
 import { AgentCreature } from '@/components/orb/Creature'
@@ -45,7 +45,8 @@ import {
   agentThreadHref,
   type AgentsPanelView,
 } from './sidebar-nav'
-import { AgentThreadRows } from './AppSidebarAgentThreads'
+import { AgentThreadRows, type ThreadMenu } from './AppSidebarAgentThreads'
+import { useAgentMenus } from './sidebar/useAgentMenus'
 import { isPinnedChief, pinChiefs } from '@/shared/agents/chief-identity'
 import { useAgentExpansion } from './sidebar/useAgentExpansion'
 import { useFlipReorder } from './sidebar/useFlipReorder'
@@ -87,7 +88,7 @@ function bundleThreadTitle(bundle: AgentBundleMap[string] | undefined, conversat
 /** Live thread lists for the agents whose rows are open. Each is its own Convex subscription. */
 function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]) {
   // Private threads come from the desktop app, never from Convex (internal/develop/private-threads.md).
-  const { threads, active: localThreads, copiesUnavailable } = useLocalThreadDirectory(workspaceId)
+  const { threads, active: localThreads, copiesUnavailable, setPinned, setUnread } = useLocalThreadDirectory(workspaceId)
   const agentIdsKey = JSON.stringify(agentIds)
   const queries = useMemo(() => {
     const ids: string[] = JSON.parse(agentIdsKey)
@@ -126,7 +127,7 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
       threads: local.length ? [...synced, ...local].sort((a, b) => b.lastModified - a.lastModified) : synced,
     }]
   })), [threads, queries, results, titleOverrides])
-  return { bundles, localThreads, copiesUnavailable }
+  return { bundles, localThreads, copiesUnavailable, setPinned, setUnread }
 }
 
 function useSidebarAgentDirectory(workspaceId: string | null) {
@@ -341,6 +342,8 @@ function AgentListRow({
   onOpenAutomation,
   onCreateThread,
   onArchiveThread,
+  threadMenu,
+  agentMenu,
 }: {
   agent: WorkspaceAgentDirectoryItem
   pinned: boolean
@@ -359,6 +362,8 @@ function AgentListRow({
   onOpenAutomation: (automationId: string) => void
   onCreateThread: (agent: WorkspaceAgentDirectoryItem) => void
   onArchiveThread: (agent: WorkspaceAgentDirectoryItem, conversationId: string, archived: boolean) => void
+  threadMenu: ThreadMenu
+  agentMenu: (agent: WorkspaceAgentDirectoryItem) => MenuGroups
 }) {
   const activity = useAgentThreadActivity(agent.id)
   const needsModel = useAgentNeedsModel(agent)
@@ -375,6 +380,7 @@ function AgentListRow({
         onOpenThread={onOpenThread}
         onOpenAutomation={onOpenAutomation}
         onArchiveThread={onArchiveThread}
+        threadMenu={threadMenu}
       />
     </Fold>
   )
@@ -384,10 +390,11 @@ function AgentListRow({
     return (
       <>
         <div data-agent-row={agent.id} data-pinned-chief={agent.id} className={`row-start-1 min-w-0 ${pinnedAlone ? 'mx-auto w-fit min-w-1/2 max-w-full' : ''}`}>
+          <ItemContextMenu label={agent.name} groups={() => agentMenu(agent)}>
           <div className="group/tile relative">
             <Button variant="ghost" type="button" disabled={anyOpening} aria-expanded={isExpanded}
               data-active={isActive} aria-current={isActive ? 'page' : undefined} onClick={() => onToggleExpanded(agent.id)}
-              className="flex h-auto w-full flex-col items-center gap-[9px] rounded-[18px] px-[30px] pb-[11px] pt-3.5 text-[14.5px] font-medium text-(--foreground) hover:bg-(--surface-subtle) data-[active=true]:bg-(--shell-selected)">
+              className="flex h-auto w-full flex-col items-center gap-[9px] rounded-[18px] px-[30px] pb-[11px] pt-3.5 text-[14.5px] font-medium text-(--foreground) hover:bg-(--surface-subtle) in-data-menu-open:bg-(--surface-subtle) data-[active=true]:bg-(--shell-selected)">
               <span className="relative flex size-[46px] items-center justify-center">
                 {isOpening
                   ? <Loader2 size={18} className="animate-spin" />
@@ -406,6 +413,7 @@ function AgentListRow({
               {creatingThread ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
             </Button>
           </div>
+          </ItemContextMenu>
         </div>
         <div className="col-span-full row-start-2">{threads}</div>
       </>
@@ -413,6 +421,7 @@ function AgentListRow({
   }
   return (
     <SidebarMenuItem data-agent-row={agent.id}>
+      <ItemContextMenu label={agent.name} groups={() => agentMenu(agent)}>
       <div className="group/agent-row relative">
         <SidebarMenuButton
           isActive={isActive}
@@ -455,6 +464,7 @@ function AgentListRow({
           <ChevronRight className={`transition-transform duration-(--motion-move) ease-(--motion-ease) ${isExpanded ? 'rotate-90' : ''}`} aria-hidden />
         </SidebarMenuAction>
       </div>
+      </ItemContextMenu>
       {threads}
     </SidebarMenuItem>
   )
@@ -582,7 +592,7 @@ export function AgentsInlinePanel({
     () => activityOnly ? activityAgentIds.filter((id) => !activityCollapsed.has(id)) : [...expanded],
     [activityOnly, activityAgentIds, activityCollapsed, expanded],
   )
-  const { bundles, localThreads, copiesUnavailable } = useAgentBundles(workspaceId, expandedIds)
+  const { bundles, localThreads, copiesUnavailable, setPinned, setUnread } = useAgentBundles(workspaceId, expandedIds)
   function toggleAgent(agentId: string) {
     if (!activityOnly) { toggleExpanded(agentId, pinnedIds); return }
     setActivityCollapsed((current) => {
@@ -597,6 +607,7 @@ export function AgentsInlinePanel({
     openingAgentId,
     openError,
     creatingThreadFor,
+    openAgentById,
     openThread,
     openAutomation,
     createThread,
@@ -613,6 +624,24 @@ export function AgentsInlinePanel({
     activeConversationId,
     sortedAgents,
     onAgentUsed: bumpRecency,
+  })
+
+  const { threadMenu, agentMenu } = useAgentMenus({
+    workspaceId,
+    baseHref: scopedBaseHref,
+    view,
+    localThreads,
+    setPinned,
+    setUnread,
+    activeAgentId,
+    activeConversationId,
+    openThread,
+    openAgent: openAgentById,
+    createThread: (agent) => {
+      if (!activityOnly && !expanded.has(agent.id)) toggleExpanded(agent.id, pinnedIds)
+      void createThread(agent)
+    },
+    archiveThread,
   })
 
   // Remember agents opened through direct links or refreshes so recency
@@ -675,6 +704,8 @@ export function AgentsInlinePanel({
           onArchiveThread={(target, conversationId, archived) => {
             void archiveThread(target, conversationId, archived)
           }}
+          threadMenu={threadMenu}
+          agentMenu={agentMenu}
         />
       </ActivityAgentRow>
     )

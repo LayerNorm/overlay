@@ -1,7 +1,8 @@
 'use client'
 
 import { openSettings, UPGRADE_SETTINGS } from '@/shared/app/settings-location'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
+import { moveToCloudRequest } from '@/shared/app/one-shot-request'
 import { Folder } from 'lucide-react'
 import { useQuery } from 'convex/react'
 import { ConfirmDialog } from '@overlay/ui/overlays'
@@ -70,6 +71,13 @@ export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, 
     if (thread.folder) setConfirming(true)
     else void moveStarted()
   }
+  // "Move to cloud…" in the thread's menus, once everything the move depends on is known.
+  const canMove = cloudAllowed !== undefined && sync.synced !== null && !busy && !copying && !switcher.switching && !sync.changing
+  const takeMove = useEffectEvent(() => { if (canMove && moveToCloudRequest.take(thread.id)) chooseCloud() })
+  useEffect(() => {
+    queueMicrotask(takeMove)
+    return moveToCloudRequest.listen(() => queueMicrotask(takeMove))
+  }, [canMove, thread.id])
   const runsOn = (
     <RunsOnMenu
       label={sync.changing && started ? 'Moving…' : 'This computer'}

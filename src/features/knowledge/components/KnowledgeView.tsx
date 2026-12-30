@@ -5,12 +5,14 @@
 import { isEditableType } from '@/shared/files/file-viewer-types'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import {
+  type KnowledgeFile,
   type KnowledgeFileNode,
 } from '@overlay/app-core'
 import {
   KnowledgeBulkActionsContext,
   KnowledgeCreateAccessContext,
   KnowledgeRowActionsContext,
+  KnowledgeRowMenuContext,
   SharedKnowledgeSurface,
   type SharedKnowledgeFilePort,
   type KnowledgeBulkSelection,
@@ -21,12 +23,15 @@ import type { ReactNode } from 'react'
 import { useCallback, useMemo, useTransition } from 'react'
 import { usePanelListView, usePanelScope } from '@/hooks/use-panel-scope'
 import { useFileTree, useFileTreeCommands } from '@/hooks/use-file-tree'
+import { useFileMenu } from '@/components/menus/useFileMenu'
 import { ScopeItemActions } from '@/components/layout/ScopeItemActions'
 import { ScopeBulkActions } from '@/components/layout/ScopeBulkActions'
 import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { newItemScope } from '@/shared/workspaces/panel-scope'
 import { createWebKnowledgeSurfaceAdapters } from '../adapters/webKnowledgeSurfaceAdapters'
 import { uploadWebFile } from '../adapters/webKnowledgeFilePort'
+
+const NO_FILES: KnowledgeFile[] = []
 
 export default function KnowledgeView({
   userId: _userId,
@@ -101,6 +106,9 @@ export default function KnowledgeView({
     <ScopeItemActions kind="content" resource="files" item={node} variant={place === 'header' ? 'header' : 'icons'} />
   ), [])
 
+  const { menuFor } = useFileMenu(liveFiles ?? NO_FILES)
+  const rowMenu = useCallback((node: KnowledgeFileNode) => menuFor(node._id), [menuFor])
+
   const renderBulkActions = useCallback(({ nodes, afterChange }: KnowledgeBulkSelection) => (
     <ScopeBulkActions
       kind="content"
@@ -115,6 +123,7 @@ export default function KnowledgeView({
 
   return (
     <KnowledgeCreateAccessContext.Provider value={canAdd}>
+    <KnowledgeRowMenuContext.Provider value={rowMenu}>
     <KnowledgeRowActionsContext.Provider value={renderRowActions}>
     <KnowledgeBulkActionsContext.Provider value={renderBulkActions}>
       <SharedKnowledgeSurface
@@ -133,6 +142,7 @@ export default function KnowledgeView({
       />
     </KnowledgeBulkActionsContext.Provider>
     </KnowledgeRowActionsContext.Provider>
+    </KnowledgeRowMenuContext.Provider>
     </KnowledgeCreateAccessContext.Provider>
   )
 }

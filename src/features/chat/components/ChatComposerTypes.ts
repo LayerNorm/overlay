@@ -8,7 +8,14 @@ import type { AttachedImage, PendingChatDocument } from './chat-interface/types'
 import type { EmptyChatSuggestionId } from './ChatEmptyState'
 import type { ChatComposerQueueControls } from './ChatComposerQueue'
 
-export type ReplyContext = { snippet: string; bodyForModel: string; replyToTurnId?: string } | null
+export type ReplyContext = {
+  snippet: string
+  bodyForModel: string
+  replyToTurnId?: string
+  /** Who wrote the message, and which one it is, to name it and go back to it. */
+  author?: string
+  messageId?: string
+} | null
 export type ChatComposerEmptyState = { showCenteredEmptyChat: boolean; greetingLine: string; belowEmptyComposer?: ReactNode }
 export type ChatComposerAttachmentState = {
   attachedImages: AttachedImage[]; setAttachedImages: Dispatch<SetStateAction<AttachedImage[]>>
@@ -35,7 +42,10 @@ export type ChatComposerRuntime = {
   blockedComposerContent: ReactNode
 }
 export type ChatComposerInputState = {
-  replyContext: ReplyContext; setReplyContext: (context: ReplyContext) => void; textareaRef: RefObject<MentionInputHandle | null>
+  replyContext: ReplyContext; setReplyContext: (context: ReplyContext) => void
+  /** Shows the message being replied to. */
+  onOpenReplyTarget?: (context: NonNullable<ReplyContext>) => void
+  textareaRef: RefObject<MentionInputHandle | null>
   input: string; inputRevision: number; onInputChange: (text: string) => void; onMentionsChange: (mentions: MentionItem[]) => void
   onPaste: ClipboardEventHandler; hasComposerText: boolean
 }

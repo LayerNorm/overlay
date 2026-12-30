@@ -4,6 +4,10 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Right-click a thread, agent, chat, channel, message, file or task for its actions, such as rename, pin, mute, copy link and archive. The ⋯ button in a thread shows the same list, and pinned threads and chats stay on top.
+- ⌘K now searches the text of your threads, chats, channels, files and tasks, not only titles, and shows the sentence that matched. ⌘F opens a small bar that finds words in the open thread and steps through every match, including messages that aren't loaded yet.
+- Queued messages and replies sit in one tidy row above the message box, where you can edit, reorder, send now or remove them.
+- In the desktop app's full screen, the space for the window buttons at the top is gone. It needs the next Overlay Desktop release.
 - The mobile checks know the shared helper that shortens assigned-task messages, so they pass again.
 - You can now ask an agent to check with another one: write "can you ask @Atlas…" in its thread, and it asks Atlas there, waits and finishes with the answer. A message that starts with @Atlas still goes straight to Atlas.
 - Files, connectors, skills, chats, agents and people keep their chip after you send a message, with the same card when you point at them. A task given to an agent shows its title instead of its ID and the agent's instructions.

@@ -42,8 +42,8 @@ export function usePrivateComposer({
   const [inputRevision, setInputRevision] = useState(0)
   const textareaRef = useRef<MentionInputHandle | null>(null)
   const [replyContext, setReplyContext] = useState<ReplyContext>(null)
-  const quote = useCallback((text: string) => {
-    const next = quoteReply(text)
+  const quote = useCallback((text: string, from?: { author?: string; messageId?: string }) => {
+    const next = quoteReply(text, from)
     if (!next) return
     setReplyContext(next)
     textareaRef.current?.focus()

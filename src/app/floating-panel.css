@@ -167,6 +167,7 @@
 /* The field opens out of its button. */
 @media (prefers-reduced-motion: no-preference) {
   .header-search { animation: header-search-open var(--motion-move) var(--motion-ease); }
+  .find-bar { animation: header-search-open var(--motion-move) var(--motion-ease); }
 }
 
 @keyframes header-search-open { from { width: 38px; opacity: 0.4; } }
@@ -205,6 +206,41 @@ body:has([data-open-navigation]:not(.navigation-fallback)) .navigation-fallback 
     background: color-mix(in srgb, var(--foreground) 15%, var(--background));
   }
 }
+
+/* Find in a thread takes the place of the header's buttons, which keep their state behind it. */
+.screen-bar-group:has(.find-bar) { position: relative; visibility: hidden; }
+
+.find-bar {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  width: min(340px, calc(100vw - 24px));
+  height: 38px;
+  align-items: center;
+  padding: 0 4px 0 13px;
+  border-radius: 19px;
+  pointer-events: auto;
+  translate: 0 -50%;
+  visibility: visible;
+}
+
+.find-bar .find-bar-button {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border-radius: 14px;
+  color: var(--muted);
+}
+
+/* Words found in global search. */
+.search-mark { border-radius: 3px; background: rgb(250 204 21 / 28%); color: var(--foreground); }
+
+/* Words found in a thread. The one the reader is at stands out; the rest are only tinted. */
+::highlight(find) { background-color: rgb(250 204 21 / 32%); }
+::highlight(find-at) { background-color: #facc15; color: #0a0a0a; }
 
 /* The settings dialog opens outside the shell, so it is told the default themes' page color. */
 body:has([data-shell-preset='default-light']) .settings-panel[role='dialog'] { --background: #fff; }

@@ -2,6 +2,7 @@
 
 import { workspaceShortcutOptions } from '@/hooks/use-agent-shortcuts'
 import { openSettings } from '@/shared/app/settings-location'
+import { GLOBAL_SEARCH_EVENT } from '@/shared/workspace/sidebar-events'
 import { useLiveWorkspaceEntitlements } from '@/hooks/use-billing'
 import { useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
@@ -188,6 +189,7 @@ export function useSidebarNavHotkeys({
 export function useGlobalSearch(): {
   globalSearchOpen: boolean
   globalSearchInitialCategory: MentionType | null
+  globalSearchInitialQuery: string
   openGlobalSearch: (category: MentionType | null) => void
   closeGlobalSearch: () => void
 } {
@@ -196,17 +198,29 @@ export function useGlobalSearch(): {
   // pre-filtered to the current section (chats, files, …).
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
   const [globalSearchInitialCategory, setGlobalSearchInitialCategory] = useState<MentionType | null>(null)
+  const [globalSearchInitialQuery, setGlobalSearchInitialQuery] = useState('')
+  useEffect(() => {
+    const onSearch = (event: Event) => {
+      setGlobalSearchInitialCategory(null)
+      setGlobalSearchInitialQuery((event as CustomEvent<string>).detail)
+      setGlobalSearchOpen(true)
+    }
+    window.addEventListener(GLOBAL_SEARCH_EVENT, onSearch)
+    return () => window.removeEventListener(GLOBAL_SEARCH_EVENT, onSearch)
+  }, [])
   // Not wrapped in useCallback: this is only ever an inline JSX handler, never a
   // hook dependency, and hand-memoizing it makes React Compiler bail out of the
   // whole component ("existing memoization could not be preserved").
   const openGlobalSearch = (category: MentionType | null) => {
     setGlobalSearchInitialCategory(category)
+    setGlobalSearchInitialQuery('')
     setGlobalSearchOpen(true)
   }
   useHotkeys(
     requireShortcutHotkey('global.search'),
     () => {
       setGlobalSearchInitialCategory(null)
+      setGlobalSearchInitialQuery('')
       setGlobalSearchOpen((prev) => !prev)
     },
     // Search must open from anywhere, including the composer and other inputs.
@@ -215,6 +229,7 @@ export function useGlobalSearch(): {
   return {
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     openGlobalSearch,
     closeGlobalSearch: () => setGlobalSearchOpen(false),
   }

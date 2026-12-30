@@ -7,7 +7,7 @@ import { Search } from 'lucide-react'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { Button } from '@overlay/ui/primitives'
 import { exportMessages, personalExportMessages } from './chat/useNativePersonalTranscript'
-import { ThreadSearchDialog } from './timeline/ThreadSearchDialog'
+import { ThreadFindBar } from './timeline/ThreadFindBar'
 import dynamic from 'next/dynamic'
 import { buildSharePageUrl } from '@/features/share/lib/share-url'
 import { ShareDialog } from '@/features/share/components/ShareDialog'
@@ -57,6 +57,8 @@ const ExportMenu = dynamic(
   { loading: () => null },
 )
 
+const turnRow = (turnId: string) => document.querySelector(`[data-exchange-turn="${CSS.escape(turnId)}"]`)
+
 export default function ChatExperience(props: ChatExperienceProps) {
   const c = useChatExperienceController(props)
   const newAutomation = useNewAutomationComposer({
@@ -82,8 +84,8 @@ export default function ChatExperience(props: ChatExperienceProps) {
     return (
       <>
       {canSearch ? (
-        <DelayedTooltip label="Search in thread" side="bottom">
-          <Button variant="ghost" size="icon" type="button" aria-label="Search in thread" onClick={() => setSearchOpen(true)}
+        <DelayedTooltip label="Find in thread" side="bottom">
+          <Button variant="ghost" size="icon" type="button" aria-label="Find in thread" onClick={() => setSearchOpen(true)}
             className="h-8 w-8 shrink-0 rounded-md text-(--muted) hover:bg-(--surface-subtle) hover:text-(--foreground)">
             <Search size={15} />
           </Button>
@@ -111,6 +113,10 @@ export default function ChatExperience(props: ChatExperienceProps) {
         }
         renderShareDialog={(dialogProps) => <ShareDialog {...dialogProps} />}
       />
+      {canSearch && c.activeChatId ? (
+        <ThreadFindBar open={searchOpen} onOpenChange={setSearchOpen} conversationId={c.activeChatId} search={c.searchChat}
+          rowOf={turnRow} onOpenResult={c.jumpToReplyTarget} />
+      ) : null}
       </>
     );
   }, [
@@ -118,6 +124,9 @@ export default function ChatExperience(props: ChatExperienceProps) {
     c.activeChatId,
     c.activeChatTitle,
     canSearch,
+    searchOpen,
+    c.searchChat,
+    c.jumpToReplyTarget,
     readWholeChat,
     saved,
     c.isTemporaryChat,
@@ -242,9 +251,6 @@ export default function ChatExperience(props: ChatExperienceProps) {
       </RoomConnectorActions>
       </RunPlanContext.Provider>
       </QuestionnaireComposerProvider>
-      {canSearch ? (
-        <ThreadSearchDialog open={searchOpen} onOpenChange={setSearchOpen} search={c.searchChat} onOpenResult={c.jumpToReplyTarget} />
-      ) : null}
     </>
   );
 }

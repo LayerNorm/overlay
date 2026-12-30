@@ -76,11 +76,11 @@
     }
   }
 
-  html[data-desktop='mac'] [data-app-shell]:has([data-double-sidebar]) {
+  html[data-desktop='mac']:not([data-full-screen]) [data-app-shell]:has([data-double-sidebar]) {
     padding-top: 32px;
   }
 
-  html[data-desktop='mac'] [data-app-shell]:has([data-double-sidebar])::before {
+  html[data-desktop='mac']:not([data-full-screen]) [data-app-shell]:has([data-double-sidebar])::before {
     content: '';
     position: absolute;
     inset: 0 0 auto;
@@ -193,8 +193,8 @@
   color: var(--muted);
   font-size: 13px;
 
-  &:is([data-active='true'], [data-status], :hover) { color: var(--foreground); }
-  &:hover { background: var(--surface-subtle); }
+  &:is([data-active='true'], [data-status], [data-menu-open], :hover) { color: var(--foreground); }
+  &:is(:hover, [data-menu-open]) { background: var(--surface-subtle); }
   &[data-active='true'] { background: var(--shell-selected); }
   &:has(.agent-thread-button:focus-visible) { box-shadow: 0 0 0 1px var(--muted-light); }
 }

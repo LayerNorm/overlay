@@ -247,3 +247,23 @@ describe('deleting an archived agent for good', () => {
     expect(await t.listArchived()).toEqual([])
   })
 })
+
+describe('pinning, muting and renaming an agent thread', () => {
+  test('are kept for the viewer and shown in the thread list', async () => {
+    const t = await seed()
+    const { conversationId: rawId } = await t.createThread('First name')
+    const conversationId = rawId as Id<'conversations'>
+    const row = async () => (await t.listThreads()).find((thread) => thread.conversationId === conversationId) as
+      { title: string; pinnedAt?: number; muted?: boolean } | undefined
+
+    await t.asUser().mutation(api.collaboration.rooms.updateMyState, { workspaceId, conversationId, pinned: true, notificationLevel: 'muted' })
+    expect(await row()).toMatchObject({ pinnedAt: expect.any(Number), muted: true })
+    await t.asUser().mutation(api.collaboration.rooms.updateMyState, { workspaceId, conversationId, pinned: false })
+    expect((await row())?.pinnedAt).toBeUndefined()
+
+    await t.asUser().mutation(api.agents.threads.rename, { workspaceId, agentId: 'agent-1', conversationId, title: '  Second name ' })
+    expect((await row())?.title).toBe('Second name')
+    await expect(t.asUser('stranger').mutation(api.agents.threads.rename, { workspaceId, agentId: 'agent-1', conversationId, title: 'Taken' })).rejects.toThrow()
+    expect((await row())?.title).toBe('Second name')
+  })
+})

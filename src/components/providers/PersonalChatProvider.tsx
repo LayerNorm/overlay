@@ -104,6 +104,7 @@ export type PersonalChatContextValue = {
   rename(conversationId: string, title: string, generated?: boolean): Promise<void>
   setArchived(summary: PersonalChatSummary, archived: boolean): Promise<void>
   setRead(summary: PersonalChatSummary, unread: boolean, throughMessageId?: Id<'conversationMessages'>): Promise<void>
+  setPinned(summary: PersonalChatSummary, pinned: boolean): Promise<void>
 }
 
 const emptyList: PersonalChatList = {
@@ -140,6 +141,7 @@ const unavailableActions = {
   rename: unavailable,
   setArchived: unavailable,
   setRead: unavailable,
+  setPinned: unavailable,
 }
 
 const PersonalChatContext = createContext<PersonalChatContextValue>({
@@ -342,7 +344,7 @@ function NativePersonalChatProvider({
     canQueryArchived ? { workspaceId: workspaceId!, archived: true } : 'skip',
     { initialNumItems: 30 },
   )
-  const { rename, setRead } = usePersonalChatDirectoryActions(workspaceId)
+  const { rename, setRead, setPinned } = usePersonalChatDirectoryActions(workspaceId)
   const archiveMutation = useMutation(api.chat.personal.setArchived)
   const createMutation = useMutation(api.chat.personal.create)
   const submitMutation = useMutation(api.chat.personal.submit)
@@ -471,6 +473,7 @@ function NativePersonalChatProvider({
     rename,
     setArchived,
     setRead,
+    setPinned,
     create,
     submit,
     setPreferences,
@@ -499,6 +502,7 @@ function NativePersonalChatProvider({
     selectedConversationId,
     setArchived,
     setRead,
+    setPinned,
     visibleSelectedSummary,
     workspaceId,
     viewerUserId,

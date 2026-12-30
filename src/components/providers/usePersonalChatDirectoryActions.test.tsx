@@ -87,7 +87,7 @@ test('directory actions stay stable for transcript updates and keep workspace/cl
     return null
   })
   function Actions({ workspaceId, transcriptVersion }: { workspaceId: string | null; transcriptVersion: number }) {
-    const { rename, setRead } = usePersonalChatDirectoryActions(workspaceId)
+    const { rename, setRead, setPinned } = usePersonalChatDirectoryActions(workspaceId)
     const selectedSummary = useMemo(() => {
       if (!workspaceId) return null
       return {
@@ -120,6 +120,7 @@ test('directory actions stay stable for transcript updates and keep workspace/cl
         rename,
         setArchived,
         setRead,
+        setPinned,
       }}>
         <Consumer />
       </PersonalChatDirectoryProvider>

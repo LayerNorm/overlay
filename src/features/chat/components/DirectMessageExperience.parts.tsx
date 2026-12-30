@@ -20,7 +20,7 @@ import {
   UserRound,
   UsersRound,
 } from 'lucide-react'
-import { Button, FloatingMenu, MenuItem, toast } from '@overlay/ui/primitives'
+import { Button, ItemDropdownMenu, toast } from '@overlay/ui/primitives'
 import { agentThreadHref } from '@/components/layout/sidebar-nav'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
 import { FLOATING_BAR_INSET, FLOATING_BUTTON } from '@/components/layout/FloatingBar'
@@ -40,7 +40,7 @@ import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import type { TimelinePaging } from '@/components/providers/timeline-paging'
 import type { ThreadSearch } from '@/components/providers/thread-search'
-import { ThreadSearchDialog } from './timeline/ThreadSearchDialog'
+import { ThreadFindBar } from './timeline/ThreadFindBar'
 import { NearbyRow, NearbyRows, ROW_LABEL_CHARS } from './timeline/NearbyRow'
 import { TimelineLoader } from './collaboration/TimelineLoader'
 import { ConvexRoomMessageSubscription, type RoomPaging, type RoomSummary } from './collaboration/ConvexRoomMessageSubscription'
@@ -49,6 +49,8 @@ import { NewDirectMessageDialog } from './NewDirectMessageDialog'
 import { AddChannelAgentsDialog } from './ChannelAgentPicker'
 import { ShareDialog } from '@/components/share/ShareDialog'
 import { RoomMessageItem } from './collaboration/RoomMessageItem'
+import { conversationMenu } from '@/components/menus/conversation-menu'
+import { copyLink } from '@/shared/app/copy-link'
 import { useLeaveSharedThread } from './collaboration/SharedAgentThread'
 import { RoomViewTabs, isRoomView, type RoomViewKind } from './collaboration/RoomViewTabs'
 import { AssignmentsPanel, useAssignmentCount } from './AssignmentsPanel'
@@ -216,7 +218,11 @@ export function RoomHeaderActions({
   menuTriggerRef,
   onShare,
   onSearch,
+  onRename,
+  find,
 }: {
+  /** The find bar, which covers the header's buttons while it is open. */
+  find?: ReactNode
   vm: ReturnType<typeof useRoomViewModels>
   /** False when the host brings its own right sidebar, as agent threads do. */
   roomSidebar: boolean
@@ -233,114 +239,50 @@ export function RoomHeaderActions({
   menuTriggerRef: React.RefObject<HTMLButtonElement | null>
   onShare: () => void
   onSearch: () => void
+  /** Only an agent thread has a name of its own to change. */
+  onRename?: () => void
 }) {
   const { currentParticipant } = vm
   const { updateState: onUpdateState, archiveMenuAction: onArchive } = roomActions
   const leaveSharedThread = useLeaveSharedThread(currentParticipant)
   const canLeave = collab.audience?.kind === 'workspace' && Boolean(currentParticipant)
+  const muted = currentParticipant?.notificationLevel === 'muted'
+  const pinned = Boolean(currentParticipant?.pinnedAt)
+  const moderator = currentParticipant?.role === 'moderator'
+  const menu = () => conversationMenu({
+    onFind: onSearch,
+    // Agent threads have their own panel and no sidebar button, so People stays reachable from here.
+    onPeople: roomSidebar ? undefined : () => setRoomPanel((current) => (current === 'people' ? null : 'people')),
+    onPinnedMessages: collab.pins.length > 0 ? () => setRoomPanel((current) => (current === 'pinned' ? null : 'pinned')) : undefined,
+    onRename: moderator ? onRename : undefined,
+    pinned,
+    onPin: (next) => void onUpdateState({ pinned: next }, next ? 'Pinned' : 'Unpinned'),
+    onUnread: () => void onUpdateState({ markUnread: true }, 'Marked as unread'),
+    muted,
+    onMute: (next) => void onUpdateState({ notificationLevel: next ? 'muted' : 'all' }, next ? 'Conversation muted' : 'Notifications on'),
+    onCopyLink: () => void copyLink(`${window.location.pathname}${window.location.search}`),
+    // A personal channel is for its creator only, so it offers no share link.
+    onShare: moderator && collab.channel?.scope !== 'personal' ? onShare : undefined,
+    // A shared agent thread stays readable after leaving it; replying joins it again.
+    leaveLabel: 'Leave thread',
+    onLeave: canLeave ? leaveSharedThread : undefined,
+    archived: Boolean(currentParticipant?.archivedAt),
+    onArchive,
+  })
   return (
     <div className="relative flex items-center gap-1">
-      <FloatingMenu
-        kind="menu"
-        trigger={
-          <Button
-            ref={menuTriggerRef}
-            variant="ghost"
-            size="icon"
-            type="button"
-            aria-label="Conversation options"
-            className={floating ? FLOATING_BUTTON : 'h-8 w-8 rounded-md text-(--muted) hover:bg-(--surface-subtle) hover:text-(--foreground)'}
-          >
-            <MoreHorizontal size={floating ? 16 : 15} />
-          </Button>
-        }
-        anchorRef={menuTriggerRef}
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
-        align="end"
-        className="w-48 p-1"
-      >
-        <MenuButton
-          icon={Search}
-          label="Search in thread"
-          onClick={() => {
-            setMenuOpen(false)
-            onSearch()
-          }}
-        />
-        {/* A personal channel is for its creator only, so it offers no share link. */}
-        {currentParticipant?.role === 'moderator' && collab.channel?.scope !== 'personal' ? (
-          <MenuButton
-            icon={Share2}
-            label="Share"
-            onClick={() => {
-              setMenuOpen(false)
-              onShare()
-            }}
-          />
-        ) : null}
-        {/* Agent threads have their own panel and no sidebar button, so People stays reachable from here. */}
-        {!roomSidebar ? (
-          <MenuButton
-            icon={UsersRound}
-            label="People"
-            onClick={() => {
-              setMenuOpen(false)
-              setRoomPanel((current) => (current === 'people' ? null : 'people'))
-            }}
-          />
-        ) : null}
-        {collab.pins.length > 0 ? (
-          <MenuButton
-            icon={Pin}
-            label="Pinned messages"
-            onClick={() => {
-              setMenuOpen(false)
-              setRoomPanel((current) => (current === 'pinned' ? null : 'pinned'))
-            }}
-          />
-        ) : null}
-        <MenuButton
-          icon={currentParticipant?.notificationLevel === 'muted' ? Bell : BellOff}
-          label={currentParticipant?.notificationLevel === 'muted' ? 'Unmute' : 'Mute'}
-          onClick={() => {
-            setMenuOpen(false)
-            void onUpdateState(
-              {
-                notificationLevel:
-                  currentParticipant?.notificationLevel === 'muted' ? 'all' : 'muted',
-              },
-              currentParticipant?.notificationLevel === 'muted'
-                ? 'Notifications on'
-                : 'Conversation muted',
-            )
-          }}
-        />
-        <MenuButton
-          icon={Bell}
-          label="Mark unread"
-          onClick={() => {
-            setMenuOpen(false)
-            void onUpdateState({ markUnread: true }, 'Marked unread')
-          }}
-        />
-        <MenuButton
-          icon={Archive}
-          label={currentParticipant?.archivedAt ? 'Restore' : 'Archive'}
-          onClick={onArchive}
-        />
-        {/* A shared agent thread stays readable after leaving it; replying joins it again. */}
-        {canLeave ? (
-          <MenuButton
-            icon={LogOut}
-            label="Leave thread"
-            onClick={() => {
-              setMenuOpen(false)
-              leaveSharedThread()
-            }}
-          />
-        ) : null}
-      </FloatingMenu>
+      <ItemDropdownMenu label="Conversation options" open={menuOpen} onOpenChange={setMenuOpen} groups={menu}>
+        <Button
+          ref={menuTriggerRef}
+          variant="ghost"
+          size="icon"
+          type="button"
+          aria-label="Conversation options"
+          className={floating ? FLOATING_BUTTON : 'h-8 w-8 rounded-md text-(--muted) hover:bg-(--surface-subtle) hover:text-(--foreground)'}
+        >
+          <MoreHorizontal size={floating ? 16 : 15} />
+        </Button>
+      </ItemDropdownMenu>
       {roomSidebar ? <Button
         variant="ghost"
         type="button"
@@ -356,28 +298,8 @@ export function RoomHeaderActions({
         <PanelRight size={15} strokeWidth={1.75} />
       </Button> : null}
       {headerActions}
+      {find}
     </div>
-  )
-}
-
-function MenuButton({
-  icon: Icon,
-  label,
-  onClick,
-}: {
-  icon: typeof Bell
-  label: string
-  onClick(): void
-}) {
-  return (
-    <MenuItem
-      type="button"
-      onClick={onClick}
-      className="h-8 rounded-md px-2"
-    >
-      <Icon size={13} />
-      {label}
-    </MenuItem>
   )
 }
 
@@ -405,6 +327,7 @@ function buildRoomMessageItemProps({
   teaserMessage: OptimisticMessage | null
   teaserAuthor: string | null
 }) {
+  const quote = (words?: string) => ctx.beginQuoteReply({ ...message, ...(words ? { content: words } : {}), author: view.authorName })
   return {
     message: view,
     readOnly: ctx.isReadOnlyMessage?.(message.id),
@@ -440,7 +363,7 @@ function buildRoomMessageItemProps({
     onTogglePinned: () => void ctx.togglePinned(message.id),
     onToggleSaved: () => void ctx.toggleSaved(message.id),
     onOpenThread: () => ctx.openThread(inThread ? ctx.threadRootId ?? message.id : message.id),
-    onQuoteReply: () => ctx.beginQuoteReply(message),
+    onQuoteReply: quote,
     onRetrySend: () => void ctx.sendMessage(message.content, { existing: message, threadRootMessageId: message.threadRootMessageId }),
     onOpenAttachmentPreview: ctx.onOpenAttachmentPreview,
     onCopyPermalink: () => void ctx.copyMessagePermalink(message.id),
@@ -451,7 +374,7 @@ function buildRoomMessageItemProps({
     highlighted: ctx.highlightedMessageId === message.id,
     grouped,
     personalChatStyle: ctx.conversationType !== 'channel',
-    chatActions: ctx.agentThreadTurns?.actionsFor(message, () => ctx.beginQuoteReply(message)),
+    chatActions: ctx.agentThreadTurns?.actionsFor(message, quote),
   }
 }
 
@@ -705,15 +628,17 @@ export function useRoomPanelTranscript<Message>(messages: Message[], workspaceId
     [conversationId, messages, workspaceId])
 }
 
-/** Searches a room and its replies. A result opens where it is, in its reply thread if it has one. Guided onboarding has none. */
-export function RoomSearch({ guided, workspaceId, ...props }: Omit<Parameters<typeof RoomSearchDialog>[0], 'workspaceId'> & {
+/** Finds words in a room and its replies. A match opens where it is, in its reply thread if it has one. Guided onboarding has none. */
+export function RoomFind({ guided, workspaceId, ...props }: Omit<Parameters<typeof RoomFindBar>[0], 'workspaceId'> & {
   guided: boolean
   workspaceId: string | null | undefined
 }) {
-  return workspaceId && !guided ? <RoomSearchDialog workspaceId={workspaceId} {...props} /> : null
+  return workspaceId && !guided ? <RoomFindBar workspaceId={workspaceId} {...props} /> : null
 }
 
-function RoomSearchDialog({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
+const messageRow = (id: string) => document.getElementById(roomMessageDomId(id))
+
+function RoomFindBar({ open, onOpenChange, workspaceId, conversationId, ctx, onOpenMessage }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   workspaceId: string
@@ -735,7 +660,7 @@ function RoomSearchDialog({ open, onOpenChange, workspaceId, conversationId, ctx
       excerpt: match.excerpt, createdAt: match.createdAt,
     })) }
   }, [client, conversationId, currentPrincipalId, directoryAgentsByPrincipal, participants, workspaceId])
-  return <ThreadSearchDialog open={open} onOpenChange={onOpenChange} search={search} onOpenResult={onOpenMessage} />
+  return <ThreadFindBar open={open} onOpenChange={onOpenChange} conversationId={conversationId} search={search} rowOf={messageRow} onOpenResult={onOpenMessage} />
 }
 
 /** Reads the pins when the panel opens, so they show wherever they are in the room's history. */
@@ -951,7 +876,9 @@ export function RoomComposer({
   queue,
   currentTabScope,
   threadAgentName,
+  onOpenReplyTarget,
 }: {
+  onOpenReplyTarget?: (messageId: string) => void
   followUp?: import('./chat/reply-suggestions').FollowUp
   composer: ReturnType<typeof useRoomComposer>
   mentionCategories: MentionCategory[]
@@ -1023,6 +950,7 @@ export function RoomComposer({
       inputState={{
         replyContext: composer.replyContext,
         setReplyContext: composer.setReplyContext,
+        onOpenReplyTarget: ({ messageId }) => { if (messageId) onOpenReplyTarget?.(messageId) },
         textareaRef: composer.composerRef,
         input: guided?.value ?? composer.input,
         inputRevision: guided?.revision ?? composer.inputRevision,

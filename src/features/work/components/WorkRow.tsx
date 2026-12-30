@@ -1,12 +1,13 @@
 'use client'
 import { unstyledButton, unstyledInput } from '@overlay/ui/control-reset'
-import { Button, Input } from '@overlay/ui/primitives'
+import { Button, Input, ItemContextMenu } from '@overlay/ui/primitives'
 
 import { useEffect, useRef, useState } from 'react'
 import type { WorkItem } from '@overlay/app-core'
 import { Clock } from 'lucide-react'
 import { validateWorkTitle } from '@/shared/work/status'
 import { formatWorkStartAt } from '@/shared/work/dates'
+import { useTaskMenu } from './useTaskMenu'
 import { useWorkData } from './WorkDataProvider'
 import { OwnerPicker, StatusPicker } from './WorkPickers'
 import { Avatar, DueLabel, Tag } from './work-ui'
@@ -57,6 +58,7 @@ export function WorkRow({
   onOpen: (id: string) => void
 }) {
   const { updateTask, canWork, personByPrincipal, people, viewer } = useWorkData()
+  const taskMenu = useTaskMenu()
   const [renaming, setRenaming] = useState(false)
   // Read once when the row mounts, like the due labels' "today".
   const [now] = useState(() => Date.now())
@@ -65,6 +67,7 @@ export function WorkRow({
   const assignee = item.assigneePrincipalId ? personByPrincipal.get(item.assigneePrincipalId) ?? null : null
 
   return (
+    <ItemContextMenu label="Task" disabled={renaming} groups={() => taskMenu(item, () => setRenaming(true))}>
     <div
       role="row"
       data-testid="work-row"
@@ -130,5 +133,6 @@ export function WorkRow({
         </OwnerPicker>
       </div>
     </div>
+    </ItemContextMenu>
   )
 }

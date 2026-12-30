@@ -44,6 +44,9 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
     const contract = loadDesktopBridgeContract()
     if (!contract) return
     let disposed = false
+    let offFullScreen: (() => void) | undefined
+    // The Mac app draws no window buttons in full screen, so the strip kept for them goes.
+    const setFullScreen = (on: boolean) => document.documentElement.toggleAttribute('data-full-screen', on)
     void contract
       .then(async ({ getDesktopBridge }) => {
         const bridge = getDesktopBridge()
@@ -53,13 +56,17 @@ export function DesktopProvider({ children }: { children: ReactNode }) {
         setDesktop({ bridge, info })
         document.documentElement.dataset.desktop =
           info.platform === 'darwin' ? 'mac' : info.platform
+        setFullScreen(info.fullScreen === true)
+        offFullScreen = bridge.on('window.fullScreen', setFullScreen)
       })
       .catch(() => {
         /* An incompatible desktop behaves like a browser. */
       })
     return () => {
       disposed = true
+      offFullScreen?.()
       delete document.documentElement.dataset.desktop
+      setFullScreen(false)
     }
   }, [])
   useEffect(() => {

@@ -89,7 +89,7 @@ export function usePrivateTurnActions({ bridge, owner, threadId, enabled, runnin
   })
 
   /** `ids` are every message the reply was saved as, oldest first. `answers`: the person's message is right before it. */
-  return (reply: { ids: readonly string[]; latest: boolean; answers: boolean }, onReply: () => void): RoomChatActions => {
+  return (reply: { ids: readonly string[]; latest: boolean; answers: boolean }, onReply: (words?: string) => void): RoomChatActions => {
     const actions = { retryDisabled: running || !canSend || !reply.latest || !reply.answers, actionsLocked: running, onReply }
     if (!enabled) return actions
     return {

@@ -5,12 +5,12 @@ import { FileText, RotateCw } from 'lucide-react'
 import type { UIMessage } from 'ai'
 import { Button } from '@overlay/ui/primitives'
 import { fileContentUrl, MarkdownMessage, ToolApproval, UserMessageBubble } from '@overlay/chat-react'
-import { UserMessageActions, AssistantVisualBlocks, ExchangeLoadingState, responseLoadingPresentation } from '@overlay/chat-react/transcript'
+import { MessageContextMenu, UserMessageActions, AssistantVisualBlocks, ExchangeLoadingState, responseLoadingPresentation } from '@overlay/chat-react/transcript'
 import { privateReplyStatus } from './private-reply-status'
 import { AgentCreature } from '@/components/orb/Creature'
 import { formatBytes } from '@/shared/storage/storage-limits'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
-import { AgentReplyActions, type RoomChatActions } from '../collaboration/AgentReplyActions'
+import { AgentReplyActions, agentReplyMenu, DELETE_TURN_LABEL, type RoomChatActions } from '../collaboration/AgentReplyActions'
 import { RoomMessageAttachments } from '../collaboration/RoomMessageItem'
 import { useThreadPartActions } from '../thread-work/ThreadPartActions'
 import { roomMessageDomId } from '../collaboration/room-message-view'
@@ -70,11 +70,17 @@ export function PrivateRow({ message, ids = [message.id], keep, highlighted, chi
 
 const NOOP = () => {}
 
-export function PrivateUserMessage({ message }: { message: UIMessage }) {
+export function PrivateUserMessage({ message, onDelete, locked }: {
+  message: UIMessage
+  /** Deletes the message and its reply. */
+  onDelete?: () => void
+  locked?: boolean
+}) {
   const { text, documents, images } = userMessageContent(message)
   const { onOpenAttachmentPreview = NOOP } = useThreadPartActions()
   if (!text && documents.length === 0 && images.length === 0) return null
   return (
+    <MessageContextMenu actions={{ text, onDelete, deleteLabel: DELETE_TURN_LABEL, locked }}>
     <div data-overlay-link-scope="" className="group/exchange flex justify-end">
       <div className="flex min-w-0 max-w-[min(92%,36rem)] flex-col items-end gap-1.5 sm:max-w-[75%]">
         <RoomMessageAttachments message={{ images, documentNames: [], mine: true }} onOpenAttachmentPreview={onOpenAttachmentPreview} />
@@ -97,6 +103,7 @@ export function PrivateUserMessage({ message }: { message: UIMessage }) {
         <UserMessageActions markdown={text} />
       </div>
     </div>
+    </MessageContextMenu>
   )
 }
 
@@ -127,6 +134,7 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, actions
   const collapseAgentWork = useOptionalAppSettings()?.settings.collapseAgentWork !== false
   const { onOpenAttachmentPreview } = useThreadPartActions()
   return (
+    <MessageContextMenu actions={streaming || waiting ? { text: replyText(blocks) } : agentReplyMenu(replyText(blocks), actions)}>
     <div data-overlay-link-scope="" className="group/exchange flex gap-2.5">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center" aria-hidden>
         <AgentCreature agent={agent} size={32} isDefault={agent.isDefault} animated={working} working={working} />
@@ -169,6 +177,7 @@ export function PrivateAgentMessage({ message, agent, streaming, latest, actions
         ))}
       </div>
     </div>
+    </MessageContextMenu>
   )
 }
 
