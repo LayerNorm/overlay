@@ -279,11 +279,13 @@ open in a new tab there.
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
 | One chat's model, thinking and tools; copy it all or save it as PDF, Word, Markdown or JSON; turn its public link on and off (`src/shared/export`; the iPhone makes PDF and Word files in a hidden web view, `DocumentMaker.dom.tsx`) | Yes | Yes (tap the chat's name) | Yes |
+| In your own chats: several photos in a message, messages that wait for the running reply, another version of a reply, branch from a message, delete a question with its answer, suggested next questions | Yes | Yes (hold your message or tap ⋯ under a reply; hold Send to wait; five photos at most) | Yes |
+| Mention a teammate in your own chat: the message starts a chat with them, and yours stays private | Yes (direct message or private channel) | Yes (direct message) | Yes |
 | Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
 | Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send in agent threads) | Yes | Yes (next build; personal chats steer only) | Yes |
-| Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Not yet (push notifications open the thread) | Yes |
+| Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Yes (Needs you) | Yes |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |

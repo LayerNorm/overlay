@@ -814,10 +814,10 @@ export const MessageBubble = React.memo(function MessageBubble({
               </Text>
             </View>
           ) : null}
-          {message.imageData ? (
+          {message.photos?.length ? (
             <View style={[styles.attachmentTag, { backgroundColor: theme.surfaceMuted }]}>
               <Feather name="image" size={13} color={theme.text} />
-              <Text style={[styles.attachmentTagText, { color: theme.text }]}>Image attached</Text>
+              <Text style={[styles.attachmentTagText, { color: theme.text }]}>{message.photos.length === 1 ? 'Image attached' : `${message.photos.length} images attached`}</Text>
             </View>
           ) : null}
           {message.mentions && message.mentions.length > 0 ? (

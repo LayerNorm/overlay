@@ -12,10 +12,14 @@ import { chatToolOptionsForCapabilities, isMemoryToggleAvailable } from '../../l
 import { groupMentions, mentionIcon, mentionToRequestBody } from '../../lib/chatMentions'
 import { T } from '../shell/primitives'
 import { ComposerOptions } from './ComposerMenus'
+import { MAX_ATTACHMENTS } from '../../lib/photoFit'
+import { useMode } from '../../contexts/ModeContext'
+import { useLiveResource } from '../../hooks/useLiveResource'
+import { api } from '../../services/convexApi'
+import { namesOf, peopleIn, type PendingPhoto } from './chatDraft'
 import { MentionList } from './MentionList'
 import { MessageCapsule } from './MessageCapsule'
 
-const PHOTO_ID = 'photo'
 const MENTION_KIND: Partial<Record<ChatMentionType, string>> = {
   file: 'File', chat: 'Chat', automation: 'Automation', skill: 'Skill', mcp: 'App', connector: 'App', agent: 'Agent', person: 'Person',
 }
@@ -48,13 +52,15 @@ interface ComposerProps {
   onStop: () => void
   /** While a reply runs, sends the typed message now: the reply stops and a new one starts. */
   onSteer?: () => void
+  /** While a reply runs, holds the message until it ends. */
+  onQueue?: () => void
   isSending: boolean
   sendDisabled?: boolean
   isTemporary?: boolean
 
   // Attachments
-  imageBase64: string | null
-  onClearImage: () => void
+  photos: readonly PendingPhoto[]
+  onRemovePhoto: (id: string) => void
   pendingDocuments: PendingDocument[]
   onRemoveDocument: (clientId: string) => void
   attachmentError: string | null
@@ -123,11 +129,12 @@ export function Composer({
   onSend,
   onStop,
   onSteer,
+  onQueue,
   isSending,
   sendDisabled,
   isTemporary,
-  imageBase64,
-  onClearImage,
+  photos,
+  onRemovePhoto,
   pendingDocuments,
   onRemoveDocument,
   attachmentError,
@@ -182,25 +189,33 @@ export function Composer({
     }, mentionQuery === null ? 0 : 220)
     return () => { clearTimeout(handle); mentionSeq.current++ }
   }, [mentionQuery, mentions])
+  // Teammates can only be reached from a workspace's own chats.
+  const { mode } = useMode()
+  const members = useLiveResource(api.collaboration.management.view, workspaceId && mode === 'workspace' && mentionQuery !== null ? { workspaceId, view: 'people' } : null)
+  const teammates = useMemo<ChatMentionItem[]>(() => (members.data?.items ?? []).flatMap((row) =>
+    row.kind === 'member' && row.principalId && row.principalId !== members.data?.currentPrincipalId &&
+    row.name.toLowerCase().includes((mentionQuery ?? '').toLowerCase()) && !mentions.some((item) => item.id === row.principalId)
+      ? [{ type: 'person' as const, id: row.principalId, name: row.name }] : []), [members.data, mentionQuery, mentions])
+  const people = peopleIn(mentions)
   const mentionRows = useMemo(
-    () => (mentionQuery === null ? [] : groupMentions(mentionResults).flatMap((group) => group.items.slice(0, 3).map((item) => ({ item, kind: MENTION_KIND[item.type] ?? group.label }))).slice(0, 6)),
-    [mentionQuery, mentionResults],
+    () => (mentionQuery === null ? [] : [...teammates.slice(0, 3).map((item) => ({ item, kind: 'Person' })), ...groupMentions(mentionResults).flatMap((group) => group.items.slice(0, 3).map((item) => ({ item, kind: MENTION_KIND[item.type] ?? group.label })))].slice(0, 6)),
+    [mentionQuery, mentionResults, teammates],
   )
 
   // The capsule shows this chat's photo and files the way every other conversation shows its own.
   const attachments = {
     items: [
-      ...(imageBase64 ? [{ id: PHOTO_ID, kind: 'photo' as const, name: 'Photo', uri: imageBase64.startsWith('data:') ? imageBase64 : `data:image/jpeg;base64,${imageBase64}`, mimeType: 'image/jpeg', status: 'ready' as const }] : []),
+      ...photos.map((photo) => ({ id: photo.id, kind: 'photo' as const, name: 'Photo', uri: photo.dataUrl, mimeType: 'image/jpeg', status: 'ready' as const })),
       ...pendingDocuments.map((doc) => ({
         id: doc.clientId, kind: 'file' as const, name: doc.name, uri: '', mimeType: '',
         status: doc.status === 'error' ? 'failed' as const : doc.status,
       })),
     ],
-    full: false,
+    full: photos.length + pendingDocuments.length >= MAX_ATTACHMENTS,
     pickPhotos: async () => onPickImage(),
     takePhoto: async () => onPickCamera(),
     pickFiles: async () => onPickFile(),
-    remove: (id: string) => (id === PHOTO_ID ? onClearImage() : onRemoveDocument(id)),
+    remove: (id: string) => (photos.some((photo) => photo.id === id) ? onRemovePhoto(id) : onRemoveDocument(id)),
   }
 
   const tools = useMemo(() => chatToolOptionsForCapabilities(capabilities), [capabilities])
@@ -250,14 +265,20 @@ export function Composer({
           ))}
         </View>
       ) : null}
+      {people.length ? (
+        <View accessibilityLiveRegion="polite" style={{ marginHorizontal: 14, marginBottom: 4, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
+          <T style={{ color: theme.foreground, fontSize: 15, lineHeight: 20 }}>{`This starts a chat with ${namesOf(people)}. They get this message only; what you said here stays private.`}</T>
+        </View>
+      ) : null}
       <MessageCapsule
         value={inputValue}
         onChangeText={onChangeInput}
         placeholder={isTemporary ? 'Nothing here is saved' : 'Ask anything'}
         accessibilityLabel="Message"
         // While a reply runs, Send stops it and sends this message now.
-        onSend={() => (isSending ? (inputValue.trim() ? onSteer?.() : undefined) : onSend())}
+        onSend={() => (isSending ? onSteer?.() : onSend())}
         onStop={onStop}
+        onQueue={onQueue}
         generating={isSending}
         disabled={sendDisabled}
         attachments={attachments}

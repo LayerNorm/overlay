@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- In your own chats on the iPhone you can add up to five photos, hold Send to line up messages while a reply runs, ask again for another version of a reply, branch a chat, and delete a question with its answer.
+- iPhone chats now suggest what to ask next, start from ideas picked for you, and can carry on by themselves after a long job times out. Mentioning a teammate starts a chat with them and keeps yours private.
 - Tap a chat's name on the iPhone for its settings: model, how hard it thinks, which tools to ask for, a public link you can turn off, and copying or saving the whole chat as PDF, Word, Markdown or JSON.
 - Web links to a chat or agent now open that chat in the iPhone app instead of an empty one.
 - The iPhone app can run agents on any of your computers and in any folder, move a thread between computers, show what each computer is doing, and manage cloud computers.

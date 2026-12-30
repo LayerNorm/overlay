@@ -22,6 +22,7 @@ export type NativeTranscriptActionKind =
   | 'download-text'
   | 'open-link'
   | 'reply'
+  | 'open-menu'
   | 'jump-to-reply'
   | 'open-asset'
   | 'open-source'
@@ -53,11 +54,14 @@ type UserOrResponseTarget = Extract<NativeTranscriptActionTarget, { kind: 'user'
 type UserTarget = Extract<NativeTranscriptActionTarget, { kind: 'user' }>
 type ResponseTarget = Extract<NativeTranscriptActionTarget, { kind: 'response' }>
 type NativeTranscriptMediaResult = NonNullable<ChatTranscriptExchangeView['media']>['results'][number]
+export type NativeTranscriptPoint = { x: number; y: number }
 export type NativeTranscriptActionRequest =
   | (ExchangeRequest & { kind: 'copy'; target: UserOrResponseTarget; text: string })
   | (ExchangeRequest & { kind: 'download-text'; target: ResponseTarget; filename: string; text: string })
   | (ExchangeRequest & { kind: 'open-link'; target: UserOrResponseTarget; url: string })
   | (ExchangeRequest & { kind: 'reply'; target: NativeTranscriptActionRequestTarget })
+  /** `at` is where to open it, in points from the top left of the transcript. */
+  | (ExchangeRequest & { kind: 'open-menu'; target: UserOrResponseTarget; at: NativeTranscriptPoint })
   | (ExchangeRequest & { kind: 'jump-to-reply'; target: UserTarget })
   | (ExchangeRequest & { kind: 'open-asset'; assetHandle: string })
   | (ExchangeRequest & { kind: 'open-source'; target: ResponseTarget; sourceId: string })
@@ -123,6 +127,7 @@ export interface NativeTranscriptActionHandlers {
   downloadText?: (filename: string, text: string, scope: NativeTranscriptScope) => Promise<void>
   openLink?: (url: string, scope: NativeTranscriptScope) => Promise<void>
   reply?: (target: NativeTranscriptTrustedReplyTarget, scope: NativeTranscriptScope) => void | Promise<void>
+  openMenu?: (target: NativeTranscriptTrustedReplyTarget, at: NativeTranscriptPoint, scope: NativeTranscriptScope) => void | Promise<void>
   jumpToReply?: (parentExchangeId: string, scope: NativeTranscriptScope) => void | Promise<void>
   openAsset?: (asset: NativeTranscriptAsset, scope: NativeTranscriptScope) => void | Promise<void>
   openSource?: (source: ChatTranscriptResponseView['sources'][number], scope: NativeTranscriptScope) => void | Promise<void>
@@ -262,6 +267,7 @@ function requestKeys(kind: string): readonly string[] | null {
     case 'download-text': return [...exchange, 'target', 'filename', 'text']
     case 'open-link': return [...exchange, 'target', 'url']
     case 'reply': return [...exchange, 'target']
+    case 'open-menu': return [...exchange, 'target', 'at']
     case 'jump-to-reply': return [...exchange, 'target']
     case 'open-asset': return [...exchange, 'assetHandle']
     case 'open-source': return [...exchange, 'target', 'sourceId']
@@ -314,6 +320,11 @@ function findTarget(
     : null
 }
 
+function validPoint(value: unknown): value is NativeTranscriptPoint {
+  return isRecord(value) && hasExactKeys(value, ['x', 'y']) &&
+    [value.x, value.y].every((part) => typeof part === 'number' && Number.isFinite(part) && Math.abs(part) <= 10_000)
+}
+
 function validateRequestShape(value: unknown): value is NativeTranscriptActionRequest {
   if (!isRecord(value) || typeof value.kind !== 'string') return false
   const keys = requestKeys(value.kind)
@@ -329,6 +340,7 @@ function validateRequestShape(value: unknown): value is NativeTranscriptActionRe
     case 'download-text': return isResponseTarget(value.target) && validFilename(value.filename) && typeof value.text === 'string' && value.text.length > 0 && value.text.length <= MAX_TRANSCRIPT_TEXT_LENGTH
     case 'open-link': return isUserOrResponseTarget(value.target) && validateNativeMarkdownLink(value.url) !== null
     case 'reply': return isActionRequestTarget(value.target)
+    case 'open-menu': return isUserOrResponseTarget(value.target) && validPoint(value.at)
     case 'jump-to-reply': return isUserTarget(value.target)
     case 'open-asset': return validAssetHandle(value.assetHandle)
     case 'open-source': return isResponseTarget(value.target) && validDisplayTargetId(value.sourceId)
@@ -415,6 +427,7 @@ function handlerAvailable(handlers: NativeTranscriptActionHandlers, kind: Native
     case 'download-text': return typeof handlers.downloadText === 'function'
     case 'open-link': return typeof handlers.openLink === 'function'
     case 'reply': return typeof handlers.reply === 'function'
+    case 'open-menu': return typeof handlers.openMenu === 'function'
     case 'jump-to-reply': return typeof handlers.jumpToReply === 'function'
     case 'open-asset': return typeof handlers.openAsset === 'function'
     case 'open-source': return typeof handlers.openSource === 'function'
@@ -560,6 +573,7 @@ export function createNativeTranscriptActionController(options: NativeTranscript
           case 'download-text': await options.handlers.downloadText!(request.filename, request.text, contextScope(current.context, options.getContext, isCurrentLease, 'download-text')); break
           case 'open-link': await options.handlers.openLink!(validateNativeMarkdownLink(request.url)!, contextScope(current.context, options.getContext, isCurrentLease, 'open-link')); break
           case 'reply': await options.handlers.reply!(current.target!, contextScope(current.context, options.getContext, isCurrentLease, 'reply')); break
+          case 'open-menu': await options.handlers.openMenu!(current.target!, request.at, contextScope(current.context, options.getContext, isCurrentLease, 'open-menu')); break
           case 'jump-to-reply': await options.handlers.jumpToReply!(current.replyParentExchangeId!, contextScope(current.context, options.getContext, isCurrentLease, 'jump-to-reply')); break
           case 'open-asset': {
             const asset = current.asset

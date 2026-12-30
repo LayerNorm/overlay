@@ -4,6 +4,7 @@ import {
   normalizeTranscriptAssistantParts,
   type ChatOutput,
 } from '@overlay/chat-core'
+import { completedReply } from '../../../src/shared/chat/reply-suggestions'
 import type { FunctionReturnType } from 'convex/server'
 import type { api } from '../services/convexApi'
 import type { ChatMentionItem, Message, ProviderResponse } from '../services/chatTypes'
@@ -142,6 +143,7 @@ function mapNativePersonalMessage(message: NativePersonalMessage): Message {
     replyToTurnId: message.replyToTurnId,
     replySnippet: message.replySnippet,
     routedModelId: message.routedModelId,
+    nextQuestions: completedReply({ ...message, id: message._id })?.suggestions,
   }
 }
 

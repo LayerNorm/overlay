@@ -879,7 +879,7 @@ export function RoomComposer({
   onOpenReplyTarget,
 }: {
   onOpenReplyTarget?: (messageId: string) => void
-  followUp?: import('./chat/reply-suggestions').FollowUp
+  followUp?: import('@/shared/chat/reply-suggestions').FollowUp
   composer: ReturnType<typeof useRoomComposer>
   mentionCategories: MentionCategory[]
   capabilities: CapabilityCheck

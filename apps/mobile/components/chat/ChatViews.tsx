@@ -6,6 +6,7 @@ import { X } from 'lucide-react-native'
 import { ConversationHeader } from '../navigation/nativeHeader'
 import type { Theme } from '../../constants/theme'
 import { OverlayMark } from '../shell/Brand'
+import { useChatStarters } from '../../hooks/useChatStarters'
 import { Starters } from './Starters'
 import { T, IconButton } from '../shell/primitives'
 import { BottomSheet } from '../ui/AppChrome'
@@ -34,6 +35,7 @@ const STARTERS = ['Plan my week', 'Write an email for me', 'Find something out']
 /** New personal chat: the Overlay mark glancing around, a prompt, and first messages above the composer. */
 export function EmptyPersonalChat({ theme, onSuggest }: { theme: Theme; onSuggest: (text: string) => void }) {
   const eyes = useAgentEyes(true)
+  const starters = useChatStarters()
   return (
     <ScrollView
       style={{ flex: 1 }}
@@ -49,7 +51,7 @@ export function EmptyPersonalChat({ theme, onSuggest }: { theme: Theme; onSugges
         <T style={{ marginTop: 10, fontSize: 24, lineHeight: 30, letterSpacing: -0.5, color: theme.foreground, fontFamily: 'GeistSemibold' }}>What’s on your mind?</T>
         <T style={{ color: theme.muted, fontSize: 16, lineHeight: 23, textAlign: 'center' }}>Ask anything, or pick one of these.</T>
       </Pressable>
-      <Starters texts={STARTERS} theme={theme} onPick={onSuggest} />
+      <Starters texts={starters ?? STARTERS} theme={theme} onPick={onSuggest} />
     </ScrollView>
   )
 }

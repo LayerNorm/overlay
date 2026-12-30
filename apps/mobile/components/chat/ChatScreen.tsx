@@ -19,7 +19,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useFocusEffect, useNavigation, useRouter } from 'expo-router'
 import { Feather } from '@expo/vector-icons'
 import { formatSchedule } from '../../lib/automationSchedule'
-import { hapticImpact } from '../../lib/haptics'
+import { hapticImpact, hapticNotify } from '../../lib/haptics'
+import * as Clipboard from 'expo-clipboard'
 import * as ImagePicker from 'expo-image-picker'
 import type { ChatModel } from '../../services/chatTypes'
 import {
@@ -55,9 +56,11 @@ import {
   submitRunInput,
 } from '../../services/conversationActionsService'
 import { mentionToRequestBody } from '../../lib/chatMentions'
-import { submitPersonalTurn, watchPersonalExecution, type PersonalRun, type PersonalTurn } from '../../services/personalChatService'
+import { branchPersonalChat, deletePersonalTurn, submitPersonalTurn, watchPersonalExecution, type PersonalRun, type PersonalTurn } from '../../services/personalChatService'
+import { createDirectMessage, sendRoomMessage } from '../../services/collaborationService'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { useChatThinking } from '../../hooks/useChatThinking'
+import { useMessageQueue } from '../../hooks/useMessageQueue'
 import { useFavoriteModels } from '../../hooks/useFavoriteModels'
 import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
 import { resolveAutoModel, savedChatModel, sortChatModels } from '../../lib/chatModels'
@@ -70,18 +73,25 @@ import { NativePageSheet } from '../ui/NativePageSheet'
 import { appendPersonalBlock } from '../../lib/personalStream'
 import { useTheme } from '../../hooks/useTheme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
-import { withSendingTurn } from '../../lib/sendingTurn'
+import { withReply, withSendingTurn } from '../../lib/sendingTurn'
+import { outgoingMessage } from '../../lib/outgoingMessage'
+import { errorText } from '../../lib/errorText'
 import { applyPageRequest, NO_TRANSCRIPT_PAGING, type TranscriptPageRequest } from '../../lib/transcriptPaging'
 import { isByokModelId } from '../../../../src/shared/ai/gateway/byok-model-conversion'
-import { MESSAGE_PHOTO_BUDGET } from '../../lib/photoFit'
+import { MAX_ATTACHMENTS, MESSAGE_PHOTO_BUDGET } from '../../lib/photoFit'
 import { TopFade } from '../ui/TopFade'
-import { shrinkPhoto } from '../../lib/shrinkPhoto'
+import { shrinkPhoto, type PhotoSource } from '../../lib/shrinkPhoto'
 import { loadTranscriptPicture } from '../../services/transcriptPictureLoader'
 import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTranscriptScrollIntent, type TrustedReplyTarget } from './NativePersonalChatTranscript'
 import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 import { ChatSettingsSheet } from './ChatSettingsSheet'
+import { draftLabel, hasContent, namesOf, peopleIn, type ChatDraft, type PendingPhoto } from './chatDraft'
+import { SelectTextSheet } from './SelectTextSheet'
+import { WaitingMessages } from './WaitingMessages'
+import { openMenuAt, type MenuGroups } from '../motion/HoldMenu'
+import { showToast } from '../motion/Toast'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
 import { personalChatSearch } from '../../services/threadSearch'
 import { createSkill } from '../../services/integrationsService'
@@ -303,7 +313,7 @@ function buildApiMessages(messages: Message[]) {
   return messages.map((message) => ({
     role: message.role,
     content: message.content,
-    imageData: message.imageData,
+    photos: message.photos,
     replyToTurnId: message.replyToTurnId,
     replySnippet: message.replySnippet,
   }))
@@ -376,7 +386,7 @@ function ChatScreenOwner({
   const [paging, setPaging] = useState(NO_TRANSCRIPT_PAGING)
   const [chatTitle, setChatTitle] = useState('New Chat')
   const [inputValue, setInputValue] = useState('')
-  const [imageBase64, setImageBase64] = useState<string | null>(null)
+  const [photos, setPhotos] = useState<PendingPhoto[]>([])
   const [selectedModel, setSelectedModel] = useState<ChatModel | null>(null)
   const [availableModels, setAvailableModels] = useState<ChatModel[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -433,11 +443,15 @@ function ChatScreenOwner({
   const textInputRef = useRef<TextInput>(null)
   const abortRef = useRef(false)
   const sendLockTurnIdRef = useRef<string | null>(null)
-  const activeDataSendRef = useRef<{ turnId: string; workspaceId: string; conversationId: string; modelId: string; cancel: () => void } | null>(null)
+  const activeDataSendRef = useRef<{ turnId: string; workspaceId: string; conversationId: string; modelId: string; replyId?: string; variantIndex?: number; cancel: () => void } | null>(null)
   const sendLockOwnerRef = useRef<{ turnId: string; workspaceId: string; conversationId: string; modelId: string; cancel: () => void } | null>(null)
   const conversationStopLocksRef = useRef(new Map<string, number>())
   const stopLockSequenceRef = useRef(0)
   const composerRevisionRef = useRef(0)
+  const photosRef = useRef(photos)
+  /** Moves the waiting messages along when a new chat is saved under its real id. */
+  const renameQueueRef = useRef<((chatId: string) => void) | null>(null)
+  useLayoutEffect(() => { photosRef.current = photos }, [photos])
   const approvalFlightRef = useRef<string | null>(null)
   const mountedRef = useRef(true)
   const ownerEpochRef = useRef(0)
@@ -483,7 +497,7 @@ function ChatScreenOwner({
     sendLockOwnerRef.current = null
     approvalFlightRef.current = null
     setInputValue('')
-    setImageBase64(null)
+    setPhotos([])
     setPendingDocuments([])
     setMentions([])
     setReplyContext(null)
@@ -863,7 +877,7 @@ function ChatScreenOwner({
         setShowingCachedCopy(chat.restoredFromCache === true)
         if (!options.preserveComposer) {
           setInputValue('')
-          setImageBase64(null)
+          setPhotos([])
           setPendingDocuments([])
           setAttachmentError(null)
           setMentions([])
@@ -943,7 +957,7 @@ function ChatScreenOwner({
       )
       if (!options.preserveComposer) {
         setInputValue('')
-        setImageBase64(null)
+        setPhotos([])
       }
       if (ownsOperation) operation.finish()
       return created
@@ -964,7 +978,7 @@ function ChatScreenOwner({
     setExecution(null)
     setIsSending(false)
     setInputValue('')
-    setImageBase64(null)
+    setPhotos([])
     setPendingDocuments([])
     setMentions([])
     setReplyContext(null)
@@ -1198,7 +1212,8 @@ function ChatScreenOwner({
       // Pages keep loading while a message is sent, so the reader can scroll up through a long reply.
       const sendingTurnId = sendLockTurnIdRef.current
       if (sendingTurnId) {
-        setMessages(current => withSendingTurn(chat.messages, current, sendingTurnId))
+        const sending = activeDataSendRef.current?.turnId === sendingTurnId ? activeDataSendRef.current : { turnId: sendingTurnId }
+        setMessages(current => withSendingTurn(chat.messages, current, sending))
         return
       }
       chatRef.current = chat
@@ -1351,6 +1366,7 @@ function ChatScreenOwner({
       } : null
       chatRef.current = next
       setActiveChatId(serverId)
+      renameQueueRef.current?.(serverId)
       if (pendingTurn.current?.turnId) pendingTurn.current.conversationId = serverId
       if (!operation.isCurrent() || chatRef.current?.id !== serverId) throw new Error('Chat changed. Reopen it to send.')
       if (ownsDetailDraftRoute) navigation.setParams({ id: serverId })
@@ -1397,7 +1413,7 @@ function ChatScreenOwner({
       message.role === 'assistant' && message.turnId === activeTurnId,
     )
     const partialMessage = (activeSendOwnsChat
-      ? committedMessagesRef.current.find(message => message.role === 'assistant' && message.id === activeSend.turnId)
+      ? committedMessagesRef.current.find(message => message.role === 'assistant' && message.id === (activeSend.replyId ?? activeSend.turnId))
       : undefined) ?? (messageId
         ? committedMessagesRef.current.find(message => message.role === 'assistant' && message.id === messageId)
         : turnMessages.length === 1 ? turnMessages[0] : undefined)
@@ -1459,6 +1475,22 @@ function ChatScreenOwner({
     }
   }, [beginOperation, currentRun, isTemporary])
 
+  /** Every photo of a message shares one budget, so adding more makes the earlier ones smaller. */
+  const addPhotos = useCallback(async (sources: PhotoSource[], operation: ReturnType<typeof beginOperation>) => {
+    const earlier = photosRef.current
+    const limit = Math.floor(MESSAGE_PHOTO_BUDGET / (earlier.length + sources.length))
+    const [kept, added] = await Promise.all([
+      Promise.all(earlier.map(async (photo) => photo.dataUrl.length <= limit ? photo
+        : { ...photo, dataUrl: (await shrinkPhoto(photo.source, limit)).dataUrl })),
+      Promise.all(sources.map(async (source) => ({ id: generateMessageId(), source, dataUrl: (await shrinkPhoto(source, limit)).dataUrl }))),
+    ])
+    if (!operation.isCurrent()) return
+    composerRevisionRef.current += 1
+    setAttachmentError(null)
+    setPhotos((current) => [...current.map((photo) => kept.find((item) => item.id === photo.id) ?? photo), ...added])
+  }, [])
+  const photoRoom = MAX_ATTACHMENTS - photos.length - pendingDocuments.length
+
   const pickImage = useCallback(async () => {
     const operation = beginOperation('image-picker')
     try {
@@ -1468,20 +1500,15 @@ function ChatScreenOwner({
         Alert.alert('Photo Library Access Needed', 'Please allow photo access in Settings to attach images.')
         return
       }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 })
-      if (!operation.isCurrent()) return
-      if (result.canceled || !result.assets[0]) return
-      const { dataUrl } = await shrinkPhoto(result.assets[0], MESSAGE_PHOTO_BUDGET)
-      if (!operation.isCurrent()) return
-      composerRevisionRef.current += 1
-      setAttachmentError(null)
-      setImageBase64(dataUrl)
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: photoRoom > 1, selectionLimit: photoRoom, quality: 1 })
+      if (!operation.isCurrent() || result.canceled || !result.assets[0]) return
+      await addPhotos(result.assets.slice(0, photoRoom), operation)
     } catch {
       if (operation.isCurrent()) setAttachmentError('Could not add this photo. Try another one.')
     } finally {
       operation.finish()
     }
-  }, [beginOperation])
+  }, [addPhotos, beginOperation, photoRoom])
 
   const pickImageFromCamera = useCallback(async () => {
     const operation = beginOperation('image-picker')
@@ -1493,19 +1520,14 @@ function ChatScreenOwner({
         return
       }
       const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1 })
-      if (!operation.isCurrent()) return
-      if (result.canceled || !result.assets[0]) return
-      const { dataUrl } = await shrinkPhoto(result.assets[0], MESSAGE_PHOTO_BUDGET)
-      if (!operation.isCurrent()) return
-      composerRevisionRef.current += 1
-      setAttachmentError(null)
-      setImageBase64(dataUrl)
+      if (!operation.isCurrent() || result.canceled || !result.assets[0]) return
+      await addPhotos(result.assets.slice(0, 1), operation)
     } catch {
       if (operation.isCurrent()) setAttachmentError('Could not add this photo. Try another one.')
     } finally {
       operation.finish()
     }
-  }, [beginOperation])
+  }, [addPhotos, beginOperation])
 
   const queueDocumentUpload = useCallback(async (uri: string, name: string, mimeType: string, pickerOperation?: ReturnType<typeof beginOperation>) => {
     if (pickerOperation && !pickerOperation.isCurrent()) return
@@ -1580,31 +1602,61 @@ function ChatScreenOwner({
     [beginOperation, syncConversationMeta],
   )
 
+  /** What the box holds now. */
+  const composed = useMemo<ChatDraft>(() => ({
+    text: inputValue, photos, documents: pendingDocuments, mentions, reply: replyContext, requestMode, toolIds: selectedToolIds, generationKind,
+  }), [generationKind, inputValue, mentions, pendingDocuments, photos, replyContext, requestMode, selectedToolIds])
+  const restoreDraft = useCallback((draft: ChatDraft) => {
+    composerRevisionRef.current += 1
+    setInputValue(draft.text)
+    setPhotos(draft.photos)
+    setPendingDocuments(draft.documents)
+    setMentions(draft.mentions)
+    setReplyContext(draft.reply)
+    setRequestMode(draft.requestMode)
+    setSelectedToolIds(draft.toolIds)
+    setGenerationKind(draft.generationKind)
+  }, [])
+  const clearComposer = useCallback(() => {
+    composerRevisionRef.current += 1
+    setInputValue('')
+    setPhotos([])
+    setPendingDocuments([])
+    setMentions([])
+    setReplyContext(null)
+  }, [])
+
+  /** Makes a picture or a video. `waiting` is a message from the waiting list; the box is left alone then. */
   const handleMediaSend = useCallback(
-    async (kind: 'image' | 'video') => {
-      if (sendLockTurnIdRef.current) return
+    async (kind: 'image' | 'video', waiting?: ChatDraft): Promise<boolean> => {
+      const draft = waiting ?? composed
+      if (sendLockTurnIdRef.current) return false
       const activeChat = chatRef.current
-      if (activeChat && conversationStopLocksRef.current.has(conversationStopLockKey(committedWorkspaceRef.current, activeChat.id))) return
-      if (!activeChat || isSending || messages.some(message => message.responses?.some(response => response.isLoading))) return
+      if (activeChat && conversationStopLocksRef.current.has(conversationStopLockKey(committedWorkspaceRef.current, activeChat.id))) return false
+      if (!activeChat || isSending || messages.some(message => message.responses?.some(response => response.isLoading))) return false
       const modelId = kind === 'image'
         ? (selectedImageModelId ?? imageModels[0]?.id)
         : (selectedVideoModelId ?? videoModels[0]?.id)
       if (!modelId) {
         setAttachmentError(`No ${kind} model is available on this account.`)
-        return
+        return false
       }
-      if (!inputValue.trim() && !imageBase64) return
-      if (needsPlan) { askForPlan(kind); return }
+      if (!draft.text.trim() && !draft.photos.length) return false
+      if (draft.photos.length > 1) {
+        setAttachmentError(`${kind === 'image' ? 'A picture' : 'A video'} starts from one photo. Remove the others.`)
+        return false
+      }
+      if (needsPlan) { askForPlan(kind); return false }
 
       const operation = beginOperation('media-send', activeChat.id, false)
       const mediaWorkspaceId = operation.workspaceId
       if (!operation.isCurrent() || !mediaWorkspaceId || mediaWorkspaceId !== getRequestWorkspaceId()) {
         operation.finish()
-        return
+        return false
       }
-      const capturedInput = inputValue
-      const capturedImage = imageBase64
-      const capturedReply = replyContext
+      const capturedInput = draft.text
+      const capturedImage = draft.photos[0]?.dataUrl
+      const capturedReply = draft.reply
 
       hapticImpact()
       setIsSending(true)
@@ -1630,7 +1682,7 @@ function ChatScreenOwner({
         role: 'user',
         content: capturedInput.trim(),
         timestamp: Date.now(),
-        imageData: capturedImage || undefined,
+        photos: capturedImage ? [capturedImage] : undefined,
         contentType: kind,
         mode: 'act',
         replyToTurnId: capturedReply?.replyToTurnId,
@@ -1655,11 +1707,13 @@ function ChatScreenOwner({
         mode: 'act',
       }
       setMessages((current) => [...current.filter(message => message.turnId !== turnId), userMessage, generating])
-      const clearedComposerRevision = ++composerRevisionRef.current
-      setInputValue('')
-      setImageBase64(null)
-      setReplyContext(null)
-      setGenerationKind(null)
+      const clearedComposerRevision = waiting ? -1 : ++composerRevisionRef.current
+      if (!waiting) {
+        setInputValue('')
+        setPhotos([])
+        setReplyContext(null)
+        setGenerationKind(null)
+      }
       scrollToBottom()
 
       // Generation endpoints need a real conversationId — create the server
@@ -1675,7 +1729,7 @@ function ChatScreenOwner({
           }
         }
         let sendConversationId = sendChat.id.startsWith('chat-') ? undefined : sendChat.id
-        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id) return
+        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id) return true
         if (pendingTurn.current?.turnId === turnId) pendingTurn.current.conversationId = sendChat.id
         if (!isTemporary) {
           const result = await submitPersonalTurn({
@@ -1686,12 +1740,12 @@ function ChatScreenOwner({
             replyToTurnId: capturedReply?.replyToTurnId,
             replySnippet: capturedReply?.snippet,
           }, mediaWorkspaceId, operation.signal)
-          if (!operation.isCurrent()) return
+          if (!operation.isCurrent()) return true
           sendChat = await adoptServerConversation(sendChat, result.conversationId, operation)
           sendConversationId = sendChat.id
-          if (!operation.isCurrent()) return
+          if (!operation.isCurrent()) return true
         }
-        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id || pendingTurn.current?.turnId !== turnId) return
+        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id || pendingTurn.current?.turnId !== turnId) return true
         const result = kind === 'image'
           ? await generateImage({
               prompt: promptText,
@@ -1713,7 +1767,7 @@ function ChatScreenOwner({
               workspaceId: mediaWorkspaceId,
               signal: operation.signal,
             })
-          if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id || pendingTurn.current?.turnId !== turnId) return
+          if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id || pendingTurn.current?.turnId !== turnId) return true
           setMessages((current) =>
             current.map((m) =>
               m.id === assistantId
@@ -1732,7 +1786,7 @@ function ChatScreenOwner({
           )
         if (!isTemporary) {
           const refreshed = await refreshChat(sendChat.id, turnId, mediaWorkspaceId)
-          if (!operation.isCurrent() || pendingTurn.current?.turnId !== turnId) return
+          if (!operation.isCurrent() || pendingTurn.current?.turnId !== turnId) return true
           if (refreshed && chatRef.current?.id === sendChat.id) {
             chatRef.current = refreshed
             setChatTitle(refreshed.title)
@@ -1742,12 +1796,12 @@ function ChatScreenOwner({
           if (operation.isCurrent()) await refreshHistory().catch(() => {})
         }
       } catch (error) {
-        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id || pendingTurn.current?.turnId !== turnId) return
+        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id || pendingTurn.current?.turnId !== turnId) return true
         if (composerRevisionRef.current === clearedComposerRevision) {
           composerRevisionRef.current += 1
           setGenerationKind(kind)
           setInputValue(capturedInput)
-          setImageBase64(capturedImage)
+          setPhotos(draft.photos)
           setReplyContext(capturedReply)
         }
         generationFailed = true
@@ -1785,22 +1839,21 @@ function ChatScreenOwner({
         if (activeDataSendRef.current === sendOwner) activeDataSendRef.current = null
         operation.finish()
       }
+      return !generationFailed
     },
     [
+      composed,
       needsPlan,
       askForPlan,
       ensureServerConversation,
       adoptServerConversation,
       beginOperation,
-      imageBase64,
       imageModels,
       messages,
-      inputValue,
       isSending,
       isTemporary,
       refreshChat,
       refreshHistory,
-      replyContext,
       scrollToBottom,
       selectedImageModelId,
       selectedVideoModelId,
@@ -1824,55 +1877,53 @@ function ChatScreenOwner({
     [],
   )
 
-  const handleSend = useCallback(async () => {
+  /** Sends what is in the box, or `waiting`, a message from the waiting list; the box is left alone then. False if it didn't go. */
+  const handleSend = useCallback(async (waiting?: ChatDraft): Promise<boolean> => {
+    const draft = waiting ?? composed
     if (!isAuthLoading && !isAuthenticated) {
       router.push('/auth-flow?force=true')
-      return
+      return false
     }
-    if (sendLockTurnIdRef.current) return
+    if (sendLockTurnIdRef.current) return false
 
     const activeChat = chatRef.current
-    if (activeChat && conversationStopLocksRef.current.has(conversationStopLockKey(committedWorkspaceRef.current, activeChat.id))) return
-    const hasReadyDocs = pendingDocuments.some((d) => d.status === 'ready')
-    if ((!inputValue.trim() && !imageBase64 && !hasReadyDocs) || !activeChat || isSending || messages.some(message => message.responses?.some(response => response.isLoading))) {
-      return
+    if (activeChat && conversationStopLocksRef.current.has(conversationStopLockKey(committedWorkspaceRef.current, activeChat.id))) return false
+    if (!hasContent(draft) || !activeChat || isSending || messages.some(message => message.responses?.some(response => response.isLoading))) {
+      return false
     }
 
-    if (pendingDocuments.some((d) => d.status === 'uploading')) {
+    if (draft.documents.some((d) => d.status === 'uploading')) {
       setAttachmentError('Wait for documents to finish indexing.')
-      return
+      return false
     }
-    if (pendingDocuments.some((d) => d.status === 'error')) {
+    if (draft.documents.some((d) => d.status === 'error')) {
       setAttachmentError('Remove failed documents before sending.')
-      return
+      return false
     }
 
-    if (generationKind) {
-      await handleMediaSend(generationKind)
-      return
-    }
-    if (!selectedModel) { setAttachmentError('No text model is available on this account.'); return }
+    if (draft.generationKind) return handleMediaSend(draft.generationKind, waiting)
+    if (!selectedModel) { setAttachmentError('No text model is available on this account.'); return false }
 
       const operation = beginOperation('chat-send', activeChat.id, false)
     const workspaceAtSend = operation.workspaceId
     if (!operation.isCurrent() || !workspaceAtSend || workspaceAtSend !== getRequestWorkspaceId()) {
       operation.finish()
-      return
+      return false
     }
-    const capturedInput = inputValue
-    const capturedImage = imageBase64
-    const readyDocs = pendingDocuments.filter((d) => d.status === 'ready')
+    const capturedInput = draft.text
+    const capturedPhotos = draft.photos.map((photo) => photo.dataUrl)
+    const readyDocs = draft.documents.filter((d) => d.status === 'ready')
     const indexedAttachments: IndexedAttachment[] = readyDocs.map((d) => ({ name: d.name, fileIds: d.fileIds }))
     const indexedFileNames = readyDocs.map((d) => d.name)
-    const sentMentions = mentions
-    const sentReply = replyContext
-    const sentRequestMode = requestMode
-    const sentToolIds = selectedToolIds.length ? [...selectedToolIds] : undefined
+    const sentMentions = draft.mentions
+    const sentReply = draft.reply
+    const sentRequestMode = draft.requestMode
+    const sentToolIds = draft.toolIds.length ? [...draft.toolIds] : undefined
     const sentMemoryEnabled = isTemporary ? false : memoryEnabled
     const sentModel = selectedModel
     const sentReasoning = getEffectiveReasoningForModel(sentModel, thinkingLevels[sentModel.id])
 
-    const signature = JSON.stringify([workspaceAtSend, capturedInput, capturedImage, sentModel.id, sentRequestMode, indexedAttachments, sentMentions, sentReply])
+    const signature = JSON.stringify([workspaceAtSend, capturedInput, capturedPhotos, sentModel.id, sentRequestMode, indexedAttachments, sentMentions, sentReply])
     const assistantId = pendingTurn.current?.conversationId === activeChat.id && pendingTurn.current.signature === signature
       ? pendingTurn.current.turnId
       : generateMessageId()
@@ -1899,7 +1950,7 @@ function ChatScreenOwner({
       role: 'user',
       content: capturedInput.trim() + fileContext,
       timestamp: Date.now(),
-      imageData: capturedImage || undefined,
+      photos: capturedPhotos.length ? capturedPhotos : undefined,
       mode: 'act',
       replyToTurnId: sentReply?.replyToTurnId,
       replySnippet: sentReply?.snippet,
@@ -1931,12 +1982,8 @@ function ChatScreenOwner({
     }
 
     setMessages([...userMessageList, placeholderAssistant])
-    const clearedComposerRevision = ++composerRevisionRef.current
-    setInputValue('')
-    setImageBase64(null)
-    setPendingDocuments([])
-    setMentions([])
-    setReplyContext(null)
+    if (!waiting) clearComposer()
+    const clearedComposerRevision = waiting ? -1 : composerRevisionRef.current
 
     // Temporary chats never hit the persistence path — no conversationId,
     // temporaryChat flag only, history untouched.
@@ -1944,6 +1991,7 @@ function ChatScreenOwner({
     // POST /conversations with the draft id as clientId; on failure the act
     // body still carries `conversationClientId` so the turn creates it lazily.
     let failed = false
+    const couldNotSend = waiting ? 'Could not send. The message is still waiting.' : 'Could not send. Your draft is ready to retry.'
     let refusal: { reason?: string; needsPlan?: boolean } = {}
     scrollToBottom()
 
@@ -1955,7 +2003,7 @@ function ChatScreenOwner({
         } catch (error) {
           if (!operation.isCurrent()) throw error
         }
-        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id) return
+        if (!operation.isCurrent() || chatRef.current?.id !== sendChat.id) return true
         if (!sendChat.id.startsWith('chat-')) {
           await syncConversationMeta({
             title: nextTitle,
@@ -1964,7 +2012,7 @@ function ChatScreenOwner({
             actModelId: sentModel.id,
             lastMode: 'act',
           }, operation).catch(() => {})
-          if (!operation.isCurrent()) return
+          if (!operation.isCurrent()) return true
         }
       }
       const stillDraft = sendChat.id.startsWith('chat-')
@@ -2002,30 +2050,25 @@ function ChatScreenOwner({
         if (chunk.type === 'error') { failed = true; refusal = chunk }
         setMessages((current) => applyStreamChunk(current, assistantId, sentModel, scopedChunk))
       }
-      if (!operation.isCurrent() || pendingTurn.current?.turnId !== assistantId) return
+      if (!operation.isCurrent() || pendingTurn.current?.turnId !== assistantId) return true
       if (failed) {
         if (composerRevisionRef.current === clearedComposerRevision) {
-          composerRevisionRef.current += 1
-          setInputValue(capturedInput)
-          setImageBase64(capturedImage)
-          setPendingDocuments(readyDocs)
-          setMentions(sentMentions)
-          setReplyContext(sentReply)
+          restoreDraft(draft)
         }
         const name = activeWorkspace?.name ?? 'This workspace'
         const reason = refusal.needsPlan
           ? needsPlan ? `${name} needs a plan to chat. Your draft is saved.` : `${name} is out of credit, so nothing can run. Your draft is saved.`
           : refusal.reason
-        setAttachmentError(reason ?? 'Could not send. Your draft is ready to retry.')
+        setAttachmentError(reason ?? couldNotSend)
         // A workspace that already has a plan has none to choose here.
         setPlanError(refusal.needsPlan && needsPlan ? reason ?? null : null)
-        return
+        return false
       }
       pendingTurn.current = null
 
       if (!isTemporary) {
         const refreshed = await refreshChat(sendChat.id, assistantId, workspaceAtSend)
-        if (!operation.isCurrent()) return
+        if (!operation.isCurrent()) return true
         if (refreshed && !pendingTurn.current && chatRef.current?.id === sendChat.id) {
           chatRef.current = refreshed
           setChatTitle(refreshed.title)
@@ -2039,7 +2082,7 @@ function ChatScreenOwner({
         setMessages((current) => applyStreamChunk(current, assistantId, sentModel, { type: 'done', content: '' }))
       }
     } catch (error) {
-      if (!operation.isCurrent()) return
+      if (!operation.isCurrent()) return true
       failed = true
       setMessages((current) =>
         applyStreamChunk(current, assistantId, sentModel, {
@@ -2048,14 +2091,9 @@ function ChatScreenOwner({
         }),
       )
       if (composerRevisionRef.current === clearedComposerRevision) {
-        composerRevisionRef.current += 1
-        setInputValue(capturedInput)
-        setImageBase64(capturedImage)
-        setPendingDocuments(readyDocs)
-        setMentions(sentMentions)
-        setReplyContext(sentReply)
+        restoreDraft(draft)
       }
-      setAttachmentError('Could not send. Your draft is ready to retry.')
+      setAttachmentError(couldNotSend)
     } finally {
       if (sendLockOwnerRef.current === sendOwner) {
         sendLockOwnerRef.current = null
@@ -2065,34 +2103,111 @@ function ChatScreenOwner({
       if (activeDataSendRef.current === sendOwner) activeDataSendRef.current = null
       operation.finish()
     }
+    return !failed
   }, [
+    clearComposer,
+    composed,
+    restoreDraft,
     beginOperation,
     chatTitle,
     ensureServerConversation,
     adoptServerConversation,
-    generationKind,
     handleMediaSend,
-    imageBase64,
-    inputValue,
     isAuthLoading,
     isAuthenticated,
     isSending,
     isTemporary,
     memoryEnabled,
-    mentions,
     messages,
-    pendingDocuments,
     refreshChat,
     refreshHistory,
-    replyContext,
-    requestMode,
     router,
     scrollToBottom,
     selectedModel,
-    selectedToolIds,
     syncConversationMeta,
     thinkingLevels,
   ])
+
+  /** Answers a question again, as another version of its reply. The question stays as it was saved. */
+  const retryReply = useCallback(async (turnId: string, modelId: string | undefined) => {
+    const chat = chatRef.current
+    const user = messages.find((message) => message.turnId === turnId && message.role === 'user')
+    const model = availableModels.find((item) => item.id === (user?.selectedModelId ?? modelId)) ?? selectedModel
+    if (!chat || !user || !model || sendLockTurnIdRef.current || isSending) return
+    if (conversationStopLocksRef.current.has(conversationStopLockKey(committedWorkspaceRef.current, chat.id))) return
+    const operation = beginOperation('chat-retry', chat.id, false)
+    const workspaceId = operation.workspaceId
+    if (!operation.isCurrent() || !workspaceId) { operation.finish(); return }
+    const versions = messages.filter((message) => message.turnId === turnId && message.role === 'assistant')
+      .flatMap((message) => [message.variantIndex ?? 0, ...(message.responses ?? []).map((response) => response.variantIndex ?? 0)])
+    const variantIndex = Math.max(0, ...versions) + 1
+    const replyId = generateMessageId()
+    const reply: Message = {
+      id: replyId, turnId, role: 'assistant', content: '', timestamp: Date.now(), selectedModelId: model.id, variantIndex,
+      responses: [{ modelId: model.id, modelName: model.name, provider: model.provider, content: '', isLoading: true, variantIndex }],
+      mode: 'act', isStreaming: true,
+    }
+    const sendOwner = { turnId, workspaceId, conversationId: chat.id, modelId: model.id, replyId, variantIndex, cancel: operation.cancel }
+    const show = (chunk: StreamChunk) => setMessages((current) => applyStreamChunk(current, replyId, model, chunk))
+    sendLockTurnIdRef.current = turnId
+    activeDataSendRef.current = sendOwner
+    sendLockOwnerRef.current = sendOwner
+    pendingTurn.current = { conversationId: chat.id, signature: replyId, turnId }
+    abortRef.current = false
+    hapticImpact()
+    setIsSending(true)
+    setAttachmentError(null)
+    setMessages((current) => withReply(current, reply))
+    try {
+      const asked = messages.slice(0, messages.indexOf(user) + 1)
+      let refusal: StreamChunk | null = null
+      for await (const chunk of chatStream(model.id, buildApiMessages(asked), {
+        workspaceId,
+        conversationId: isTemporary ? undefined : chat.id,
+        temporaryChat: isTemporary || undefined,
+        turnId,
+        variantIndex,
+        again: true,
+        requestMode: 'chat',
+        memoryEnabled: isTemporary ? false : memoryEnabled,
+        reasoning: getEffectiveReasoningForModel(model, thinkingLevels[model.id]),
+        mentions: user.mentions?.map(mentionToRequestBody),
+        indexedFileNames: user.indexedAttachments?.map((file) => file.name),
+        indexedAttachments: user.indexedAttachments,
+        replyContextForModel: user.replySnippet,
+        signal: operation.signal,
+      })) {
+        if (!operation.isCurrent() || chatRef.current?.id !== chat.id) return
+        if (chunk.type === 'error') refusal = chunk
+        show(chunk.type === 'error' ? { ...chunk, content: 'Could not answer again. Please try again.' } : chunk)
+      }
+      if (!operation.isCurrent()) return
+      if (refusal) {
+        setAttachmentError(refusal.reason ?? 'Could not answer again. Please try again.')
+        return
+      }
+      pendingTurn.current = null
+      show({ type: 'done', content: '' })
+      const refreshed = isTemporary ? null : await refreshChat(chat.id, turnId, workspaceId)
+      if (refreshed && operation.isCurrent() && chatRef.current?.id === chat.id) {
+        chatRef.current = refreshed
+        setMessages(refreshed.messages)
+        setShowingCachedCopy(refreshed.restoredFromCache === true)
+      }
+    } catch {
+      if (!operation.isCurrent()) return
+      show({ type: 'error', content: 'Could not answer again. Please try again.' })
+      setAttachmentError('Could not answer again. Please try again.')
+    } finally {
+      if (sendLockOwnerRef.current === sendOwner) {
+        sendLockOwnerRef.current = null
+        sendLockTurnIdRef.current = null
+        if (operation.isCurrent()) setIsSending(false)
+      }
+      if (activeDataSendRef.current === sendOwner) activeDataSendRef.current = null
+      operation.finish()
+    }
+  }, [availableModels, beginOperation, isSending, isTemporary, memoryEnabled, messages, refreshChat, selectedModel, thinkingLevels])
 
   const sendPresetMessage = useCallback(async (text: string, scope: NativeTranscriptScope, saveOperation: ReturnType<typeof beginOperation>) => {
     if (!isTranscriptScopeCurrent(scope) || !saveOperation.isCurrent()) throw new Error('This draft is no longer current.')
@@ -2246,15 +2361,164 @@ function ChatScreenOwner({
   const streaming = isSending || messages.some((message) => message.responses?.some((response) => response.isLoading))
   // Steer: stop the running reply, then send the typed message as soon as it has stopped.
   const [steerPending, setSteerPending] = useState(false)
-  const handleSteer = useCallback(() => {
+  const queueScope = (chatId: string | null) => `${activeWorkspaceId}:${chatId}`
+  const queue = useMessageQueue<ChatDraft>({
+    scope: queueScope(activeChatId),
+    saved: !isTemporary && Boolean(activeChatId) && !activeChatId!.startsWith('chat-'),
+    running: streaming,
+    ready: transcriptAuthorityActive && !isLoading && !isSwitchingChat && !steerPending && Boolean(selectedModel),
+    send: handleSend,
+    stop: handleStopGeneration,
+  })
+  useLayoutEffect(() => { renameQueueRef.current = (chatId) => queue.rename(queueScope(chatId)) })
+  const people = peopleIn(mentions)
+  const [startingChat, setStartingChat] = useState(false)
+  /** A message that mentions a teammate starts a chat with them. This one stays private, as on the web. */
+  const sendToPeople = async () => {
+    if (startingChat || !hasContent(composed)) return
+    if (mentions.length > people.length || generationKind) {
+      setAttachmentError(`Only text, photos and files can go to ${namesOf(people)}. Remove the rest to send this.`)
+      return
+    }
+    if (pendingDocuments.some((document) => document.status !== 'ready')) {
+      setAttachmentError('Wait for the files to finish, or remove them.')
+      return
+    }
+    const operation = beginOperation('start-shared-chat')
+    if (!operation.workspaceId) return
+    setStartingChat(true)
+    setAttachmentError(null)
+    try {
+      const principalIds = people.map((person) => person.id)
+      const room = await createDirectMessage(operation.workspaceId, {
+        principalIds, sourceConversationId: activeChatId && !activeChatId.startsWith('chat-') ? activeChatId : undefined,
+      })
+      if (!operation.isCurrent()) return
+      const nonce = generateMessageId()
+      await sendRoomMessage({
+        conversationId: room.conversationId, turnId: nonce, clientNonce: nonce, mentionedPrincipalIds: principalIds, memoryEnabled: true,
+        ...outgoingMessage(inputValue, [
+          ...photos.map((photo) => ({ id: photo.id, kind: 'photo' as const, name: 'photo.jpg', uri: '', mimeType: 'image/jpeg', status: 'ready' as const, dataUrl: photo.dataUrl })),
+          ...pendingDocuments.map((file) => ({ id: file.clientId, kind: 'file' as const, name: file.name, uri: '', mimeType: '', status: 'ready' as const, fileIds: file.fileIds })),
+        ]),
+      })
+      if (!operation.isCurrent()) return
+      clearComposer()
+      router.push(`/dm/${room.conversationId}`)
+    } catch (error) {
+      if (operation.isCurrent()) setAttachmentError(errorText(error, 'Could not send. Your draft is ready to retry.'))
+    } finally {
+      setStartingChat(false)
+      operation.finish()
+    }
+  }
+  const send = () => { void (people.length ? sendToPeople() : handleSend()) }
+  const stopReply = () => { queue.pause(); void handleStopGeneration() }
+  const handleSteer = () => {
+    if (people.length) { void sendToPeople(); return }
+    queue.pause()
     // Send only once the stop has landed, so it can never cancel the reply this message starts.
     void handleStopGeneration().finally(() => setSteerPending(true))
-  }, [handleStopGeneration])
+  }
   useEffect(() => {
     if (!steerPending || streaming) return
     setSteerPending(false)
     void handleSend()
   }, [handleSend, steerPending, streaming])
+  const queueMessage = () => {
+    if (people.length) { void sendToPeople(); return }
+    if (!hasContent(composed)) return
+    if (pendingDocuments.some((document) => document.status !== 'ready')) {
+      setAttachmentError('Wait for the files to finish, or remove them.')
+      return
+    }
+    queue.add(draftLabel(composed), composed)
+    clearComposer()
+    setGenerationKind(null)
+    showToast({ text: 'Sends when this reply ends', icon: 'clock' })
+  }
+  const editWaiting = (id: string) => {
+    if (hasContent(composed) || pendingDocuments.length) {
+      Alert.alert('Finish this message first', 'Send or clear what is in the box, then edit the waiting one.')
+      return
+    }
+    const waiting = queue.take(id)
+    if (!waiting) return
+    restoreDraft(waiting.message)
+    textInputRef.current?.focus()
+  }
+
+  // A long job that ran out of time while this chat was open goes on by itself, once, when that is turned on.
+  const watchedTurnRef = useRef<string | null>(null)
+  const lastMessage = messages.at(-1)
+  useEffect(() => {
+    if (streaming) { watchedTurnRef.current = lastMessage?.turnId ?? null; return }
+    if (!uiSettings.autoContinue || !lastMessage || lastMessage.role !== 'assistant' || lastMessage.status !== 'completed' ||
+      lastMessage.turnId !== watchedTurnRef.current || !/\[Request timed out after \d+s\. Continue\?\]/.test(lastMessage.content)) return
+    const timer = setTimeout(() => {
+      watchedTurnRef.current = null
+      void handleSend({ text: 'continue', photos: [], documents: [], mentions: [], reply: null, requestMode: 'chat', toolIds: selectedToolIds, generationKind: null })
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [handleSend, lastMessage, selectedToolIds, streaming, uiSettings.autoContinue])
+
+  const nextQuestions = !streaming && !hasContent(composed) && !pendingDocuments.length && !replyContext && !queue.items.length &&
+    lastMessage?.role === 'assistant' ? lastMessage.nextQuestions : undefined
+  const suggestText = useCallback((text: string) => {
+    composerRevisionRef.current += 1
+    setInputValue(text)
+    textInputRef.current?.focus()
+  }, [])
+
+  const [selectingText, setSelectingText] = useState<string | null>(null)
+  const openMessageMenu = (target: TrustedReplyTarget, at: { x: number; y: number }, scope: NativeTranscriptScope) => {
+    if (!isTranscriptScopeCurrent(scope)) return
+    const chatId = chatRef.current?.id
+    const turnId = target.exchange.turnId
+    const mine = target.target.kind === 'user'
+    const responseId = target.target.kind === 'response' ? target.target.responseId : null
+    const response = target.exchange.responses.find((item) => item.id === responseId)
+    const text = (mine ? target.exchange.user.text : response?.blocks.map((block) => block.kind === 'text' ? block.text : '').join('') ?? '').trim()
+    const isSaved = !isTemporary && Boolean(chatId) && !chatId!.startsWith('chat-')
+    const isHere = () => chatRef.current?.id === chatId
+    const failed = (title: string) => (error: unknown) => { if (isHere()) Alert.alert(title, errorText(error, 'Try again in a moment.')) }
+    const canAskAgain = target.exchange.generationMode === 'text' && (!mine || !target.exchange.responses.some((item) => item.status === 'completed'))
+    const groups: MenuGroups = [
+      text ? [
+        { label: 'Reply', icon: 'arrowshape.turn.up.left', onPress: () => void handleTranscriptReply(target, scope) },
+        { label: 'Copy', icon: 'doc.on.doc', onPress: () => { void Clipboard.setStringAsync(text); showToast({ text: 'Copied', icon: 'doc.on.doc' }) } },
+        { label: 'Share', icon: 'square.and.arrow.up', onPress: () => void Share.share({ message: text }).catch(() => undefined) },
+        ...(mine ? [{ label: 'Select text', icon: 'text.cursor', onPress: () => setSelectingText(text) }] : []),
+      ] : [],
+      // A running reply would be cut off, or answered twice.
+      streaming ? [] : [
+        ...(canAskAgain ? [{ label: 'Try again', icon: 'arrow.clockwise', onPress: () => void retryReply(turnId, response?.modelId) }] : []),
+        ...(isSaved ? [{
+          label: 'Branch from here', icon: 'arrow.triangle.branch', onPress: () => {
+            void branchPersonalChat(chatId!, turnId, generateChatId())
+              .then((id) => { if (isHere()) router.push(`/chat/${id}`) }).catch(failed('Could not branch this chat'))
+          },
+        }] : []),
+      ],
+      streaming ? [] : [{
+        label: 'Delete this question and answer', icon: 'trash', destructive: true, onPress: () => setConfirmation({
+          title: 'Delete this question and answer?', message: 'This can’t be undone.', label: 'Delete', destructive: true,
+          run: () => {
+            void (isSaved ? deletePersonalTurn(chatId!, turnId) : Promise.resolve()).then(() => {
+              if (!isHere()) return
+              hapticNotify()
+              setMessages((current) => current.filter((message) => message.turnId !== turnId))
+            }).catch(failed('Could not delete it'))
+          },
+        }),
+      }],
+    ]
+    openMenuAt(at, groups, mine ? 'right' : 'left')
+  }
+  // The transcript only draws again when it has to, so what it calls keeps its identity.
+  const openMessageMenuRef = useRef(openMessageMenu)
+  useLayoutEffect(() => { openMessageMenuRef.current = openMessageMenu })
+  const handleTranscriptMenu = useCallback((...args: Parameters<typeof openMessageMenu>) => openMessageMenuRef.current(...args), [])
   const chatAction = (title: string, action: (chatId: string) => Promise<unknown>, after?: () => void) => {
     const chatId = savedChat?.id
     const workspaceId = getRequestWorkspaceId()
@@ -2377,7 +2641,7 @@ function ChatScreenOwner({
               </View>
             ) : null}
             {messages.length === 0 ? (
-              <EmptyPersonalChat theme={theme} onSuggest={text => { composerRevisionRef.current += 1; setInputValue(text); textInputRef.current?.focus() }} />
+              <EmptyPersonalChat theme={theme} onSuggest={suggestText} />
             ) : (
               <View style={{ flex: 1 }}>
                 <NativePersonalChatTranscript
@@ -2391,6 +2655,9 @@ function ChatScreenOwner({
                   authorityActive={transcriptAuthorityActive}
                   publicModelLabels={publicModelLabels}
                   onReply={handleTranscriptReply}
+                  onOpenMenu={handleTranscriptMenu}
+                  nextQuestions={nextQuestions}
+                  onNextQuestion={suggestText}
                   onJumpToReply={handleTranscriptJump}
                   onSaveDraft={handleNativeSaveDraft}
                   loadPicture={loadPicture}
@@ -2423,20 +2690,23 @@ function ChatScreenOwner({
                 />
               </ScrollView>
             ) : null}
+            <WaitingMessages queue={queue} onEdit={editWaiting} />
             <Composer
               theme={theme}
               workspaceId={activeWorkspaceId}
               onPlans={openDictationPlans}
               inputValue={inputValue}
               onChangeInput={(value) => { composerRevisionRef.current += 1; setInputValue(value) }}
-              onSend={() => void handleSend()}
-              onStop={() => void handleStopGeneration()}
+              onSend={send}
+              onStop={stopReply}
               onSteer={handleSteer}
+              onQueue={queueMessage}
+              sendDisabled={startingChat}
               isSending={isSending || messages.some(message => message.responses?.some(response => response.isLoading))}
               isTemporary={isTemporary}
               capabilities={capabilities}
-              imageBase64={imageBase64}
-              onClearImage={() => { composerRevisionRef.current += 1; setImageBase64(null) }}
+              photos={photos}
+              onRemovePhoto={(id) => { composerRevisionRef.current += 1; setPhotos((current) => current.filter((photo) => photo.id !== id)) }}
               onPickImage={() => {
                 void pickImage()
               }}
@@ -2492,6 +2762,8 @@ function ChatScreenOwner({
         onRename={() => afterSettings(renameChat)}
         onArchive={() => afterSettings(archiveChat)}
       />
+
+      <SelectTextSheet text={selectingText} onClose={() => setSelectingText(null)} />
 
       <NativePageSheet title="Choose a model" visible={modelPickerVisible} onClose={() => setModelPickerVisible(false)}>
         <ModelPicker fill theme={theme} models={sortedModels} imageModels={imageModels} videoModels={videoModels} selectedId={generationKind === 'image' ? selectedImageModelId ?? undefined : generationKind === 'video' ? selectedVideoModelId ?? undefined : selectedModel?.id} favoriteIds={favoriteIds} onFavorite={toggleFavorite} autoSelected={autoSelected} mode={generationKind ?? 'text'} isLocked={model => needsPlan && !isByokModelId(model.id) && ((model.cost ?? 0) > 0 || imageModels.some(item => item.id === model.id) || videoModels.some(item => item.id === model.id))} onAuto={() => {

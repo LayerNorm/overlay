@@ -48,9 +48,14 @@ export interface NativePersonalChatTranscriptProps {
   authorityActive: boolean
   publicModelLabels?: readonly NativeTranscriptPublicModelLabel[]
   onReply?: (target: TrustedReplyTarget, scope: NativeTranscriptScope) => void | Promise<void>
+  /** Opens what can be done with a message. `at` is where on the screen. */
+  onOpenMenu?: (target: TrustedReplyTarget, at: { x: number; y: number }, scope: NativeTranscriptScope) => void
   onJumpToReply?: (parentExchangeId: string, scope: NativeTranscriptScope) => void | Promise<void>
   onSaveDraft?: (editedDraft: DraftModalState, scope: NativeTranscriptScope) => void | Promise<void>
   onPage?: (request: TranscriptPageRequest) => void
+  /** What to ask next, listed under the last reply. */
+  nextQuestions?: readonly string[]
+  onNextQuestion?: (text: string) => void
   /** Returns a picture ready to draw, from its address. */
   loadPicture?: (url: string, workspaceId: string) => Promise<string>
 }
@@ -198,9 +203,12 @@ function NativePersonalChatTranscriptScope({
   authorityActive,
   publicModelLabels,
   onReply,
+  onOpenMenu,
   onJumpToReply,
   onSaveDraft,
   onPage,
+  nextQuestions,
+  onNextQuestion,
   loadPicture,
   restarted,
   onPageGone,
@@ -220,6 +228,7 @@ function NativePersonalChatTranscriptScope({
   const [draftSaveError, setDraftSaveError] = useState<string | null>(null)
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
   const [navigationFocused, setNavigationFocused] = useState(false)
+  const surfaceRef = useRef<View>(null)
   const mountedRef = useRef(true)
   const focusEpochRef = useRef(0)
   const appActiveRef = useRef(AppState.currentState === 'active')
@@ -230,13 +239,13 @@ function NativePersonalChatTranscriptScope({
   const contextRef = useRef<NativeTranscriptCommittedContext | null>(null)
   const draftRef = useRef<NativeDraftSession | null>(null)
   const pendingDraftTokenRef = useRef<string | null>(null)
-  const callbacksRef = useRef({ onReply, onJumpToReply, onSaveDraft, onPage, loadPicture })
+  const callbacksRef = useRef({ onReply, onOpenMenu, onJumpToReply, onSaveDraft, onPage, loadPicture })
   const [resourceRegistry] = useState(() => new NativeTranscriptResourceRegistry(opaqueId))
 
   useLayoutEffect(() => {
     authorityActiveRef.current = authorityActive
-    callbacksRef.current = { onReply, onJumpToReply, onSaveDraft, onPage, loadPicture }
-  }, [authorityActive, loadPicture, onJumpToReply, onPage, onReply, onSaveDraft])
+    callbacksRef.current = { onReply, onOpenMenu, onJumpToReply, onSaveDraft, onPage, loadPicture }
+  }, [authorityActive, loadPicture, onJumpToReply, onOpenMenu, onPage, onReply, onSaveDraft])
 
   useLayoutEffect(() => {
     const changed = resourceRegistry.commitView(view)
@@ -352,6 +361,12 @@ function NativePersonalChatTranscriptScope({
         const callback = callbacksRef.current.onReply
         if (!scope.isCurrent() || !callback) throw safeActionError()
         await callback(target, scope)
+      },
+      openMenu: async (target, at, scope) => {
+        const callback = callbacksRef.current.onOpenMenu
+        const surface = surfaceRef.current
+        if (!scope.isCurrent() || !callback || !surface) throw safeActionError()
+        surface.measureInWindow((left, top) => { if (scope.isCurrent()) callback(target, { x: left + at.x, y: top + at.y }, scope) })
       },
       jumpToReply: async (parentExchangeId, scope) => {
         const callback = callbacksRef.current.onJumpToReply
@@ -492,6 +507,14 @@ function NativePersonalChatTranscriptScope({
     setReadyFocusNonce(scope.focusNonce)
   }, [])
 
+  const nextQuestionsRef = useRef({ nextQuestions, onNextQuestion })
+  useLayoutEffect(() => { nextQuestionsRef.current = { nextQuestions, onNextQuestion } }, [nextQuestions, onNextQuestion])
+  /** Looked up here, so the web view can't put words of its own in the box. */
+  const pickNextQuestion = useCallback(async (index: unknown) => {
+    const text = typeof index === 'number' ? nextQuestionsRef.current.nextQuestions?.[index] : undefined
+    if (text && mountedRef.current && authorityActiveRef.current) nextQuestionsRef.current.onNextQuestion?.(text)
+  }, [])
+
   const onDraftClose = useCallback(() => {
     const current = draftRef.current
     if (current) current.controller.cancelDraft(current.draftToken)
@@ -536,11 +559,12 @@ function NativePersonalChatTranscriptScope({
     if (view.exchanges.some((exchange) => exchange.responses.some((response) => response.sources.length > 0))) actions.push('open-source')
     if (view.exchanges.some((exchange) => exchange.responses.some((response) => getNativeTranscriptCitationEntries(response.sourceCitations).length > 0))) actions.push('open-citation')
     if (onReply) actions.push('reply')
+    if (onOpenMenu) actions.push('open-menu')
     if (onJumpToReply) actions.push('jump-to-reply')
     if (onSaveDraft) actions.push('open-draft')
     if (sharingFocusNonce === focusNonce) actions.push('download-text')
     return actions
-  }, [active, assets, focusNonce, onJumpToReply, onReply, onSaveDraft, sharingFocusNonce, view])
+  }, [active, assets, focusNonce, onJumpToReply, onOpenMenu, onReply, onSaveDraft, sharingFocusNonce, view])
 
   useLayoutEffect(() => {
     if (!active) {
@@ -620,7 +644,7 @@ function NativePersonalChatTranscriptScope({
   }), [onPageGone, theme.background])
 
   return (
-    <View style={[styles.surface, { backgroundColor: theme.background }]}>
+    <View ref={surfaceRef} collapsable={false} style={[styles.surface, { backgroundColor: theme.background }]}>
       <NativeSharedTranscript
         key={`${mountNonce}:${conversationId}`}
         dom={domOptions}
@@ -632,6 +656,8 @@ function NativePersonalChatTranscriptScope({
         onLoadPicture={loadPicture ? onLoadPicture : undefined}
         onOpenPicture={onOpenPicture}
         onDragDown={dismissKeyboard}
+        nextQuestions={nextQuestions}
+        onNextQuestion={pickNextQuestion}
       />
       {!ready ? (
         <View pointerEvents="auto" style={[styles.cover, { backgroundColor: theme.background }]}>

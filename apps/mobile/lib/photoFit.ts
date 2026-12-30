@@ -4,6 +4,9 @@
  */
 export const MESSAGE_PHOTO_BUDGET = 900_000
 
+/** The most photos and files one message takes. */
+export const MAX_ATTACHMENTS = 5
+
 /** From sharp enough to read a page of text, down to what always fits when a message holds the most photos. */
 export const PHOTO_SIZES = [
   { edge: 1568, quality: 0.72 },

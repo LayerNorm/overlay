@@ -5,7 +5,7 @@ import { Image } from 'expo-image'
 import { ImpactFeedbackStyle } from 'expo-haptics'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
-  interpolateColor, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue,
+  interpolateColor, makeMutable, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming, type SharedValue,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullWindowOverlay } from 'react-native-screens'
@@ -121,6 +121,16 @@ export function HoldMenu({ groups, onReact, align = 'left', radius = 0, backgrou
       </Animated.View>
     </GestureDetector>
   )
+}
+
+const NO_FINGER = { x: makeMutable(-1), y: makeMutable(-1), up: makeMutable(0) }
+
+/** The same menu for something this app doesn't draw itself, such as a message in a web view, beside a point on the screen. */
+export function openMenuAt(at: { x: number; y: number }, groups: MenuGroups, align: 'left' | 'right' = 'left'): void {
+  const actions = groups.filter((group) => group.length)
+  if (!actions.length) return
+  hapticImpact(ImpactFeedbackStyle.Medium)
+  held.set({ id: ++nextId, rect: { ...at, width: 1, height: 1 }, content: null, groups: actions, align, radius: 0, finger: NO_FINGER })
 }
 
 /** Draws what is held over the whole window, including the bars. */

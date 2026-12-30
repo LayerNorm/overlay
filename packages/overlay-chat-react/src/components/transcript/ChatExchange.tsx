@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- shared renderer must stay platform-neutral */
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Button } from '@overlay/ui/primitives'
 import { AlertCircle, FileText, Play, Reply } from 'lucide-react'
@@ -77,6 +77,7 @@ export interface ChatExchangeProps {
   onDeleteTurn: () => void
   onReply: (words?: string) => void
   onBranch?: () => void
+  onMore?: (event: MouseEvent) => void
   /** User stopped streaming for this exchange; show notice + footer actions. */
   interrupted?: boolean
   actionsLocked: boolean
@@ -108,7 +109,7 @@ export interface ChatExchangeProps {
 export function ChatExchange({
   userMsgId, userBodyText, userDocumentNames, userIndexedAttachments, userImages, exchIdx, responseModelId, assistantVisualBlocks, responseSources, isStreaming, isTextStreaming, workedDurationMs, plan, planPhase = 'ended', errorMessage,
   responseInProgress, status, sourceCitations,
-  turnIdForActions, modelLabel, onDeleteTurn, onReply, onBranch, interrupted = false, actionsLocked, isExiting = false, replyThreadMeta, onJumpToReply,
+  turnIdForActions, modelLabel, onDeleteTurn, onReply, onBranch, onMore, interrupted = false, actionsLocked, isExiting = false, replyThreadMeta, onJumpToReply,
   onOpenDraft, onCreateAutomationDraft, onOpenSources, isSourcesOpenForThis, onRetry, retryDisabled = true, onOpenFilePreview, onOpenAttachmentPreview, userMentions, onContinue,
   generatedUiConnectorActions, generatedUiReadOnly, onGeneratedUiChange, presentation, hasEarlierTrace, onWorkExpandedChange, workDetails, replyDetails,
 }: ChatExchangeProps) {
@@ -208,6 +209,7 @@ export function ChatExchange({
                 onDeleteTurn={onDeleteTurn}
                 onReply={onReply}
                 onBranch={onBranch}
+                onMore={onMore}
                 turnIdForActions={turnIdForActions}
                 actionsLocked={actionsLocked}
                 sources={allSources}

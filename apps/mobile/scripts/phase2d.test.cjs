@@ -326,10 +326,15 @@ test('a turn being sent stays as shown until its reply has words, then the live 
   const waiting = { id: 't', turnId: 't', role: 'assistant', content: '', isStreaming: true }
   const saved = { id: 'saved-user', turnId: 't', role: 'user', content: 'Hi' }
   const empty = { id: 'saved-reply', turnId: 't', role: 'assistant', content: '', blocks: [] }
-  assert.equal(withSendingTurn([saved, empty], [mine, waiting], 't').map(item => item.id).join(), 'local-user,t')
+  assert.equal(withSendingTurn([saved, empty], [mine, waiting], { turnId: 't' }).map(item => item.id).join(), 'local-user,t')
   const written = { ...empty, content: 'Hello', blocks: [{ kind: 'text', text: 'Hello' }] }
-  assert.equal(withSendingTurn([saved, written], [mine, waiting], 't').map(item => item.id).join(), 'saved-user,saved-reply')
-  assert.equal(withSendingTurn([saved, written], [saved, { ...written, content: 'Hel' }], 't')[1].content, 'Hello')
-  assert.equal(withSendingTurn([saved, written], [mine, { ...waiting, content: 'Streamed here' }], 't')[1].content, 'Streamed here')
-  assert.equal(withSendingTurn([saved], [], 't').map(item => item.id).join(), 'saved-user')
+  assert.equal(withSendingTurn([saved, written], [mine, waiting], { turnId: 't' }).map(item => item.id).join(), 'saved-user,saved-reply')
+  assert.equal(withSendingTurn([saved, written], [saved, { ...written, content: 'Hel' }], { turnId: 't' })[1].content, 'Hello')
+  assert.equal(withSendingTurn([saved, written], [mine, { ...waiting, content: 'Streamed here' }], { turnId: 't' })[1].content, 'Streamed here')
+  assert.equal(withSendingTurn([saved], [], { turnId: 't' }).map(item => item.id).join(), 'saved-user')
+  // Trying again: the first reply stays, and the new one shows its placeholder until its own saved copy has words.
+  const again = { turnId: 't', replyId: 'again', variantIndex: 1 }
+  const placeholder = { ...waiting, id: 'again', variantIndex: 1 }
+  assert.equal(withSendingTurn([saved, written], [saved, written, placeholder], again).map(item => item.id).join(), 'saved-user,saved-reply,again')
+  assert.equal(withSendingTurn([saved, written, { ...written, id: 'second', variantIndex: 1 }], [saved, written, placeholder], again).map(item => item.id).join(), 'saved-user,saved-reply,second')
 })

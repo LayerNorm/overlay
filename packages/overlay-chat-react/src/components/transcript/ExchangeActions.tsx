@@ -1,7 +1,8 @@
 import { MessageFooter } from '@overlay/ui/ai'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { Button } from '@overlay/ui/primitives'
-import { BookOpen, GitBranch, Reply, RotateCw, Trash2 } from 'lucide-react'
+import type { MouseEvent } from 'react'
+import { BookOpen, Ellipsis, GitBranch, Reply, RotateCw, Trash2 } from 'lucide-react'
 import type { WebSourceItem } from '../../lib/web-sources'
 import { FlashCopyIconButton } from '../FlashCopyIconButton'
 import { messageActionVisibilityClass } from './message-action-visibility'
@@ -14,6 +15,8 @@ export interface ExchangeActionsProps {
   onDeleteTurn?: () => void
   onReply?: (words?: string) => void
   onBranch?: () => void
+  /** Opens the rest of the actions elsewhere, such as the iPhone's own menu. */
+  onMore?: (event: MouseEvent) => void
   turnIdForActions: string | null
   actionsLocked: boolean
   /** Web and knowledge sources for this turn, in the order the panel lists them. */
@@ -36,6 +39,7 @@ export function ExchangeActions({
   onDeleteTurn,
   onReply,
   onBranch,
+  onMore,
   turnIdForActions,
   actionsLocked,
   sources,
@@ -111,6 +115,11 @@ export function ExchangeActions({
           <GitBranch strokeWidth={1.75} />
         </Button>
         </DelayedTooltip>
+      ) : null}
+      {onMore ? (
+        <Button variant="ghost" type="button" onClick={onMore} disabled={isExiting} size="icon-sm" className={ACTION_BUTTON_CLASS} aria-label="More actions">
+          <Ellipsis strokeWidth={1.75} />
+        </Button>
       ) : null}
       {sources.length > 0 && onOpenSources ? (
         <Button variant="ghost"
