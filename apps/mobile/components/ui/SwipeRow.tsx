@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Image } from 'expo-image'
 import { ImpactFeedbackStyle } from 'expo-haptics'
@@ -46,6 +46,7 @@ export function SwipeRow({
   leading = [],
   trailing = [],
   width: rowWidth,
+  background,
   children,
 }: {
   /** Revealed by swiping right. */
@@ -54,6 +55,8 @@ export function SwipeRow({
   trailing?: SwipeAction[]
   /** The row's width, when it isn't as wide as the page. */
   width?: number
+  /** Behind the row, when it isn't on the page itself. */
+  background?: string
   children: React.ReactNode
 }) {
   const { theme } = useTheme()
@@ -62,6 +65,9 @@ export function SwipeRow({
   const full = width * 0.55
   const x = useSharedValue(0)
   const start = useSharedValue(0)
+  const moved = useSharedValue(false)
+  // The buttons exist only once a swipe has begun, so a long list carries nothing it may never show.
+  const [swiped, setSwiped] = useState(false)
   const open = useRef(false)
   const close = useRef(() => {
     open.current = false
@@ -79,6 +85,7 @@ export function SwipeRow({
     if (isOpen) closeOpenRow = close.current
   }
   const began = () => {
+    setSwiped(true)
     if (closeOpenRow && closeOpenRow !== close.current) closeOpenRow()
     closeOpenRow = null
   }
@@ -105,6 +112,7 @@ export function SwipeRow({
     .activeOffsetX(leading.length ? (trailing.length ? [-10, 10] : [-9999, 10]) : [-10, 9999])
     .failOffsetY([-12, 12])
     .onStart(() => {
+      moved.set(true)
       start.set(x.get())
       scheduleOnRN(began)
     })
@@ -140,15 +148,16 @@ export function SwipeRow({
       if (!runs && before !== null && past !== before && Math.abs(x.get()) < width * 0.98) scheduleOnRN(firm)
     },
   )
-  const row = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }))
+  // Empty until it is swiped. See `lib/motion.ts`.
+  const row = useAnimatedStyle(() => (moved.get() ? { transform: [{ translateX: x.get() }] } : {}))
   if (!leading.length && !trailing.length) return <>{children}</>
   return (
     <GestureDetector gesture={pan}>
       <View style={{ overflow: 'hidden' }}>
-        {leading.length ? <Panel side="leading" actions={leading} x={x} full={full} onAction={(index) => run('leading', index, false)} /> : null}
-        {trailing.length ? <Panel side="trailing" actions={trailing} x={x} full={full} onAction={(index) => run('trailing', index, false)} /> : null}
+        {swiped && leading.length ? <Panel side="leading" actions={leading} x={x} full={full} onAction={(index) => run('leading', index, false)} /> : null}
+        {swiped && trailing.length ? <Panel side="trailing" actions={trailing} x={x} full={full} onAction={(index) => run('trailing', index, false)} /> : null}
         <Animated.View
-          style={[{ backgroundColor: rowWidth ? theme.sidebarSurface : theme.background }, row]}
+          style={[{ backgroundColor: background ?? (rowWidth ? theme.sidebarSurface : theme.background) }, row]}
           // A tap on a row that is swiped open closes it, like Mail.
           onStartShouldSetResponderCapture={() => open.current}
           onResponderRelease={() => { if (open.current) close.current() }}

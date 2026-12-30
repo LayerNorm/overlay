@@ -4,7 +4,6 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { useTheme } from '../../hooks/useTheme'
-import { useAgentEyes } from '../../hooks/useAgentEyes'
 import { requestNotificationPermission } from '../../services/notificationsService'
 import { OverlayMark } from '../shell/Brand'
 import { AgentAvatar } from '../shell/AgentAvatar'
@@ -126,7 +125,6 @@ const PROMPT = 'Hand any task to your agents'
 /** The Overlay mark looking around, above a composer typing a first task. */
 function MeetIllustration() {
   const { theme } = useTheme()
-  const eyes = useAgentEyes(true)
   const [typed, setTyped] = useState(0)
   useEffect(() => {
     const timer = setInterval(() => setTyped((value) => (value >= PROMPT.length ? value : value + 1)), 55)
@@ -134,7 +132,7 @@ function MeetIllustration() {
   }, [])
   return (
     <View style={{ alignItems: 'center', gap: 56, width: '100%' }}>
-      <OverlayMark size={150} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
+      <OverlayMark size={150} color={theme.foreground} looking />
       <View
         style={{
           width: '100%',

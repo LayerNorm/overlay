@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { Image } from 'expo-image'
 import { useChatTextSize } from '../../hooks/useChatTextSize'
 import type { Attachments } from '../../hooks/useAttachments'
@@ -7,11 +8,14 @@ import type { Dictation } from '../../hooks/useDictation'
 import { useTheme } from '../../hooks/useTheme'
 import { fileSymbol } from '../../lib/fileKinds'
 import { hapticImpact } from '../../lib/haptics'
+import { Fold } from '../motion/Fold'
+import { APPEAR, LEAVE, LIST_GLIDE, RISE } from '../motion/transitions'
 import { T } from '../shell/primitives'
 import { GlassSurface } from '../ui/GlassSurface'
 import { AddMenu } from './AddMenu'
+import { FIELD_HEIGHT as HEIGHT } from './messageBar'
+import { Waveform } from './Waveform'
 
-const HEIGHT = 46
 
 /**
  * The message composer of every conversation: a round + for photos and files, and a field that grows with its text.
@@ -62,6 +66,9 @@ export function MessageCapsule({
   const { theme, isDark } = useTheme()
   const size = useChatTextSize()
   const items = attachments?.items ?? []
+  // Its words stay while the bar folds away.
+  const [shownReply, setShownReply] = useState(reply)
+  if (reply && reply !== shownReply && (reply.label !== shownReply?.label || reply.text !== shownReply?.text)) setShownReply(reply)
   const preparing = items.some((item) => item.status === 'uploading')
   const hasContent = value.trim().length > 0 || items.some((item) => item.status === 'ready')
   const canSend = !disabled && !sending && !preparing && hasContent
@@ -101,22 +108,22 @@ export function MessageCapsule({
         </GlassSurface>
       ) : null}
       <GlassSurface style={{ ...glass, flex: 1, minHeight: HEIGHT, borderRadius: HEIGHT / 2, overflow: 'hidden' }}>
-        {reply ? (
+        <Fold open={Boolean(reply)}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 17, paddingRight: 8, paddingTop: 9 }}>
             <View style={{ flex: 1 }}>
-              <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 13, fontFamily: 'GeistMedium' }}>{reply.label}</T>
-              <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>{reply.text}</T>
+              <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 13, fontFamily: 'GeistMedium' }}>{shownReply?.label}</T>
+              <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>{shownReply?.text}</T>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={8} onPress={onClearReply}
               style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
               <Image alt="" source="sf:xmark" style={{ width: 13, height: 13 }} contentFit="contain" tintColor={theme.muted as string} />
             </Pressable>
           </View>
-        ) : null}
+        </Fold>
         {items.length ? (
           <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 10, paddingBottom: 0 }}>
             {items.map((item) => (
-              <View key={item.id} accessible={false} style={{ width: item.kind === 'photo' ? 76 : 158, height: 76, borderRadius: 15, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: isDark ? '#3a3a41' : theme.surfaceSubtle }}>
+              <Animated.View key={item.id} entering={RISE} exiting={LEAVE} layout={LIST_GLIDE} accessible={false} style={{ width: item.kind === 'photo' ? 76 : 158, height: 76, borderRadius: 15, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: isDark ? '#3a3a41' : theme.surfaceSubtle }}>
                 {item.kind === 'photo' ? (
                   <Image alt={item.name} source={{ uri: item.uri }} style={{ width: 76, height: 76, opacity: item.status === 'ready' ? 1 : 0.5 }} contentFit="cover" />
                 ) : (
@@ -134,7 +141,7 @@ export function MessageCapsule({
                   style={{ position: 'absolute', top: 5, right: 5, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.6)' }}>
                   <Image alt="" source="sf:xmark" style={{ width: 10, height: 10 }} contentFit="contain" tintColor="#ffffff" />
                 </Pressable>
-              </View>
+              </Animated.View>
             ))}
           </ScrollView>
         ) : null}
@@ -142,9 +149,9 @@ export function MessageCapsule({
           {listening || writing ? (
             <View accessible accessibilityLiveRegion="polite" accessibilityLabel={listening ? 'Listening' : 'Writing down what you said'}
               style={{ flex: 1, height: HEIGHT, flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: 17 }}>
-              {listening ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: danger }} /> : null}
-              <T style={{ color: listening ? danger : theme.muted, fontSize: 16, fontVariant: ['tabular-nums'] }}>
-                {listening ? `Listening  ${Math.floor(dictation.seconds / 60)}:${String(dictation.seconds % 60).padStart(2, '0')}` : 'Writing it down'}
+              {listening ? <Waveform level={dictation.level} color={theme.foreground as string} /> : null}
+              <T style={{ color: theme.muted, fontSize: listening ? 14 : 16, fontVariant: ['tabular-nums'] }}>
+                {listening ? `${Math.floor(dictation.seconds / 60)}:${String(dictation.seconds % 60).padStart(2, '0')}` : 'Writing it down'}
               </T>
             </View>
           ) : (
@@ -201,6 +208,8 @@ export function MessageCapsule({
             {busy ? (
               <ActivityIndicator size="small" color={theme.muted as string} />
             ) : (
+              // Each face of the button replaces the last one in place.
+              <Animated.View key={button.icon} entering={APPEAR}>
               <Image
                 alt=""
                 source={`sf:${button.icon}`}
@@ -208,6 +217,7 @@ export function MessageCapsule({
                 contentFit="contain"
                 tintColor={(filled ? (isDark ? '#f5f5f5' : '#ffffff') : showMic ? theme.muted : theme.mutedLight) as string}
               />
+              </Animated.View>
             )}
           </Pressable>
         </View>

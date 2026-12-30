@@ -228,3 +228,28 @@ body {
 [data-chat-transcript] .markdown-content :is(ul, ol) {
   list-style-position: outside;
 }
+
+/* What you send rises from the message bar, and a reply settles in under it. */
+.chat-sent {
+  transform-origin: bottom right;
+  animation: chat-rise 380ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+.chat-arriving {
+  animation: chat-rise 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  --chat-rise: 10px;
+}
+
+@keyframes chat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--chat-rise, 44px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-sent,
+  .chat-arriving {
+    animation: none;
+  }
+}

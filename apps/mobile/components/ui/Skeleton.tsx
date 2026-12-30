@@ -1,31 +1,27 @@
-import React, { createContext, useContext, useEffect } from 'react'
-import { View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native'
-import Animated, {
-  cancelAnimation,
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated'
+import React, { createContext, useContext, useEffect, useState } from 'react'
+import { Animated, Easing, View, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native'
+import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '../../hooks/useTheme'
 
 /**
  * Loading placeholders shaped like the content they stand in for. One shared
- * clock per skeleton group keeps every block pulsing in step, on the UI
- * thread; under Reduce Motion they hold still.
+ * clock per skeleton group keeps every block pulsing in step. It runs in the
+ * native driver, which leaves the page tree alone while the real content is
+ * being built. Under Reduce Motion they hold still.
  */
-const Pulse = createContext<SharedValue<number> | null>(null)
+const Pulse = createContext<Animated.AnimatedInterpolation<number> | undefined>(undefined)
+const EASE = Easing.inOut(Easing.quad)
 
 function SkeletonGroup({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion()
-  const pulse = useSharedValue(0)
+  const [pulse] = useState(() => new Animated.Value(0))
+  const [opacity] = useState(() => pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }))
   useEffect(() => {
     if (reduced) return
-    pulse.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true)
-    return () => cancelAnimation(pulse)
+    const half = (toValue: number) => Animated.timing(pulse, { toValue, duration: 900, easing: EASE, useNativeDriver: true, isInteraction: false })
+    const loop = Animated.loop(Animated.sequence([half(1), half(0)]))
+    loop.start()
+    return () => loop.stop()
   }, [pulse, reduced])
   return (
     <View
@@ -34,7 +30,7 @@ function SkeletonGroup({ children, style }: { children: React.ReactNode; style?:
       accessibilityLabel="Loading"
       style={style}
     >
-      <Pulse.Provider value={pulse}>{children}</Pulse.Provider>
+      <Pulse.Provider value={opacity}>{children}</Pulse.Provider>
     </View>
   )
 }
@@ -51,13 +47,12 @@ export function Skeleton({
   style?: StyleProp<ViewStyle>
 }) {
   const { theme } = useTheme()
-  const pulse = useContext(Pulse)
-  const animated = useAnimatedStyle(() => ({ opacity: pulse ? 0.55 + pulse.value * 0.45 : 1 }))
+  const opacity = useContext(Pulse)
   return (
     <Animated.View
       style={[
         { width, height, borderRadius: radius, borderCurve: 'continuous', backgroundColor: theme.surfaceMuted },
-        animated,
+        opacity === undefined ? null : { opacity },
         style,
       ]}
     />

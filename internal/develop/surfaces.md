@@ -209,9 +209,12 @@ the hybrid. Signed desktop releases install without a restored cache.
 - **Mobile Markdown colors**: the renderer's defaults suit light pages only. Set every block in `markdownBlockStyles`.
 - **Mobile sign-in** renews the access token only when it is about to end, and the start screen retries by itself. The
   server allows 20 renewals per address every 10 minutes, so renewing on each launch locked people out.
-- **Mobile Files** uses a single list with folders first, then recent files. Long press opens the file menu. Every file,
+- **Mobile Files** shows recent files with previews, then folders, then every file. Hold for the menu; swipe to delete or
+  move. A file delete is held in `components/files/pendingDelete.ts` until its toast goes, so Undo is real. Notes open in
+  `components/notes/NotePage.tsx`; `noteText.ts` decides if a note is safe in the rich editor, and otherwise it is edited
+  as Markdown. Sheets are editable only when their text lives in Overlay, not for uploads. Every file,
   and every photo or file in a message, opens as its own full page (`fileView` in `lib/fileKinds.ts` picks how): photos
-  zoom, PDFs use the local `modules/overlay-pdf` module (Apple's web viewer puts them on gray), CSV files use
+  swipe and zoom, PDFs use the local `modules/overlay-pdf` module (Apple's web viewer puts them on gray), CSV files use
   `SheetView`, and other documents use the system viewer. React Native can't make a Blob from bytes, so uploads send the
   bytes themselves (`uploadToR2`).
 - **Mobile personal chats** stay in one web view. Page ids stay in the native app; the web view names
@@ -255,6 +258,25 @@ and session types live in `@overlay/app-core/onboarding` for both surfaces. Acce
 
 Work on iPhone has two filters, Needs you and Everything; its Needs you also covers open tasks
 assigned to you or that you review (web's separate "Assigned to me"). Owner request, 2026-12-18.
+Needs you starts with agents' questions, approvals, proposals and reviews, each answered in place. Account
+holds the theme and haptics; text size has its own page (`/look`).
+
+### Motion on iPhone
+
+Everything that moves uses the springs in `lib/motion.ts` (`MOTION`) and the pieces in `components/motion/`, so new
+screens feel like the others. Don't add a one-off animation, `PanResponder` or core `Animated`.
+
+- **Hold** (`HoldMenu`) lifts a message or row with its actions beside it; the finger can slide straight onto one. A
+  conversation's row grows into its last messages (`ConversationPeek`), which marks nothing as read.
+- **Drag a message right** to reply, or the conversation left to see the times (`MessageRow`). So in a conversation, going
+  back starts at the screen's edge (`fullScreenGestureEnabled: false`).
+- **Swipe a row** (`SwipeRow`) for its actions. Anything that can be taken back happens at once with Undo in a toast
+  (`showToast`) instead of asking first; only what can't be undone asks.
+- **Flight**: a row's picture travels to the name at the top of the page it opens (`FlightRow`, `takeOff`, `FlightPage`).
+  Navigation itself is always the native stack's.
+- **Live lines** (`RollingLine`) say what an agent is doing now. A list follows at most four working threads
+  (`useLiveSteps`), because each one loads its messages.
+- **Sheets** (`SheetModal` with `SheetGrip`) can be dragged closed. Layers above the app live in `MotionLayers`.
 
 Update this table when a feature lands on, or is removed from, any surface. "Web" means
 the desktop app too: it renders the web app, adding only the native rows marked below. The

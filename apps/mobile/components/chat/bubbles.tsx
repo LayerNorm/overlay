@@ -1,12 +1,18 @@
 import React, { memo, useEffect, useMemo, useState } from 'react'
-import { AccessibilityInfo, Animated, Easing, Linking, Pressable, View } from 'react-native'
+import { AccessibilityInfo, Linking, Pressable, View, type ViewStyle } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import { useChatTextSize } from '../../hooks/useChatTextSize'
-import { hapticImpact, hapticSelect } from '../../lib/haptics'
+import { hapticSelect } from '../../lib/haptics'
 import { replyBubbles } from '../../lib/replyBubbles'
+import { Fold } from '../motion/Fold'
+import { HoldMenu, type MenuGroups } from '../motion/HoldMenu'
+import { RollingLine } from '../motion/RollingLine'
+import { APPEAR, RISE } from '../motion/transitions'
 import { T } from '../shell/primitives'
 import { WorkMarkdown } from '../work/WorkMarkdown'
+import { LIFT_OUT } from './MessageRow'
 
 /** The shared pieces of every conversation: agent threads, direct messages and channels all draw with these. */
 
@@ -15,16 +21,31 @@ const RADIUS = 21
 
 export type BubbleColors = { background: string; text: string }
 
-/** One bubble. Holding it opens the message sheet; `wide` fills the row for long, structured replies. */
+/** What holding a message offers. The actions are read as it opens. */
+export type Hold = { groups: () => MenuGroups; onReact?: (emoji: string) => void }
+
+/** Anything in a message that can be held: it lifts off the page with reactions above it and actions below. */
+export function Holdable({ hold, mine = false, radius = RADIUS, style, children }: {
+  hold?: Hold
+  mine?: boolean
+  radius?: number
+  style?: ViewStyle
+  children: React.ReactNode
+}) {
+  return hold
+    ? <HoldMenu groups={hold.groups} onReact={hold.onReact} align={mine ? 'right' : 'left'} radius={radius} style={style}>{children}</HoldMenu>
+    : <View style={style}>{children}</View>
+}
+
+/** One bubble. Holding it lifts it; `wide` fills the row for long, structured replies. */
 export function Bubble({
   children,
   background,
   mine = false,
   wide = false,
   flush = false,
-  onHold,
-  onPress,
-  label,
+  hold,
+  sent = false,
 }: {
   children: React.ReactNode
   background: string
@@ -32,35 +53,18 @@ export function Bubble({
   wide?: boolean
   /** No inner padding, for a photo that fills its bubble. */
   flush?: boolean
-  onHold?: () => void
-  onPress?: () => void
-  label?: string
+  hold?: Hold
+  /** Just sent from here, so it comes out of the message bar. */
+  sent?: boolean
 }) {
   return (
-    <Pressable
-      accessible={Boolean(label)}
-      accessibilityLabel={label}
-      accessibilityHint={onHold ? 'Hold for reactions and more' : undefined}
-      onPress={onPress}
-      onLongPress={onHold ? () => {
-        hapticImpact()
-        onHold()
-      } : undefined}
-      delayLongPress={320}
-      style={({ pressed }) => ({
-        alignSelf: wide ? 'stretch' : mine ? 'flex-end' : 'flex-start',
-        maxWidth: wide ? undefined : BUBBLE_MAX_WIDTH,
-        paddingHorizontal: flush ? 0 : 15,
-        paddingVertical: flush ? 0 : 10,
-        backgroundColor: background,
-        borderRadius: RADIUS,
-        borderCurve: 'continuous',
-        overflow: flush ? 'hidden' : undefined,
-        opacity: pressed && (onHold || onPress) ? 0.88 : 1,
-      })}
-    >
-      {children}
-    </Pressable>
+    <Animated.View entering={sent ? LIFT_OUT : undefined} style={{ alignSelf: wide ? 'stretch' : mine ? 'flex-end' : 'flex-start', maxWidth: wide ? undefined : BUBBLE_MAX_WIDTH }}>
+      <Holdable hold={hold} mine={mine}>
+        <View style={{ paddingHorizontal: flush ? 0 : 15, paddingVertical: flush ? 0 : 10, backgroundColor: background, borderRadius: RADIUS, borderCurve: 'continuous', overflow: flush ? 'hidden' : undefined }}>
+          {children}
+        </View>
+      </Holdable>
+    </Animated.View>
   )
 }
 
@@ -83,11 +87,11 @@ export function PlainText({ text, color }: { text: string; color: string }) {
 }
 
 /** An agent's text: a bubble for each short paragraph, or one wide bubble for a long, structured reply. */
-export const ReplyText = memo(function ReplyText({ text, theme, dark, onHold }: {
+export const ReplyText = memo(function ReplyText({ text, theme, dark, hold }: {
   text: string
   theme: Theme
   dark: boolean
-  onHold?: () => void
+  hold?: Hold
 }) {
   const size = useChatTextSize()
   const bubbles = useMemo(() => replyBubbles(text), [text])
@@ -95,7 +99,7 @@ export const ReplyText = memo(function ReplyText({ text, theme, dark, onHold }: 
     <View style={{ gap: 4 }}>
       {bubbles.map((bubble, index) => (
         // The first bubble keeps its place while a reply is written, so it grows instead of being replaced.
-        <Bubble key={index} background={theme.surfaceSubtle as string} wide={bubble.wide} onHold={onHold}>
+        <Bubble key={index} background={theme.surfaceSubtle as string} wide={bubble.wide} hold={hold}>
           <WorkMarkdown
             text={bubble.text}
             theme={theme}
@@ -151,11 +155,13 @@ export function WorkRow({ label, expanded, onToggle, theme }: { label: string; e
 }
 
 /** The steps under an open {@link WorkRow}. */
-export function WorkSteps({ children, theme }: { children: React.ReactNode; theme: Theme }) {
+export function WorkSteps({ open, children, theme }: { open: boolean; children: React.ReactNode; theme: Theme }) {
   return (
-    <View style={{ marginLeft: 17, paddingLeft: 12, paddingRight: 8, marginBottom: 6, borderLeftWidth: 1.5, borderLeftColor: theme.border, gap: 1 }}>
-      {children}
-    </View>
+    <Fold open={open}>
+      <View style={{ marginLeft: 17, paddingLeft: 12, paddingRight: 8, marginBottom: 6, borderLeftWidth: 1.5, borderLeftColor: theme.border, gap: 1 }}>
+        {children}
+      </View>
+    </Fold>
   )
 }
 
@@ -173,7 +179,7 @@ export function useReducedMotion(): boolean {
   return reduced
 }
 
-/** What an agent is doing right now, beside its avatar. The words breathe gently; the avatar only moves its eyes. */
+/** What an agent is doing right now, beside its avatar. Each step rolls to the next; the avatar only moves its eyes. */
 export function LiveStatus({ avatar, label, theme, expanded, onToggle }: {
   avatar: React.ReactNode
   label: string
@@ -181,36 +187,21 @@ export function LiveStatus({ avatar, label, theme, expanded, onToggle }: {
   expanded?: boolean
   onToggle?: () => void
 }) {
-  const reduced = useReducedMotion()
-  const [opacity] = useState(() => new Animated.Value(1))
-  useEffect(() => {
-    if (reduced) {
-      opacity.setValue(1)
-      return
-    }
-    const ease = Easing.inOut(Easing.quad)
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(opacity, { toValue: 0.45, duration: 900, easing: ease, useNativeDriver: true }),
-      Animated.timing(opacity, { toValue: 1, duration: 900, easing: ease, useNativeDriver: true }),
-    ]))
-    loop.start()
-    return () => loop.stop()
-  }, [opacity, reduced])
   return (
-    <Pressable
-      accessibilityRole={onToggle ? 'button' : 'text'}
-      accessibilityState={onToggle ? { expanded } : undefined}
-      accessibilityLabel={label}
-      accessibilityLiveRegion="polite"
-      disabled={!onToggle}
-      onPress={onToggle}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, minHeight: 40 }}
-    >
-      {avatar}
-      <Animated.View style={{ flexShrink: 1, opacity }}>
-        <T numberOfLines={1} style={{ color: theme.muted, fontSize: 15 }}>{label}</T>
-      </Animated.View>
-    </Pressable>
+    <Animated.View entering={APPEAR}>
+      <Pressable
+        accessibilityRole={onToggle ? 'button' : 'text'}
+        accessibilityState={onToggle ? { expanded } : undefined}
+        accessibilityLabel={label}
+        accessibilityLiveRegion="polite"
+        disabled={!onToggle}
+        onPress={onToggle}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 6, minHeight: 40 }}
+      >
+        {avatar}
+        <RollingLine text={label} style={{ color: theme.muted, fontSize: 15 }} />
+      </Pressable>
+    </Animated.View>
   )
 }
 
@@ -227,8 +218,8 @@ export function ReactionRow({ reactions, mine = false, theme, onToggle }: {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: -7, paddingHorizontal: 10, alignSelf: mine ? 'flex-end' : 'flex-start' }}>
       {reactions.map((reaction) => (
+        <Animated.View key={reaction.emoji} entering={RISE}>
         <Pressable
-          key={reaction.emoji}
           accessibilityRole="button"
           accessibilityLabel={`${reaction.emoji}, ${reaction.count}`}
           accessibilityState={{ selected: reaction.reactedByCurrentPrincipal }}
@@ -252,6 +243,7 @@ export function ReactionRow({ reactions, mine = false, theme, onToggle }: {
           <T style={{ fontSize: 13 }}>{reaction.emoji}</T>
           {reaction.count > 1 ? <T style={{ fontSize: 12, color: theme.muted }}>{reaction.count}</T> : null}
         </Pressable>
+        </Animated.View>
       ))}
     </View>
   )

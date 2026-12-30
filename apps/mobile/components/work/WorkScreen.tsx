@@ -4,22 +4,31 @@ import { Stack, useRouter } from 'expo-router'
 import type { UpdateWorkItemRequest, WorkItem, WorkStatus } from '@overlay/app-core'
 import { useTheme } from '../../hooks/useTheme'
 import { useWork } from '../../hooks/useWork'
+import { useLiveSteps } from '../../hooks/useLiveSteps'
+import { useLiveResource } from '../../hooks/useLiveResource'
+import { useAgentDirectory } from '../../hooks/useAgentDirectory'
+import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
+import { openConversationDestination } from '../../lib/notificationRouting'
+import { answerAgentQuestion, decideAgentApproval } from '../../services/agentThreadService'
+import { api } from '../../services/convexClient'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { commentWork, moveWork, updateWork } from '../../services/workService'
+import { commentWork, moveWork, restoreWork, updateWork } from '../../services/workService'
 import { canWorkOnItem } from '../../lib/work'
-import { parseWorkErrorReason, workErrorMessage } from '../../../../src/shared/work/errors'
 import { Button } from '../shell/primitives'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
-import { WorkDetailView, WorkListView, workLayouts, type WorkLayout } from './WorkViews'
+import { WorkDetailView } from './WorkDetail'
+import { WorkListView, workLayouts, type WorkLayout } from './WorkList'
+import type { Ask } from './NeedsYouCards'
+import { workError, workFilter } from './WorkParts'
 import { TabToolbar } from '../navigation/nativeHeader'
 import { useMode } from '../../contexts/ModeContext'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
 import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 import { canEditResource } from '../../../../src/shared/workspaces/resource-scope'
-import { workError } from './WorkForms'
 import { TranscriptSkeleton, WorkListSkeleton } from '../ui/Skeleton'
+import { showToast } from '../motion/Toast'
 import { NativeSegmented } from '../navigation/NativeSegmented'
 import { useOpenPlans } from '../billing/AppStorePlans'
 
@@ -35,7 +44,7 @@ export function WorkScreen({ id }: { id?: string }) {
 }
 
 function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: string }) {
-  const { theme, isDark } = useTheme()
+  const { theme } = useTheme()
   const { user } = useAuth()
   const { activeWorkspace, activeWorkspaceId } = useWorkspace()
   const router = useRouter()
@@ -47,6 +56,14 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const [error, setError] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const data = useWork(workspaceId, view, id)
+  const filter = workFilter.use()
+  const ready = useNativeDataReady()
+  const needsYou = useLiveResource(api.collaboration.needsYou.list, !id && ready && workspaceId ? { workspaceId } : null)
+  // Reviews come from the tasks themselves. The server only sends what this person's own agents ask.
+  const asks = (needsYou.data ?? []).filter((item): item is Ask => item.kind !== 'review' && item.thread.scope === view)
+  const working = data.thread?.visible && data.thread.state === 'working' ? data.thread.conversationId : undefined
+  const steps = useLiveSteps(workspaceId, working ? [working] : [])
+  const directory = useAgentDirectory(id ? null : workspaceId)
   async function perform(action: () => Promise<unknown>): Promise<boolean> {
     if (lock.current) return false
     lock.current = true
@@ -56,14 +73,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
       await action()
       return true
     } catch (reason) {
-      const code = parseWorkErrorReason(reason)
-      setError(
-        code
-          ? workErrorMessage(code)
-          : reason instanceof Error
-            ? reason.message
-            : 'Unable to save this task.',
-      )
+      setError(workError(reason, 'Unable to save this task.'))
       return false
     } finally {
       lock.current = false
@@ -132,6 +142,14 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   // As on the server: whoever made the task, and owners and admins for shared ones.
   const canArchive = (item: WorkItem) =>
     canEdit(item) && canEditResource({ userId: item.createdBy, scope: item.scope }, { userId: user!.id, role: data.context!.role })
+  /** For a change shown at once in the list: says why it did not work and answers false, which puts it back. */
+  const attempt = (action: () => Promise<unknown>, failed: string) => action().then(
+    () => true,
+    (reason: unknown) => {
+      Alert.alert(failed, workError(reason, 'Try again in a moment.'))
+      return false
+    },
+  )
   const unavailable = data.items === null || data.context === null || (id && data.item === null)
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -188,7 +206,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
             onAction={id ? back : data.retry}
           />
         </ScrollView>
-      ) : !data.items || !data.context || (id && data.item === undefined) ? (
+      ) : !data.items || !data.context || (id && data.item === undefined) || needsYou.loading ? (
         id ? (
           <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEnabled={false} contentContainerStyle={{ padding: 20 }}>
             <TranscriptSkeleton style={{ justifyContent: 'flex-start' }} />
@@ -209,8 +227,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           context={data.context}
           events={data.events}
           thread={data.thread}
-          theme={theme}
-          dark={isDark}
+          step={working ? steps.get(working) : undefined}
           onThread={(conversationId) => router.push(`/dm/${conversationId}` as never)}
           onPatch={onPatch}
           onStatus={onStatus}
@@ -225,16 +242,11 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
             )
           }}
           onArchive={!canArchive(data.item) ? undefined : () => {
-            const task = data.item
-            if (!task || !workspaceId) return
-            setConfirmation({
-              title: `Archive “${task.title || 'this task'}”?`,
-              message: 'It leaves your task lists. You can restore it on the web.',
-              label: 'Archive task',
-              run: () => void perform(async () => {
-                await archiveScopedItem('work', task.id)
-                back()
-              }),
+            const task = data.item!
+            void perform(() => archiveScopedItem('work', task.id)).then((ok) => {
+              if (!ok) return
+              back()
+              showToast({ text: 'Archived', icon: 'archivebox', undo: () => void attempt(() => restoreWork(task.id), 'Could not bring the task back') })
             })
           }}
           busy={busy}
@@ -244,26 +256,38 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
       ) : (
         <WorkListView
           layout={layout}
+          filter={filter}
+          onFilter={workFilter.set}
           items={data.items}
           context={data.context}
           userId={user.id}
-          theme={theme}
-          dark={isDark}
-          onOpen={(taskId) => router.push(`/work/${taskId}` as never)}
-          onCreate={newTask}
+          asks={asks}
+          asksError={Boolean(needsYou.error)}
+          onRetryAsks={needsYou.retry}
+          agentOf={(ask) => directory.agents?.find((agent) => agent.id === ask.thread.agentId) ?? { name: ask.thread.agentId ? 'Agent' : 'Overlay', isDefault: !ask.thread.agentId }}
           canEdit={canEdit}
-          onMove={(item, move) =>
-            workspaceId
-              ? moveWork(workspaceId, { ...move, id: item.id }).then(
-                  () => true,
-                  (reason) => {
-                    Alert.alert('Could not move the task', workError(reason, 'Try again in a moment.'))
-                    return false
-                  },
-                )
-              : Promise.resolve(false)
-          }
+          canArchive={canArchive}
+          onOpen={(taskId) => router.push(`/work/${taskId}` as never)}
+          onOpenThread={(ask) => void openConversationDestination(router, ask.thread.conversationId)}
+          onCreate={newTask}
           onSchedule={(item) => router.push({ pathname: '/work/schedule', params: { id: item.id, scope: view } })}
+          actions={{
+            onMove: (item, move) => attempt(() => moveWork(workspaceId!, { ...move, id: item.id }), 'Could not move the task'),
+            onDates: (item, dates) => attempt(() => updateWork(workspaceId!, item.id, dates), 'Could not change the date'),
+            onArchive: (item) => attempt(() => archiveScopedItem('work', item.id), 'Could not archive the task'),
+            onRestore: (item) => attempt(() => restoreWork(item.id), 'Could not bring the task back'),
+          }}
+          answers={{
+            onAnswer: ({ runId, token, question, requestedAt, thread: { conversationId } }, text) =>
+              answerAgentQuestion(workspaceId!, conversationId, user.id, { runId, token, question, requestedAt, conversationId, userId: user.id }, text),
+            onDecide: ({ runId, token, requests, requestedAt, thread: { conversationId } }, approved) =>
+              decideAgentApproval(workspaceId!, conversationId, user.id, { runId, token, requests, requestedAt, conversationId, userId: user.id }, approved),
+            onApproveProposal: (item) => updateWork(workspaceId!, item.id, { status: 'todo', expectedUpdatedAt: item.updatedAt }),
+            onChanges: async (item, comment) => {
+              if (comment) await commentWork(workspaceId!, item.id, `Changes requested: ${comment}`)
+              await moveWork(workspaceId!, { id: item.id, status: 'progress' })
+            },
+          }}
         />
       )}
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />

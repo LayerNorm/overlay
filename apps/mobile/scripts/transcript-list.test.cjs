@@ -107,6 +107,9 @@ test.before(async () => {
       // The fade under the header only draws, and its gradient is a native view.
       setup.onResolve({ filter: /\/TopFade$/ }, () => ({ path: 'top-fade', namespace: 'fade' }))
       setup.onLoad({ filter: /.*/, namespace: 'fade' }, () => ({ contents: 'export const TopFade = () => null', loader: 'js' }))
+      // Its movement is a native library's. The box itself is an ordinary view.
+      setup.onResolve({ filter: /\/GlidingBox$/ }, () => ({ path: 'gliding-box', namespace: 'box' }))
+      setup.onLoad({ filter: /.*/, namespace: 'box' }, () => ({ resolveDir: __dirname, contents: "import React from 'react'; import { View } from 'react-native'; export const GlidingBox = ({ glide, ...props }) => React.createElement(View, props)", loader: 'js' }))
       setup.onResolve({ filter: /^react-native$/ }, () => ({ path: 'react-native', namespace: 'native' }))
       setup.onLoad({ filter: /.*/, namespace: 'native' }, () => ({ resolveDir: __dirname, loader: 'js', contents: `
         import React from 'react'

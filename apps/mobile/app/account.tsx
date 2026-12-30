@@ -1,9 +1,10 @@
 import React from 'react'
-import { Alert, Linking, ScrollView, View } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, View } from 'react-native'
 import Constants from 'expo-constants'
-import { useRouter } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useOpenPlans } from '../components/billing/AppStorePlans'
 import { UserAvatar } from '../components/identity/IdentityAvatar'
+import { NativeSegmented } from '../components/navigation/NativeSegmented'
 import { OverlayMark } from '../components/shell/Brand'
 import { T } from '../components/shell/primitives'
 import { Group, GroupRow } from '../components/ui/Grouped'
@@ -12,25 +13,25 @@ import { useAuth } from '../contexts/AuthContext'
 import { useNativeDataReady } from '../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAccountIdentity } from '../hooks/useAccountIdentity'
-import { useAgentEyes } from '../hooks/useAgentEyes'
 import { useLiveResource } from '../hooks/useLiveResource'
+import { useMobilePreferences } from '../hooks/useMobilePreferences'
 import { useTheme } from '../hooks/useTheme'
 import { showShellExtensions } from '../lib/shellNavigation'
 import { AUTH_BASE_URL } from '../services/appConfig'
 import { api } from '../services/convexClient'
 import { resetOnboarding } from '../services/onboardingService'
 
-const LOOKS = { auto: 'Automatic', light: 'Light', dark: 'Dark' } as const
+const LOOKS = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Automatic' }] as const
 
-/** Settings, opened from your picture in every tab: you, your workspace, and everything that isn't a tab. */
+/** Opened from your picture in every tab: you, your workspace, how the app looks and feels, and everything that isn't a tab. */
 export default function SettingsHome(): React.ReactElement {
   const router = useRouter()
-  const { theme, appearanceMode } = useTheme()
+  const { theme, appearanceMode, setAppearanceMode } = useTheme()
+  const { preferences, updatePreferences } = useMobilePreferences()
   const { signOut, user } = useAuth()
   const workspace = useWorkspace()
   const { bootstrap, isFeatureEnabled } = useAppSession()
   const identity = useAccountIdentity()
-  const eyes = useAgentEyes(false)
   const ready = useNativeDataReady()
   const openPlans = useOpenPlans()
   const workspaceId = workspace.activeWorkspaceId
@@ -38,10 +39,14 @@ export default function SettingsHome(): React.ReactElement {
     api.billing.browse.workspaceSummary,
     ready && workspaceId && workspace.activeWorkspace?.kind === 'organization' ? { workspaceId } : null,
   )
+  const activity = useLiveResource(api.collaboration.activity.notifications, ready && workspaceId ? { workspaceId } : null)
+  const unread = activity.data?.filter((item) => !item.readAt).length ?? 0
   const subscription = billing.data?.subscription
   const paid = subscription?.planKind === 'paid' && subscription.status !== 'canceled'
   const plan = billing.data === undefined ? '' : paid ? (subscription?.planTier === 'teams' ? 'Teams' : 'Personal') : 'Free'
   const go = (path: string) => () => router.push(path as never)
+
+  const notSaved = () => Alert.alert('Not saved', 'Try again in a moment.')
 
   const confirmSignOut = () =>
     Alert.alert('Sign out?', undefined, [
@@ -68,10 +73,24 @@ export default function SettingsHome(): React.ReactElement {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60, gap: 22 }}>
+      {/* The picture and name are the title. */}
+      <Stack.Screen options={{ title: '' }} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[identity.name, identity.email].filter(Boolean).join(', ')}
+        accessibilityHint="Opens your account"
+        onPress={go('/settings?section=account')}
+        style={({ pressed }) => ({ alignItems: 'center', paddingHorizontal: 16, opacity: pressed ? 0.6 : 1 })}
+      >
+        <UserAvatar name={identity.name} photo={identity.photo} size={76} />
+        <T numberOfLines={2} style={{ color: theme.foreground, fontSize: 21, lineHeight: 27, letterSpacing: -0.4, fontFamily: 'GeistSemibold', textAlign: 'center', paddingTop: 10 }}>{identity.name}</T>
+        {identity.email && identity.email !== identity.name ? <T numberOfLines={1} style={{ color: theme.muted, fontSize: 16, lineHeight: 22 }}>{identity.email}</T> : null}
+      </Pressable>
       <Group>
-        <View style={{ paddingVertical: 4 }}>
-          <GroupRow picture={<UserAvatar name={identity.name} photo={identity.photo} size={46} />} title={identity.name} detail={identity.email || undefined} onPress={go('/settings?section=account')} />
-        </View>
+        <GroupRow symbol="bell" title="Activity" value={unread ? `${unread} new` : undefined} onPress={go('/activity')} />
+        {isFeatureEnabled('automations') ? <GroupRow symbol="clock" title="Automations" onPress={go('/automations')} /> : null}
+        {showShellExtensions(bootstrap?.featureFlagRegistry, isFeatureEnabled('extensions')) ? <GroupRow symbol="square.grid.2x2" title="Apps" onPress={go('/tools')} /> : null}
+        <GroupRow symbol="brain" title="Memories" onPress={go('/settings?section=memories')} />
       </Group>
       {workspace.workspacesEnabled ? (
         <Group>
@@ -81,18 +100,15 @@ export default function SettingsHome(): React.ReactElement {
           ) : null}
         </Group>
       ) : null}
-      <Group>
-        {showShellExtensions(bootstrap?.featureFlagRegistry, isFeatureEnabled('extensions')) ? <GroupRow symbol="square.grid.2x2" title="Apps" onPress={go('/tools')} /> : null}
-        {isFeatureEnabled('automations') ? <GroupRow symbol="clock" title="Automations" onPress={go('/automations')} /> : null}
-        <GroupRow symbol="brain" title="Memories" onPress={go('/settings?section=memories')} />
-      </Group>
-      <Group>
-        <GroupRow symbol="bell" title="Notifications" onPress={go('/settings?section=notifications')} />
-        <GroupRow symbol="circle.lefthalf.filled" title="Look and text size" value={LOOKS[appearanceMode]} onPress={go('/look')} />
+      <View>
+        <T accessibilityRole="header" style={{ color: theme.muted, fontSize: 14, lineHeight: 19, fontFamily: 'GeistMedium', paddingHorizontal: 16, paddingBottom: 8 }}>Appearance</T>
+        <NativeSegmented value={appearanceMode} options={LOOKS} onChange={(mode) => void setAppearanceMode(mode).catch(notSaved)} />
+      </View>
+      <Group label="Settings">
+        <GroupRow symbol="textformat.size" title="Text size" onPress={go('/look')} />
+        <GroupRow symbol="hand.tap" title="Haptics" on={preferences.hapticsEnabled} onToggle={(hapticsEnabled) => void updatePreferences({ hapticsEnabled }).catch(notSaved)} />
+        <GroupRow symbol="bell.badge" title="Notifications" onPress={go('/settings?section=notifications')} />
         <GroupRow symbol="waveform" title="Voice" onPress={go('/voice')} />
-      </Group>
-      <Group>
-        <GroupRow symbol="tray" title="Activity" onPress={go('/activity')} />
         <GroupRow symbol="archivebox" title="Archived" onPress={go('/archived')} />
         <GroupRow symbol="gearshape" title="More settings" onPress={go('/settings')} />
       </Group>
@@ -103,7 +119,7 @@ export default function SettingsHome(): React.ReactElement {
       </Group>
       <Group inset={16}><GroupRow title="Sign out" destructive onPress={confirmSignOut} /></Group>
       <View style={{ alignItems: 'center', gap: 8, paddingVertical: 8 }}>
-        <OverlayMark size={44} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
+        <OverlayMark size={44} color={theme.foreground} />
         <T style={{ color: theme.muted, fontSize: 14 }}>{`Overlay ${Constants.expoConfig?.version ?? ''}`.trim()}</T>
       </View>
     </ScrollView>

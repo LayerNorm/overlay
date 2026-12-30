@@ -33,6 +33,8 @@ const EDGE = 12
 const REACTIONS = ['👍', '❤️', '😂', '🎉', '👀']
 const MORE_REACTIONS = ['✅', '🙏', '⭐', '🔥', '👏', '😊', '😮', '😢', '🤔', '💯', '🙌', '👋', '🚀', '💡', '☕️', '👎', '❌', '⏰']
 const REACTION_BAR = 52
+/** Far from every menu, including the room around it. */
+const NOWHERE = -10_000
 
 type Rect = { x: number; y: number; width: number; height: number }
 type Held = {
@@ -44,7 +46,8 @@ type Held = {
   radius: number
   background?: string
   onReact?: (emoji: string) => void
-  /** Where the finger is on the page while it is still down, or -1. */
+  peek?: { height: number; onPress: () => void }
+  /** Where the finger is on the page once it has moved, or `NOWHERE`. */
   finger: { x: SharedValue<number>; y: SharedValue<number>; up: SharedValue<number> }
 }
 const held = createStore<Held | null>(null)
@@ -54,7 +57,7 @@ let nextId = 0
  * Hold to lift something off the page with its actions beside it. The finger can slide straight onto an action and let
  * go there, or lift and tap one. Everything on the page dims behind it.
  */
-export function HoldMenu({ groups, onReact, align = 'left', radius = 0, background, preview, disabled = false, style, children }: {
+export function HoldMenu({ groups, onReact, align = 'left', radius = 0, background, peek, disabled = false, style, children }: {
   /** Read when it opens, so they are always up to date. */
   groups: () => MenuGroups
   onReact?: (emoji: string) => void
@@ -63,42 +66,52 @@ export function HoldMenu({ groups, onReact, align = 'left', radius = 0, backgrou
   radius?: number
   /** Behind the lifted copy, for something that has no color of its own. */
   background?: string
-  /** What to lift, when it isn't the same as what is on the page. */
-  preview?: React.ReactNode
+  /** A larger look at what is held, which it grows into. Tapping it opens it. */
+  peek?: { height: number; content: () => React.ReactNode; onPress: () => void }
   disabled?: boolean
   style?: React.ComponentProps<typeof View>['style']
   children: React.ReactNode
 }) {
   const view = useRef<View>(null)
-  const x = useSharedValue(-1)
-  const y = useSharedValue(-1)
+  // Measured while pressed in it would come out smaller, and its text would wrap differently.
+  const full = useRef({ width: 0, height: 0 })
+  const x = useSharedValue(NOWHERE)
+  const y = useSharedValue(NOWHERE)
   const up = useSharedValue(0)
   const press = useSharedValue(1)
+  const touched = useSharedValue(false)
   const [lifted, setLifted] = useState<number | null>(null)
   const away = held.use((value) => value !== null && value.id === lifted)
   const open = () => {
     const actions = groups().filter((group) => group.length)
     if (!actions.length && !onReact) return
-    view.current?.measureInWindow((left, top, width, height) => {
+    view.current?.measureInWindow((left, top, shownWidth, shownHeight) => {
+      const { width, height } = full.current
       if (!width || !height) return
+      const rect = { x: left + (shownWidth - width) / 2, y: top + (shownHeight - height) / 2, width, height }
       hapticImpact(ImpactFeedbackStyle.Medium)
       const id = ++nextId
       setLifted(id)
-      held.set({ id, rect: { x: left, y: top, width, height }, content: preview ?? children, groups: actions, align, radius, background, onReact, finger: { x, y, up } })
+      held.set({ id, rect, content: peek ? peek.content() : children, peek: peek && { height: peek.height, onPress: peek.onPress }, groups: actions, align, radius, background, onReact, finger: { x, y, up } })
     })
   }
   const hold = Gesture.Pan()
     .enabled(!disabled)
     .activateAfterLongPress(HOLD_MS)
-    .onBegin(() => { press.set(withDelay(110, withTiming(0.975, { duration: 230 }))) })
+    // Moving 10 points means scrolling. Without this, landing on exactly 10 opens the menu at once.
+    .minDistance(20)
+    .onBegin(() => {
+      touched.set(true)
+      press.set(withDelay(110, withTiming(0.975, { duration: 230 })))
+    })
     .onStart((event) => {
-      x.set(-1)
+      x.set(NOWHERE)
       y.set(event.absoluteY)
       scheduleOnRN(open)
     })
     .onUpdate((event) => {
       // Holding still isn't choosing: the finger has to go somewhere first.
-      if (x.get() < 0 && Math.abs(event.translationX) + Math.abs(event.translationY) < 12) return
+      if (x.get() === NOWHERE && Math.abs(event.translationX) + Math.abs(event.translationY) < 12) return
       x.set(event.absoluteX)
       y.set(event.absoluteY)
     })
@@ -106,13 +119,15 @@ export function HoldMenu({ groups, onReact, align = 'left', radius = 0, backgrou
       press.set(move(1, 'settle'))
       up.set(up.get() + 1)
     })
-  const pressed = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }))
+  // Empty until it is touched. See `lib/motion.ts`.
+  const pressed = useAnimatedStyle(() => (touched.get() ? { transform: [{ scale: press.get() }] } : {}))
   const accessible = disabled ? [] : groups().flat()
   return (
     <GestureDetector gesture={hold}>
       <Animated.View
         ref={view as never}
         collapsable={false}
+        onLayout={(event) => { full.current = event.nativeEvent.layout }}
         accessibilityActions={accessible.map((action) => ({ name: action.label, label: action.label }))}
         onAccessibilityAction={(event) => accessible.find((action) => action.label === event.nativeEvent.actionName)?.onPress()}
         style={[style, pressed, away ? { opacity: 0 } : null]}
@@ -131,7 +146,7 @@ export function HoldLayer() {
   return Platform.OS === 'ios' ? <FullWindowOverlay>{lifted}</FullWindowOverlay> : lifted
 }
 
-function Lifted({ held: { id, rect, content, groups, align, radius, background, onReact, finger } }: { held: Held }) {
+function Lifted({ held: { id, rect, content, groups, align, radius, background, onReact, peek, finger } }: { held: Held }) {
   const { theme, isDark } = useTheme()
   const window = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -147,7 +162,7 @@ function Lifted({ held: { id, rect, content, groups, align, radius, background, 
   const menuHeight = actions.length ? actions.length * ROW + (groups.length - 1) * 8 : 0
   const above = onReact ? REACTION_BAR + GAP : 0
   // A long message shows its beginning, so its actions always fit on the screen.
-  const shownHeight = Math.min(rect.height, Math.max(80, bottom - top - menuHeight - GAP - above))
+  const shownHeight = Math.min(peek?.height ?? rect.height, Math.max(80, bottom - top - menuHeight - GAP - above))
   const y = Math.max(top + above, Math.min(rect.y, bottom - menuHeight - GAP - shownHeight))
   const menuX = align === 'right' ? Math.min(rect.x + rect.width, window.width - EDGE) - MENU_WIDTH : Math.max(EDGE, Math.min(rect.x + (rect.width >= window.width - 40 ? 18 : 0), window.width - EDGE - MENU_WIDTH))
   const menuY = y + shownHeight + GAP
@@ -208,11 +223,19 @@ function Lifted({ held: { id, rect, content, groups, align, radius, background, 
       if (before === null || count === before) return
       if (over.get() >= 0) scheduleOnRN(choose, over.get())
       over.set(-1)
-      finger.x.set(-1)
+      finger.x.set(NOWHERE)
     },
   )
 
   const shade = useAnimatedStyle(() => ({ opacity: open.get() }))
+  const grown = useAnimatedStyle(() => ({
+    opacity: Math.min(1, open.get() * 3),
+    left: rect.x + (EDGE + 4 - rect.x) * open.get(),
+    top: rect.y + (y - rect.y) * open.get(),
+    width: rect.width + (window.width - 2 * (EDGE + 4) - rect.width) * open.get(),
+    height: rect.height + (shownHeight - rect.height) * open.get(),
+    borderRadius: 30 * open.get(),
+  }))
   const lift = useAnimatedStyle(() => ({
     transform: [
       { translateY: (y - rect.y) * open.get() },
@@ -239,7 +262,13 @@ function Lifted({ held: { id, rect, content, groups, align, radius, background, 
         <View style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? 'rgba(0,0,0,0.42)' : 'rgba(0,0,0,0.12)' }]} />
         <Pressable accessibilityRole="button" accessibilityLabel="Close menu" style={StyleSheet.absoluteFill} onPress={() => leave()} />
       </Animated.View>
-      <Animated.View
+      {peek ? (
+        <Animated.View style={[{ position: 'absolute', overflow: 'hidden', borderCurve: 'continuous', boxShadow: shadow, backgroundColor: theme.background }, grown]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open" onPress={() => leave(peek.onPress)} style={{ flex: 1 }}>
+            <View pointerEvents="none">{content}</View>
+          </Pressable>
+        </Animated.View>
+      ) : <Animated.View
         pointerEvents="none"
         style={[{
           position: 'absolute', left: rect.x, top: rect.y, width: rect.width, height: shownHeight, overflow: 'hidden',
@@ -247,7 +276,7 @@ function Lifted({ held: { id, rect, content, groups, align, radius, background, 
         }, lift]}
       >
         {content}
-      </Animated.View>
+      </Animated.View>}
       {onReact ? (
         <Animated.View
           style={[{

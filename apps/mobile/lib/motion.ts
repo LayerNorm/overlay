@@ -11,6 +11,12 @@ export function spring(response: number, damping = 1, velocity = 0): WithSpringC
   return { stiffness: speed * speed, damping: 2 * damping * speed, mass: 1, velocity }
 }
 
+/*
+ * An animated style in a list row should return `{}` until something moves it. Reanimated puts every style that has a
+ * transform on its list as soon as it mounts, and applies that whole list again to the page tree each time React
+ * changes anything. A few hundred resting rows made opening a conversation wait more than a second.
+ */
+
 /** Every movement in the app uses one of these. */
 export const MOTION = {
   /** Lists closing up or changing order. */

@@ -1,9 +1,6 @@
 import { NativeSegmented } from '../navigation/NativeSegmented'
-import React, { useEffect, useMemo } from 'react'
+import React from 'react'
 import {
-  Animated,
-  Modal,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +15,7 @@ import type { Theme } from '../../constants/theme'
 import { borderRadius, fontSize, spacing } from '../../constants/theme'
 import { useDrawer } from '../../contexts/DrawerContext'
 import { GlassSurface } from './GlassSurface'
+import { SheetGrip, SheetModal } from './SheetModal'
 
 /** Default a11y labels for common Feather glyphs used in icon-only buttons. */
 const ICON_A11Y_LABELS: Partial<Record<keyof typeof Feather.glyphMap, string>> = {
@@ -270,107 +268,26 @@ export function BottomSheet({
   tall?: boolean
   children: React.ReactNode
 }): React.ReactElement {
-  const translateY = useMemo(() => new Animated.Value(500), [])
-  const scrimOpacity = useMemo(() => new Animated.Value(0), [])
-  const dragY = useMemo(() => new Animated.Value(0), [])
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderMove: (_, gestureState) => {
-          // Only allow dragging down
-          if (gestureState.dy > 0) {
-            dragY.setValue(gestureState.dy)
-          }
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          // Close if dragged down more than 100px or with velocity
-          if (gestureState.dy > 100 || gestureState.vy > 0.5) {
-            onClose()
-          } else {
-            // Snap back to open position
-            Animated.spring(dragY, {
-              toValue: 0,
-              tension: 300,
-              friction: 30,
-              useNativeDriver: true,
-            }).start()
-          }
-        },
-      }),
-    [dragY, onClose],
-  )
-
-  // Reset drag when opening
-  useEffect(() => {
-    if (visible) {
-      dragY.setValue(0)
-    }
-  }, [visible, dragY])
-
-  useEffect(() => {
-    if (visible) {
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: 0,
-          tension: 85,
-          friction: 18,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scrimOpacity, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start()
-    } else {
-      Animated.parallel([
-        Animated.spring(translateY, {
-          toValue: 500,
-          tension: 100,
-          friction: 20,
-          useNativeDriver: true,
-        }),
-        Animated.timing(scrimOpacity, {
-          toValue: 0,
-          duration: 150,
-          useNativeDriver: true,
-        }),
-      ]).start()
-    }
-  }, [visible, translateY, scrimOpacity])
-
-  // Combine translateY animation with drag
-  const animatedTranslateY = useMemo(() => Animated.add(translateY, dragY), [dragY, translateY])
-
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={styles.modalRoot}>
-        <Animated.View style={[styles.scrim, { backgroundColor: theme.scrim, opacity: scrimOpacity }]}>
-          <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} />
-        </Animated.View>
-        <Animated.View
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFillObject} onPress={onClose} />
+        <View
           style={[
             styles.sheet,
             {
               backgroundColor: solid ? theme.surface : theme.glassBg,
               maxHeight: tall ? '92%' : '78%',
-              transform: [{ translateY: animatedTranslateY }],
             },
           ]}
         >
           {solid ? null : <GlassSurface style={StyleSheet.absoluteFillObject} />}
-          {/* Draggable handle area */}
-          <View {...panResponder.panHandlers} style={styles.dragHandleArea}>
-            <View style={styles.sheetHandleWrap}>
-              <View style={[styles.sheetHandle, { backgroundColor: theme.border }]} />
-            </View>
+          <SheetGrip>
             <View style={styles.sheetHeader}>
               <Text style={[styles.sheetTitle, { color: theme.text }, solid ? { fontFamily: 'GeistSemibold', fontSize: 18 } : null]}>{title}</Text>
               {headerAction ? <View style={styles.sheetHeaderActions}>{headerAction}</View> : null}
             </View>
-          </View>
+          </SheetGrip>
           <ScrollView
             style={styles.sheetScroll}
             contentContainerStyle={styles.sheetContent}
@@ -378,9 +295,9 @@ export function BottomSheet({
           >
             {children}
           </ScrollView>
-        </Animated.View>
+        </View>
       </View>
-    </Modal>
+    </SheetModal>
   )
 }
 
@@ -523,27 +440,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'flex-end',
   },
-  scrim: {
-    ...StyleSheet.absoluteFillObject,
-  },
   sheet: {
     maxHeight: '78%',
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
     overflow: 'hidden',
-  },
-  dragHandleArea: {
-    cursor: 'pointer',
-  },
-  sheetHandleWrap: {
-    alignItems: 'center',
-    paddingTop: spacing.sm,
-    paddingBottom: 6,
-  },
-  sheetHandle: {
-    width: 44,
-    height: 4,
-    borderRadius: 999,
   },
   sheetHeader: {
     minHeight: 56,

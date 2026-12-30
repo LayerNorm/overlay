@@ -131,20 +131,28 @@ test('agent projection preserves sequential text/tool/reasoning and holds only t
   assert.equal(agentMessageProjection({ content: '', parts: [] }).blocks.length, 0)
 })
 
-test('eye motion is periodic, eyes-only, and reduced-motion/settled replies release timers', async () => {
+test('eye motion is periodic, eyes-only, and reduced-motion/settled replies stop it', async () => {
   const { agentEyePosition } = load('lib/agentEyes.ts')
   assert.equal(agentEyePosition(0), 0); assert.equal(agentEyePosition(3500), 0); assert.ok(agentEyePosition(1100) < -6); assert.ok(agentEyePosition(2400) > 6)
-  const states = [], effects = [], timers = new Set(); let stateIndex = 0, effectIndex = 0, change, removed = false
+  const states = [], effects = [], running = new Set(); let stateIndex = 0, effectIndex = 0, change, removed = false, timing, range
+  class Value { setValue() {} interpolate(config) { range = config; return 'x' } }
   const hook = load('hooks/useAgentEyes.ts', {
-    react: { useState(initial) { const index = stateIndex++; if (!(index in states)) states[index] = initial; return [states[index], value => { states[index] = value }] }, useEffect(fn, deps) { const index = effectIndex++, old = effects[index]; if (!old || deps.some((dep, i) => dep !== old.deps[i])) { old?.cleanup?.(); effects[index] = { deps, cleanup: fn() } } } },
-    'react-native': { AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener(_, fn) { change = fn; return { remove() { removed = true } } } } },
-  }, { Date, setInterval: fn => { timers.add(fn); return fn }, clearInterval: timer => timers.delete(timer) })
-  const render = (working, reduced) => { stateIndex = 0; effectIndex = 0; return hook.useAgentEyes(working, reduced) }
-  assert.deepEqual(clean(render(true)), { x: 0, y: 0 }); assert.equal(timers.size, 0)
-  await Promise.resolve(); render(true); assert.equal(timers.size, 1)
-  change(true); assert.deepEqual(clean(render(true)), { x: 0, y: 0 }); assert.equal(timers.size, 0)
-  change(false); render(true, true); assert.equal(timers.size, 0)
-  render(true, false); assert.equal(timers.size, 1); render(false); assert.equal(timers.size, 0)
+    react: { useState(initial) { const index = stateIndex++; if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial; return [states[index], value => { states[index] = value }] }, useEffect(fn, deps) { const index = effectIndex++, old = effects[index]; if (!old || deps.some((dep, i) => dep !== old.deps[i])) { old?.cleanup?.(); effects[index] = { deps, cleanup: fn() } } } },
+    'react-native': {
+      AccessibilityInfo: { isReduceMotionEnabled: async () => false, addEventListener(_, fn) { change = fn; return { remove() { removed = true } } } },
+      Animated: { Value, timing: (_, config) => (timing = config), loop: () => { const loop = { start: () => running.add(loop), stop: () => running.delete(loop) }; return loop } },
+      Easing: { linear: (value) => value },
+    },
+  })
+  const render = (looking, reduced) => { stateIndex = 0; effectIndex = 0; return hook.useAgentEyes(looking, 50, reduced) }
+  render(true); assert.equal(running.size, 0)
+  await Promise.resolve(); render(true); assert.equal(running.size, 1)
+  // Never through React: that committed the whole page 20 times a second.
+  assert.equal(timing.useNativeDriver, true)
+  assert.equal(range.outputRange[0], 0); assert.ok(Math.min(...range.outputRange) < -3); assert.ok(Math.max(...range.outputRange) < 3.2)
+  change(true); render(true); assert.equal(running.size, 0)
+  change(false); render(true, true); assert.equal(running.size, 0)
+  render(true, false); assert.equal(running.size, 1); render(false); assert.equal(running.size, 0)
   effects.forEach(effect => effect.cleanup?.()); assert.equal(removed, true)
 })
 

@@ -494,7 +494,7 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
   nothing is dragged into it. The group heads the list with "Agents want to do these. Approve to start them." and the
   Board column appears only when it has tasks. The task panel shows a proposal card: Approve moves it to Todo and starts
   the agent under the approver; Dismiss archives it, and an optional reason is left as a comment for the agent. Moving a
-  proposal to any other status also approves it (the only way on iPhone). In the thread, the reply that proposed tasks
+  proposal to any other status also approves it. On iPhone, slide to approve on the card in Needs you or on the task page. In the thread, the reply that proposed tasks
   ends with a "Proposed N tasks · …" row (`ProposalTrace`, from `work/browse:proposalsForConversation`), open while any
   still needs approval; each line opens the task in Work.
 - **Start times.** A task with `startAt` shows "Starts Fri 9:00 AM" on its row and a Starts row in the panel, with Start

@@ -11,6 +11,8 @@ import { createStore } from '../../lib/store'
 import { T } from '../shell/primitives'
 
 const SHOW_MS = 3_600
+/** Time to notice a slip and reach Undo. */
+export const UNDO_MS = 5_000
 /** A screen reader needs time to say it and reach Undo. */
 const SHOW_READER_MS = 10_000
 
@@ -43,13 +45,13 @@ function ToastPill({ toast: { id, text, icon, undo, bottom = 74 } }: { toast: To
       timer = setTimeout(() => shown.set(move(0, 'shrink', 0, () => {
         'worklet'
         scheduleOnRN(close)
-      })), reader ? SHOW_READER_MS : SHOW_MS)
+      })), reader ? SHOW_READER_MS : undo ? UNDO_MS : SHOW_MS)
     })
     return () => {
       active = false
       clearTimeout(timer)
     }
-  }, [id, shown])
+  }, [id, shown, undo])
   const gone = () => { if (toast.get()?.id === id) toast.set(null) }
   const pan = Gesture.Pan()
     .activeOffsetY([-8, 8])

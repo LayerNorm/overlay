@@ -11,7 +11,7 @@ import {
 } from '@expo/ui/swift-ui'
 import { AppForm, RowArrow, Section } from '../ui/AppForm'
 import { HostedView } from '../ui/HostedView'
-import { font, lineLimit } from '@expo/ui/swift-ui/modifiers'
+import { font, foregroundStyle, lineLimit } from '@expo/ui/swift-ui/modifiers'
 import { agentsForMode } from '../../../../src/shared/agents/last-agent-by-workspace'
 import { chiefRoleLabel, isPinnedChief, pinChiefs } from '../../../../src/shared/agents/chief-identity'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
@@ -19,8 +19,9 @@ import { useTheme } from '../../hooks/useTheme'
 import { useMode } from '../../contexts/ModeContext'
 import { subscribeAgents, type ShellAgent } from '../../services/shellService'
 import { AgentAvatar } from '../shell/AgentAvatar'
-import { secondary } from './WorkForms'
 import { FormSkeletonSection } from '../ui/FormSkeleton'
+
+const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
 
 type Directory = { agents: ShellAgent[]; viewerPrincipalId: string | null }
 

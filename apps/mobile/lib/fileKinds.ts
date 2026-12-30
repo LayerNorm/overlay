@@ -25,6 +25,20 @@ function kindOf(file: FileLike): [string, string] {
 export const fileTypeLabel = (file: FileLike): string => kindOf(file)[0]
 export const fileSymbol = (file: FileLike): string => kindOf(file)[1]
 
+const size = (bytes: number) => (bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`)
+
+function edited(at: number, now: number): string {
+  const minutes = Math.floor((now - at) / 60_000)
+  if (minutes < 1) return 'Edited just now'
+  if (minutes < 60) return `Edited ${minutes} min ago`
+  if (minutes < 60 * 24) return `Edited ${Math.floor(minutes / 60)} hr ago`
+  return `Edited ${new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+}
+
+/** The quiet line under a file's name. */
+export const fileMeta = (file: FileLike & { updatedAt: number; sizeBytes?: number }, now: number): string =>
+  file.kind === 'note' ? edited(file.updatedAt, now) : fileTypeLabel(file) + (file.sizeBytes ? `, ${size(file.sizeBytes)}` : '')
+
 /**
  * How a file's page shows it: a zoomable photo, a web page, a sheet, its text at reading size, or the original drawn by iOS
  * (PDF, slides, spreadsheets, video, sound).
