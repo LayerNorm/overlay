@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { AccessibilityInfo, Alert, Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native'
+import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -19,14 +19,10 @@ import { useLiveResource } from '../../hooks/useLiveResource'
 import { useNow } from '../../hooks/useNow'
 import type { ComputerThread } from '../../lib/syncedThread'
 import { api } from '../../services/convexClient'
-import { archiveAgentThread, renameAgentThread } from '../../services/agentThreadService'
-import { updateRoomParticipantState } from '../../services/collaborationService'
-import { errorText } from '../../lib/errorText'
-import { HoldMenu, type MenuGroups } from '../motion/HoldMenu'
+import { HoldMenu } from '../motion/HoldMenu'
+import { activeThreads, threadActions, type AgentThread as Thread } from './threadActions'
 import { Group, GroupRow } from '../ui/Grouped'
 import { SheetGrip, SheetModal } from '../ui/SheetModal'
-
-type Thread = NonNullable<ThreadBundle>['threads'][number]
 
 const ICONS = { working: LoaderCircle, needs_input: MessageCircleQuestion, ready: Check, failed: CircleAlert, cancelled: Square }
 
@@ -109,40 +105,11 @@ export function AgentThreadsSheet({
     setTimeout(() => router.push({ pathname: '/computer-thread/[id]', params: { id: copyId } }), 320)
   }
   const threads = bundle?.threads ?? []
-  const active = threads.filter((thread) => !thread.archivedAt).sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.lastModified - a.lastModified)
+  const active = activeThreads(threads)
   const archived = threads.filter((thread) => thread.archivedAt)
   const now = useNow()
   const { top } = useSafeAreaInsets()
-  const change = (action: Promise<unknown>, failed: string) =>
-    void action.catch((reason: unknown) => Alert.alert(failed, errorText(reason, 'Check your connection and try again.')))
-  const rename = (thread: Thread) => Alert.prompt('Rename thread', undefined, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Save', onPress: (value?: string) => {
-      const title = value?.trim()
-      if (title && title !== thread.title && activeWorkspaceId) change(renameAgentThread(activeWorkspaceId, agent.id, thread.conversationId, title), 'Could not rename the thread')
-    } },
-  ], 'plain-text', thread.title)
-  // The same choices as holding a thread on the web. A thread you only read has none.
-  const actions = (thread: Thread): MenuGroups => {
-    if (!activeWorkspaceId || thread.joined === false) return []
-    const id = thread.conversationId
-    const status = statuses.get(id)
-    const unread = status === 'ready' || status === 'failed' || status === 'cancelled'
-    const set = (state: Parameters<typeof updateRoomParticipantState>[1]) => change(updateRoomParticipantState(id, state), 'Could not update the thread')
-    const archive = () => change(archiveAgentThread(activeWorkspaceId, agent.id, id, !thread.archivedAt), thread.archivedAt ? 'Could not bring it back' : 'Could not archive the thread')
-    if (thread.archivedAt) return [[{ label: 'Restore', icon: 'tray.and.arrow.up', onPress: archive }]]
-    return [
-      [
-        ...(thread.startedBy ? [] : [{ label: 'Rename', icon: 'pencil', onPress: () => rename(thread) }]),
-        { label: thread.pinnedAt ? 'Unpin' : 'Pin to top', icon: thread.pinnedAt ? 'pin.slash' : 'pin', onPress: () => set({ pinned: !thread.pinnedAt }) },
-        // Only a finished reply can be read or unread.
-        ...(unread ? [{ label: 'Mark as read', icon: 'envelope.open', onPress: () => set({ markRead: true }) }]
-          : status === 'completed' ? [{ label: 'Mark as unread', icon: 'envelope.badge', onPress: () => set({ markUnread: true }) }] : []),
-        { label: thread.muted ? 'Turn on notifications' : 'Turn off notifications', icon: thread.muted ? 'bell' : 'bell.slash', onPress: () => set({ notificationLevel: thread.muted ? 'all' : 'muted' }) },
-      ],
-      [{ label: 'Archive', icon: 'archivebox', onPress: archive }],
-    ]
-  }
+  const actions = threadActions(activeWorkspaceId, agent.id, statuses)
   const row = (thread: Thread, index: number) => {
     const status = statuses.get(thread.conversationId)
     const current = thread.conversationId === currentId

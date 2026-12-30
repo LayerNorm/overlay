@@ -12,7 +12,7 @@ function load(file, mocks = {}, globals = {}) {
   const source = fs.readFileSync(filename, 'utf8')
   const result = { exports: {} }
   const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023, jsx: ts.JsxEmit.React } }).outputText
-  vm.runInNewContext('(function(require,module,exports){' + output + '\n})', { console: { log() {}, error() {} }, Error, ...globals })(id => {
+  vm.runInNewContext('(function(require,module,exports){' + output + '\n})', { console: { log() {}, error() {} }, Error, URL, URLSearchParams, Set, ...globals })(id => {
     if (Object.hasOwn(mocks, id)) return mocks[id]
     if (id.endsWith('.png')) return 1
     if (id === '@overlay/chat-core') return { ...load('../../packages/overlay-chat-core/src/visual-sequence.ts', mocks), ...load('../../packages/overlay-chat-core/src/messages.ts', mocks) }
@@ -246,7 +246,7 @@ test('message actions keep edit/delete own only; a message that could not be sen
   const calls = []
   const rows = props => roomMessageActions({ mine: false, inThread: false, pinned: false, saved: false, hasText: true, run: value => calls.push(value), ...props }).flat()
   const labels = props => rows(props).map(row => row.label).join(' | ')
-  assert.equal(labels({}), 'Reply | Start a thread | Copy | Share | Pin | Save | Mark as unread | Report')
+  assert.equal(labels({}), 'Reply | Start a thread | Copy | Copy link | Share | Pin | Save | Mark as unread | Report')
   assert.match(labels({ mine: true }), /Edit \| Delete$/)
   assert.equal(rows({ mine: true }).at(-1).destructive, true)
   rows({}).find(row => row.label === 'Pin').onPress(); assert.deepEqual(calls, ['pin'])
@@ -259,6 +259,15 @@ test('message actions keep edit/delete own only; a message that could not be sen
   assert.equal(channelComposerPlaceholder('product'), 'Message #product')
   assert.equal(channelComposerPlaceholder('#product'), 'Message #product')
   assert.equal(channelComposerPlaceholder(''), 'Message #…')
+})
+
+test('a copied message link opens the app at that message', () => {
+  const { messageLink } = load('lib/messageLink.ts')
+  const { incomingRoute } = load('lib/incomingLinks.ts')
+  const opens = more => incomingRoute(messageLink('https://overlay.works', { workspaceId: 'ws', conversationId: 'c1', messageId: 'm1', ...more }))
+  assert.equal(opens({}), '/dm/c1?workspaceId=ws&message=m1')
+  assert.equal(opens({ channel: true }), '/channel/c1?workspaceId=ws&message=m1')
+  assert.equal(opens({ agentId: 'a1' }), '/dm/c1?workspaceId=ws&message=m1')
 })
 
 test('photos in one message always fit in one saved record, and server errors are never shown as they are', async () => {

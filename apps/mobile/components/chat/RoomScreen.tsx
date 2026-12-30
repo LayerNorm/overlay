@@ -68,6 +68,8 @@ import { messageText } from '../../lib/messageText'
 import { outgoingMessage, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { reactionsByMessage } from '../../lib/reactions'
 import { chatTimeLabel, startsNewStretch } from '../../lib/replyBubbles'
+import { messageLink } from '../../lib/messageLink'
+import { AUTH_BASE_URL } from '../../services/appConfig'
 import { roomMessageActions, type RoomAction } from '../../lib/roomMessageActions'
 import type { AgentActions } from '../agents/AgentThreadViews'
 import { useOpenPlans } from '../billing/AppStorePlans'
@@ -620,6 +622,11 @@ function RoomScreenOwner({
     else if (action === 'copy') {
       void Clipboard.setStringAsync(messageText(message))
       showToast({ text: 'Copied', icon: 'doc.on.doc' })
+    }
+    else if (action === 'link') {
+      if (!activeWorkspaceId) return
+      void Clipboard.setStringAsync(messageLink(AUTH_BASE_URL, { workspaceId: activeWorkspaceId, conversationId, messageId: message.id, channel: conversationType === 'channel' }))
+      showToast({ text: 'Link copied', icon: 'link' })
     }
     else if (action === 'share') void Share.share({ message: messageText(message) }).catch(() => undefined)
     else if (action === 'retry') void deliver(message)

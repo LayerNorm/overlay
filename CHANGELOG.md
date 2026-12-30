@@ -4,7 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Search on the iPhone now looks inside messages, threads and files and opens a chat or thread at the match. You can narrow it to one kind of thing, and search your workspace, Personal or both. Web links to a message open at that message too.
+- Search on the iPhone now looks inside messages, threads and files and opens a chat or thread at the match. You can narrow it to one kind of thing, and search your workspace, Personal or both. Web links to a message open at that message too. Hold a message in a channel or agent thread to copy its link.
 - Notes on the iPhone can have tables, equations, code, quotes and highlights, and you can ask for changes, see each one and take it back. Notes also copy or save as PDF, Word or Markdown.
 - Files on the iPhone show as tiles or a list, take several files or a whole folder at once, and can be moved, archived or deleted together. Text, Markdown, web and sheet files can be edited there, and links to files open in the app.
 - Saving a note or chat as PDF now keeps its equations, as formula text, and its ticked boxes, which were left out before. Previews of notes show a table's words without its lines.

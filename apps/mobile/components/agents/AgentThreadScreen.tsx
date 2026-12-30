@@ -48,6 +48,7 @@ import { useAttachments } from '../../hooks/useAttachments'
 import { useDictation } from '../../hooks/useDictation'
 import { useOpenPlans } from '../billing/AppStorePlans'
 import { useReplyCounts } from '../../hooks/useReplyCounts'
+import { messageLink } from '../../lib/messageLink'
 import { reactionsByMessage } from '../../lib/reactions'
 import { AgentDirectoryView } from './AgentDirectory'
 import { RoomScreen } from '../chat/RoomScreen'
@@ -448,6 +449,10 @@ function ConnectedAgentThread({
       void Clipboard.setStringAsync(text)
       showToast({ text: 'Copied', icon: 'doc.on.doc' })
     },
+    onCopyLink: (messageId) => {
+      void Clipboard.setStringAsync(messageLink(AUTH_BASE_URL, { workspaceId, conversationId, messageId, agentId }))
+      showToast({ text: 'Link copied', icon: 'link' })
+    },
     onSaveNote: (text) => {
       const title = text.split('\n').find((line) => line.trim())?.replace(/^[#>*\-\s]+|[*_`]/g, '').trim().slice(0, 60) || 'Untitled'
       void createNote({ title, content: text })
@@ -472,7 +477,7 @@ function ConnectedAgentThread({
       const found = loadedMessages.current.find((message) => message.turnId === turnId || message.id === turnId)
       if (found) setTarget({ id: found.id })
     },
-  }), [conversationId, proposals, reactions, replyCounts, router, workspaceId])
+  }), [agentId, conversationId, proposals, reactions, replyCounts, router, workspaceId])
   // Reading a thread clears its unread badge, here and on every other device.
   const keepUnread = useRef(false)
   const joined = Boolean(room?.participants.some((person) => person.principalId === room.currentPrincipalId && person.status === 'active'))

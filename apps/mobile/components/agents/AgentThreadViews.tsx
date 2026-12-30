@@ -98,6 +98,7 @@ export type ThreadRoom = {
   onThread: (messageId: string) => void
   onShare: (text: string) => void
   onCopy: (text: string) => void
+  onCopyLink: (messageId: string) => void
   onSaveNote: (text: string) => void
   onMarkUnread: () => void
   onReport: (messageId: string) => void
@@ -903,6 +904,7 @@ function messageActions(message: RoomMessageRecord, room: ThreadRoom, onReply?: 
       { label: 'Start a thread', icon: 'bubble.left.and.bubble.right', onPress: () => room.onThread(message.id) },
       ...(text ? [
         { label: 'Copy', icon: 'doc.on.doc', onPress: () => room.onCopy(text) },
+        { label: 'Copy link', icon: 'link', onPress: () => room.onCopyLink(message.id) },
         { label: 'Share', icon: 'square.and.arrow.up', onPress: () => room.onShare(text) },
         ...(message.authorKind === 'human' ? [] : [{ label: 'Save as a note', icon: 'note.text.badge.plus', onPress: () => room.onSaveNote(text) }]),
       ] : []),

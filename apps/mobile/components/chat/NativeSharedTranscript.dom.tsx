@@ -558,11 +558,14 @@ function reconcileSelectedResponseIds(
 
 /** What to ask next, under a finished reply. Tapping one puts it in the box. */
 function NextQuestions({ questions, onPick }: { questions: readonly string[]; onPick: (index: number) => void }) {
-  return <div role="group" aria-label="Suggested next questions" data-native-next-questions="true" className="flex flex-col divide-y divide-(--border)">
-    {questions.map((question, index) => <Button key={question} variant="ghost" type="button" onClick={() => onPick(index)}
-      className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-none px-1 py-2.5 text-left text-[15px] leading-5 font-normal whitespace-normal text-(--muted) hover:bg-transparent">
-      <CornerDownRight size={16} strokeWidth={1.75} className="shrink-0" />{question}
-    </Button>)}
+  return <div role="group" aria-label="Suggested next questions" data-native-next-questions="true" className="flex flex-col">
+    {/* The line is on a box around each one: a button sets its own border color. */}
+    {questions.map((question, index) => <div key={question} className="border-b border-(--border) last:border-b-0">
+      <Button variant="ghost" type="button" onClick={() => onPick(index)}
+        className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-none px-1 py-2.5 text-left text-[15px] leading-5 font-normal whitespace-normal text-(--muted) hover:bg-transparent">
+        <CornerDownRight size={16} strokeWidth={1.75} className="shrink-0" />{question}
+      </Button>
+    </div>)}
   </div>
 }
 

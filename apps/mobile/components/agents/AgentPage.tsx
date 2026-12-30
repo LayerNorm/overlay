@@ -20,7 +20,7 @@ import { useLiveResource } from '../../hooks/useLiveResource'
 import { useTheme } from '../../hooks/useTheme'
 import type { ChatModel } from '@overlay/app-core'
 import { modelsForAgentVisibility } from '../../../../src/shared/ai/gateway/byok-model-conversion'
-import { agentModelChoices } from '../../lib/agentModelChoice'
+import { defaultAgentModelId } from '../../lib/agentModelChoice'
 import { agentModelName } from '../../lib/agentModelName'
 import { DEFAULT_AGENT_AVATAR_COLOR } from '../../lib/agentCreature'
 import { AGENT_TOOL_GROUPS, enabledAgentToolGroupIds, toolIdsForEnabledGroups } from '../../lib/agentToolGroups'
@@ -47,9 +47,11 @@ import { AssignmentsPage, ChangesPage, ProgressPage, planSummary } from './Agent
 import { agentRoleLine } from '../../lib/agentRoleLine'
 import { listTimeLabel } from '../../lib/replyBubbles'
 import { Fold } from '../motion/Fold'
+import { HoldMenu } from '../motion/HoldMenu'
 import { showToast } from '../motion/Toast'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { LiveCreature, LookPicker } from './LookPicker'
+import { activeThreads, threadActions } from './threadActions'
 
 type PageProps = { agentId: string; conversationId?: string; section?: string }
 
@@ -145,16 +147,16 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
   const styled = editable && !agent.isDefault
   const chief = agent.agentRole === 'personal_chief' || agent.agentRole === 'workspace_chief'
   const threads = bundle.data?.threads ?? []
-  const active = threads.filter((item) => !item.archivedAt)
+  const active = activeThreads(threads)
   const status = new Map((activity.data ?? []).map((item) => [item.conversationId, item.status]))
+  const actions = threadActions(workspaceId, agent.id, status)
   const thread = threads.find((item) => item.conversationId === conversationId)
   // It has a row of its own.
   const checkInId = checkIn.state?.exists && checkIn.state.ownedByViewer ? checkIn.state.automationId : undefined
   const mine = automations.data?.filter((item) => item.agentId === agent.id && item._id !== checkInId) ?? []
   const groups = enabledAgentToolGroupIds(agent.allowedToolIds, agent.isDefault)
   const apps = AGENT_TOOL_GROUPS.filter((group) => group.id !== 'computer' && groups.has(group.id)).length
-  const choices = useMemo(() => agentModelChoices(chatModels, uiSettings.defaultActModelId), [chatModels, uiSettings.defaultActModelId])
-  const modelLabel = choices.find((choice) => choice.modelId === agent.modelId)?.label ?? agentModelName(agent.modelId, chatModels)
+  const modelLabel = agent.modelId === defaultAgentModelId(chatModels, uiSettings.defaultActModelId) ? 'Auto' : agentModelName(agent.modelId, chatModels)
   const me = room.data?.participants.find((person) => person.principalId === room.data?.currentPrincipalId && person.status === 'active')
   const shared = room.data?.audience?.kind === 'workspace'
   const startedByOther = Boolean(thread?.startedBy)
@@ -315,13 +317,14 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
           {active.slice(0, 3).map((item) => {
             const doing = status.get(item.conversationId)
             return (
-              <GroupRow
-                key={item.conversationId}
-                title={item.title || 'Untitled thread'}
-                value={doing === 'needs_input' ? 'Needs you' : doing === 'working' ? 'Now' : listTimeLabel(item.lastModified)}
-                chevron={false}
-                onPress={() => openThread(item.conversationId)}
-              />
+              <HoldMenu key={item.conversationId} groups={() => actions(item)} background={theme.surfaceSubtle as string} radius={18}>
+                <GroupRow
+                  title={item.title || 'Untitled thread'}
+                  value={doing === 'needs_input' ? 'Needs you' : doing === 'working' ? 'Now' : listTimeLabel(item.lastModified)}
+                  chevron={false}
+                  onPress={() => openThread(item.conversationId)}
+                />
+              </HoldMenu>
             )
           })}
           {threads.length > Math.min(3, active.length) ? <GroupRow title="All threads" value={active.length ? String(active.length) : undefined} onPress={() => setThreadsOpen(true)} /> : null}

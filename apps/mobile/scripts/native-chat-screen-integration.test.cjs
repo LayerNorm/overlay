@@ -1886,7 +1886,7 @@ test('a question and its answer can be branched, and deleted only after confirmi
   assert.equal(state.copied, 'Question')
   assert.deepEqual(state.lifecycle.at(-1), ['branch', CHAT_A, CHAT_A + '-turn'])
   assert.equal(state.routerPushCalls.at(-1), '/chat/' + SERVER_NEW)
-  await act(async () => { menu['Delete this question and answer'](); await tick() })
+  await act(async () => { menu['Delete both messages'](); await tick() })
   assert.equal(state.lifecycle.length, 1)
   await act(async () => { state.confirmation.run(); await tick() })
   assert.deepEqual(state.lifecycle.at(-1), ['delete-turn', CHAT_A, CHAT_A + '-turn'])

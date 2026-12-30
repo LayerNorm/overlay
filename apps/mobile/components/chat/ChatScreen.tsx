@@ -2512,7 +2512,7 @@ function ChatScreenOwner({
         }] : []),
       ],
       streaming ? [] : [{
-        label: 'Delete this question and answer', icon: 'trash', destructive: true, onPress: () => setConfirmation({
+        label: 'Delete both messages', icon: 'trash', destructive: true, onPress: () => setConfirmation({
           title: 'Delete this question and answer?', message: 'This can’t be undone.', label: 'Delete', destructive: true,
           run: () => {
             void (isSaved ? deletePersonalTurn(chatId!, turnId) : Promise.resolve()).then(() => {

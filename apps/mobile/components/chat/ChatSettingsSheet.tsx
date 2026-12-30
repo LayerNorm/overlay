@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Clipboard from 'expo-clipboard'
 import type { CapabilityCheck, ChatModel } from '@overlay/app-core'
 import type { ReasoningLevel } from '@overlay/chat-core'
@@ -45,7 +46,7 @@ interface Props {
 /** Everything about one chat: its model, tools, public link, and ways to copy or save it. */
 export function ChatSettingsSheet(props: Props) {
   return (
-    <NativePageSheet title="This chat" visible={props.visible} onClose={props.onClose}>
+    <NativePageSheet full title="This chat" visible={props.visible} onClose={props.onClose}>
       {props.visible ? <ChatSettings {...props} /> : null}
     </NativePageSheet>
   )
@@ -53,6 +54,7 @@ export function ChatSettingsSheet(props: Props) {
 
 function ChatSettings({ chatId, workspaceId, title, messages, modelLabel, model, thinking, capabilities, selectedToolIds,
   onChooseModel, onThinking, onToggleTool, onRename, onArchive }: Props) {
+  const { bottom } = useSafeAreaInsets()
   const saved = chatId && workspaceId ? { workspaceId, conversationId: chatId as Id<'conversations'> } : null
   const [saving, setSaving] = useState(false)
   const read = useCallback(async () => chatId ? readWholeChat(chatId, workspaceId ?? undefined) : messages, [chatId, messages, workspaceId])
@@ -60,7 +62,7 @@ function ChatSettings({ chatId, workspaceId, title, messages, modelLabel, model,
   const tools = chatToolOptionsForCapabilities(capabilities)
   const empty = !chatId && !messages.length
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]} showsVerticalScrollIndicator={false}>
       <Group>
         <GroupRow symbol="cpu" title="Model" value={modelLabel} onPress={onChooseModel} />
         <ThinkingChoice model={model} value={thinking} onChange={onThinking} />
@@ -130,7 +132,7 @@ function CopyRow({ symbol, title, copied, text }: { symbol: string; title: strin
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, marginHorizontal: -16 },
-  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 32, gap: 22 },
+  page: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingTop: 4, gap: 22 },
   hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
 })
