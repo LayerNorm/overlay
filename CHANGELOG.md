@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The mobile checks know the shared helper that shortens assigned-task messages, so they pass again.
 - You can now ask an agent to check with another one: write "can you ask @Atlas…" in its thread, and it asks Atlas there, waits and finishes with the answer. A message that starts with @Atlas still goes straight to Atlas.
 - Files, connectors, skills, chats, agents and people keep their chip after you send a message, with the same card when you point at them. A task given to an agent shows its title instead of its ID and the agent's instructions.
 - When an agent finishes several tool calls in a row, they fold into one line, such as "6 tools called", which you can open.
