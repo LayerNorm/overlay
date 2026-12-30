@@ -322,7 +322,7 @@ export function WorkDetailView({ item: live, items, context, userId, workspaceId
       />
       <StartSheet visible={sheet === 'agent-start'} value={later ? item.startAt : null} onChoose={(startAt) => void patch({ startAt })} onClose={() => setSheet(null)} />
       <ParentSheet visible={sheet === 'parent'} choices={sheet === 'parent' ? eligibleParents(item, items) : []} value={item.parentId} onChoose={(parentId) => void patch({ parentId })} onClose={() => setSheet(null)} />
-      <WordsSheet visible={sheet === 'blocked'} title="What is in the way?" hint="Everyone on this task can see it." placeholder="Waiting for the receipt" action="Save" value={why ?? ''} onSend={(reason) => void onBlocked(reason)} onClose={() => setSheet(null)} />
+      <WordsSheet visible={sheet === 'blocked'} title="What is in the way?" hint="Everyone on this task can see it." placeholder="It is waiting for…" action="Save" value={why ?? ''} onSend={(reason) => void onBlocked(reason)} onClose={() => setSheet(null)} />
       <DismissSheet visible={sheet === 'dismiss'} onDismiss={(reason) => onDismiss?.(reason)} onClose={() => setSheet(null)} />
       <WordsSheet visible={sheet === 'changes'} title="Ask for changes" placeholder="What should change?" action="Send back" maxLength={4_900} onSend={(comment) => void onChanges(comment)} onClose={() => setSheet(null)} />
     </>

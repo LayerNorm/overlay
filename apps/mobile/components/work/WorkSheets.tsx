@@ -138,11 +138,14 @@ export function StartSheet({ visible, value, onChoose, onClose }: {
   const past = Boolean(other && other.getTime() < now)
   return (
     <ChoiceSheet visible={visible} title="When the agent starts" onClose={close}>
-      <Group inset={16}>
-        <GroupRow title="Right away" chosen={value === null} chevron={false} onPress={() => choose(null)} />
-        {times.map((time) => <GroupRow key={time.label} title={time.label} value={formatWorkStartAt(time.at)} chosen={value === time.at} chevron={false} onPress={() => choose(time.at)} />)}
-        <GroupRow title="Another time" value={value !== null && !times.some((time) => time.at === value) ? formatWorkStartAt(value) : undefined} chevron={false} onPress={() => setOther(other ? null : new Date(value ?? times.at(-1)?.at ?? Date.now()))} />
-      </Group>
+      {/* The calendar takes the place of the times, so its button is never below the screen. */}
+      <Fold open={!other}>
+        <Group inset={16}>
+          <GroupRow title="Right away" chosen={value === null} chevron={false} onPress={() => choose(null)} />
+          {times.map((time) => <GroupRow key={time.label} title={time.label} value={formatWorkStartAt(time.at)} chosen={value === time.at} chevron={false} onPress={() => choose(time.at)} />)}
+          <GroupRow title="Another time" value={value !== null && !times.some((time) => time.at === value) ? formatWorkStartAt(value) : undefined} chevron={false} onPress={() => setOther(new Date(value ?? times.at(-1)?.at ?? Date.now()))} />
+        </Group>
+      </Fold>
       <Fold open={Boolean(other)}>
         <Host matchContents={{ vertical: true }} colorScheme={isDark ? 'dark' : 'light'} style={{ minHeight: 390 }}>
           <DatePicker
@@ -205,6 +208,7 @@ export function WordsSheet({ visible, title, hint, placeholder, action, choices,
         accessibilityLabel={placeholder}
         placeholder={placeholder}
         placeholderTextColor={theme.muted}
+        selectionColor={theme.foreground as string}
         multiline
         maxLength={maxLength}
         value={text}

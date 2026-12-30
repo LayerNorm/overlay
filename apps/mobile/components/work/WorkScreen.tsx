@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Alert, ScrollView, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import type { UpdateWorkItemRequest, WorkItem, WorkStatus } from '@overlay/app-core'
@@ -54,7 +54,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const { mode: view } = useMode()
   const [layout, setLayout] = useState<WorkLayout>('List')
   const [busy, setBusy] = useState(false)
-  const lock = useRef(false)
+  const saving = useRef(Promise.resolve(true))
   const [error, setError] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const data = useWork(workspaceId, view, id)
@@ -70,21 +70,23 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const result = usePreviews(id ? workspaceId : null, thread ? [thread] : [])
   const runs = useAssignments(id ? null : workspaceId, view)
   const directory = useAgentDirectory(id ? null : workspaceId)
-  async function perform(action: () => Promise<unknown>): Promise<boolean> {
-    if (lock.current) return false
-    lock.current = true
+  /** One after another: a change made while the last one saves waits for it instead of being lost. */
+  function perform(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
     setError(null)
-    try {
-      await action()
-      return true
-    } catch (reason) {
-      setError(workError(reason, 'Unable to save this task.'))
-      return false
-    } finally {
-      lock.current = false
-      setBusy(false)
-    }
+    const mine = saving.current.then(async () => {
+      try {
+        await action()
+        return true
+      } catch (reason) {
+        setError(workError(reason, 'Unable to save this task.'))
+        return false
+      } finally {
+        if (saving.current === mine) setBusy(false)
+      }
+    })
+    saving.current = mine
+    return mine
   }
   const back = () => router.dismissTo('/(tabs)/work')
   const openPlans = useOpenPlans()
@@ -105,15 +107,21 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
     }
     router.push({ pathname: '/work/new', params: { scope: view } })
   }
+  // The version the next change builds on. A saved change is known here before the live task has it.
+  const version = useRef(0)
+  const live = data.item?.updatedAt ?? 0
+  useEffect(() => { version.current = Math.max(version.current, live) }, [live])
   const onPatch = (patch: UpdateWorkItemRequest) =>
     perform(async () => {
       if (!workspaceId || !id || !data.item) throw new Error('This task is no longer available.')
-      await updateWork(workspaceId, id, { ...patch, expectedUpdatedAt: data.item.updatedAt })
+      const saved = await updateWork(workspaceId, id, { ...patch, expectedUpdatedAt: version.current })
+      version.current = Math.max(version.current, saved.updatedAt)
     })
   const onStatus = (status: WorkStatus) =>
     perform(async () => {
       if (!workspaceId || !id) throw new Error('This task is no longer available.')
-      await moveWork(workspaceId, { id, status })
+      const saved = await moveWork(workspaceId, { id, status })
+      version.current = Math.max(version.current, saved.updatedAt)
     })
   const onComment = (body: string) =>
     perform(async () => {

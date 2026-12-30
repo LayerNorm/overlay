@@ -28,12 +28,14 @@ export function AddField({ label, maxLength, multiline = false, busy = false, on
   const [text, setText] = useState('')
   const lock = useRef(false)
   const ready = Boolean(text.trim()) && !busy
-  const add = () => {
-    const words = text.trim()
+  const add = (typed: string) => {
+    const words = typed.trim()
     if (!words || busy || lock.current) return
     lock.current = true
     hapticImpact()
-    void onAdd(words).then((ok) => { if (ok) setText('') }).finally(() => { lock.current = false })
+    // Empty at once, for the next one. What was not saved comes back, unless something new is there.
+    setText('')
+    void onAdd(words).then((ok) => { if (!ok) setText((now) => now || typed) }).finally(() => { lock.current = false })
   }
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingLeft: 16, paddingRight: 8 }}>
@@ -47,7 +49,7 @@ export function AddField({ label, maxLength, multiline = false, busy = false, on
         onChangeText={setText}
         returnKeyType={multiline ? 'default' : 'done'}
         submitBehavior={multiline ? 'newline' : 'submit'}
-        onSubmitEditing={multiline ? undefined : add}
+        onSubmitEditing={multiline ? undefined : (event) => add(event.nativeEvent.text)}
         style={{ flex: 1, minHeight: 52, maxHeight: 160, paddingTop: 15, paddingBottom: 15, fontFamily: 'Geist', fontSize: 16.5, color: theme.foreground }}
       />
       {text.trim() ? (
@@ -57,7 +59,7 @@ export function AddField({ label, maxLength, multiline = false, busy = false, on
           accessibilityState={{ disabled: !ready }}
           disabled={!ready}
           hitSlop={6}
-          onPress={add}
+          onPress={() => add(text)}
           style={{ width: 36, height: 52, alignItems: 'center', justifyContent: 'center', opacity: ready ? 1 : 0.3 }}
         >
           <Image alt="" source="sf:arrow.up.circle.fill" style={{ width: 28, height: 28 }} contentFit="contain" tintColor={isDark ? '#a1a1aa' : (theme.foreground as string)} />

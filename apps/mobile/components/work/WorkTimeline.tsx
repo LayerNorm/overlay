@@ -64,11 +64,12 @@ export function WorkTimeline({ items, people, today, onOpen, canEdit, onSchedule
   const page = useAnimatedRef<Animated.ScrollView>()
   const strip = useAnimatedRef<Animated.ScrollView>()
   const pageY = useScrollOffset(page)
-  const stripX = useScrollOffset(strip)
+  const toToday = Math.max(0, diffDays(range.start, today) * DAY - 12)
+  // It opens at today, which is not a scroll, so it is told where it starts.
+  const stripX = useScrollOffset(strip, useSharedValue(toToday))
   const stripEnd = useSharedValue(Math.max(0, range.days * DAY - width))
   const finger = useSharedValue(0)
   useEdgeScroll({ list: strip, offset: stripX, end: stripEnd, finger, size: width, horizontal: true, active: Boolean(drag) })
-  const toToday = Math.max(0, diffDays(range.start, today) * DAY - 12)
 
   // Only the days and rows near the screen are drawn.
   const [seen, setSeen] = useState({ day: Math.floor(toToday / DAY), row: 0 })
@@ -85,7 +86,8 @@ export function WorkTimeline({ items, people, today, onOpen, canEdit, onSchedule
   const index = new Map(rows.map((row, at) => [row.item.id, at]))
   const lines = rows.flatMap((row, at) => row.item.blockedBy.flatMap((id) => {
     const from = index.get(id)
-    if (from === undefined || Math.max(from, at) < firstRow || Math.min(from, at) >= lastRow) return []
+    // A task always takes as long as its own pieces, so waiting for one of them is no conflict.
+    if (from === undefined || rows[from]!.item.parentId === row.item.id || Math.max(from, at) < firstRow || Math.min(from, at) >= lastRow) return []
     const blocker = spanOf(rows[from]!)
     const waiting = spanOf(row)
     const a = barLayout(blocker, range, DAY)
