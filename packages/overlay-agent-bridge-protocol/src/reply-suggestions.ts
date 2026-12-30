@@ -2,12 +2,13 @@ import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart, LanguageMod
 
 const OPEN = '<overlay-follow-ups>'
 const CLOSE = '</overlay-follow-ups>'
-// Models sometimes drop the second hyphen or stay on the answer's last line. Inside a line, the list or the closing tag must follow.
-const LINE_TAG = /(?:^|\n)(<overlay-follow-?ups>)/
-const INLINE_TAG = /(<overlay-follow-?ups>)\s*(?:\[|<\/overlay-follow-?ups>)/
-const UNSETTLED_TAG = /<overlay-follow-?ups>\s{0,8}(?:<[a-z/-]{0,20})?$/
-const CLOSING_TAG = /<\/overlay-follow-?ups>$/
-const OPEN_SPELLINGS = [OPEN, '<overlay-followups>']
+// Models sometimes misspell the end of the tag or stay on the answer's last line. Inside a line, the list or the closing tag must follow.
+const LINE_TAG = /(?:^|\n)(<overlay-follow[a-z-]{0,12}>)/
+const INLINE_TAG = /(<overlay-follow[a-z-]{0,12}>)\s*(?:\[|<\/overlay-follow[a-z-]{0,12}>)/
+const UNSETTLED_TAG = /<overlay-follow[a-z-]{0,12}>\s{0,8}(?:<[a-z/-]{0,28})?$/
+const CLOSING_TAG = /<\/overlay-follow[a-z-]{0,12}>$/
+const TAG_START = '<overlay-follow'
+const PARTIAL_TAG = /^<overlay-follow[a-z-]{0,12}$/
 export const FOLLOW_UP_PART = 'overlay-follow-ups'
 
 const instruction = [
@@ -52,7 +53,8 @@ function unsettledAt(text: string): number {
   const tag = UNSETTLED_TAG.exec(text)
   if (tag) return tag.index
   const last = text.lastIndexOf('<')
-  return last >= 0 && OPEN_SPELLINGS.some(spelling => spelling.startsWith(text.slice(last))) ? last : text.length
+  const end = text.slice(last)
+  return last >= 0 && (TAG_START.startsWith(end) || PARTIAL_TAG.test(end)) ? last : text.length
 }
 
 // Hold only a possible tag prefix during normal streaming. Nothing from the reserved trailer
