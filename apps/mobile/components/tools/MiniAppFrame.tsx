@@ -12,13 +12,22 @@ function withPolicy(html: string): string {
   return `${doctype || '<!doctype html>'}${tag}${html.slice(doctype.length)}`
 }
 
+/**
+ * iPhones zoom in on a small text field and never zoom back, which pushes the rest of the page off the screen.
+ * A page made for phones says so in its viewport; that is where the zoom is turned off.
+ */
+export function withoutFieldZoom(html: string): string {
+  return html.replace(/<meta\b[^>]*\bname\s*=\s*["']?viewport\b[^>]*>/i, tag =>
+    /maximum-scale/i.test(tag) ? tag : tag.replace(/(\bcontent\s*=\s*)(["'])(.*?)\2/i, '$1$2$3, maximum-scale=1$2'))
+}
+
 /** Runs a mini-app on a blank page of its own: no sign-in, no cookies, nothing kept, and it can't go anywhere else. */
 export function MiniAppFrame({ html }: { html: string }) {
   const { theme } = useTheme()
   return (
     <WebView
       key={html}
-      source={{ html: withPolicy(html), baseUrl: 'about:blank' }}
+      source={{ html: withPolicy(withoutFieldZoom(html)), baseUrl: 'about:blank' }}
       originWhitelist={['*']}
       incognito
       javaScriptCanOpenWindowsAutomatically={false}

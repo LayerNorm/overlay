@@ -79,6 +79,7 @@ function Editor({ id, savedAt, start }: { id?: string; savedAt?: number; start?:
       setSaving(false)
     }
   }
+  const tabs = <NativeSegmented value={view} options={[{ value: 'edit', label: 'Edit' }, { value: 'try', label: 'Try it' }]} onChange={setView} />
   return (
     <>
       <Stack.Screen options={{ title: id ? 'Edit mini-app' : 'New mini-app' }} />
@@ -88,12 +89,15 @@ function Editor({ id, savedAt, start }: { id?: string; savedAt?: number; start?:
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="checkmark" variant="prominent" tintColor={theme.foreground as string} accessibilityLabel="Save mini-app" disabled={saving || !complete} onPress={() => void save()} />
       </Stack.Toolbar>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, paddingTop: top + 8, backgroundColor: theme.background }}>
-        <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
-          <NativeSegmented value={view} options={[{ value: 'edit', label: 'Edit' }, { value: 'try', label: 'Try it' }]} onChange={setView} />
-        </View>
-        {view === 'try' ? values.html.trim() ? <MiniAppFrame html={values.html} /> : <Hint>Add some HTML first.</Hint> : (
-          <ScrollView keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: 40, gap: 10 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: theme.background }}>
+        {view === 'try' ? (
+          <View style={{ flex: 1, paddingTop: top + 8 }}>
+            <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>{tabs}</View>
+            {values.html.trim() ? <MiniAppFrame html={values.html} /> : <Hint>Add some HTML first.</Hint>}
+          </View>
+        ) : (
+          <ScrollView keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingHorizontal: 16, paddingTop: top + 8, paddingBottom: 40, gap: 10 }}>
+            <View style={{ paddingBottom: 4 }}>{tabs}</View>
             {error ? <T accessibilityRole="alert" style={{ color: theme.foreground, fontSize: 15, lineHeight: 21, paddingHorizontal: 16 }}>{error}</T> : null}
             <Field accessibilityLabel="Name" placeholder="Name" value={values.name} onChangeText={set('name')} maxLength={200} />
             <Field accessibilityLabel="What it does" placeholder="What it does" value={values.description} onChangeText={set('description')} maxLength={2000} />

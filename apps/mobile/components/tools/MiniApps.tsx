@@ -43,6 +43,8 @@ export function MiniApps({ view, canAdd }: { view: ExtensionView; canAdd: boolea
               <T numberOfLines={1} style={{ color: theme.muted, fontSize: 14, lineHeight: 19, paddingHorizontal: 4 }}>{app.description || (app.origin === 'agent' ? 'Made by an agent' : 'Made by hand')}</T>
             </Pressable>
           ))}
+          {/* Keeps a last card without a neighbor to its half of the row. */}
+          {apps.data.length % 2 ? <View style={{ width: '47%', flexGrow: 1, maxWidth: 260 }} /> : null}
         </View>
       ) : <Hint>No mini-apps yet. They’re small tools that open inside Overlay, like a checklist or a raffle. Ask an agent to make one, or start here.</Hint>}
       {canAdd ? (

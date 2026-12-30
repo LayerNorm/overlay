@@ -26,7 +26,8 @@ export function SwitchRow({ title, detail, on, disabled = false, onChange, onOpe
         style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 60, justifyContent: 'center', paddingLeft: 16, paddingRight: 12, paddingVertical: 10, opacity: pressed ? 0.6 : 1 })}>
         <Words title={title} detail={detail} />
       </Pressable>
-      <Switch accessibilityLabel={`${title} on`} disabled={disabled} value={shown('on', on)} onValueChange={value => { hapticSelect(); void change('on', value, () => onChange(value)) }} trackColor={{ true: isDark ? '#8E8E93' : (theme.foreground as string) }} />
+      {/* A bare switch sits at the top of its row. */}
+      <View><Switch accessibilityLabel={`${title} on`} disabled={disabled} value={shown('on', on)} onValueChange={value => { hapticSelect(); void change('on', value, () => onChange(value)) }} trackColor={{ true: isDark ? '#8E8E93' : (theme.foreground as string) }} /></View>
     </View>
   )
 }
