@@ -27,7 +27,7 @@ export function MemoryPage() {
   if (memory.data && memory.data !== last) setLast(memory.data)
   const shown = memory.data ?? last
   return (
-    <SettingsPage title="Memory">
+    <SettingsPage title="Memory" fill={!shown}>
       {shown && workspaceId ? <Memory key={shown.memoryId} workspaceId={workspaceId} memory={shown} />
         : memory.error ? <CreatureEmpty title="Can’t show this memory" detail="Check your connection and try again." shape="cloud" color="#2563eb" action="Try again" onAction={memory.retry} />
           : memory.data === null ? <CreatureEmpty title="This memory is gone" detail="It was forgotten, or it isn’t shared with you." shape="cloud" color="#2563eb" />

@@ -106,6 +106,7 @@ export function AutomationBrowserScreen() {
     <>
       <ResourcePage
         theme={theme}
+        fill={!id && !emailId && items.data?.length === 0 && !(mode === 'personal' && emails.data?.length)}
         title={emailId ? rule?.name ?? '' : id ? detail.data?.name || detail.data?.title || '' : 'Automations'}
         // Opened from somewhere else, such as an agent: the system back button returns there.
         onBack={

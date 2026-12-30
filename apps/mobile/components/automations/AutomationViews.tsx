@@ -112,7 +112,7 @@ export function AutomationDetail({ theme, item, runs, step, agent, model, onRun,
       <Group label="Past runs" inset={16}>
         {history.length ? history.map((run) => (
           <GroupRow key={run._id} title={formatRunTime(run.startedAt ?? run.scheduledFor ?? run.createdAt)} detail={runLabel(run)} onPress={() => onOpenRun(run)} />
-        )) : <T style={{ color: theme.muted, fontSize: 16, lineHeight: 22, paddingHorizontal: 16, paddingVertical: 15 }}>It hasn’t run yet.</T>}
+        )) : <T style={{ color: theme.muted, fontSize: 16, lineHeight: 22, paddingHorizontal: 16, paddingVertical: 15 }}>{active ? 'The first run is under way.' : 'It hasn’t run yet.'}</T>}
       </Group>
       {onArchive ? <Group hint="It stops running. You can bring it back from Archived."><GroupRow symbol="archivebox" title="Archive" chevron={false} disabled={busy} onPress={onArchive} /></Group> : null}
     </View>

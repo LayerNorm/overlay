@@ -95,7 +95,7 @@ function Memories({ workspaceId, inWorkspace, agent }: { workspaceId: string; in
   const shareable = picked.filter(item => item.mine && item.isPrivate)
   const add = (from?: string) => router.push({ pathname: '/memory-add', params: from ? { from } : {} })
   const press = (item: MemoryItem) => {
-    if (!chosen) { router.push({ pathname: '/(tabs)/files/memory/[id]', params: { id: item.memoryId } }); return }
+    if (!chosen) { router.push({ pathname: '/memory/[id]', params: { id: item.memoryId } }); return }
     hapticSelect()
     const next = new Map(chosen)
     if (!next.delete(item.memoryId)) next.set(item.memoryId, item)
@@ -114,7 +114,7 @@ function Memories({ workspaceId, inWorkspace, agent }: { workspaceId: string; in
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="Memory options">
           <Stack.Toolbar.MenuAction icon="plus" onPress={() => add()}>Add a memory</Stack.Toolbar.MenuAction>
           <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => add('chatgpt')}>Bring in from another AI</Stack.Toolbar.MenuAction>
-          <Stack.Toolbar.MenuAction icon="checkmark.circle" disabled={!total} onPress={() => setChosen(new Map())}>Select</Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="checkmark.circle" disabled={!total} onPress={() => { setWords(''); setChosen(new Map()) }}>Select</Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
       )}
     </Stack.Toolbar>
@@ -127,7 +127,7 @@ function Memories({ workspaceId, inWorkspace, agent }: { workspaceId: string; in
   }
   return (
     <>
-      <Stack.Screen options={{ title, headerSearchBarOptions: nothing || agent ? undefined : { placeholder: 'Search memories', hideWhenScrolling: false, onChangeText: event => setWords(event.nativeEvent.text), onCancelButtonPress: () => setWords('') } }} />
+      <Stack.Screen options={{ title, headerSearchBarOptions: nothing || agent || chosen ? undefined : { placeholder: 'Search memories', hideWhenScrolling: false, onChangeText: event => setWords(event.nativeEvent.text), onCancelButtonPress: () => setWords('') } }} />
       {tools}
       <SectionList
         sections={sections}

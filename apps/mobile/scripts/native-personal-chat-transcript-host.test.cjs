@@ -465,7 +465,7 @@ test('mounted host projects scoped capabilities and routes only current native r
   assert.equal(fileCitationResult.ok, true, JSON.stringify(fileCitationResult))
   assert.deepEqual(routeCalls.at(-1), { pathname: '/file/[id]', params: { id: 'file-3' } })
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-citation', { citationKey: '1' }))).ok, true)
-  assert.deepEqual(routeCalls.at(-1), { pathname: '/(tabs)/files/memory/[id]', params: { id: 'memory-1' } })
+  assert.deepEqual(routeCalls.at(-1), { pathname: '/memory/[id]', params: { id: 'memory-1' } })
 
   assert.equal((await lastTranscriptProps.onAction(action(snapshot, 'open-link', { url: 'https://getoverlay.io/files/file/file-1?workspace=hostile&auth=secret#fragment' }))).ok, true)
   assert.deepEqual(routeCalls.at(-1), '/file/file-1')

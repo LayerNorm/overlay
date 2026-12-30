@@ -341,7 +341,7 @@ function NativePersonalChatTranscriptScope({
       return
     }
     if (route.kind === 'memory' && hasCurrentCitation(currentView, 'memory', route.id)) {
-      router.push({ pathname: '/(tabs)/files/memory/[id]', params: { id: route.id } })
+      router.push({ pathname: '/memory/[id]', params: { id: route.id } })
       return
     }
     throw safeActionError()
@@ -404,7 +404,7 @@ function NativePersonalChatTranscriptScope({
           if (!resourceRegistry.hasCurrent('file', citation.sourceId)) throw safeActionError()
           navigateResource('file', citation.sourceId)
         } else {
-          router.push({ pathname: '/(tabs)/files/memory/[id]', params: { id: citation.sourceId } })
+          router.push({ pathname: '/memory/[id]', params: { id: citation.sourceId } })
         }
       },
       openDraft: async (draft, scope, draftToken) => {

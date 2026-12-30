@@ -17,6 +17,14 @@ const GROUPS: Array<{ title: string; keys: WorkspacePolicyToggleKey[] }> = [
   { title: 'Links and history', keys: ['publicLinksEnabled', 'legalHold'] },
 ]
 
+/** The web's labels for these are sentences too long for a phone. The group's title says who they are about. */
+const SHORT: Partial<Record<WorkspacePolicyToggleKey, string>> = {
+  membersCanEditExtensions: 'Share skills and connections',
+  membersCanEditContent: 'Share notes, files and automations',
+  memberCanMoveScope: 'Move things to and from Personal',
+  membersCanTopUp: 'Add usage',
+}
+
 /** Workspace › Rules: what members may do here. Everyone can read them; owners and admins change them. */
 export function RulesPage() {
   const { activeWorkspaceId: id } = useWorkspace()
@@ -38,7 +46,7 @@ export function RulesPage() {
       .catch(() => { if (active) setFailed(true) })
     return () => { active = false }
   }, [id, attempt])
-  if (failed) return <SettingsPage title="Rules"><CreatureEmpty title="Could not load the rules" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={() => { setFailed(false); setAttempt((count) => count + 1) }} /></SettingsPage>
+  if (failed) return <SettingsPage title="Rules" fill><CreatureEmpty title="Could not load the rules" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={() => { setFailed(false); setAttempt((count) => count + 1) }} /></SettingsPage>
   if (!id || loaded?.workspaceId !== id) return <SettingsPage title="Rules"><PageLoading /></SettingsPage>
   const { policy, canManage } = loaded
   const values = policyToggleValues(policy)
@@ -65,7 +73,7 @@ export function RulesPage() {
       {GROUPS.map((group) => (
         <Group key={group.title} label={group.title} inset={16}>
           {WORKSPACE_POLICY_TOGGLES.filter((rule) => group.keys.includes(rule.key)).sort((a, b) => group.keys.indexOf(a.key) - group.keys.indexOf(b.key)).map((rule) => (
-            <GroupRow key={rule.key} title={rule.label} on={shown(rule.key, values[rule.key])} disabled={!canManage} onToggle={(on) => void flip(rule.key, on)} />
+            <GroupRow key={rule.key} title={SHORT[rule.key] ?? rule.label} on={shown(rule.key, values[rule.key])} disabled={!canManage} onToggle={(on) => void flip(rule.key, on)} />
           ))}
         </Group>
       ))}

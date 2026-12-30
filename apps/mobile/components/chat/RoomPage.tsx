@@ -130,12 +130,13 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
   )
 }
 
-function Page({ title, children }: { title: string; children: React.ReactNode }) {
+/** `fill` centers an empty page; a short list is only as tall as it is, so it stays under the bar. */
+function Page({ title, fill, children }: { title: string; fill: boolean; children: React.ReactNode }) {
   const { theme } = useTheme()
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60 }}>{children}</ScrollView>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: fill ? 1 : 0, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60 }}>{children}</ScrollView>
     </>
   )
 }
@@ -145,7 +146,7 @@ function Assignments({ workspaceId, conversationId }: { workspaceId: string; con
   const { theme } = useTheme()
   const work = useLiveResource(api.collaboration.agentAssignments.forConversation, { workspaceId, conversationId })
   return (
-    <Page title="Assignments">
+    <Page title="Assignments" fill={!work.data?.assignments.length}>
       {work.data?.assignments.length ? <AssignedWork assignments={work.data.assignments} />
         : work.loading ? <ActivityIndicator color={theme.muted as string} style={{ marginTop: 40 }} />
           : <CreatureEmpty title={work.error ? 'Can’t show assignments' : 'Nothing handed off'} detail={work.error ? 'Check your connection and try again.' : 'Work agents pick up here shows up on this page.'} shape="squircle" color="#2563eb" />}
@@ -158,7 +159,7 @@ function SharedFiles({ workspaceId, conversationId }: { workspaceId: string; con
   const router = useRouter()
   const files = useLiveResource(api.files.browse.forConversation, { workspaceId, conversationId })
   return (
-    <Page title="Files">
+    <Page title="Files" fill={!files.data?.length}>
       {files.data?.length ? (
         <Group>
           {files.data.map((file) => (
@@ -183,7 +184,7 @@ function ListedMessages({ workspaceId, conversationId, channel, kind, names }: {
   const remove = (id: string) => void (kind === 'pinned' ? setRoomPinned : setMessageSaved)(conversationId, id, false)
     .catch((reason: unknown) => Alert.alert('Could not remove it', errorText(reason, 'Try again in a moment.')))
   return (
-    <Page title={kind === 'pinned' ? 'Pinned messages' : 'Saved messages'}>
+    <Page title={kind === 'pinned' ? 'Pinned messages' : 'Saved messages'} fill={!messages.data?.length}>
       {messages.data?.length ? (
         <Group inset={16}>
           {messages.data.map((message) => (

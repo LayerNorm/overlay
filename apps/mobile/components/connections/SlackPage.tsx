@@ -27,9 +27,9 @@ export function SlackPage() {
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<'who' | 'account' | null>(null)
   const [linking, setLinking] = useState<'code' | 'wrong_account' | null>(null)
-  if (status.error) return <SettingsPage><CreatureEmpty title="Could not load Slack" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={status.retry} /></SettingsPage>
+  if (status.error) return <SettingsPage fill><CreatureEmpty title="Could not load Slack" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={status.retry} /></SettingsPage>
   if (!workspaceId || status.data === undefined) return <SettingsPage><PageLoading /></SettingsPage>
-  if (status.data === null) return <SettingsPage><CreatureEmpty title="Slack isn’t available here" detail="It works in team workspaces." shape="cloud" color="#94a3b8" /></SettingsPage>
+  if (status.data === null) return <SettingsPage fill><CreatureEmpty title="Slack isn’t available here" detail="It works in team workspaces." shape="cloud" color="#94a3b8" /></SettingsPage>
   const { installation, link, settings, people, canManage } = status.data
 
   const start = (step: 'install' | 'link') => {

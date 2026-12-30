@@ -24,12 +24,12 @@ export function OutsideAgentsPage() {
   const now = useNow()
   const { change, shown } = useChange()
   const [busy, setBusy] = useState<string | null>(null)
-  if (outside.error) return <SettingsPage><CreatureEmpty title="Could not load these agents" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={outside.retry} /></SettingsPage>
+  if (outside.error) return <SettingsPage fill><CreatureEmpty title="Could not load these agents" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={outside.retry} /></SettingsPage>
   if (outside.loading || !workspaceId) return <SettingsPage><PageLoading /></SettingsPage>
   const agents = outside.data?.agents ?? []
   const canApprove = Boolean(outside.data?.canApprove)
   if (!agents.length) {
-    return <SettingsPage><CreatureEmpty title="No agents from outside" detail="An agent in ChatGPT, Claude or another app can ask to join. You decide here." shape="cloud" color="#7c9cf5" /></SettingsPage>
+    return <SettingsPage fill><CreatureEmpty title="No agents from outside" detail="An agent in ChatGPT, Claude or another app can ask to join. You decide here." shape="cloud" color="#7c9cf5" /></SettingsPage>
   }
   const act = (agent: McpAgentResource, action: 'approve' | 'decline' | 'pause' | 'resume' | 'remove') => mobileOverlayAppClient.mcpAccess.updateAgent({ id: agent.id, action })
   const answer = (agent: McpAgentResource, action: 'approve' | 'decline') => {

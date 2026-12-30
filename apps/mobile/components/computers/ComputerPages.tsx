@@ -30,7 +30,7 @@ import { Hero, PageLoading, SettingsPage, useChange } from '../ui/SettingsPage'
 
 function Gone({ title, detail }: { title: string; detail: string }) {
   const router = useRouter()
-  return <SettingsPage title=""><CreatureEmpty title={title} detail={detail} shape="cloud" color="#94a3b8" action="Back to Computers" onAction={() => router.back()} /></SettingsPage>
+  return <SettingsPage title="" fill><CreatureEmpty title={title} detail={detail} shape="cloud" color="#94a3b8" action="Back to Computers" onAction={() => router.back()} /></SettingsPage>
 }
 
 function useAgentsById(workspaceId: string | null): ReadonlyMap<string, DirectoryAgent> {
@@ -49,7 +49,7 @@ export function ComputersPage() {
   const [creating, setCreating] = useState(false)
   const error = own.error ?? cloud.error
   if (error) {
-    return <SettingsPage><CreatureEmpty title="Could not load your computers" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={() => { own.retry(); cloud.retry() }} /></SettingsPage>
+    return <SettingsPage fill><CreatureEmpty title="Could not load your computers" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={() => { own.retry(); cloud.retry() }} /></SettingsPage>
   }
   if (!own.computers || cloud.loading) return <SettingsPage><PageLoading /></SettingsPage>
   const mine = (cloud.computers ?? []).some((computer) => computer.ownerType === 'user' && computer.ownerId === user?.id)

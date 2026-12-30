@@ -40,10 +40,10 @@ export function UsagePage() {
   const sources = useLiveResource(api.billing.usageSources.list, args).data
   const [chosen, setKind] = useState<Kind>('people')
   const summary = billing.data
-  if (billing.error) return <SettingsPage title="Usage"><CreatureEmpty title="Could not load the usage" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={billing.retry} /></SettingsPage>
+  if (billing.error) return <SettingsPage title="Usage" fill><CreatureEmpty title="Could not load the usage" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={billing.retry} /></SettingsPage>
   if (!id || summary === undefined) return <SettingsPage title="Usage"><PageLoading /></SettingsPage>
   const usage = summary?.usage
-  if (!summary || !usage) return <SettingsPage title="Usage"><CreatureEmpty title="Nothing used yet" detail="Usage shows up here once the workspace has a plan." shape="cloud" color="#94a3b8" /></SettingsPage>
+  if (!summary || !usage) return <SettingsPage title="Usage" fill><CreatureEmpty title="Nothing used yet" detail="Usage shows up here once the workspace has a plan." shape="cloud" color="#94a3b8" /></SettingsPage>
 
   const manager = summary.canManage
   const kind = manager ? chosen : 'models'

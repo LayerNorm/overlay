@@ -27,7 +27,7 @@ export function GitHubPage() {
       .catch(() => setRepositories([]))
   }, [count, workspaceId])
   useEffect(loadRepositories, [loadRepositories])
-  if (accounts.error) return <SettingsPage><CreatureEmpty title="Could not load GitHub" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={accounts.retry} /></SettingsPage>
+  if (accounts.error) return <SettingsPage fill><CreatureEmpty title="Could not load GitHub" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={accounts.retry} /></SettingsPage>
   if (!workspaceId || !accounts.data) return <SettingsPage><PageLoading /></SettingsPage>
 
   const run = (work: () => Promise<unknown>) => {

@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- On the iPhone, opening a memory no longer jumps to Files without a Back button, choosing several memories or archived things is no longer blocked by the search field, and short pages can't be scrolled out of sight.
 - Search on the iPhone now looks inside messages, threads and files and opens a chat or thread at the match. You can narrow it to one kind of thing, and search your workspace, Personal or both. Web links to a message open at that message too. Hold a message in a channel or agent thread to copy its link.
 - Holding Send on the iPhone to queue a message no longer stops the reply that is running, and a copied or saved chat reads from its first message to its last.
 - Notes on the iPhone can have tables, equations, code, quotes and highlights, and you can ask for changes, see each one and take it back. Notes also copy or save as PDF, Word or Markdown.

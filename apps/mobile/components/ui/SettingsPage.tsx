@@ -7,12 +7,17 @@ import { errorText } from '../../lib/errorText'
 import { T } from '../shell/primitives'
 
 /** A page of `Group`s under the navigation bar. Leave `title` out to keep the route's own. */
-export function SettingsPage({ title, children }: { title?: string; children: React.ReactNode }) {
+export function SettingsPage({ title, fill = false, children }: {
+  title?: string
+  /** Centers an empty state. Anything else is only as tall as it is, or a short page scrolls under the bar and stays there. */
+  fill?: boolean
+  children: React.ReactNode
+}) {
   const { theme } = useTheme()
   return (
     <>
       {title === undefined ? null : <Stack.Screen options={{ title }} />}
-      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60, gap: 22 }}>{children}</ScrollView>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: fill ? 1 : 0, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60, gap: 22 }}>{children}</ScrollView>
     </>
   )
 }

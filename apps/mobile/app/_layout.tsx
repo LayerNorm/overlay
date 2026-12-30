@@ -178,6 +178,7 @@ function RootLayoutNav(): React.ReactElement {
           ['mini-app/[id]', ''],
           ['automation-model', 'Model'],
           ['memory-add', 'Add a memory'],
+          ['memory/[id]', 'Memory'],
           ['import-chats', 'Bring in chats'],
           ['imported/index', 'Imported chats'],
           ['imported/[id]', ''],

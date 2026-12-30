@@ -57,7 +57,7 @@ export function ModelsPage() {
   const providers = useProviders()
   const [adding, setAdding] = useState(false)
   const open = (section: string, params: Record<string, string> = {}) => router.push({ pathname: '/settings', params: { section, ...params } })
-  if (providers.error) return <SettingsPage title="Models"><CreatureEmpty title="Could not load your models" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={providers.retry} /></SettingsPage>
+  if (providers.error) return <SettingsPage title="Models" fill><CreatureEmpty title="Could not load your models" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={providers.retry} /></SettingsPage>
   if (providers.data === undefined) return <SettingsPage title="Models"><PageLoading /></SettingsPage>
   const added = (providers.data ?? []).filter((item) => !item.isDefault)
   const mine = added.filter((item) => item.scope !== 'workspace')
@@ -99,7 +99,7 @@ export function ProviderPage() {
   const [text, setText] = useState('')
   if (providers.data === undefined && !providers.error) return <SettingsPage title=""><PageLoading /></SettingsPage>
   const item = providers.data?.find((row) => row._id === id)
-  if (!item) return <SettingsPage title=""><CreatureEmpty title="This connection isn’t here anymore" detail="It may have been disconnected." shape="cloud" color="#94a3b8" /></SettingsPage>
+  if (!item) return <SettingsPage title="" fill><CreatureEmpty title="This connection isn’t here anymore" detail="It may have been disconnected." shape="cloud" color="#94a3b8" /></SettingsPage>
   const { title, logo, second } = describe(item)
   const subscription = item.authKind === 'subscription'
   const manages = item.canManage !== false && !item.isDefault

@@ -30,7 +30,7 @@ export function OtherAppsPage() {
   const connections = useLiveResource(api.integrations.mcpBrowse.connections, workspaceId ? {} : null)
   const [app, setApp] = useState<McpGuideApp | null>(null)
   const [token, setToken] = useState(false)
-  if (connections.error) return <SettingsPage><CreatureEmpty title="Could not load your apps" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={connections.retry} /></SettingsPage>
+  if (connections.error) return <SettingsPage fill><CreatureEmpty title="Could not load your apps" detail="Check your connection and try again." shape="cloud" color="#94a3b8" action="Try again" onAction={connections.retry} /></SettingsPage>
   if (connections.loading || !workspaceId) return <SettingsPage><PageLoading /></SettingsPage>
   const workspaceName = (id: string) => workspaces.find((workspace) => workspace.id === id)?.name ?? 'another workspace'
   return (

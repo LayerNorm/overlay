@@ -56,7 +56,7 @@ const PLACE = ['workspaceId', 'conversation', 'type', 'message', 'thread'] as co
 /** The page of this app a tapped link stands for, or null when it belongs in the browser. */
 export function inAppRoute(url: string): string | null {
   const [path, search] = incomingRoute(url).split('?')
-  if (!/^\/(?:file|note|work|agent|dm|chat|channel|thread)\/[A-Za-z0-9_-]+$/.test(path!)) return null
+  if (!/^\/(?:file|note|memory|work|agent|dm|chat|channel|thread)\/[A-Za-z0-9_-]+$/.test(path!)) return null
   // Someone else may have written the link, so a page is only told what it needs to find its place.
   const given = new URLSearchParams(search)
   const kept = PLACE.flatMap((name) => { const value = given.get(name); return value && /^[A-Za-z0-9_-]+$/.test(value) ? [`${name}=${value}`] : [] })
@@ -79,7 +79,7 @@ export function incomingRoute(value: string): string {
     if (path === '/account') return '/account'
     if (path === '/workspace' || path === '/settings/workspace') return '/workspace' + url.search
     const memory = path === '/settings' && url.searchParams.get('section') === 'memories' ? url.searchParams.get('memory') : null
-    if (memory && /^[A-Za-z0-9_-]+$/.test(memory)) return `/files/memory/${memory}`
+    if (memory && /^[A-Za-z0-9_-]+$/.test(memory)) return `/memory/${memory}`
     if (path === '/chat' && url.searchParams.get('view') === 'imported') {
       const chat = url.searchParams.get('imported') ?? '', from = url.searchParams.get('from') ?? ''
       // Coding chats have ids like `codex:<id>` and stay on the computer they came from.
@@ -105,12 +105,13 @@ export function incomingRoute(value: string): string {
       url.searchParams.set('id', automation[1])
       return `/automations?${url.searchParams}`
     }
+    const remembered = /^\/files\/memory\/([A-Za-z0-9_-]+)$/.exec(path)
+    if (remembered) return `/memory/${remembered[1]}`
     const file = /^\/files\/(?:file|output)\/([A-Za-z0-9_-]+)$/.exec(path)
     if (file) return `/file/${file[1]}${url.search}`
     if (
-      /^\/(?:work|agents|chat|files|automations|settings|activity|search)$/.test(path) ||
-      /^\/(?:work|agent|dm|chat|channel|thread|note|file)\/[A-Za-z0-9_-]+$/.test(path) ||
-      /^\/files\/memory\/[A-Za-z0-9_-]+$/.test(path)
+      /^\/(?:work|agents|chat|files|memories|automations|settings|activity|search)$/.test(path) ||
+      /^\/(?:work|agent|dm|chat|channel|thread|note|file|memory)\/[A-Za-z0-9_-]+$/.test(path)
     )
       return path + url.search
     return '/'

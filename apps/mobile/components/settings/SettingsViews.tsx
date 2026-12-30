@@ -188,7 +188,7 @@ export function SettingsView({
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 }}
+        contentContainerStyle={{ flexGrow: page === 'push-permission' ? 1 : 0, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 }}
       >
         {children}
       </ScrollView>

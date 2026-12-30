@@ -56,6 +56,8 @@ export function useArchived() {
   }
   return {
     items,
+    /** For how an archived agent looks. */
+    agents: agents.data?.agents ?? [],
     missing: Boolean(chats?.failed) || sources.some(source => source.error),
     restore: async (item: ArchivedItem) => {
       if (item.kind === 'chat') await unarchiveConversation(item.id)

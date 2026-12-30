@@ -8,6 +8,7 @@ import { useArchived } from '../../hooks/useArchived'
 import { useTheme } from '../../hooks/useTheme'
 import { errorText } from '../../lib/errorText'
 import { hapticNotify, hapticSelect } from '../../lib/haptics'
+import { AgentAvatar } from '../shell/AgentAvatar'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { PillButton } from '../creatures/PillButton'
 import { T } from '../shell/primitives'
@@ -28,9 +29,9 @@ function when(item: ArchivedItem): string {
 
 /** Everything put away, in one place: bring it back, or choose several to bring back or delete for good. */
 export function ArchivedScreen(): React.ReactElement {
-  const { theme } = useTheme()
+  const { theme, isDark } = useTheme()
   const router = useRouter()
-  const { items, missing, restore, remove } = useArchived()
+  const { items, agents, missing, restore, remove } = useArchived()
   const [kind, setKind] = useState<ArchivedCategoryFilter>('all')
   const [query, setQuery] = useState('')
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null)
@@ -85,10 +86,11 @@ export function ArchivedScreen(): React.ReactElement {
 
   return (
     <>
-      <Stack.Screen options={{ headerSearchBarOptions: all.length ? { placeholder: 'Search archived', hideWhenScrolling: true, onChangeText: event => setQuery(event.nativeEvent.text), onCancelButtonPress: () => setQuery('') } : undefined }} />
+      {/* The search field sits at the bottom, where the buttons for the chosen things go. */}
+      <Stack.Screen options={{ headerSearchBarOptions: all.length && !chosen ? { placeholder: 'Search archived', hideWhenScrolling: true, onChangeText: event => setQuery(event.nativeEvent.text), onCancelButtonPress: () => setQuery('') } : undefined }} />
       {all.length ? (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button accessibilityLabel={chosen ? 'Stop choosing' : 'Choose several'} disabled={bulk !== null} onPress={() => setChosen(chosen ? null : new Set())}>{chosen ? 'Done' : 'Select'}</Stack.Toolbar.Button>
+          <Stack.Toolbar.Button accessibilityLabel={chosen ? 'Stop choosing' : 'Choose several'} disabled={bulk !== null} onPress={() => { setQuery(''); setChosen(chosen ? null : new Set()) }}>{chosen ? 'Done' : 'Select'}</Stack.Toolbar.Button>
         </Stack.Toolbar>
       ) : null}
       {items && !all.length ? (
@@ -107,6 +109,7 @@ export function ArchivedScreen(): React.ReactElement {
           ListFooterComponent={rows.length && missing ? <Hint>Some things could not load. Check your connection and open this page again.</Hint> : null}
           renderItem={({ item }) => {
             const selected = Boolean(chosen?.has(item.key))
+            const agent = item.kind === 'agent' && !chosen ? agents.find(({ id }) => id === item.id) : undefined
             const press = chosen ? () => toggle(item) : item.kind === 'chat' ? () => open(item) : undefined
             return (
               <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -119,7 +122,7 @@ export function ArchivedScreen(): React.ReactElement {
                   onPress={press}
                   style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 4, opacity: pressed ? 0.6 : 1 })}
                 >
-                  <Image alt="" source={`sf:${chosen ? selected ? 'checkmark.circle.fill' : 'circle' : SYMBOLS[item.kind]}`} style={{ width: 23, height: 23 }} contentFit="contain" tintColor={(selected ? theme.foreground : theme.muted) as string} />
+                  {agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground as string} size={24} /> : <Image alt="" source={`sf:${chosen ? selected ? 'checkmark.circle.fill' : 'circle' : SYMBOLS[item.kind]}`} style={{ width: 23, height: 23 }} contentFit="contain" tintColor={(selected ? theme.foreground : theme.muted) as string} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 16.5, lineHeight: 22 }}>{item.name}</T>
                     <T numberOfLines={1} style={{ color: theme.muted, fontSize: 14, lineHeight: 19 }}>{when(item)}</T>
