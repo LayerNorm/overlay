@@ -308,15 +308,25 @@ test('a window is pictured on its own, and click_at turns picture pixels into po
   } finally { await f.cleanup() }
 })
 
-test('a window on another desktop is reported once and clearly, without trying to picture it', { skip: posixOnly }, async () => {
+test('a window on another desktop is pictured and clicked there; one that is a thumbnail is reported clearly', { skip: posixOnly }, async () => {
   const f = await fakeAgentDesktop()
   try {
     await f.reply('list-windows', ok('list-windows', [{ ...phone, visible: false }]))
-    const result = await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })
-    assert.equal(!result.ok && result.error.code, 'window_on_another_desktop')
-    assert.match(String(!result.ok && result.error.message), /Trying again won't help/)
+    await f.reply('snapshot', ok('snapshot', { tree: { role: 'window', name: 'iPhone Mirroring' }, ref_count: 0 }))
+    await f.reply('mouse-click', {
+      version: '2.0', ok: false, command: 'mouse-click',
+      error: { code: 'WINDOW_NOT_FOUND', message: 'The window is not on screen', disposition: { delivery: 'not_delivered', retry: 'safe' } },
+    }, 1)
+    assert.equal((await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })).ok, true)
+    assert.equal((await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })).ok, true)
+    assert.equal(f.sentInput.length, 1)
     const windows = await f.run({ action: 'windows', app: 'iPhone Mirroring' })
     assert.match(String(windows.ok && windows.result.text), /378x830 \[minimized or on another desktop\]/)
+
+    await f.reply('list-windows', ok('list-windows', [{ ...phone, visible: false, bounds: { x: 16, y: 418, width: 44, height: 139 } }]))
+    const result = await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })
+    assert.equal(!result.ok && result.error.code, 'window_hidden')
+    assert.match(String(!result.ok && result.error.message), /Trying again won't help/)
   } finally { await f.cleanup() }
 })
 

@@ -90,7 +90,12 @@ function windowInput(request) {
   if (keys.some(chord => chord.code === KEYS.q && chord.flags & MODS.cmd)) throw {code:'policy_denied', message:'Overlay does not quit apps with a shortcut. Ask the person to do it.'}
   const group = Date.now() % 1000000000
   // Modifier keys the person holds down must not change what the agent does, so every event sets its own.
-  const post = (event, flags) => { $.CGEventSetFlags(event, flags || 0); $.CGEventPostToPid(request.pid, event) }
+  // Events are made at time zero, which leaves a scroll without any speed, so each gets the real time.
+  const post = (event, flags) => {
+    $.CGEventSetFlags(event, flags || 0)
+    $.CGEventSetTimestamp(event, Math.round($.NSProcessInfo.processInfo.systemUptime * 1e9))
+    $.CGEventPostToPid(request.pid, event)
+  }
   const place = (event, x, y, fields) => {
     $.CGEventSetLocation(event, $.CGPointMake(request.left + x, request.top + y))
     $.CGEventSetWindowLocation(event, x, y)
@@ -101,9 +106,9 @@ function windowInput(request) {
     place(event, x, y, [[0, phase], [1, clicks], [3, 0], [7, 3], [58, group]])
     post(event)
   }
-  const wheel = (dx, dy, phase) => {
+  const wheel = (dx, dy, phase, coasting) => {
     const event = $.CGEventCreateScrollWheelEvent2(null, 0, 2, dy, dx, 0)
-    place(event, request.x, request.y, [[88, 1], [99, phase]])
+    place(event, request.x, request.y, [[88, 1], [99, phase], [123, coasting || 0]])
     post(event)
   }
   const press = (code, flags, text) => {
@@ -136,7 +141,10 @@ function windowInput(request) {
       const steps = request.amount * 6
       send(5, 2, 0, x, y); delay(0.05)
       for (let step = 0; step < steps; step++) { wheel(dx, dy, step ? 2 : 1); delay(0.012) }
-      wheel(0, 0, 4)
+      // Like fingers leaving a trackpad: the gesture ends, then coasts to a stop. iPhone Mirroring can still leave the
+      // phone between two pages; the next scroll frees it.
+      wheel(0, 0, 4); delay(0.012)
+      for (const [part, coasting] of [[0.4, 1], [0.2, 2], [0.1, 2], [0, 3]]) { wheel(Math.round(dx * part), Math.round(dy * part), 0, coasting); delay(0.012) }
     } else if (request.kind === 'type') {
       for (const character of request.text.replace(/\r\n?/g, '\n')) { const key = keyFor(character); press(key.code, key.flags, key.text); delay(0.004) }
     } else {
@@ -155,6 +163,19 @@ function keyFor(character) {
   if (Object.hasOwn(SHIFTED, character)) return {code: KEYS[SHIFTED[character]], flags: MODS.shift, text: character}
   if (character.length === 1 && Object.hasOwn(KEYS, character)) return {code: KEYS[character], flags: 0, text: character}
   return {code: 255, flags: 0, text: character}
+}
+// Pictures a window that isn't on the desktop in front, which screencapture refuses. Window switchers use the same call.
+function windowImage(request) {
+  ObjC.bindFunction('CGSMainConnectionID', ['int', []])
+  ObjC.bindFunction('CGSHWCaptureWindowList', ['id', ['int', 'unsigned int *', 'int', 'unsigned int']])
+  const numbers = Ref('unsigned int')
+  numbers[0] = request.windowNumber
+  // The window without its shadow or anything over it, in full resolution.
+  const images = $.CGSHWCaptureWindowList($.CGSMainConnectionID(), numbers, 1, (1 << 11) | (1 << 8) | (1 << 19))
+  if (images.isNil() || !images.count) throw {code:'desktop_driver_failed', message:'The window could not be captured.'}
+  const picture = $.NSBitmapImageRep.alloc.initWithCGImage(images.objectAtIndex(0))
+  const jpeg = picture.representationUsingTypeProperties($.NSBitmapImageFileTypeJPEG, $())
+  if (!jpeg.writeToFileAtomically($(request.path), true)) throw {code:'desktop_driver_failed', message:'The picture could not be saved.'}
 }
 function belief(pid, windowNumber) {
   ObjC.bindFunction('GetProcessForPID', ['int', ['int', 'void *']])
@@ -199,6 +220,7 @@ function run() {
       const options = $.NSDictionary.dictionaryWithObjectForKey($.kCFBooleanTrue, $.kAXTrustedCheckOptionPrompt)
       return JSON.stringify({accessibility: $.AXIsProcessTrustedWithOptions(options), screenRecording: $.CGRequestScreenCaptureAccess()})
     }
+    if (command === 'window_image') { windowImage(request); return JSON.stringify({success: true}) }
     const g = geometry()
     if (command === 'geometry') return JSON.stringify(g)
     if (!$.AXIsProcessTrusted()) return fail('permission_required', 'Overlay needs the Accessibility permission on this computer to click and type. Ask the user to allow Overlay in System Settings → Privacy & Security → Accessibility.', ['accessibility'])
@@ -299,23 +321,27 @@ export async function macScreenshot(): Promise<MacImage> {
   return await capture(['-m'], () => SCREENSHOT_MAX_WIDTH, 'The screenshot could not be captured.')
 }
 
-/** A picture of one window without its shadow, even when other windows cover it. The window must be on the current desktop. */
+/** A picture of one window without its shadow, even when other windows cover it or it is on another desktop. */
 export async function macWindowScreenshot(windowNumber: number): Promise<MacImage> {
   if (!(await macDesktopPermissions()).screenRecording) throw screenRecordingRequired()
   // Never enlarged, so a small window stays small.
   const fit = ({ width, height }: { width: number; height: number }) =>
     Math.max(1, Math.round(width * Math.min(1, SCREENSHOT_MAX_WIDTH / Math.max(width, height))))
-  return await capture(['-o', '-l', String(windowNumber)], fit, 'The window could not be captured. It may have closed or be on another desktop.')
+  const failed = 'The window could not be captured. It may have closed.'
+  return await capture(['-o', '-l', String(windowNumber)], fit, failed)
+    // Refused for a window on another desktop.
+    .catch(() => capture(async (path) => { await jxa({ command: 'window_image', windowNumber, path }) }, fit, failed))
 }
 
-async function capture(target: string[], widthFor: (size: { width: number; height: number }) => number, failed: string): Promise<MacImage> {
+async function capture(target: string[] | ((path: string) => Promise<void>), widthFor: (size: { width: number; height: number }) => number, failed: string): Promise<MacImage> {
   const directory = await mkdtemp(join(tmpdir(), 'overlay-shot-'))
   try {
     const raw = join(directory, 'raw.jpg')
     const shot = join(directory, 'shot.jpg')
     let size: { width: number; height: number }
     try {
-      await run('/usr/sbin/screencapture', ['-x', ...target, '-t', 'jpg', raw], { timeout: 15_000 })
+      if (typeof target === 'function') await target(raw)
+      else await run('/usr/sbin/screencapture', ['-x', ...target, '-t', 'jpg', raw], { timeout: 15_000 })
       size = jpegSize(await readFile(raw))
     } catch (_error) { throw new LocalToolFailure('desktop_driver_failed', failed) }
     // Keep the delivered image small enough to send: shrink quality before giving up.

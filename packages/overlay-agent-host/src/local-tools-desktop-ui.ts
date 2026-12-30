@@ -217,7 +217,11 @@ export class LocalDesktopUi {
 
   private async screenshot(input: { app?: string; windowId?: string }, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const window = await this.window(input, signal)
-    const image = await this.mac.capture(windowNumber(window.id))
+    const image = await this.mac.capture(windowNumber(window.id)).catch((error: unknown) => {
+      throw window.visible || (error instanceof LocalToolFailure && error.code === 'permission_required') ? error : hiddenWindow(window)
+    })
+    // A window Stage Manager set aside is a thumbnail on the screen, so its points don't match its picture.
+    if (!window.visible && Math.abs(image.width / image.height - window.bounds.width / window.bounds.height) > 0.02) throw hiddenWindow(window)
     this.pictures.delete(window.id)
     this.pictures.set(window.id, { image: { width: image.width, height: image.height }, window: window.bounds })
     if (this.pictures.size > MAX_PICTURES) this.pictures.delete(this.pictures.keys().next().value!)
@@ -242,7 +246,8 @@ export class LocalDesktopUi {
         // when it can't rule out that a menu or dialog opens, or when any window is on top. The Dock always counts as one:
         // it keeps a clear window over the whole display (vercel-labs/agent-desktop#1076).
         if (!(error instanceof LocalToolFailure) || error.detail?.delivery !== 'not_delivered') throw error
-        if (error.code === 'policy_denied') {
+        // On another desktop agent-desktop never sends, so the same check decides.
+        if (error.code === 'policy_denied' || !window.visible) {
           if (await this.controlAt(window, point, signal) !== null) {
             throw wouldInterrupt()
           }
@@ -254,7 +259,7 @@ export class LocalDesktopUi {
     return { ...sent('click_at'), ...(typeof delivery === 'string' ? { delivery } : {}) }
   }
 
-  /** The window to picture or click: the one named, or an app's focused or largest one. It has to be on this desktop. */
+  /** The window to picture or click: the one named, or an app's focused or largest one. It can be on another desktop. */
   private async window(input: { app?: string; windowId?: string }, signal?: AbortSignal): Promise<WindowInfo & { bounds: Rect }> {
     const windows = windowList(await this.call(['list-windows', ...(input.windowId ? [] : flag('--app', input.app))], signal))
     const area = (window: WindowInfo) => (window.bounds?.width ?? 0) * (window.bounds?.height ?? 0)
@@ -262,7 +267,6 @@ export class LocalDesktopUi {
       ? windows.find((window) => window.id === input.windowId)
       : [...windows].sort((a, b) => Number(b.visible) - Number(a.visible) || Number(b.focused) - Number(a.focused) || area(b) - area(a))[0]
     if (!found) throw new LocalToolFailure('not_found', 'No such window is open. Use windows to see what is open, or launch the app.')
-    if (!found.visible) throw offDesktop(found)
     if (!found.bounds || area(found) <= 0) throw new LocalToolFailure('desktop_driver_failed', 'The size of this window could not be read. Take a screenshot again.')
     return { ...found, bounds: found.bounds }
   }
@@ -402,10 +406,10 @@ function heldForApproval(action: string, name: string): Record<string, unknown> 
   }
 }
 
-function offDesktop(window: WindowInfo): LocalToolFailure {
-  return new LocalToolFailure('window_on_another_desktop',
-    `${quoted(window.app)} is open, but its window is minimized or on another desktop (Space), so macOS can't picture it or take clicks there. `
-    + 'Trying again won\'t help. Ask the person once to bring the window to this desktop. Snapshot and refs may still work.')
+function hiddenWindow(window: WindowInfo): LocalToolFailure {
+  return new LocalToolFailure('window_hidden',
+    `${quoted(window.app)} is open, but its window is minimized or set aside by Stage Manager, so macOS can't picture it or take clicks there. `
+    + 'Trying again won\'t help. Ask the person once to open the window; with Stage Manager it has to be in the current group. Snapshot and refs may still work.')
 }
 
 function windowNumber(id: string): number {
@@ -505,7 +509,7 @@ export function failureFrom(error: Envelope['error']): LocalToolFailure {
       return new LocalToolFailure('ambiguous_target', `${original} Use windows to pick one and pass its windowId.${candidates}${mayHaveHappened}`, [], detail)
     }
     case 'WINDOW_NOT_FOUND': case 'APP_NOT_FOUND':
-      return new LocalToolFailure('not_found', `${original.replace(/\.$/, '')}. Use apps or windows to see what is open, or launch the app. If the app is running without a window, trying again won't help: ask the person once to open its window on this desktop.`, [], detail)
+      return new LocalToolFailure('not_found', `${original.replace(/\.$/, '')}. Use apps or windows to see what is open, or launch the app. If the app is running without a window, trying again won't help: ask the person once to open its window.`, [], detail)
     case 'POLICY_DENIED':
       return new LocalToolFailure('policy_denied', `${original} Overlay doesn't allow this action on the person's Mac.`, [], detail)
     default:
