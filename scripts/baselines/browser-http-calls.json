@@ -10,6 +10,7 @@
     "src/features/chat/components/private-threads/local-thread-upload.ts"
   ],
   "agents.archive": [
+    "src/components/layout/sidebar/useAgentMenus.ts",
     "src/features/agents/components/use-agent-editor-actions.ts"
   ],
   "agents.create": [
@@ -24,6 +25,7 @@
     "src/features/settings/lib/archived-actions.ts"
   ],
   "agents.restore": [
+    "src/components/layout/sidebar/useAgentMenus.ts",
     "src/features/agents/components/use-agent-editor-actions.ts",
     "src/features/settings/lib/archived-actions.ts"
   ],
@@ -274,6 +276,7 @@
     "src/hooks/use-scope-item-actions.ts"
   ],
   "scope.move": [
+    "src/components/dialogs/item-dialogs.tsx",
     "src/hooks/use-scope-item-actions.ts"
   ],
   "scope.restore": [

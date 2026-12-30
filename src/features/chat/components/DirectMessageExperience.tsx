@@ -370,7 +370,7 @@ export function DirectMessageExperience({
         setThreadRootId: thread.setThreadRootId,
       })
 
-  const renameThread = useRenameAgentThread({ workspaceId: activeWorkspaceId, agentId, conversationId, title: transcript.conversationTitle ?? vm.title })
+  const renameThread = useRenameAgentThread({ workspaceId: activeWorkspaceId, agentId, conversationId, title: transcript.conversationTitle, fallbackTitle: vm.title })
   const header = roomHeaderPresentation({
     guided: Boolean(guided),
     headerAgent: vm.headerAgent,
@@ -448,7 +448,7 @@ export function DirectMessageExperience({
                 menuTriggerRef={room.menuTriggerRef}
                 onShare={() => room.setShareOpen(true)}
                 onSearch={() => setSearchOpen(true)}
-                onRename={agentId ? renameThread : undefined}
+                onRename={renameThread}
                 find={<RoomFind open={searchOpen} onOpenChange={setSearchOpen} guided={Boolean(guided)} workspaceId={activeWorkspaceId}
                   conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />}
               />
