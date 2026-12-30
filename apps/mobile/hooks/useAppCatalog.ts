@@ -97,9 +97,11 @@ export function useAppCatalog(scope: IntegrationRequestScope, query: string, kin
   }, [catalogReady, find, keys, kind])
 
   const apps = useMemo(() => {
+    // Until it's known what is connected, every app would say "Connect" and then move under your finger.
+    if (!connected) return []
     const text = words.toLowerCase()
     const all = [...known.values()].filter(item => !text || `${item.name} ${item.slug} ${item.description}`.toLowerCase().includes(text))
-    const linked = (item: IntegrationSummary) => Boolean(connected?.has(item.providerKey) || connected?.has(item.slug))
+    const linked = (item: IntegrationSummary) => connected.has(item.providerKey) || connected.has(item.slug)
     const named = (item: IntegrationSummary) => Boolean(text && item.name.toLowerCase().startsWith(text))
     if (keys && !text) {
       return keys.flatMap(key => all.find(item => item.slug === key) ?? []).map(item => ({ item, connected: linked(item), rank: 0 }))
@@ -135,7 +137,7 @@ export function useAppCatalog(scope: IntegrationRequestScope, query: string, kin
     disconnect,
     canDisconnect: (item: IntegrationSummary) => item.capabilities?.supportsDisconnect !== false && (view === 'personal' || removable.has(item.providerKey)),
     /** Nothing to show yet, or the wider search is still running with no match so far. */
-    loading: !apps.length && !failed && (!catalogReady || (Boolean(words) ? searched !== words : Boolean(kind) && !ready.has(kind!))),
+    loading: !apps.length && !failed && (!connected || !catalogReady || (Boolean(words) ? searched !== words : Boolean(kind) && !ready.has(kind!))),
     failed: failed && !apps.length,
     reload,
   }
