@@ -2,6 +2,7 @@ import { appJson, getRequestWorkspaceId } from './appApi'
 import { createIdempotencyKey } from '@overlay/api-client'
 import { api, convexWorkspaceId, queryConvex, subscribeConvex, type Id } from './convexClient'
 import { getCurrentMode } from './modeState'
+import { mobileOverlayAppClient } from './overlayClient'
 import type {
   AutomationRunDetail,
   AutomationRunSummary,
@@ -68,6 +69,14 @@ export async function setAutomationEnabled(automationId: string, enabled: boolea
     method: 'PATCH',
     json: { automationId, action: enabled ? 'resume' : 'pause' },
   })
+}
+
+/** Changes an automation that starts when an email arrives. Refused when it changed somewhere else first. */
+export function changeEventAutomation(
+  rule: { _id: string; updatedAt: number },
+  change: { operation: 'edit' | 'pause' | 'resume' | 'delete'; name?: string; instructions?: string },
+): Promise<{ success: boolean; warning?: string }> {
+  return mobileOverlayAppClient.automations.changeEvent({ id: rule._id.slice('event:'.length), expectedUpdatedAt: rule.updatedAt, ...change })
 }
 
 export async function deleteAutomation(automationId: string): Promise<void> {

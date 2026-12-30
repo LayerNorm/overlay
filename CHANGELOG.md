@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- On the iPhone, Apps now has mini-apps you can open, make from a template or your own HTML, and edit, plus ready-made skills, SKILL.md files, well-known MCP servers in one tap, and apps grouped by kind. You can also let everyone in a workspace use an app you connected.
+- Archived on the iPhone now holds everything you put away, including files, tasks, skills, servers, mini-apps and automations, and you can restore or delete several at once.
+- Automations on the iPhone list the ones that start when an email arrives, and show which agent and model do the work. You can choose the agent when you make one, change a plain automation's model, and archive instead of only deleting.
 - The repository's checks pass again after the right-click menus: their new files are in the lists of files that call the server, and two chat components are simpler.
 - Sending two messages quickly while a chat is replying no longer loses the first one. Both are sent together, in order.
 - Right-click a thread, agent, chat, channel, message, file or task for its actions, such as rename, pin, mute, copy link and archive. The ⋯ button in a thread shows the same list, and pinned threads and chats stay on top.

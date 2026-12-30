@@ -18,19 +18,9 @@
     "src/features/agents/components/NewAgentDialog.tsx",
     "src/features/agents/components/use-agent-editor-actions.ts"
   ],
-  "agents.deleteArchived": [
-    "src/features/settings/lib/archived-actions.ts"
-  ],
-  "agents.deleteThread": [
-    "src/features/settings/lib/archived-actions.ts"
-  ],
   "agents.restore": [
     "src/components/layout/sidebar/useAgentMenus.ts",
-    "src/features/agents/components/use-agent-editor-actions.ts",
-    "src/features/settings/lib/archived-actions.ts"
-  ],
-  "agents.setThreadArchived": [
-    "src/features/settings/lib/archived-actions.ts"
+    "src/features/agents/components/use-agent-editor-actions.ts"
   ],
   "agents.update": [
     "src/app/_components/agent-model-choice/AgentModelChoiceDialog.tsx",
@@ -47,13 +37,11 @@
   ],
   "automations.deleteResponse": [
     "src/features/automations/components/AutomationDetailsPanel.tsx",
-    "src/features/automations/components/AutomationsInlinePanel.tsx",
-    "src/features/settings/lib/archived-actions.ts"
+    "src/features/automations/components/AutomationsInlinePanel.tsx"
   ],
   "automations.parseDeleteResponse": [
     "src/features/automations/components/AutomationDetailsPanel.tsx",
-    "src/features/automations/components/AutomationsInlinePanel.tsx",
-    "src/features/settings/lib/archived-actions.ts"
+    "src/features/automations/components/AutomationsInlinePanel.tsx"
   ],
   "automations.runDurable": [
     "src/features/automations/components/AutomationComposerPickers.tsx",
@@ -122,14 +110,7 @@
     "src/features/chat/components/PersonalMentionConversionPrompt.tsx"
   ],
   "conversations.deleteResponse": [
-    "src/features/chat/components/DirectMessageExperience.hooks.ts",
-    "src/features/settings/lib/archived-actions.ts"
-  ],
-  "conversations.participants": [
-    "src/features/settings/lib/archived-actions.ts"
-  ],
-  "conversations.removeParticipant": [
-    "src/features/settings/lib/archived-actions.ts"
+    "src/features/chat/components/DirectMessageExperience.hooks.ts"
   ],
   "conversations.reportMessage": [
     "src/features/chat/components/DirectMessageExperience.hooks.ts"
@@ -150,8 +131,7 @@
   ],
   "conversations.updateParticipantState": [
     "src/features/chat/components/ChatInlinePanel.tsx",
-    "src/features/chat/components/DirectMessageExperience.hooks.ts",
-    "src/features/settings/lib/archived-actions.ts"
+    "src/features/chat/components/DirectMessageExperience.hooks.ts"
   ],
   "conversations.updateResponse": [
     "src/features/chat/components/ChatInlinePanel.tsx",
@@ -162,9 +142,6 @@
   ],
   "files.createResponse": [
     "src/features/knowledge/adapters/webKnowledgeFilePort.ts"
-  ],
-  "files.deleteResponse": [
-    "src/features/settings/lib/archived-actions.ts"
   ],
   "files.getResponse": [
     "src/features/agents/components/AgentLibraryPreview.tsx"
@@ -231,8 +208,7 @@
     "src/features/integrations/components/McpServersView.tsx"
   ],
   "mcpServers.deleteResponse": [
-    "src/features/integrations/components/McpServersView.tsx",
-    "src/features/settings/lib/archived-actions.ts"
+    "src/features/integrations/components/McpServersView.tsx"
   ],
   "mcpServers.disconnectOAuthResponse": [
     "src/features/integrations/components/McpServersView.tsx"
@@ -266,7 +242,6 @@
     "src/components/layout/sidebar/useAppSidebarActions.ts"
   ],
   "notes.deleteResponse": [
-    "src/features/settings/lib/archived-actions.ts",
     "src/hooks/use-notebook-repository.ts"
   ],
   "notes.updateResponse": [
@@ -280,7 +255,6 @@
     "src/hooks/use-scope-item-actions.ts"
   ],
   "scope.restore": [
-    "src/features/settings/lib/archived-actions.ts",
     "src/hooks/use-scope-item-actions.ts"
   ],
   "settings.updateResponse": [
@@ -300,9 +274,6 @@
   ],
   "skills.createResponse": [
     "src/features/automations/components/DraftCards.tsx"
-  ],
-  "skills.deleteResponse": [
-    "src/features/settings/lib/archived-actions.ts"
   ],
   "webhooks.createResponse": [
     "src/features/settings/components/WebhookSettings.tsx"
@@ -329,9 +300,6 @@
     "src/app/_components/onboarding/OnboardingConversation.tsx",
     "src/app/_components/onboarding/story/OnboardingStory.tsx",
     "src/features/work/components/WorkDataProvider.tsx"
-  ],
-  "work.remove": [
-    "src/features/settings/lib/archived-actions.ts"
   ],
   "work.update": [
     "src/app/_components/onboarding/OnboardingConversation.tsx",

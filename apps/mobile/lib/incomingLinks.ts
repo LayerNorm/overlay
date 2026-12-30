@@ -38,6 +38,8 @@ export function incomingRoute(value: string): string {
     if (path === '/auth/mcp-callback') return '/tools'
     if (path === '/account') return '/account'
     if (path === '/workspace' || path === '/settings/workspace') return '/workspace' + url.search
+    const miniApp = path === '/tools' && url.searchParams.get('view') === 'apps' ? url.searchParams.get('id') : null
+    if (miniApp && /^[A-Za-z0-9_-]+$/.test(miniApp)) return `/mini-app/${miniApp}`
     if (path === '/extensions' || path === '/integrations' || path === '/tools') return '/tools' + url.search
     if (/^\/auth\/(?:native\/callback|callback|transfer)$/.test(path)) return path + url.search
     const invite = /^\/(?:app\/)?invitations\/([A-Za-z0-9_-]+)$/.exec(path)

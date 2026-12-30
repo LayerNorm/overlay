@@ -22,19 +22,28 @@ import { AutomationDetail, AutomationList } from './AutomationViews'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
 import { AutomationRunSheet } from './AutomationRunSheet'
+import { EventAutomation, eventRuleState } from './EventAutomation'
+import { AgentAvatar } from '../shell/AgentAvatar'
+import { useAgentRecord } from '../../hooks/useAgentRecord'
+import { useTheme } from '../../hooks/useTheme'
+import { agentModelName } from '../../lib/agentModelName'
 import { useMode } from '../../contexts/ModeContext'
-import { moveToWorkspace } from '../../services/scopeService'
+import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 
 export function AutomationBrowserScreen() {
-  const { workspaceId, theme, openDrawer, top, router } = useResourceScope()
-  const { isFeatureEnabled } = useAppSession()
+  const { workspaceId, theme, router } = useResourceScope()
+  const { isFeatureEnabled, chatModels } = useAppSession()
+  const { isDark } = useTheme()
   const { session } = useAuth()
   const { id: routeId } = useLocalSearchParams<{ id?: string }>()
   const [selection, setSelection] = useState<{ scope: string | null; id: string | null } | null>(
     null,
   )
   const id = selection ? (selection.scope === workspaceId ? selection.id : null) : routeId || null
+  // One that starts on an email is a record of its own kind; its id says so.
+  const emailId = id?.startsWith('event:') ? id : null
+  const timedId = emailId ? null : id
   const enabled = isFeatureEnabled('automations')
   // Automations follow the app's Workspace | Personal mode.
   const { mode } = useMode()
@@ -43,14 +52,17 @@ export function AutomationBrowserScreen() {
     api.automations.browse.list,
     scope ? { workspaceId: scope, includeAgentBound: true, view: mode } : null,
   )
+  const emails = useLiveResource(api.automations.browse.eventRules, scope ? { workspaceId: scope } : null)
+  const rule = emails.data?.find((row) => row._id === emailId)
   const detail = useLiveResource(
     api.automations.browse.get,
-    scope && id ? { workspaceId: scope, automationId: id as Id<'automations'> } : null,
+    scope && timedId ? { workspaceId: scope, automationId: timedId as Id<'automations'> } : null,
   )
   const runs = useLiveResource(
     api.automations.browse.runs,
-    scope && id ? { workspaceId: scope, automationId: id as Id<'automations'> } : null,
+    scope && timedId ? { workspaceId: scope, automationId: timedId as Id<'automations'> } : null,
   )
+  const { agent } = useAgentRecord(scope, detail.data?.agentId ?? null)
   const active = runs.data?.find((run) => !RUN_TERMINAL.has(run.status))
   const steps = useLiveResource(
     api.automations.workflowEvents.watchWorkflowStepEvents,
@@ -84,12 +96,17 @@ export function AutomationBrowserScreen() {
       setBusy(false)
     }
   }
+  const leave = () => {
+    if (getRequestWorkspaceId() !== workspaceId) return
+    if (selection) setSelection({ scope: workspaceId, id: null })
+    else router.back()
+  }
   if (!enabled) return <FeatureGate title="Automations are turned off" />
   return (
     <>
       <ResourcePage
         theme={theme}
-        title={id ? detail.data?.name || detail.data?.title || '' : 'Automations'}
+        title={emailId ? rule?.name ?? '' : id ? detail.data?.name || detail.data?.title || '' : 'Automations'}
         // Opened from somewhere else, such as an agent: the system back button returns there.
         onBack={
           id && selection
@@ -100,7 +117,11 @@ export function AutomationBrowserScreen() {
             : undefined
         }
       >
-        {id ? (
+        {emailId ? (
+          rule && scope ? <EventAutomation workspaceId={scope} rule={rule} onGone={leave} /> : (
+            <ResourceState theme={theme} loading={emails.loading || !scope} error={emails.error || (emails.data ? 'This automation is no longer available.' : undefined)} onRetry={emails.retry} />
+          )
+        ) : id ? (
           detail.data ? (
             <>
               <AutomationDetail
@@ -108,6 +129,17 @@ export function AutomationBrowserScreen() {
                 item={detail.data}
                 runs={runs.data ?? []}
                 step={steps.data?.at(-1)?.stepName}
+                agent={{
+                  name: detail.data.agentId ? agent?.name ?? 'Agent' : 'Overlay',
+                  picture: detail.data.agentId && !agent ? undefined : <AgentAvatar agent={(detail.data.agentId ? agent : null) ?? { name: 'Overlay', isDefault: true }} dark={isDark} foreground={theme.foreground as string} size={24} />,
+                }}
+                model={detail.data.agentId ? 'The agent’s model' : detail.data.modelId ? agentModelName(detail.data.modelId, chatModels) : 'Auto'}
+                onAgent={!detail.data.agentId ? undefined : () => router.push({ pathname: '/agent/[id]', params: { id: detail.data!.agentId! } })}
+                onModel={detail.data.agentId ? undefined : () => router.push({ pathname: '/automation-model', params: { id } })}
+                onArchive={() => void action(async () => {
+                  await archiveScopedItem('automations', id)
+                  leave()
+                })}
                 busy={busy}
                 onRun={() => {
                   void action(async () => {
@@ -159,8 +191,10 @@ export function AutomationBrowserScreen() {
         ) : items.data ? (
           <AutomationList
             items={items.data}
-            onOpen={(item) => {
-              setSelection({ scope: workspaceId, id: item._id })
+            // They belong to one person, so they show with that person's own.
+            emails={mode === 'personal' ? emails.data?.map((row) => ({ id: row._id, name: row.name, enabled: row.enabled, detail: eventRuleState(row) })) : undefined}
+            onOpen={(next) => {
+              setSelection({ scope: workspaceId, id: next })
               setError(null)
             }}
             onNew={() => router.push('/automation-edit')}
@@ -216,9 +250,7 @@ export function AutomationBrowserScreen() {
                     run: () =>
                       void action(async () => {
                         await deleteAutomation(id)
-                        if (getRequestWorkspaceId() !== workspaceId) return
-                        if (selection) setSelection({ scope: workspaceId, id: null })
-                        else router.back()
+                        leave()
                       }),
                   })
                 }

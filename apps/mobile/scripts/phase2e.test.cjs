@@ -198,6 +198,7 @@ test('automation list/detail/runs are native; execution remains HTTP', async () 
       '@overlay/api-client': { createIdempotencyKey: () => 'automation-request' },
       './convexClient': b.convex,
       './modeState': { getCurrentMode: () => 'personal' },
+      './overlayClient': { mobileOverlayAppClient: {} },
       './appApi': {
         appJson: async (...args) => {
           http.push(args)

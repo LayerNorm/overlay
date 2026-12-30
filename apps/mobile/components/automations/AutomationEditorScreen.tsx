@@ -13,7 +13,11 @@ import {
 import { useTheme } from '../../hooks/useTheme'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
+import { useMode } from '../../contexts/ModeContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useAgentDirectory } from '../../hooks/useAgentDirectory'
+import { errorText } from '../../lib/errorText'
+import type { EventRule } from './EventAutomation'
 import { api, type Id } from '../../services/convexClient'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import {
@@ -24,7 +28,7 @@ import {
   scheduleFromDraft,
   type ScheduleFrequency,
 } from '../../../../src/shared/automations/schedule-draft'
-import { createAutomation, updateAutomation } from '../../services/automationsService'
+import { changeEventAutomation, createAutomation, updateAutomation } from '../../services/automationsService'
 
 const INTERVALS = [15, 30, 60, 120, 240, 360, 720]
 
@@ -47,11 +51,15 @@ export function AutomationEditorScreen() {
   const ready = useNativeDataReady()
   const { activeWorkspaceId } = useWorkspace()
   const scope = ready ? activeWorkspaceId : null
+  const emailId = id?.startsWith('event:') ? id : null
+  const emails = useLiveResource(api.automations.browse.eventRules, scope && emailId ? { workspaceId: scope } : null)
   const detail = useLiveResource(
     api.automations.browse.get,
-    scope && id ? { workspaceId: scope, automationId: id as Id<'automations'> } : null,
+    scope && id && !emailId ? { workspaceId: scope, automationId: id as Id<'automations'> } : null,
   )
   const { theme } = useTheme()
+  const rule = emails.data?.find((row) => row._id === emailId)
+  if (rule) return <EmailForm key={rule._id} rule={rule} />
   if (id && !detail.data) {
     return (
       <>
@@ -65,6 +73,53 @@ export function AutomationEditorScreen() {
   return <AutomationForm key={detail.data?._id ?? 'new'} workspaceId={scope} agentId={agentId} automation={(detail.data as AutomationSummary | undefined) ?? null} />
 }
 
+/** The name and instructions of one that starts when an email arrives. */
+function EmailForm({ rule }: { rule: EventRule }) {
+  const router = useRouter()
+  const { theme, isDark } = useTheme()
+  // What this edit began from: a newer save somewhere else is refused, not overwritten.
+  const [start] = useState(rule)
+  const [name, setName] = useState(start.name)
+  const [instructions, setInstructions] = useState(start.instructions)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const complete = Boolean(name.trim() && instructions.trim())
+  const save = async () => {
+    if (saving || !complete) return
+    setSaving(true)
+    setError(null)
+    try {
+      await changeEventAutomation(start, { operation: 'edit', name: name.trim(), instructions: instructions.trim() })
+      router.back()
+    } catch (reason) {
+      setError(errorText(reason, 'Could not save the automation.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Edit automation' }} />
+      <Stack.Toolbar placement="left">
+        <Stack.Toolbar.Button icon="xmark" accessibilityLabel="Cancel" onPress={() => router.back()} />
+      </Stack.Toolbar>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button icon="checkmark" variant="prominent" tintColor={theme.foreground as string} accessibilityLabel="Save automation" disabled={saving || !complete} onPress={() => void save()} />
+      </Stack.Toolbar>
+      <Host style={{ flex: 1 }} colorScheme={isDark ? 'dark' : 'light'}>
+        <AppForm>
+          <Section footer={<Text>{error ?? 'Replies are saved as drafts in Gmail. Nothing is sent on its own.'}</Text>}>
+            <TextField placeholder="Name" defaultValue={name} onValueChange={setName} />
+            <TextField placeholder="How should it reply?" defaultValue={instructions} axis="vertical" onValueChange={setInstructions} modifiers={[lineLimit({ min: 6, max: 20 })]} />
+          </Section>
+        </AppForm>
+      </Host>
+    </>
+  )
+}
+
+const NO_AGENT = 'overlay'
+
 function AutomationForm({ workspaceId, agentId, automation }: { workspaceId: string | null; agentId?: string; automation: AutomationSummary | null }) {
   const router = useRouter()
   const { theme, isDark } = useTheme()
@@ -74,6 +129,11 @@ function AutomationForm({ workspaceId, agentId, automation }: { workspaceId: str
   const [name, setName] = useState(automation?.name || automation?.title || '')
   const [instructions, setInstructions] = useState(automation?.instructions || automation?.instructionsMarkdown || '')
   const [timezone, setTimezone] = useState(initialZone)
+  const { mode } = useMode()
+  // Who does it is chosen once: an automation's thread belongs to its agent.
+  const [chosenAgent, setChosenAgent] = useState(agentId ?? NO_AGENT)
+  const directory = useAgentDirectory(automation ? null : workspaceId, 0, mode)
+  const agents = (directory.agents ?? []).filter((agent) => !agent.isDefault)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const zones = useMemo(() => supportedTimeZoneOptions(), [])
@@ -92,7 +152,7 @@ function AutomationForm({ workspaceId, agentId, automation }: { workspaceId: str
     }
     try {
       if (automation) await updateAutomation(automation._id, input)
-      else await createAutomation({ ...input, enabled: true, ...(agentId ? { agentId } : {}) })
+      else await createAutomation({ ...input, enabled: true, ...(chosenAgent !== NO_AGENT ? { agentId: chosenAgent } : {}) })
       if (getRequestWorkspaceId() === workspaceId) router.back()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save the automation.')
@@ -129,6 +189,15 @@ function AutomationForm({ workspaceId, agentId, automation }: { workspaceId: str
               modifiers={[lineLimit({ min: 4, max: 12 })]}
             />
           </Section>
+          {!automation && !agentId && agents.length ? (
+            <Section>
+              <Picker label="Who does it" selection={chosenAgent} onSelectionChange={(value: string) => setChosenAgent(value)} modifiers={[pickerStyle('menu')]}>
+                {[{ id: NO_AGENT, name: 'Overlay' }, ...agents].map((agent) => (
+                  <Text key={agent.id} modifiers={[tag(agent.id)]}>{agent.name}</Text>
+                ))}
+              </Picker>
+            </Section>
+          ) : null}
           <Section title="Schedule">
             <Picker label="Repeats" selection={schedule.frequency} onSelectionChange={(frequency: ScheduleFrequency) => change({ frequency })} modifiers={[pickerStyle('menu')]}>
               {SCHEDULE_FREQUENCIES.map(({ frequency, label }) => (

@@ -15,7 +15,6 @@ import {
 } from '@expo/ui/swift-ui/modifiers'
 import type { McpAuthType, McpServerSummary, SkillSummary } from '@overlay/app-core'
 import { useTheme } from '../../hooks/useTheme'
-import { extensionsChanged } from '../../lib/changeSignal'
 import {
   createMcpServer,
   createSkill,
@@ -27,7 +26,7 @@ import {
   updateMcpServer,
   updateSkill,
 } from '../../services/integrationsService'
-import { moveToWorkspace } from '../../services/scopeService'
+import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 
 function SheetChrome({ title, save, children }: { title: string; save: { label: string; disabled: boolean; onPress: () => void }; children: React.ReactNode }) {
@@ -65,6 +64,13 @@ function Loading({ title }: { title: string }) {
 const primed = new Map<string, { _id: string }>()
 export function primeRecord(record: { _id: string }) {
   primed.set(record._id, record)
+}
+
+type SkillText = { name: string; description: string; instructions: string }
+/** What the next new skill starts with, such as a chosen SKILL.md. */
+let skillStart: SkillText | null = null
+export function startSkill(text: SkillText | null) {
+  skillStart = text
 }
 
 /** Load one record by id from a list endpoint; `null` id means "new". */
@@ -111,6 +117,21 @@ function DeleteRow({ label, title, message, onConfirm, symbol = 'trash', destruc
   )
 }
 
+/** Puts it away. It comes back from Archived, so nothing is asked first. */
+function ArchiveRow({ onPress }: { onPress: () => void }) {
+  return (
+    <Section footer={<Text>You can bring it back from Archived.</Text>}>
+      <Button onPress={onPress}>
+        <HStack spacing={12}>
+          <Symbol systemName="archivebox" size={17} />
+          <Text>Archive</Text>
+          <Spacer />
+        </HStack>
+      </Button>
+    </Section>
+  )
+}
+
 /** Personal → Workspace, one-way, after a confirmation. */
 function MoveRow({ name, extra, onConfirm }: { name: string; extra?: string; onConfirm: () => void }) {
   const confirmation = moveToWorkspaceConfirmation(name, onConfirm)
@@ -136,9 +157,11 @@ export function SkillEditorScreen() {
 
 function SkillForm({ skill }: { skill: SkillSummary | null }) {
   const router = useRouter()
-  const [name, setName] = useState(skill?.name ?? '')
-  const [description, setDescription] = useState(skill?.description ?? '')
-  const [instructions, setInstructions] = useState(skill?.instructions ?? '')
+  const [start] = useState(() => skill ?? skillStart)
+  const [name, setName] = useState(start?.name ?? '')
+  const [description, setDescription] = useState(start?.description ?? '')
+  const [instructions, setInstructions] = useState(start?.instructions ?? '')
+  const readOnly = (skill as { canEdit?: boolean } | null)?.canEdit === false
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const complete = Boolean(name.trim() && description.trim() && instructions.trim())
@@ -148,7 +171,6 @@ function SkillForm({ skill }: { skill: SkillSummary | null }) {
     setError(null)
     try {
       await operation()
-      extensionsChanged.notify()
       router.back()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : fallback)
@@ -163,8 +185,8 @@ function SkillForm({ skill }: { skill: SkillSummary | null }) {
     )
   return (
     <>
-      <SheetChrome title={skill ? 'Edit skill' : 'New skill'} save={{ label: 'Save skill', disabled: busy || !complete, onPress: save }}>
-        <Section footer={<Text>{error ?? 'Skills are reusable instructions Overlay can follow. Instructions support Markdown.'}</Text>}>
+      <SheetChrome title={readOnly ? 'Skill' : skill ? 'Edit skill' : 'New skill'} save={{ label: 'Save skill', disabled: readOnly || busy || !complete, onPress: save }}>
+        <Section footer={<Text>{error ?? (readOnly ? 'Only an admin or the person who made this can change it.' : 'Skills are reusable instructions Overlay can follow. Instructions support Markdown.')}</Text>}>
           <TextField placeholder="Name" defaultValue={name} onValueChange={setName} />
           <TextField placeholder="Description" defaultValue={description} onValueChange={setDescription} />
         </Section>
@@ -177,10 +199,11 @@ function SkillForm({ skill }: { skill: SkillSummary | null }) {
             modifiers={[lineLimit({ min: 6, max: 20 })]}
           />
         </Section>
-        {skill && skill.scope !== 'workspace' ? (
+        {skill && !readOnly ? <ArchiveRow onPress={() => void run(() => archiveScopedItem('skills', skill._id), 'Could not archive the skill.')} /> : null}
+        {skill && !readOnly && skill.scope !== 'workspace' ? (
           <MoveRow name={skill.name} onConfirm={() => void run(() => moveToWorkspace('skills', skill._id), 'Could not move the skill to the workspace.')} />
         ) : null}
-        {skill ? (
+        {skill && !readOnly ? (
           <DeleteRow
             label="Delete skill"
             title={`Delete “${skill.name}”?`}
@@ -223,10 +246,7 @@ function McpForm({ server }: { server: McpServerSummary | null }) {
     setNote(null)
     try {
       await operation()
-      if (close) {
-        extensionsChanged.notify()
-        router.back()
-      }
+      if (close) router.back()
     } catch (cause) {
       setNote(cause instanceof Error ? cause.message : fallback)
     } finally {
@@ -295,6 +315,7 @@ function McpForm({ server }: { server: McpServerSummary | null }) {
             </HStack>
           </Button>
         </Section>
+        {server ? <ArchiveRow onPress={() => void run(() => archiveScopedItem('mcp-servers', server._id), 'Could not archive the MCP server.')} /> : null}
         {server && server.scope !== 'workspace' ? (
           <MoveRow
             name={server.name}

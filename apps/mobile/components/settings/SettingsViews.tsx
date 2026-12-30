@@ -1,6 +1,6 @@
 import { useSwitchTint } from '../../lib/nativeControls'
-import React, { useState } from 'react'
-import { Image as RNImage, Text as RNText, ScrollView, View } from 'react-native'
+import React from 'react'
+import { ScrollView } from 'react-native'
 import { Stack } from 'expo-router'
 import {
   Button,
@@ -11,21 +11,16 @@ import {
   Picker,
   Spacer,
   Text,
-  TextField,
   Toggle,
-  VStack,
 } from '@expo/ui/swift-ui'
 import { AppForm, RowArrow, Section } from '../ui/AppForm'
 import { HostedView } from '../ui/HostedView'
 import {
-  font,
   foregroundStyle,
   frame,
   lineLimit,
   pickerStyle,
-  submitLabel,
   tag,
-  textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers'
 import type { SFSymbol } from 'sf-symbols-typescript'
 import type { Theme } from '../../constants/theme'
@@ -465,9 +460,4 @@ export function SettingsView({
       </Host>
     </>
   )
-}
-
-/** Initials drawn as React Native text inside a hosted RN view. */
-function RNInitials({ text, color, size = 11 }: { text: string; color: string; size?: number }) {
-  return <RNText style={{ color, fontSize: size, fontFamily: 'GeistMedium' }}>{text}</RNText>
 }

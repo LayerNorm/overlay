@@ -173,6 +173,8 @@ function RootLayoutNav(): React.ReactElement {
           ['settings', 'More settings'],
           ['search', 'Search'],
           ['automations', 'Automations'],
+          ['mini-app/[id]', ''],
+          ['automation-model', 'Model'],
           ['activity', 'Activity'],
           ['voice', 'Voice'],
           ['computers/index', 'Computers'],
@@ -226,6 +228,20 @@ function RootLayoutNav(): React.ReactElement {
           options={{
             ...nativeHeader,
             title: 'MCP server',
+            headerLargeTitle: false,
+            headerTransparent: true,
+            contentStyle: undefined,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [1],
+            sheetGrabberVisible: true,
+            sheetCornerRadius: 28,
+          }}
+        />
+        <Stack.Screen
+          name="mini-app-edit"
+          options={{
+            ...nativeHeader,
+            title: 'Mini-app',
             headerLargeTitle: false,
             headerTransparent: true,
             contentStyle: undefined,
