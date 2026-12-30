@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Modal, Pressable, TextInput, View } from 'react-native'
 import { Image } from 'expo-image'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WebView } from 'react-native-webview'
 import { Monitor } from 'lucide-react-native'
 import type { Computer } from '@overlay/workspace-contracts'
@@ -176,6 +176,8 @@ export function AgentComputerPanel({
 export function AgentComputerScreen({ computer, agent, onClose }: { computer: Computer; agent?: AgentAvatarIdentity; onClose: () => void }) {
   const { theme, isDark } = useTheme()
   const { user } = useAuth()
+  // Read outside the modal, where the insets are known.
+  const insets = useSafeAreaInsets()
   const [busy, setBusy] = useState(false)
   const [typing, setTyping] = useState(false)
   const web = useRef<WebView | null>(null)
@@ -198,6 +200,21 @@ export function AgentComputerScreen({ computer, agent, onClose }: { computer: Co
       setBusy(false)
     }
   }
+  const start = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await mobileOverlayAppClient.computers.start(computer.workspaceId, computer.id)
+    } catch (reason) {
+      Alert.alert('Could not start it', errorText(reason, 'Check your connection and try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const type = (key: string) => {
+    const script = typeKeyScript(key)
+    if (script) web.current?.injectJavaScript(script)
+  }
   const close = () => {
     if (!mine || !agent) { onClose(); return }
     Alert.alert(`Hand back to ${agent.name}?`, `${agent.name} can’t use this computer until you do.`, [
@@ -205,13 +222,14 @@ export function AgentComputerScreen({ computer, agent, onClose }: { computer: Co
       { text: 'Hand back', style: 'cancel', onPress: () => void change('release').then((done) => { if (done) onClose() }) },
     ])
   }
-  const status = !ready ? 'The computer is off.'
+  const status = computer.status === 'provisioning' || (!ready && busy) ? 'Getting the computer ready.'
+    : !ready ? 'The computer is off.'
     : mine ? (agent ? `You’re in control. ${agent.name} is waiting.` : 'You’re in control.')
       : someone ? 'Someone else is in control.'
         : agent ? `${agent.name} can use this now.` : 'You’re watching.'
   return (
     <Modal visible animationType="slide" onRequestClose={close}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+      <View style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
           <View style={{ height: 60, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <RoundButton symbol="xmark" label="Close the screen" onPress={close} />
@@ -222,23 +240,30 @@ export function AgentComputerScreen({ computer, agent, onClose }: { computer: Co
             {mine ? <RoundButton symbol={typing ? 'keyboard.chevron.compact.down' : 'keyboard'} label={typing ? 'Hide the keyboard' : 'Show the keyboard'} onPress={() => { if (typing) keys.current?.blur(); else keys.current?.focus() }} />
               : <View style={{ width: 44 }} />}
           </View>
-          {ready ? <ComputerStream key={computer.id} computer={computer} control={mine} web={web} /> : <View style={{ flex: 1 }} />}
+          <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 8 }}>
+            {ready ? (
+              <View style={{ width: '100%', maxHeight: '100%', aspectRatio: 16 / 9, borderRadius: 10, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: theme.surfaceSubtle }}>
+                <ComputerStream key={computer.id} computer={computer} control={mine} web={web} />
+              </View>
+            ) : null}
+          </View>
           {/* The phone's keyboard types into this, and each key goes to the computer. Nothing typed is kept. */}
           {mine ? (
             <TextInput ref={keys} value="" accessibilityElementsHidden importantForAccessibility="no" autoCorrect={false} autoCapitalize="none" autoComplete="off" spellCheck={false}
               submitBehavior="submit" keyboardAppearance={isDark ? 'dark' : 'light'}
               onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-              onKeyPress={(event) => web.current?.injectJavaScript(typeKeyScript(event.nativeEvent.key))}
+              onKeyPress={(event) => { if (event.nativeEvent.key !== 'Enter') type(event.nativeEvent.key) }}
+              onSubmitEditing={() => type('Enter')}
               style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} />
           ) : null}
           <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 12 }}>
             <T style={{ color: theme.muted, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>{status}</T>
-            {!ready || someone ? null : (
+            {!ready ? (computer.status === 'provisioning' ? null : <PillButton label="Start it" busy={busy} onPress={() => void start()} />) : someone ? null : (
               <PillButton label={mine ? (agent ? `Hand back to ${agent.name}` : 'Give up control') : 'Take control'} busy={busy} onPress={() => void change(mine ? 'release' : 'take')} />
             )}
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     </Modal>
   )
 }

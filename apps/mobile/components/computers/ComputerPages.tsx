@@ -53,7 +53,7 @@ function Hero({ symbol, title, detail }: { symbol: string; title: string; detail
   return (
     <View style={{ alignItems: 'center', paddingTop: 14, paddingBottom: 4 }}>
       <View style={{ width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceSubtle }}>
-        <Image alt="" source={`sf:${symbol}`} style={{ width: 40, height: 34 }} contentFit="contain" tintColor={theme.foreground as string} />
+        <Image alt="" source={`sf:${symbol}`} style={{ width: 50, height: 42 }} contentFit="contain" tintColor={theme.foreground as string} />
       </View>
       <T accessibilityRole="header" style={{ color: theme.foreground, fontSize: 23, lineHeight: 29, letterSpacing: -0.4, fontFamily: 'GeistSemibold', textAlign: 'center', paddingTop: 14 }}>{title}</T>
       <T style={{ color: theme.muted, fontSize: 15, lineHeight: 21, textAlign: 'center', paddingTop: 2, maxWidth: 290 }}>{detail}</T>
@@ -114,7 +114,7 @@ export function ComputersPage() {
           const agent = computer.ownerType === 'agent' ? agents.get(computer.ownerId) : undefined
           return (
             <GroupRow key={computer.id} symbol="cloud" title={cloudComputerName(computer, agent?.name ?? null)}
-              picture={agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={28} /> : undefined}
+              picture={agent ? <View style={{ width: 20, alignItems: 'center' }}><AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={28} /></View> : undefined}
               detail={cloudComputerState(computer, agent?.name ?? null, user?.id, own.now)}
               onPress={() => router.push({ pathname: '/computers/cloud', params: { id: computer.id } })} />
           )

@@ -9,6 +9,7 @@ import { useIsSidebarPermanent } from '../../contexts/DrawerContext'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { MODE_OPTIONS, modeIcon, useMode } from '../../contexts/ModeContext'
 import { useTabUnread } from '../../lib/tabUnread'
+import { NeedsYouBar } from '../../components/attention/NeedsYou'
 
 /**
  * On iOS 26 the tab bar is a floating Liquid Glass capsule. UIKit's default
@@ -76,6 +77,7 @@ export default function TabLayout(): React.ReactElement {
           <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
+      <NeedsYouBar bottom={sidebar ? Math.max(bottom, 16) : bottom + 62} />
       {compact && canSwitch ? (
         <Host
           style={{

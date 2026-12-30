@@ -79,7 +79,7 @@ function PlaceSheet({ open, setOpen, place, agentName, workspaceId }: {
     const rows = (items: FolderChoice[], symbol: string) => items
       .filter((item) => !wanted || `${item.title} ${item.detail ?? ''}`.toLowerCase().includes(wanted))
       .map((item) => (
-        <GroupRow key={item.key} symbol={symbol} title={item.title} detail={item.detail} chosen={item.selected}
+        <GroupRow key={item.key} symbol={symbol} title={item.title} detail={item.detail} chevron={false} chosen={item.selected}
           onPress={() => pick(() => place.chooseFolder(item.folder))} />
       ))
     const computer = rows(choices.computer, 'folder')
@@ -96,7 +96,7 @@ function PlaceSheet({ open, setOpen, place, agentName, workspaceId }: {
           </View>
         ) : null}
         {wanted ? null : (
-          <Group><GroupRow symbol="nosign" title="No folder" chosen={!folder} onPress={() => pick(() => place.chooseFolder(null))} /></Group>
+          <Group><GroupRow symbol="nosign" title="No folder" chevron={false} chosen={!folder} onPress={() => pick(() => place.chooseFolder(null))} /></Group>
         )}
         {computer.length ? <Group label={`On ${place.computerName ?? 'that computer'}`}>{computer}</Group> : null}
         {files.length ? <Group label="Files">{files}</Group> : null}
@@ -117,7 +117,7 @@ function PlaceSheet({ open, setOpen, place, agentName, workspaceId }: {
   return (
     <ChoiceSheet visible={open === 'place'} title="Where it works" onClose={close}>
       <Group label="Runs on">
-        <GroupRow symbol="cloud" title="Cloud" detail={place.cloudNeedsPlan ? 'Needs a plan' : 'Keeps working when your computers are off'}
+        <GroupRow symbol="cloud" title="Cloud" chevron={false} detail={place.cloudNeedsPlan ? 'Needs a plan' : 'Keeps working when your computers are off'}
           value={place.cloudNeedsPlan ? 'See plans' : undefined} chosen={cloud && !place.cloudNeedsPlan}
           onPress={place.cloudNeedsPlan ? plans : () => pick(() => place.chooseComputer({ kind: 'cloud' }))} />
         {computers.map((item) => {

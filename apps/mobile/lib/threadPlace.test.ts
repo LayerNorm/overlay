@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cloudComputerState, lastUsedLabel, typeKeyScript } from './cloudComputer'
+import { cloudComputerState, keyPress, lastUsedLabel, typeKeyScript } from './cloudComputer'
 import { computerStateLabel, folderChoices, lastSeenLabel, placeChoices, placeLabel } from './threadPlace'
 
 const NOW = 1_800_000_000_000
@@ -31,6 +31,9 @@ test('a cloud computer says who is using it, and each key is typed whole', () =>
   assert.equal(cloudComputerState(computer, 'Nova', 'me', NOW), 'On, Nova is using it')
   assert.equal(cloudComputerState({ ...(computer as object), controlledByUserId: 'me' } as never, 'Nova', 'me', NOW), 'On, you’re in control')
   assert.equal(lastUsedLabel(NOW - 7_200_000, NOW), '2 hours ago')
-  assert.match(typeKeyScript('A'), /"key":"A","code":"KeyA","keyCode":65,"which":65,"shiftKey":true/)
-  assert.match(typeKeyScript('"'), /"key":"\\""/)
+  assert.deepEqual(keyPress('A'), { key: 'A', code: 'KeyA', keyCode: 65, shiftKey: true })
+  assert.deepEqual(keyPress('|'), { key: '|', code: 'Backslash', keyCode: 220, shiftKey: true })
+  assert.deepEqual(keyPress('-'), { key: '-', code: 'Minus', keyCode: 189, shiftKey: false })
+  assert.equal(keyPress('’')?.key, "'")
+  assert.equal(typeKeyScript('🙂'), null)
 })
