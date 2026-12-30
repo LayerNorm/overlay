@@ -37,6 +37,27 @@ function webConversation(path: string, params: URLSearchParams): string | null {
   return `/${kind}/${id}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`
 }
 
+/** On the web a file or note is named in the query of its page: /files?file=…, /notes?id=… */
+function webFile(path: string, params: URLSearchParams): string | null {
+  const content = /^\/api\/v1\/(?:files|outputs)\/([A-Za-z0-9_-]+)\/content\/?$/.exec(path)
+  const id = content?.[1] ?? (path === '/files' ? params.get('file') : path === '/notes' ? params.get('id') : null)
+  if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) return null
+  const workspaceId = params.get('workspaceId')
+  return `/${path === '/notes' ? 'note' : 'file'}/${id}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`
+}
+
+const PLACE = ['workspaceId', 'conversation', 'type', 'message', 'thread'] as const
+
+/** The page of this app a tapped link stands for, or null when it belongs in the browser. */
+export function inAppRoute(url: string): string | null {
+  const [path, search] = incomingRoute(url).split('?')
+  if (!/^\/(?:file|note|work|agent|dm|chat|channel|thread)\/[A-Za-z0-9_-]+$/.test(path!)) return null
+  // Someone else may have written the link, so a page is only told what it needs to find its place.
+  const given = new URLSearchParams(search)
+  const kept = PLACE.flatMap((name) => { const value = given.get(name); return value && /^[A-Za-z0-9_-]+$/.test(value) ? [`${name}=${value}`] : [] })
+  return kept.length ? `${path}?${kept.join('&')}` : path!
+}
+
 export function incomingRoute(value: string): string {
   try {
     const url = new URL(value, 'https://overlay.works')
@@ -60,7 +81,7 @@ export function incomingRoute(value: string): string {
       if (/^[A-Za-z0-9_-]+$/.test(chat)) return `/imported/${chat}`
       return /^[a-z-]+$/.test(from) ? `/imported?from=${from}` : '/imported'
     }
-    const opened = webConversation(path, url.searchParams)
+    const opened = webFile(path, url.searchParams) ?? webConversation(path, url.searchParams)
     if (opened) return opened
     const miniApp = path === '/tools' && url.searchParams.get('view') === 'apps' ? url.searchParams.get('id') : null
     if (miniApp && /^[A-Za-z0-9_-]+$/.test(miniApp)) return `/mini-app/${miniApp}`

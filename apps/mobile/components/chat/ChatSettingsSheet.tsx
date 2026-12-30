@@ -56,7 +56,7 @@ function ChatSettings({ chatId, workspaceId, title, messages, modelLabel, model,
   const saved = chatId && workspaceId ? { workspaceId, conversationId: chatId as Id<'conversations'> } : null
   const [saving, setSaving] = useState(false)
   const read = useCallback(async () => chatId ? readWholeChat(chatId, workspaceId ?? undefined) : messages, [chatId, messages, workspaceId])
-  const { busy, job, onDone, copy, save } = useChatExport(title, read)
+  const { busy, job, onDone, onFail, copy, save } = useChatExport(title, read)
   const tools = chatToolOptionsForCapabilities(capabilities)
   const empty = !chatId && !messages.length
   return (
@@ -100,7 +100,7 @@ function ChatSettings({ chatId, workspaceId, title, messages, modelLabel, model,
       </ChoiceSheet>
       {job ? (
         <View pointerEvents="none" accessibilityElementsHidden style={styles.hidden}>
-          <DocumentMaker job={job} onDone={onDone} dom={{ scrollEnabled: false, style: { flex: 1 } }} />
+          <DocumentMaker job={job} onDone={onDone} dom={{ onError: onFail, onHttpError: onFail, scrollEnabled: false, style: { flex: 1 } }} />
         </View>
       ) : null}
     </ScrollView>

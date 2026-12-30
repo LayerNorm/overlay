@@ -23,6 +23,7 @@
     "./knowledge-surface-fixture": "./src/knowledge-surface-fixture.ts",
     "./modules": "./src/modules.ts",
     "./note-edits": "./src/note-edits.ts",
+    "./note-diff": "./src/note-diff.ts",
     "./note-markdown": "./src/note-markdown.ts",
     "./notes": "./src/notes.ts",
     "./onboarding": "./src/onboarding.ts",

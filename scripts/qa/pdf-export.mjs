@@ -72,6 +72,15 @@ try {
     assert.equal(await page.locator('iframe').count(), 0)
     console.log(theme, numpages, 'pages, lines per page', counts)
   }
+  // Equations and checkboxes arrive as empty tags. Each must leave ink: heading, equation, two list items.
+  const drawn = await page.evaluate(async () => {
+    const blob = await pdfExport.generatePdfFromMarkdown('Drawn parts', '$$\n\\frac{a}{b}\n$$\n\n- [x] Done\n- [ ] Open')
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
+  })
+  const drawnPages = []
+  await parsePdf(Buffer.from(drawn), { async pagerender(page) { drawnPages.push(await inspectPage(page)); return '' } })
+  if (process.env.PDF_OUTPUT_DIR) await writeFile(resolve(process.env.PDF_OUTPUT_DIR, 'drawn.pdf'), Buffer.from(drawn))
+  assert.deepEqual(drawnPages.map(page => page.lines), [4])
 } finally {
   await browser.close()
 }

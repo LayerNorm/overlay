@@ -329,6 +329,31 @@ test('FileService moves text between inline and object storage as it grows and s
   assert.deepEqual(storage.deletedKeys, [grownKey])
 })
 
+test('FileService replaces the original of an uploaded text file once it is edited, and only then', async () => {
+  const edit = async (file: Record<string, unknown>, textContent = 'edited') => {
+    const updates: Array<Record<string, unknown>> = []
+    const repository = createRepository({
+      async getFile() { return { _id: 'f1', userId: 'user_1', kind: 'upload', r2Key: 'users/user_1/files/x/a', sizeBytes: 20, ...file } as never },
+      async updateFile(args) { updates.push(args) },
+    })
+    const storage = createStorage()
+    await createService(repository, storage).updateFile({ userId: 'user_1', body: { fileId: 'f1', textContent } })
+    return { update: updates[0]!, deleted: storage.deletedKeys }
+  }
+  for (const name of ['page.html', 'notes.md', 'log.txt', 'sums.csv']) {
+    const { update, deleted } = await edit({ name })
+    assert.equal(update.r2Key, '')
+    assert.equal(update.content, 'edited')
+    assert.deepEqual(deleted, ['users/user_1/files/x/a'])
+  }
+  // Text pulled out of a document, one part of a long file, an output and a download path are not the file's own text.
+  for (const [file, text] of [[{ name: 'deck.pdf' }], [{ name: 'log.txt', sizeBytes: 2_000_000 }], [{ name: 'page.html', kind: 'output' }], [{ name: 'page.html' }, '/api/v1/files/f1/content']] as const) {
+    const { update, deleted } = await edit(file, text)
+    assert.equal(update.r2Key, undefined)
+    assert.deepEqual(deleted, [])
+  }
+})
+
 test('FileService.createUploadUrl returns current upload-url DTO and records intent', async () => {
   const repository = createRepository()
   const service = createService(repository)

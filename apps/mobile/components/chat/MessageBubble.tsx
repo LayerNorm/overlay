@@ -28,6 +28,7 @@ import { spacing, fontSize, borderRadius } from '../../constants/theme'
 import { GeneratedUiCard } from './GeneratedUiCard'
 import { ResponseMark } from './ResponseMark'
 import { completeMarkdown } from '../../lib/agentThread'
+import { openLink } from '../../lib/openLink'
 import { completePersonalBlocks } from '../../lib/personalStream'
 
 type MarkdownStyle = EnrichedMarkdownStyle
@@ -603,6 +604,7 @@ const StableMd = React.memo(
   }) {
     return (
       <EnrichedMarkdownText
+        onLinkPress={({ url }) => void openLink(url).catch(() => undefined)}
         markdown={text}
         markdownStyle={style}
         flavor="github"

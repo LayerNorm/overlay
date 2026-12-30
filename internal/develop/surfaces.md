@@ -301,6 +301,9 @@ open in a new tab there.
 | Work (tasks): list, board you can drag, timeline, reviewer, checklist, subtasks, related files, waiting on other tasks, work between agents | Yes | Yes | Yes. A task has no field for why it is blocked; the iPhone app saves the reason as a `Blocked: …` comment |
 | Tasks an agent suggested, shown under its reply | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
+| Files: tiles or list, filters, several files or a folder uploaded at once, move, archive or delete several, storage left | Yes | Yes | Yes |
+| Edit text, Markdown, HTML and CSV files. Saving an uploaded one replaces its original | Yes | Yes (`TextEditor.tsx`, `SheetView`) | Yes |
+| Notes: tables, equations, code, highlights; ask an agent for changes and keep or undo each; copy or save as PDF, Word or Markdown | Yes | Yes. The page draws tables, equations and code as pictures you tap to edit (`noteText.ts`, `BlockSheet.tsx`), because the phone's editor would drop them; changes come from the note's own chat (`noteAssistant.ts`) | Yes |
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
 | One chat's model, thinking and tools; copy it all or save it as PDF, Word, Markdown or JSON; turn its public link on and off (`src/shared/export`; the iPhone makes PDF and Word files in a hidden web view, `DocumentMaker.dom.tsx`) | Yes | Yes (tap the chat's name) | Yes |

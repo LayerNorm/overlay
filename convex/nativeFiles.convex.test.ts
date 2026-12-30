@@ -27,7 +27,7 @@ async function fixture() {
     } as never)
     return {
       folder: await file({ name: 'Plans', type: 'folder', kind: 'folder', updatedAt: 5 }),
-      note: await file({ name: 'Ideas', kind: 'note', content: '# Ideas\nShip **it**', updatedAt: 4 }),
+      note: await file({ name: 'Ideas', kind: 'note', content: '# Ideas\nShip **it**\n\n| Item | Who |\n| --- | :---: |\n| Tent | Maya |\n|  |  |', updatedAt: 4 }),
       blob: await file({ name: 'deck.pdf', r2Key: 'users/alice/files/x/deck.pdf', sizeBytes: 10, updatedAt: 3 }),
       shared: await file({ name: 'Team.md', scope: 'workspace', content: 'team', updatedAt: 2 }),
       archived: await file({ name: 'Old.md', archivedAt: 9, content: 'old' }),
@@ -52,7 +52,7 @@ test('the tree lists active files of the view, newest first, without text or sto
     expect(row.storageId).toBeUndefined()
     expect(row.content).toBeUndefined()
   }
-  expect(rows.find(row => row.name === 'Ideas')?.previewText).toBe('Ideas\nShip it')
+  expect(rows.find(row => row.name === 'Ideas')?.previewText).toBe('Ideas\nShip it\n\nItem, Who\n\nTent, Maya')
 })
 
 test('other members see only workspace-scoped files, and outsiders see nothing', async () => {
@@ -130,4 +130,52 @@ test('file cards read only the files the viewer can see, in the order asked', as
   expect(alice.find(row => row.name === 'Ideas')?.previewText).toContain('Ship it')
   expect(names(await as('bob').query(summariesByIds, { workspaceId: 'ws', ids: asked }))).toEqual(['Team.md'])
   expect(await as('stranger').query(summariesByIds, { workspaceId: 'ws', ids: asked })).toBeNull()
+})
+
+const page = makeFunctionReference<'query'>('files/browse:page')
+const search = makeFunctionReference<'query'>('files/browse:search')
+
+test('a folder too big to list at once can be paged through and searched by name', async () => {
+  const { t, as } = await fixture()
+  const folder = await t.run(async ctx => {
+    const row = { workspaceId: 'ws', userId: 'alice', type: 'file' as const, kind: 'upload' as const, createdAt: 1 }
+    const id = await ctx.db.insert('files', { ...row, name: 'Photos', type: 'folder', kind: 'folder', updatedAt: 1 })
+    for (let at = 0; at < 25; at++) await ctx.db.insert('files', { ...row, name: `lake ${at}.jpg`, parentId: String(id), updatedAt: at, ...(at === 3 ? { deletedAt: 1 } : at === 4 ? { archivedAt: 1 } : at === 5 ? { scope: 'workspace' as const } : {}) })
+    return String(id)
+  })
+  const seen: string[] = []
+  let cursor: string | null = null
+  for (let turn = 0; turn < 10; turn++) {
+    const found = await as('alice').query(page, { workspaceId: 'ws', view: 'personal', parentId: folder, paginationOpts: { numItems: 10, cursor } }) as { page: Row[]; isDone: boolean; continueCursor: string }
+    seen.push(...names(found.page))
+    if (found.isDone) break
+    cursor = found.continueCursor
+  }
+  expect(seen).toHaveLength(22)
+  expect(seen[0]).toBe('lake 24.jpg')
+  expect(seen).not.toContain('lake 5.jpg')
+
+  const ask = (user: string, args: Record<string, unknown>) => as(user).query(search, { workspaceId: 'ws', view: 'personal', query: 'lake', ...args })
+  expect(await ask('alice', { parentId: folder })).toHaveLength(22)
+  expect(names(await ask('alice', { view: 'workspace' }))).toEqual(['lake 5.jpg'])
+  expect(names(await ask('bob', { view: 'workspace' }))).toEqual(['lake 5.jpg'])
+  expect(await ask('bob', {})).toEqual([])
+  expect(await ask('alice', { query: 'Ideas', parentId: folder })).toEqual([])
+  expect(await ask('alice', { query: '  ' })).toEqual([])
+  await expect(ask('stranger', {})).rejects.toThrow('WORKSPACE_ACCESS_DENIED')
+  await expect(as('stranger').query(page, { workspaceId: 'ws', view: 'workspace', paginationOpts: { numItems: 10, cursor: null } })).rejects.toThrow('WORKSPACE_ACCESS_DENIED')
+})
+
+test('every folder of a view is listed, however old it is', async () => {
+  const folders = makeFunctionReference<'query'>('files/browse:folders')
+  const { t, as } = await fixture()
+  await t.run(async ctx => {
+    const row = { workspaceId: 'ws', type: 'folder' as const, kind: 'folder' as const, createdAt: 1, updatedAt: 1 }
+    await ctx.db.insert('files', { ...row, userId: 'alice', name: 'Shared', scope: 'workspace' })
+    await ctx.db.insert('files', { ...row, userId: 'alice', name: 'Archived', archivedAt: 2 })
+    await ctx.db.insert('files', { ...row, userId: 'alice', name: 'Deleted', deletedAt: 2 })
+  })
+  expect(names(await as('alice').query(folders, { workspaceId: 'ws', view: 'personal' }))).toEqual(['Plans'])
+  expect(names(await as('bob').query(folders, { workspaceId: 'ws', view: 'workspace' }))).toEqual(['Shared'])
+  expect(await as('bob').query(folders, { workspaceId: 'ws', view: 'personal' })).toEqual([])
 })

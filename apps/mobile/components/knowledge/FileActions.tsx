@@ -10,27 +10,44 @@ import { moveFile, renameFile } from '../../services/filesService'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { ShareSheet } from '../workspace/ShareSheet'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
-import { moveToWorkspace } from '../../services/scopeService'
+import { mobileOverlayAppClient } from '../../services/overlayClient'
+import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
+import { isFolder } from '../../lib/fileKinds'
+import { errorText } from '../../lib/errorText'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
 import { deleteWithUndo } from '../files/pendingDelete'
 import type { MenuGroups } from '../motion/HoldMenu'
 import { showToast } from '../motion/Toast'
+import type { NoteMenu } from '../notes/NotePage'
+import { EXPORT_FORMATS } from '../../../../src/shared/export/text'
 import { ChoiceSheet } from '../ui/ChoiceSheet'
 import { Group, GroupRow } from '../ui/Grouped'
 
-const isFolder = (file: KnowledgeFile) => file.type === 'folder' || file.kind === 'folder'
-
 /** Folders a file can move into: not itself, not anything inside it, not where it already is. */
-export function moveTargets(file: KnowledgeFile, files: readonly KnowledgeFile[]) {
+export function moveTargets(moving: KnowledgeFile | readonly KnowledgeFile[], files: readonly KnowledgeFile[]) {
+  const moved = 'length' in moving ? moving : [moving]
+  const ids = new Set(moved.map((file) => file._id))
   const byId = new Map(files.map((item) => [item._id, item]))
   const inside = (folderId: string) => {
     for (let id: string | null | undefined = folderId; id; id = byId.get(id)?.parentId)
-      if (id === file._id) return true
+      if (ids.has(id)) return true
     return false
   }
   return files
-    .filter((item) => isFolder(item) && item._id !== file.parentId && !inside(item._id))
+    .filter((item) => isFolder(item) && !moved.every((file) => file.parentId === item._id) && !inside(item._id))
     .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Does the same to every file, a few at a time, and says when some of them did not work. */
+async function each(files: readonly KnowledgeFile[], act: (file: KnowledgeFile) => Promise<unknown>): Promise<void> {
+  const failed: unknown[] = []
+  const queue = [...files]
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let file = queue.shift(); file; file = queue.shift()) await act(file).catch((cause: unknown) => failed.push(cause))
+  }))
+  if (!failed.length) return
+  if (files.length === 1) throw failed[0]
+  throw new Error(`${failed.length} of ${files.length} did not go through. ${errorText(failed[0], 'Try again in a moment.')}`)
 }
 
 /**
@@ -43,7 +60,7 @@ export function useFileActions({ files = [], onDeleted }: { files?: readonly Kno
   const { isFeatureEnabled } = useAppSession()
   const { theme } = useTheme()
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
-  const [moving, setMoving] = useState<KnowledgeFile | null>(null)
+  const [moving, setMoving] = useState<{ files: readonly KnowledgeFile[]; after?: () => void } | null>(null)
   const [sharing, setSharing] = useState<KnowledgeFile | null>(null)
   const canShare = workspacesEnabled && isFeatureEnabled('resourceSharing')
 
@@ -74,13 +91,41 @@ export function useFileActions({ files = [], onDeleted }: { files?: readonly Kno
       'plain-text',
       file.name,
     )
-  const move = (file: KnowledgeFile, folder: Pick<KnowledgeFile, '_id' | 'name'> | null) => {
-    const before = file.parentId ?? null
-    run('Could not move', () => moveFile(file._id, folder?._id ?? null), () => showToast({
-      text: `Moved to ${folder?.name ?? 'Files'}`,
-      icon: 'folder',
-      undo: () => run('Could not move it back', () => moveFile(file._id, before)),
-    }))
+  const move = (files: readonly KnowledgeFile[], folder: Pick<KnowledgeFile, '_id' | 'name'> | null, after?: () => void) => {
+    const moved = files.filter((file) => (file.parentId ?? null) !== (folder?._id ?? null))
+    run('Could not move', () => each(moved, (file) => moveFile(file._id, folder?._id ?? null)), () => {
+      after?.()
+      showToast({
+        text: `Moved ${moved.length === 1 ? '' : `${moved.length} files `}to ${folder?.name ?? 'Files'}`,
+        icon: 'folder',
+        undo: () => run('Could not move everything back', () => each(moved, (file) => moveFile(file._id, file.parentId ?? null))),
+      })
+    })
+  }
+  const archive = (files: readonly KnowledgeFile[], after?: () => void) =>
+    run('Could not archive', () => each(files, (file) => archiveScopedItem('files', file._id)), () => {
+      after?.()
+      showToast({
+        text: files.length === 1 ? `Archived “${files[0]!.name}”` : `Archived ${files.length} files`,
+        icon: 'archivebox',
+        undo: () => run('Could not bring everything back', () => each(files, (file) => mobileOverlayAppClient.scope.restore('files', file._id))),
+      })
+    })
+  /** Deletes the chosen files with Undo. Folders take everything in them along, so with one of those it asks first. */
+  const removeAll = (files: readonly KnowledgeFile[], after?: () => void) => {
+    const go = () => {
+      if (!activeWorkspaceId || getRequestWorkspaceId() !== activeWorkspaceId) return
+      deleteWithUndo(files, activeWorkspaceId)
+      after?.()
+    }
+    if (!files.some(isFolder)) return go()
+    setConfirmation({
+      title: files.length === 1 ? `Delete “${files[0]!.name}”?` : `Delete ${files.length} items?`,
+      message: 'Folders are deleted with everything in them.',
+      label: 'Delete',
+      destructive: true,
+      run: go,
+    })
   }
   // Personal → Workspace only, after a confirmation; nothing moves back.
   const toWorkspace = (file: KnowledgeFile) =>
@@ -90,7 +135,7 @@ export function useFileActions({ files = [], onDeleted }: { files?: readonly Kno
   const remove = (file: KnowledgeFile) => {
     if (!isFolder(file)) {
       if (!activeWorkspaceId || getRequestWorkspaceId() !== activeWorkspaceId) return
-      deleteWithUndo(file, activeWorkspaceId)
+      deleteWithUndo([file], activeWorkspaceId)
       onDeleted?.(file)
       return
     }
@@ -111,23 +156,26 @@ export function useFileActions({ files = [], onDeleted }: { files?: readonly Kno
     [
       ...(share ? [{ label: 'Share', icon: 'square.and.arrow.up', onPress: () => share(file) }] : []),
       { label: 'Rename', icon: 'pencil', onPress: () => rename(file) },
-      ...(canMove(file, all) ? [{ label: 'Move to a folder', icon: 'folder', onPress: () => setMoving(file) }] : []),
+      ...(canMove(file, all) ? [{ label: 'Move to a folder', icon: 'folder', onPress: () => setMoving({ files: [file] }) }] : []),
       ...(file.scope !== 'workspace' ? [{ label: 'Move to workspace', icon: 'building.2', onPress: () => toWorkspace(file) }] : []),
     ],
-    [{ label: 'Delete', icon: 'trash', destructive: true, onPress: () => remove(file) }],
+    [
+      { label: 'Archive', icon: 'archivebox', onPress: () => archive([file]) },
+      { label: 'Delete', icon: 'trash', destructive: true, onPress: () => remove(file) },
+    ],
   ]
   const choose = (folder: KnowledgeFile | null) => {
-    if (moving) move(moving, folder)
+    if (moving) move(moving.files, folder, moving.after)
     setMoving(null)
   }
 
   const overlays = (
     <>
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
-      <ChoiceSheet visible={Boolean(moving)} title={`Move “${moving?.name ?? ''}”`} onClose={() => setMoving(null)}>
+      <ChoiceSheet visible={Boolean(moving)} title={moving?.files.length === 1 ? `Move “${moving.files[0]!.name}”` : `Move ${moving?.files.length ?? 0} files`} onClose={() => setMoving(null)}>
         <Group>
-          {moving?.parentId ? <GroupRow symbol="tray.full" title="Files" chevron={false} onPress={() => choose(null)} /> : null}
-          {moving ? moveTargets(moving, files).map((folder) => (
+          {moving?.files.some((file) => file.parentId) ? <GroupRow symbol="tray.full" title="Files" chevron={false} onPress={() => choose(null)} /> : null}
+          {moving ? moveTargets(moving.files, files).map((folder) => (
             <GroupRow key={folder._id} symbol="folder" title={folder.name} chevron={false} onPress={() => choose(folder)} />
           )) : null}
         </Group>
@@ -142,7 +190,11 @@ export function useFileActions({ files = [], onDeleted }: { files?: readonly Kno
       />
     </>
   )
-  return { open, menu, canMove, chooseFolder: setMoving, rename, move, toWorkspace, remove, share, overlays }
+  const chooseFolder = (chosen: readonly KnowledgeFile[], after?: () => void) => {
+    if (!chosen.some((file) => file.parentId) && !moveTargets(chosen, files).length) Alert.alert('No folder to move to', 'Make a folder first with the + button.')
+    else setMoving({ files: chosen, after })
+  }
+  return { open, menu, canMove, chooseFolder, rename, move, archive, toWorkspace, remove, removeAll, share, overlays }
 }
 
 export type FileActions = ReturnType<typeof useFileActions>
@@ -154,6 +206,8 @@ export function FileToolbarMenu({
   actions,
   onDownload,
   onShareCopy,
+  onEdit,
+  note,
 }: {
   file: KnowledgeFile
   files: readonly KnowledgeFile[]
@@ -161,13 +215,37 @@ export function FileToolbarMenu({
   onDownload?: () => void
   /** The same as a button of its own, on a photo. */
   onShareCopy?: () => void
+  /** A button of its own on a file whose text can be changed. */
+  onEdit?: () => void
+  /** What only a note offers. */
+  note?: NoteMenu
 }) {
   const targets = moveTargets(file, files)
   return (
     <Stack.Toolbar placement="right">
       {onShareCopy ? <Stack.Toolbar.Button icon="square.and.arrow.up" accessibilityLabel="Share this photo" onPress={onShareCopy} /> : null}
+      {onEdit ? <Stack.Toolbar.Button icon="pencil" accessibilityLabel="Edit" onPress={onEdit} /> : null}
       <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="File options">
         {[
+          note?.onAsk ? (
+            <Stack.Toolbar.MenuAction key="ask" icon="wand.and.stars" onPress={note.onAsk}>
+              Ask for changes
+            </Stack.Toolbar.MenuAction>
+          ) : null,
+          note ? (
+            <Stack.Toolbar.MenuAction key="copy" icon="doc.on.doc" onPress={note.onCopy}>
+              Copy the note
+            </Stack.Toolbar.MenuAction>
+          ) : null,
+          note ? (
+            <Stack.Toolbar.Menu key="export" icon="square.and.arrow.down" title="Save as">
+              {EXPORT_FORMATS.filter(({ format }) => format !== 'json').map(({ format, label }) => (
+                <Stack.Toolbar.MenuAction key={format} onPress={() => note.onExport(format)}>
+                  {label}
+                </Stack.Toolbar.MenuAction>
+              ))}
+            </Stack.Toolbar.Menu>
+          ) : null,
           onDownload ? (
             <Stack.Toolbar.MenuAction key="download" icon="square.and.arrow.down" onPress={onDownload}>
               Save or send a copy
@@ -179,12 +257,12 @@ export function FileToolbarMenu({
           <Stack.Toolbar.Menu key="move" icon="folder" title="Move to">
             {[
               file.parentId ? (
-                <Stack.Toolbar.MenuAction key="root" icon="tray.full" onPress={() => actions.move(file, null)}>
+                <Stack.Toolbar.MenuAction key="root" icon="tray.full" onPress={() => actions.move([file], null)}>
                   Files
                 </Stack.Toolbar.MenuAction>
               ) : null,
               ...targets.map((folder) => (
-                <Stack.Toolbar.MenuAction key={folder._id} icon="folder" onPress={() => actions.move(file, folder)}>
+                <Stack.Toolbar.MenuAction key={folder._id} icon="folder" onPress={() => actions.move([file], folder)}>
                   {folder.name}
                 </Stack.Toolbar.MenuAction>
               )),

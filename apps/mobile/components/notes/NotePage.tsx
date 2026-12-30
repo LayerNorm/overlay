@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
+import { Alert, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { Stack } from 'expo-router'
 import { useHeaderHeight } from '@react-navigation/elements'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,23 +10,41 @@ import type { KnowledgeFile } from '@overlay/app-core'
 import { toCanonicalNoteMarkdown } from '@overlay/app-core/note-markdown'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticSelect } from '../../lib/haptics'
+import { openLink } from '../../lib/openLink'
 import { shrinkPhoto } from '../../lib/shrinkPhoto'
 import { SaveProblem, SaveState } from '../files/SaveStatus'
 import { ZoomDismissal } from '../files/ZoomDismissal'
 import { DocumentMarkdown } from '../knowledge/DocumentMarkdown'
 import { T } from '../shell/primitives'
-import { editorCommand, editorCss, insertPhoto, replaceNote, REVEAL_CURSOR, startEditorPage, type EditorEvent, type EditorState } from './editorPage'
-import { NoteBar } from './NoteBar'
+import { WordsSheet } from '../work/WorkSheets'
+import DocumentMaker from '../chat/DocumentMaker.dom'
+import { useChatExport } from '../../hooks/useChatExport'
+import type { ExportFormat } from '../../../../src/shared/export/text'
+import { editorCommand, editorCss, insertBlock, insertPhoto, lockEditor, markChanges, replaceNote, REVEAL_CURSOR, startEditorPage, swapBlock, type EditorEvent, type EditorState } from './editorPage'
+import { BlockSheet, type OpenBlock } from './BlockSheet'
+import { ChangesBar } from './ChangesBar'
+import { NoteBar, type NoteInsert } from './NoteBar'
 import { noteFonts } from './noteFonts'
-import { editorKept, openInEditor, readEditor, type EditorNote } from './noteText'
+import { editorKept, keepBlock, keptBlock, openInEditor, readBlock, readEditor, writeBlock, type EditorNote, type NoteBlock } from './noteText'
+import { useNoteChanges, type NoteChanges } from './useNoteChanges'
 import { useTextDraft, type SaveText, type TextDraft } from '../files/useTextDraft'
 
 /** A note is saved as one record of at most 850 KB, photos included. */
 const NOTE_LIMIT = 800_000
 const PHOTO_LIMIT = 260_000
 
+/** What a note offers besides what every file does. */
+export type NoteMenu = { onAsk?: () => void; onCopy: () => void; onExport: (format: ExportFormat) => void }
+
+const REQUESTS = ['Make it shorter', 'Fix the spelling', 'Add what’s missing'] as const
+
 /** A note is one page to read and to write: tap anywhere to put the cursor there. */
-export default function NotePage({ file, onSave }: { file: KnowledgeFile; onSave: SaveText }) {
+export default function NotePage({ file, onSave, menu }: {
+  file: KnowledgeFile
+  onSave: SaveText
+  /** The page's "…" menu, given what the note itself can do. */
+  menu: (note: NoteMenu) => React.ReactNode
+}) {
   const { theme, isDark } = useTheme()
   const text = file.textContent ?? file.content ?? ''
   const markdown = useMemo(() => toCanonicalNoteMarkdown(text), [text])
@@ -41,6 +59,12 @@ export default function NotePage({ file, onSave }: { file: KnowledgeFile; onSave
   const [token] = useState(() => `kept${Math.random().toString(36).slice(2, 10)}`)
   const open = (note: string) => openInEditor(note, colors, token)
   const [editor, setEditor] = useState(() => open(markdown))
+  const work = useNoteChanges(file._id, markdown, draft)
+  const [asking, setAsking] = useState(false)
+  // An agent can only open a note that has been made.
+  const onAsk = file.updatedAt && !work.step ? () => setAsking(true) : undefined
+  const { bottom } = useSafeAreaInsets()
+  const { job, onDone, onFail, copy, save } = useChatExport(draft.title, () => (draft.body.toText ? draft.body.toText() : draft.body.text), 'note')
   return (
     <>
       <Stack.Screen
@@ -51,13 +75,24 @@ export default function NotePage({ file, onSave }: { file: KnowledgeFile; onSave
       />
       {/* Dragging down must select or scroll, not close the page, while there is a cursor in it. */}
       <ZoomDismissal blocked={writing} />
+      {menu({ onAsk, onCopy: () => void copy(), onExport: (format) => void save(format) })}
       {/* The page leaves room for the bar itself: under a solid bar it would only move down once the zoom has ended. */}
       <View style={{ flex: 1, paddingTop: header, backgroundColor: theme.background }}>
         <SaveProblem draft={draft} thing="note" />
         {editor
-          ? <RichNote draft={draft} editor={editor} reopen={open} onEditor={setEditor} colors={colors} dark={isDark} onWriting={setWriting} />
-          : <PlainNote draft={draft} onWriting={setWriting} />}
+          ? <RichNote draft={draft} editor={editor} reopen={open} onEditor={setEditor} colors={colors} dark={isDark} work={work} onAsk={onAsk} onWriting={setWriting} />
+          : <PlainNote draft={draft} locked={Boolean(work.step) && work.step !== 'review'} onWriting={setWriting} />}
+        <ChangesBar work={work} bottom={Math.max(12, bottom)} />
       </View>
+      <WordsSheet
+        visible={asking} title="Ask for changes" hint="You can take back anything it does." choices={REQUESTS} placeholder="Or say what to change" action="Ask" maxLength={2_000}
+        onSend={work.ask} onClose={() => setAsking(false)}
+      />
+      {job ? (
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}>
+          <DocumentMaker job={job} onDone={onDone} dom={{ onError: onFail, onHttpError: onFail, scrollEnabled: false, style: { flex: 1 } }} />
+        </View>
+      ) : null}
     </>
   )
 }
@@ -86,7 +121,7 @@ function NoteReader({ draft, markdown, onPress }: { draft: TextDraft; markdown: 
 }
 
 /** Notes with something the rich editor would lose are written as the Markdown they are. */
-function PlainNote({ draft, onWriting }: { draft: TextDraft; onWriting: (writing: boolean) => void }) {
+function PlainNote({ draft, locked, onWriting }: { draft: TextDraft; locked: boolean; onWriting: (writing: boolean) => void }) {
   const { theme } = useTheme()
   const [editing, setEditing] = useState(false)
   useEffect(() => {
@@ -99,7 +134,7 @@ function PlainNote({ draft, onWriting }: { draft: TextDraft; onWriting: (writing
     const event = Keyboard.addListener('keyboardDidHide', () => setEditing(false))
     return () => event.remove()
   }, [editing])
-  if (!editing) return <NoteReader draft={draft} markdown={draft.body.text} onPress={() => setEditing(true)} />
+  if (!editing || locked) return <NoteReader draft={draft} markdown={draft.body.text} onPress={locked ? undefined : () => setEditing(true)} />
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 60 }}>
@@ -124,15 +159,17 @@ const BRIDGES = [
   PlaceholderBridge.configureExtension({ placeholder: START }),
   LinkBridge.configureExtension({ openOnClick: false }),
 ]
-const NOTHING: EditorState = { focused: false, bold: false, italic: false, heading: 0, bullets: false, numbers: false, checks: false, undo: false }
+const NOTHING: EditorState = { focused: false, bold: false, italic: false, heading: 0, bullets: false, numbers: false, checks: false, highlight: false, quote: false, undo: false }
 
-function RichNote({ draft, editor, reopen, onEditor, colors, dark, onWriting }: {
+function RichNote({ draft, editor, reopen, onEditor, colors, dark, work, onAsk, onWriting }: {
   draft: TextDraft
   editor: EditorNote
   reopen: (markdown: string) => EditorNote | null
   onEditor: (editor: EditorNote | null) => void
   colors: Parameters<typeof editorCss>[0]
   dark: boolean
+  work: NoteChanges
+  onAsk?: () => void
   onWriting: (writing: boolean) => void
 }) {
   const [state, setState] = useState(NOTHING)
@@ -158,6 +195,45 @@ function RichNote({ draft, editor, reopen, onEditor, colors, dark, onWriting }: 
     if (next !== editor) onEditor(next)
     if (next) start.current(replaceNote(body ? next.html : null, nameOf(draft.title)))
   }, [ready, draft.body, draft.title, editor, reopen, onEditor])
+
+  // While an agent changes the note, nothing else does. What it changed is tinted until it is kept or taken back.
+  const { step } = work
+  const locked = Boolean(step) && step !== 'review'
+  useEffect(() => { if (ready) start.current(lockEditor(locked)) }, [ready, locked])
+  useEffect(() => {
+    if (!ready) return
+    if (step === 'working') start.current(markChanges('start'))
+    else if (step === null) start.current(markChanges('clear'))
+  }, [ready, step])
+  useEffect(() => {
+    if (!ready || step !== 'review') return
+    // After the new text has gone in.
+    const timer = setTimeout(() => start.current(markChanges('show')), 60)
+    return () => clearTimeout(timer)
+  }, [ready, step, draft.body])
+
+  const [open, setOpen] = useState<OpenBlock | null>(null)
+  const fits = (more: number) => {
+    if (draft.body.text.length + more <= NOTE_LIMIT) return true
+    Alert.alert('This note is full', 'Put this in a new note, or remove something first.')
+    return false
+  }
+  /** Once the sheet is down, so the editor can have the cursor back. */
+  const afterSheet = (script: string) => {
+    setOpen(null)
+    setTimeout(() => start.current(script), 300)
+  }
+  function insert(what: NoteInsert) {
+    if (what === 'photo') void addPhoto()
+    else if (what === 'divider') run(insertBlock(keepBlock(editor, '---', colors)))
+    else setOpen({ block: what === 'table' ? { kind: 'table', rows: [['', ''], ['', ''], ['', '']] } : what === 'math' ? { kind: 'math', text: '' } : { kind: 'code', text: '', language: '' } })
+  }
+  function saveBlock(block: NoteBlock) {
+    const markdown = writeBlock(block, open?.markdown)
+    if (!fits(markdown.length)) return
+    const picture = keepBlock(editor, markdown, colors)
+    afterSheet(open?.alt ? swapBlock(open.alt, picture) : insertBlock(picture))
+  }
 
   // The page's colors follow the app's.
   const css = editorCss(colors, dark)
@@ -213,8 +289,15 @@ function RichNote({ draft, editor, reopen, onEditor, colors, dark, onWriting }: 
         break
       case 'note-state': setState(event.payload); break
       case 'note-check': hapticSelect(); break
+      case 'note-block': {
+        const markdown = keptBlock(editor, event.payload)
+        if (markdown === undefined) break
+        hapticSelect()
+        setOpen({ alt: event.payload, markdown, block: readBlock(markdown) })
+        break
+      }
       case 'note-link':
-        if (/^(https?|mailto|tel):/i.test(event.payload)) void Linking.openURL(event.payload).catch(() => undefined)
+        if (/^(https?|mailto|tel):/i.test(event.payload)) void openLink(event.payload).catch(() => undefined)
     }
   }
 
@@ -223,8 +306,7 @@ function RichNote({ draft, editor, reopen, onEditor, colors, dark, onWriting }: 
     if (picked.canceled || !picked.assets[0]) return
     try {
       const { dataUrl } = await shrinkPhoto(picked.assets[0], PHOTO_LIMIT)
-      if (draft.body.text.length + dataUrl.length > NOTE_LIMIT) Alert.alert('This note is full', 'Put this photo in a new note, or remove another one first.')
-      else run(insertPhoto(dataUrl))
+      if (fits(dataUrl.length)) run(insertPhoto(dataUrl))
     } catch {
       Alert.alert('Could not add this photo', 'Try another one.')
     }
@@ -267,7 +349,8 @@ function RichNote({ draft, editor, reopen, onEditor, colors, dark, onWriting }: 
           }}
         />
       </Animated.View>
-      {state.focused ? <NoteBar state={state} bottom={keyboard ? 8 : Math.max(8, bottom)} onCommand={(command) => run(editorCommand(command))} onPhoto={() => void addPhoto()} /> : null}
+      {state.focused && !step ? <NoteBar state={state} bottom={keyboard ? 8 : Math.max(8, bottom)} onCommand={(command) => run(editorCommand(command))} onInsert={insert} onAsk={onAsk} /> : null}
+      <BlockSheet open={open} onSave={saveBlock} onRemove={() => { if (open?.alt) afterSheet(swapBlock(open.alt, null)) }} onClose={() => setOpen(null)} />
       </View>
     </KeyboardAvoidingView>
   )

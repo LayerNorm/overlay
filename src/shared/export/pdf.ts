@@ -31,6 +31,16 @@ function pageHeights(container: HTMLElement, pageHeight: number): number[] {
   return heights
 }
 
+/** The note editor draws equations and checkboxes itself, so here their tags are empty: write out what they hold. */
+function showDrawnParts(container: HTMLElement) {
+  for (const equation of Array.from(container.querySelectorAll<HTMLElement>('[data-latex]'))) {
+    equation.textContent = equation.dataset.latex ?? ''
+  }
+  for (const item of Array.from(container.querySelectorAll<HTMLElement>('li[data-checked]'))) {
+    (item.querySelector('p') ?? item).prepend(item.dataset.checked === 'true' ? '☑ ' : '☐ ')
+  }
+}
+
 export async function generatePdfFromHtml(title: string, html: string): Promise<Blob> {
   const [{ jsPDF }, { default: html2canvas }, { default: DOMPurify }] = await Promise.all([
     import('jspdf'),
@@ -73,12 +83,16 @@ export async function generatePdfFromHtml(title: string, html: string): Promise<
       img { max-width: 100%; max-height: 960px; }
       table { border-collapse: collapse; width: 100%; table-layout: fixed; }
       th, td { border: 1px solid #ccc; padding: 4px; }
+      [data-latex] { font-family: Georgia, serif; font-style: italic; }
+      div[data-latex] { margin: 16px 0; text-align: center; }
+      ul[data-type="taskList"] { list-style: none; padding-left: 0; }
     `
     doc.head.appendChild(style)
     const container = doc.createElement('main')
     const heading = doc.createElement('h1')
     heading.textContent = title
     container.innerHTML = safeHtml
+    showDrawnParts(container)
     container.prepend(heading)
     doc.body.appendChild(container)
     await Promise.all(Array.from(container.querySelectorAll('img'), image => image.decode().catch(() => {})))

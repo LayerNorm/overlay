@@ -2355,6 +2355,8 @@ export default defineSchema({
     createdByAgent: v.optional(v.boolean()),
   }).index('by_workspaceId_scope_archivedAt', ['workspaceId', 'scope', 'archivedAt']).index('by_workspaceId_userId_archivedAt', ['workspaceId', 'userId', 'archivedAt'])
     .index('by_workspaceId', ['workspaceId']).index('by_workspaceId_userId', ['workspaceId', 'userId']).index('by_userId', ['userId'])
+    .index('by_workspaceId_userId_type', ['workspaceId', 'userId', 'type'])
+    .index('by_workspaceId_scope_type', ['workspaceId', 'scope', 'type'])
     .index('by_workspaceId_userId_updatedAt', ['workspaceId', 'userId', 'updatedAt'])
     .index('by_workspaceId_userId_parentId_updatedAt', ['workspaceId', 'userId', 'parentId', 'updatedAt'])
     .index('by_workspaceId_userId_conversationId_updatedAt', ['workspaceId', 'userId', 'conversationId', 'updatedAt'])
@@ -2373,7 +2375,7 @@ export default defineSchema({
     .index('by_shareToken', ['shareToken'])
     .searchIndex('search_name', {
       searchField: 'name',
-      filterFields: ['userId', 'workspaceId', 'scope', 'deletedAt'],
+      filterFields: ['userId', 'workspaceId', 'scope', 'deletedAt', 'parentId'],
     }),
 
   webhookSubscriptions: defineTable({

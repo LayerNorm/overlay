@@ -86,21 +86,6 @@ export async function getKnowledgeFileContent(fileId: string): Promise<string> {
   return response.text()
 }
 
-export async function createKnowledgeFile(
-  input: { name: string; content?: string; parentId?: string | null },
-): Promise<{ id: string }> {
-  return appJson<{ id: string }>('/api/v1/files', { workspaceId: getRequestWorkspaceId(),
-    method: 'POST',
-    json: {
-      name: input.name,
-      type: 'file',
-      scope: getCurrentMode(),
-      content: input.content || '',
-      parentId: input.parentId ?? undefined,
-    },
-  })
-}
-
 export async function createKnowledgeFolder(
   input: { name: string; parentId?: string | null },
 ): Promise<{ id: string }> {
@@ -167,49 +152,6 @@ export async function deleteKnowledgeFile(fileId: string): Promise<void> {
 
 export async function bulkDeleteKnowledgeFiles(fileIds: string[]): Promise<void> {
   await Promise.all(fileIds.map((id) => deleteKnowledgeFile(id)))
-}
-
-// Upload helpers
-export async function getUploadUrl(options: {
-  name: string
-  mimeType: string
-  sizeBytes: number
-}): Promise<{ r2Key: string; presignedUrl: string; expiresIn: number }> {
-  return appJson<{ r2Key: string; presignedUrl: string; expiresIn: number }>('/api/v1/files/presign', { workspaceId: getRequestWorkspaceId(),
-    query: {
-      name: options.name,
-      mimeType: options.mimeType,
-      sizeBytes: options.sizeBytes,
-    },
-  })
-}
-
-export async function uploadToR2(presignedUrl: string, body: ArrayBuffer | Uint8Array, mimeType: string): Promise<void> {
-  // React Native cannot make a Blob from bytes; its fetch sends the bytes themselves.
-  const response = await fetch(presignedUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': mimeType },
-    body: body as BodyInit,
-  })
-  if (!response.ok) {
-    throw new Error('The upload did not go through. Try again.')
-  }
-}
-
-export async function createFileWithStorage(
-  input: { name: string; r2Key: string; sizeBytes: number; parentId?: string | null },
-): Promise<{ id: string }> {
-  return appJson<{ id: string }>('/api/v1/files', { workspaceId: getRequestWorkspaceId(),
-    method: 'POST',
-    json: {
-      name: input.name,
-      type: 'file',
-      scope: getCurrentMode(),
-      r2Key: input.r2Key,
-      sizeBytes: input.sizeBytes,
-      parentId: input.parentId ?? undefined,
-    },
-  })
 }
 
 // ── Outputs ──

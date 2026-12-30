@@ -34,6 +34,29 @@ export function getFile(fileId: string) {
     fileId: fileId as Id<'files'>,
   })
 }
+/** The file once it is past `version`. A page that shows the file holds a live copy, which trails a save by a moment. */
+export function getFileAfter(fileId: string, version: number) {
+  return new Promise<Awaited<ReturnType<typeof getFile>>>((resolve, reject) => {
+    // Set after the first answer, which may come while subscribing.
+    const live: { stop?: () => void } = {}
+    let settled = false
+    const settle = (finish: () => void) => {
+      if (settled) return
+      settled = true
+      clearTimeout(late)
+      live.stop?.()
+      finish()
+    }
+    const late = setTimeout(() => settle(() => reject(new Error('Could not check what was saved. Check your connection.'))), 15_000)
+    live.stop = subscribeConvex(
+      api.files.browse.get,
+      { workspaceId: convexWorkspaceId(), fileId: fileId as Id<'files'> },
+      (file) => { if (!file || file.updatedAt !== version) settle(() => resolve(file)) },
+      (error) => settle(() => reject(error)),
+    )
+    if (settled) live.stop()
+  })
+}
 export function fileChildren(parentId: string | null, view: 'personal' | 'workspace') {
   return queryConvex(api.files.browse.children, {
     workspaceId: convexWorkspaceId(),

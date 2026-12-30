@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { diffBlockKeys } from './agent-edit-diff'
+import { diffBlockKeys } from './note-diff'
 
 test('unchanged blocks produce no review ranges', () => {
   assert.deepEqual(diffBlockKeys(['a', 'b'], ['a', 'b']), [])

@@ -22,6 +22,8 @@ function kindOf(file: FileLike): [string, string] {
   return EXTENSIONS[extension] ?? ['File', 'doc']
 }
 
+export const isFolder = (file: { type?: string; kind?: string }): boolean => file.type === 'folder' || file.kind === 'folder'
+
 export const fileTypeLabel = (file: FileLike): string => kindOf(file)[0]
 export const fileSymbol = (file: FileLike): string => kindOf(file)[1]
 

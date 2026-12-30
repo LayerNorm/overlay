@@ -209,7 +209,7 @@ const settled = () => new Promise((resolve) => setImmediate(resolve))
 
 test('a deleted file leaves at once, is only deleted when the toast has gone, and Undo keeps it', async () => {
   const files = openDeletes()
-  files.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
+  files.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
   assert.ok(files.useDeletedFiles().has('a'))
   assert.equal(files.calls.length, 0)
   files.toasts[0].undo()
@@ -218,20 +218,20 @@ test('a deleted file leaves at once, is only deleted when the toast has gone, an
   files.app.say('background')
   assert.equal(files.calls.length, 0)
 
-  files.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
+  files.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
   files.elapse()
   assert.deepEqual(files.calls, [{ url: '/api/v1/files', workspaceId: 'w1', method: 'DELETE', json: { fileId: 'a' } }])
   assert.ok(files.useDeletedFiles().has('a'))
   files.toasts.at(-1).undo()
   await settled()
   assert.equal(files.calls.length, 1)
-  assert.match(files.toasts.at(-1).text, /already deleted/)
+  assert.match(files.toasts.at(-1).text, /already deleted/i)
 })
 
 test('leaving the app or deleting another file finishes the first delete once, and a failure brings the file back', async () => {
   const files = openDeletes()
-  files.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
-  files.deleteWithUndo({ _id: 'b', name: 'B' }, 'w1')
+  files.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
+  files.deleteWithUndo([{ _id: 'b', name: 'B' }], 'w1')
   assert.deepEqual(files.calls.map((call) => call.json.fileId), ['a'])
   files.app.say('inactive')
   assert.equal(files.calls.length, 1, 'a glance at the app switcher is not leaving')
@@ -240,7 +240,7 @@ test('leaving the app or deleting another file finishes the first delete once, a
   assert.deepEqual(files.calls.map((call) => call.json.fileId), ['a', 'b'])
 
   const failing = openDeletes({ fails: true })
-  failing.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
+  failing.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
   failing.elapse()
   await settled()
   assert.ok(!failing.useDeletedFiles().has('a'))
@@ -251,8 +251,9 @@ test('a sheet saves against its version and never takes a later change by someon
   const sent = []
   let stored = { updatedAt: 20, textContent: 'a,2' }
   const { saveFileText } = load('lib/fileText.ts', {
+    '@overlay/app-core/file-viewer': {},
     '../services/appApi': { getRequestWorkspaceId: () => 'w1', appJson: async (url, options) => sent.push(options) },
-    '../services/filesService': { getFile: async () => stored },
+    '../services/filesService': { getFileAfter: async (_id, version) => { assert.equal(version, 10); return stored } },
     '../services/knowledgeService': { getKnowledgeFileContent: async () => 'large' },
   })
   assert.deepEqual(await saveFileText('f', 'a,2', 10), { updatedAt: 20 })

@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { TranscriptSkeleton } from '../ui/Skeleton'
 import * as Clipboard from 'expo-clipboard'
 import * as Crypto from 'expo-crypto'
-import { useFocusEffect, useRouter } from 'expo-router'
+import { useFocusEffect, useRouter, type Href } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { ActivityIndicator, AppState, Keyboard, StyleSheet, Text, View } from 'react-native'
 import type { ChatTranscriptView, DraftModalState } from '@overlay/chat-core'
 import { useChatTextSize } from '../../hooks/useChatTextSize'
 import { useTheme } from '../../hooks/useTheme'
-import { OVERLAY_LINK_HOSTS } from '../../lib/incomingLinks'
+import { inAppRoute, OVERLAY_LINK_HOSTS } from '../../lib/incomingLinks'
 import {
   createNativeTranscriptActionController,
   type NativeTranscriptActionKind,
@@ -312,6 +312,12 @@ function NativePersonalChatTranscriptScope({
   const openTranscriptUrl = useCallback(async (value: string, scope: NativeTranscriptScope): Promise<void> => {
     const safeUrl = validateNativeMarkdownLink(value)
     if (!safeUrl || !scope.isCurrent()) throw safeActionError()
+    // A link to one file or note opens its page, which checks for itself that it may be read.
+    const file = inAppRoute(safeUrl)
+    if (file && /^\/(?:file|note)\//.test(file)) {
+      router.push(file as Href)
+      return
+    }
     const classification = classifyInternalTranscriptLink(safeUrl)
     if (classification.kind === 'reject') throw safeActionError()
     if (classification.kind === 'external') {

@@ -11,7 +11,7 @@ vm.runInNewContext(
   ts.transpileModule(fs.readFileSync(path.join(root, 'lib/incomingLinks.ts'), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   }).outputText,
-  { exports: exportsObject, URL, Set },
+  { exports: exportsObject, URL, URLSearchParams, Set },
 )
 const { incomingRoute } = exportsObject
 test('incoming workspace activation handles current, missing, valid and denied destinations', async () => {
@@ -84,6 +84,19 @@ test('universal and custom links use existing native destinations', () => {
   assert.equal(incomingRoute('https://overlay.works/app/agents?agent=a1'), '/agent/a1')
   assert.equal(incomingRoute('https://overlay.works/app/agents?agent=a1&id=abc'), '/dm/abc')
   assert.equal(incomingRoute('https://overlay.works/app/chat?id=../x'), '/chat?id=../x')
+  assert.equal(incomingRoute('https://overlay.works/app/files?file=f1'), '/file/f1')
+  assert.equal(incomingRoute('https://overlay.works/app/w/ws/files?file=f1'), '/file/f1?workspaceId=ws')
+  assert.equal(incomingRoute('https://overlay.works/app/w/ws/notes?id=n1'), '/note/n1?workspaceId=ws')
+  assert.equal(incomingRoute('/api/v1/files/f1/content'), '/file/f1')
+  assert.equal(incomingRoute('https://overlay.works/app/files?file=../x'), '/files?file=../x')
+  // Tapped inside the app: a page of its own opens here, everything else in the browser.
+  const { inAppRoute } = exportsObject
+  assert.equal(inAppRoute('https://overlay.works/app/files?file=f1'), '/file/f1')
+  assert.equal(inAppRoute('https://overlay.works/files/file/f1?workspace=x&auth=secret&workspaceId=w1#y'), '/file/f1?workspaceId=w1')
+  assert.equal(inAppRoute('overlay://thread/t1?conversation=c1&title=Fake'), '/thread/t1?conversation=c1')
+  assert.equal(inAppRoute('https://overlay.works/pricing'), null)
+  assert.equal(inAppRoute('https://overlay.works/auth/native/callback?code=x'), null)
+  assert.equal(inAppRoute('https://example.com/app/files?file=f1'), null)
 })
 test('extension links keep the selected workspace when opening Tools', () => {
   assert.equal(incomingRoute('overlay://extensions'), '/tools')

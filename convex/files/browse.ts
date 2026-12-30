@@ -1,6 +1,8 @@
+import { paginationOptsValidator } from 'convex/server'
 import { v } from 'convex/values'
 import { mutation, query, type QueryCtx } from '../_generated/server'
-import { getReadableRow, listScopedRows } from '../lib/resourceScope'
+import { getReadableRow, listScopedRows, loadScopeContext } from '../lib/resourceScope'
+import { rowInView } from '../../src/shared/workspaces/resource-scope'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { browserFile, browserFileSummary, updateFileFor } from './files'
 
@@ -46,7 +48,7 @@ export const list = query({
           .order('desc').take(TREE_SCAN_LIMIT)
         : await ctx.db.query('files')
           .withIndex('by_workspaceId_scope_archivedAt', (q) => q.eq('workspaceId', ws).eq('scope', 'workspace').eq('archivedAt', undefined))
-          .take(TREE_SCAN_LIMIT),
+          .order('desc').take(TREE_SCAN_LIMIT),
     })
     return rows
       .filter((row) => !row.deletedAt)
@@ -80,13 +82,85 @@ export const children = query({
       fetchMine: async () => bounded(await ctx.db.query('files')
         .withIndex('by_workspaceId_userId_parentId_updatedAt', (q) =>
           q.eq('workspaceId', workspaceId).eq('userId', viewer.userId).eq('parentId', parentId ?? undefined))
-        .take(CHILDREN_SCAN_LIMIT + 1)),
+        .order('desc').take(CHILDREN_SCAN_LIMIT + 1)),
       // Selected by folder before the limit, so files elsewhere in the workspace never crowd out this folder's children.
       fetchShared: async (ws) => bounded(await ctx.db.query('files')
         .withIndex('by_workspaceId_scope_parentId', (q) => q.eq('workspaceId', ws).eq('scope', 'workspace').eq('parentId', parentId ?? undefined))
-        .take(CHILDREN_SCAN_LIMIT + 1)),
+        .order('desc').take(CHILDREN_SCAN_LIMIT + 1)),
     })
     return { files: rows.filter((row) => !row.deletedAt).map(browserFileSummary), complete }
+  },
+})
+
+/** Rows carry their text, so a page of long notes ends early instead of passing what one query may read. */
+const PAGE_BYTES = 6_000_000
+
+/**
+ * Every file in a view, or in one of its folders, a page at a time and newest first: the way past the limits of `list`
+ * and `children`. A page can hold fewer rows than asked for, because archived and deleted ones are left out after reading.
+ */
+export const page = query({
+  args: {
+    workspaceId: v.string(),
+    view: v.union(v.literal('personal'), v.literal('workspace')),
+    parentId: v.optional(v.string()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { workspaceId, view, parentId, paginationOpts }) => {
+    const { userId } = await requireNativeWorkspace(ctx, workspaceId)
+    const { viewer } = await loadScopeContext(ctx, workspaceId, userId)
+    const files = ctx.db.query('files')
+    const rows = view === 'workspace'
+      ? parentId
+        ? files.withIndex('by_workspaceId_scope_parentId', (q) => q.eq('workspaceId', workspaceId).eq('scope', 'workspace').eq('parentId', parentId))
+        : files.withIndex('by_workspaceId_scope_archivedAt', (q) => q.eq('workspaceId', workspaceId).eq('scope', 'workspace').eq('archivedAt', undefined))
+      : parentId
+        ? files.withIndex('by_workspaceId_userId_parentId_updatedAt', (q) => q.eq('workspaceId', workspaceId).eq('userId', userId).eq('parentId', parentId))
+        : files.withIndex('by_workspaceId_userId_updatedAt', (q) => q.eq('workspaceId', workspaceId).eq('userId', userId))
+    const found = await rows.order('desc').paginate({ ...paginationOpts, numItems: Math.min(100, paginationOpts.numItems), maximumBytesRead: PAGE_BYTES })
+    return { ...found, page: found.page.filter((row) => !row.deletedAt && rowInView(row, view, viewer)).map(browserFileSummary) }
+  },
+})
+
+const FOLDERS_LIMIT = 500
+
+/** Every folder in a view, however long ago it last changed, so a flood of new files can't push one out of sight. */
+export const folders = query({
+  args: { workspaceId: v.string(), view: v.union(v.literal('personal'), v.literal('workspace')) },
+  handler: async (ctx, { workspaceId, view }) => {
+    const { userId } = await requireNativeWorkspace(ctx, workspaceId)
+    const { viewer } = await loadScopeContext(ctx, workspaceId, userId)
+    const files = ctx.db.query('files')
+    const rows = await (view === 'workspace'
+      ? files.withIndex('by_workspaceId_scope_type', (q) => q.eq('workspaceId', workspaceId).eq('scope', 'workspace').eq('type', 'folder'))
+      : files.withIndex('by_workspaceId_userId_type', (q) => q.eq('workspaceId', workspaceId).eq('userId', userId).eq('type', 'folder')))
+      .order('desc').take(FOLDERS_LIMIT)
+    return rows.filter((row) => !row.deletedAt && rowInView(row, view, viewer)).map(browserFileSummary)
+  },
+})
+
+/** Most name matches returned at once. */
+const SEARCH_LIMIT = 100
+
+/** Files whose name matches, best first, in a view or in one of its folders, however many files it holds. */
+export const search = query({
+  args: {
+    workspaceId: v.string(),
+    view: v.union(v.literal('personal'), v.literal('workspace')),
+    parentId: v.optional(v.string()),
+    query: v.string(),
+  },
+  handler: async (ctx, { workspaceId, view, parentId, query: words }) => {
+    const { userId } = await requireNativeWorkspace(ctx, workspaceId)
+    const name = words.trim().slice(0, 200)
+    if (!name) return []
+    const { viewer } = await loadScopeContext(ctx, workspaceId, userId)
+    const rows = await ctx.db.query('files').withSearchIndex('search_name', (q) => {
+      const active = q.search('name', name).eq('workspaceId', workspaceId).eq('deletedAt', undefined)
+      const seen = view === 'workspace' ? active.eq('scope', 'workspace') : active.eq('userId', userId)
+      return parentId ? seen.eq('parentId', parentId) : seen
+    }).take(SEARCH_LIMIT)
+    return rows.filter((row) => rowInView(row, view, viewer)).map(browserFileSummary)
   },
 })
 

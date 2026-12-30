@@ -3,13 +3,13 @@
 import { useEffect, useRef } from 'react'
 import type { DOMProps } from 'expo/dom'
 import { exportDocument } from '../../../../src/shared/export/document'
-import type { DocumentExportFormat, ExportMessage } from '../../../../src/shared/export/text'
+import type { DocumentExportFormat, ExportContent } from '../../../../src/shared/export/text'
 
 export interface DocumentJob {
   run: number
   format: DocumentExportFormat
   title: string
-  messages: ExportMessage[]
+  content: ExportContent
 }
 
 const base64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
@@ -30,7 +30,7 @@ export default function DocumentMaker({ job, onDone }: {
   useEffect(() => {
     if (started.current === job.run) return
     started.current = job.run
-    void exportDocument(job.format, job.title, job.messages).then(base64).then(data => onDone(job.run, data), () => onDone(job.run, null))
+    void exportDocument(job.format, job.title, job.content).then(base64).then(data => onDone(job.run, data), () => onDone(job.run, null))
   }, [job, onDone])
   return null
 }

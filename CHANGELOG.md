@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Notes on the iPhone can have tables, equations, code, quotes and highlights, and you can ask for changes, see each one and take it back. Notes also copy or save as PDF, Word or Markdown.
+- Files on the iPhone show as tiles or a list, take several files or a whole folder at once, and can be moved, archived or deleted together. Text, Markdown, web and sheet files can be edited there, and links to files open in the app.
+- Saving a note or chat as PDF now keeps its equations, as formula text, and its ticked boxes, which were left out before. Previews of notes show a table's words without its lines.
 - Tasks on the iPhone now have a reviewer, a checklist, subtasks, related files and what they wait for, and you can drag them on the board and timeline. You can say why you turn an agent's idea down, and see its ideas in the thread where it had them.
 - On the iPhone you can make a channel with just your own agents, see who is online and what agents picked up in a channel, and turn a chat's notifications back on. Chats you pin are now pinned on the web too.
 - Hold an agent's thread on the iPhone to rename, pin, mute, mark or archive it. A new agent can have its own model, thinking, tools and any color, and messages waiting for its reply can be edited and reordered.

@@ -145,6 +145,9 @@ function previewTextOf(value: string): string {
     .replace(/\r\n?/g, '\n')
     // Notes are Markdown: drop syntax that reads as noise in a card preview.
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|```.*$|\$\$$)/gm, '')
+    // A table keeps its words: the line under its headings goes, and each row's cells read as a list.
+    .replace(/^(?=.*---)[-:| \t]+$/gm, '')
+    .replace(/^[ \t]*\|(.*)\|[ \t]*$/gm, (_row, cells: string) => cells.split(/(?<!\\)\|/).map((cell) => cell.trim()).filter(Boolean).join(', '))
     .replace(/^(\s*)[-*+]\s+\[[ xX]\]\s+/gm, '$1- ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__|~~|\\(?=[\\`*_{}[\]()#+\-.!$|]))/g, '')
@@ -1213,7 +1216,8 @@ export async function updateFileFor(
   const kind = inferKind(existing)
   const existingText = textOf(existing)
   const nextText = updates.textContent ?? updates.content
-  const blobOnly = (existing.storageId || existing.r2Key) && !existingText.trim()
+  // An empty key takes the original away with the same change: the text is the file from then on.
+  const blobOnly = (existing.storageId || (existing.r2Key && updates.r2Key !== '')) && !existingText.trim()
   if (blobOnly && nextText !== undefined && kind !== 'output') {
     throw new Error('Storage-backed files cannot be edited inline.')
   }

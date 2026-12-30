@@ -1,10 +1,11 @@
 import React, { memo, useEffect, useMemo, useState } from 'react'
-import { AccessibilityInfo, Linking, Pressable, View, type ViewStyle } from 'react-native'
+import { AccessibilityInfo, Pressable, View, type ViewStyle } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import { useChatTextSize } from '../../hooks/useChatTextSize'
 import { hapticSelect } from '../../lib/haptics'
+import { openLink } from '../../lib/openLink'
 import { replyBubbles } from '../../lib/replyBubbles'
 import { Fold } from '../motion/Fold'
 import { HoldMenu, type MenuGroups } from '../motion/HoldMenu'
@@ -78,7 +79,7 @@ export function PlainText({ text, color }: { text: string; color: string }) {
     <T style={{ color, fontSize: size, lineHeight: Math.round(size * 1.38) }}>
       {pieces.map((piece, index) => index % 2 ? (
         <T key={index} accessibilityRole="link" style={{ color, textDecorationLine: 'underline' }}
-          onPress={() => void Linking.openURL(piece).catch(() => undefined)}>
+          onPress={() => void openLink(piece).catch(() => undefined)}>
           {piece}
         </T>
       ) : piece)}
