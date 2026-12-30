@@ -13,7 +13,7 @@ function pageHeights(container: HTMLElement, pageHeight: number): number[] {
   const runs = Array.from(container.querySelectorAll('img'), image => image.getBoundingClientRect())
   while (walker.nextNode()) {
     range.selectNodeContents(walker.currentNode)
-    for (const rect of range.getClientRects()) runs.push(rect)
+    for (const rect of Array.from(range.getClientRects())) runs.push(rect)
   }
 
   const heights: number[] = []

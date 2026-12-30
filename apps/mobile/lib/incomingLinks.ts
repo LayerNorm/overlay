@@ -27,6 +27,16 @@ export async function activateLinkWorkspace(
   return true
 }
 
+/** On the web a chat or agent is named in the query: /chat?view=dms&id=…, /agents?agent=…&id=… */
+function webConversation(path: string, params: URLSearchParams): string | null {
+  const id = params.get('id') ?? (path === '/agents' ? params.get('agent') : null)
+  if ((path !== '/chat' && path !== '/agents') || !id || !/^[A-Za-z0-9_-]+$/.test(id)) return null
+  const view = params.get('view') ?? ''
+  const kind = path === '/agents' ? params.get('id') ? 'dm' : 'agent' : view === 'dms' ? 'dm' : /channels$/.test(view) ? 'channel' : 'chat'
+  const workspaceId = params.get('workspaceId')
+  return `/${kind}/${id}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`
+}
+
 export function incomingRoute(value: string): string {
   try {
     const url = new URL(value, 'https://overlay.works')
@@ -34,7 +44,10 @@ export function incomingRoute(value: string): string {
       return '/'
     const incomingPath =
       url.protocol === 'overlay:' && url.host ? `/${url.host}${url.pathname}` : url.pathname
-    const path = incomingPath.replace(/^\/app(?=\/)/, '').replace(/^\/agents\//, '/agent/')
+    // The web's own addresses name the workspace first: /app/w/<workspace>/chat?id=…
+    const scoped = /^\/app\/w\/([A-Za-z0-9_-]+)(\/.+)$/.exec(incomingPath)
+    if (scoped) url.searchParams.set('workspaceId', scoped[1])
+    const path = (scoped ? scoped[2] : incomingPath).replace(/^\/app(?=\/)/, '').replace(/^\/agents\//, '/agent/')
     if (path === '/dictate') return '/voice?autoEnable=1'
     if (path === '/auth/mcp-callback') return '/tools'
     if (path === '/account') return '/account'
@@ -47,6 +60,8 @@ export function incomingRoute(value: string): string {
       if (/^[A-Za-z0-9_-]+$/.test(chat)) return `/imported/${chat}`
       return /^[a-z-]+$/.test(from) ? `/imported?from=${from}` : '/imported'
     }
+    const opened = webConversation(path, url.searchParams)
+    if (opened) return opened
     const miniApp = path === '/tools' && url.searchParams.get('view') === 'apps' ? url.searchParams.get('id') : null
     if (miniApp && /^[A-Za-z0-9_-]+$/.test(miniApp)) return `/mini-app/${miniApp}`
     if (path === '/extensions' || path === '/integrations' || path === '/tools') return '/tools' + url.search

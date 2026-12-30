@@ -1,3 +1,5 @@
+import type { ReasoningLevel } from '@overlay/chat-core'
+import type { ChatToolRequestId } from '../../../src/shared/chat/tool-requests'
 import { createStepText } from '../lib/stepText'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { appRequest, appXhrStreamSse, getRequestWorkspaceId, OverlayApiError } from './appApi'
@@ -30,15 +32,6 @@ interface ChatMessage {
   replyToTurnId?: string
   replySnippet?: string
 }
-
-/** Mirrors `ChatToolRequestId` in web `src/shared/chat/tool-requests.ts`. */
-export type ChatToolRequestId = 'web_search' | 'memory' | 'sandbox'
-
-export const CHAT_TOOL_REQUEST_IDS: readonly ChatToolRequestId[] = [
-  'web_search',
-  'memory',
-  'sandbox',
-]
 
 export interface StreamChunk {
   type:
@@ -89,6 +82,8 @@ interface ChatStreamOptions {
   requestMode?: 'chat' | 'automate'
   requestedToolIds?: ChatToolRequestId[]
   memoryEnabled?: boolean
+  /** How hard the model thinks, when the person chose. */
+  reasoning?: ReasoningLevel
   mentions?: Array<{ type: string; id: string; name: string; fileIds?: string[] }>
   replyContextForModel?: string
 }
@@ -191,6 +186,7 @@ export async function* chatStream(
     if (options.requestedToolIds && options.requestedToolIds.length > 0) {
       body.requestedToolIds = options.requestedToolIds
     }
+    if (options.reasoning && options.reasoning !== 'provider-default') body.reasoning = options.reasoning
     if (options.memoryEnabled !== undefined) {
       body.memoryEnabled = options.memoryEnabled
     }

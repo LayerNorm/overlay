@@ -5,8 +5,9 @@ import { useConvex, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import type { Id } from '../../../convex/_generated/dataModel'
 import { projectActivePublicStreams } from '@/shared/chat/public-stream-projection'
+import { readWholeThread } from '@/shared/chat/read-whole-thread'
 import { MAX_PAGE_MESSAGES, transcriptPageMessages } from '@/shared/chat/transcript-limits'
-import type { MessagePosition, PageEdge } from '@/shared/chat/message-position'
+import type { MessagePosition } from '@/shared/chat/message-position'
 import { useLivePublicStreams } from './useLivePublicStreams'
 import { restoredPageSize, type TranscriptCacheEntry } from '@/shared/chat/transcript-cache'
 import { NO_THREAD_SEARCH, type ThreadSearch } from './thread-search'
@@ -118,20 +119,9 @@ function usePersonalReads(
     openAround(place)
     return true
   }, [args, client, openAround])
-  const readAll = useCallback(async () => {
-    const all: PersonalCachedRow[] = []
-    let oldest: PageEdge | undefined
-    for (;;) {
-      if (!args) throw new Error('This chat is not open.')
-      const page = await client.query(api.chat.personal.messagePage, {
-        ...args, direction: 'newer', limit: MAX_PAGE_MESSAGES, ...(oldest ? { oldest } : {}),
-      })
-      all.push(...page.messages.toReversed())
-      const newest = page.positions[0]
-      if (page.complete) return all
-      if (!newest) throw new Error('A page of this chat is missing.')
-      oldest = { ...newest, inclusive: false }
-    }
+  const readAll = useCallback(async (): Promise<PersonalCachedRow[]> => {
+    if (!args) throw new Error('This chat is not open.')
+    return readWholeThread(range => client.query(api.chat.personal.messagePage, { ...args, ...range, limit: MAX_PAGE_MESSAGES }))
   }, [args, client])
   const search = useCallback<ThreadSearch>(async (query, cursor) => {
     if (!args) return { matches: [], cursor: null }

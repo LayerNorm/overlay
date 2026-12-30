@@ -2,58 +2,38 @@
 
 import { useState, useCallback } from 'react'
 import { toCanonicalNoteMarkdown } from '@overlay/app-core/note-markdown'
-import { chatMessagesToMarkdown } from '@/features/files/lib/export/markdown'
-import { exportChatToJSON, exportNoteToJSON } from '@/features/files/lib/export/json'
-
-export interface ExportMessage {
-  role: string
-  content: string
-  parts?: Array<{ type: string; text?: string }>
-}
+import {
+  exportFileName, exportFormat, exportMarkdown, exportText, type ExportContent, type ExportDetails, type ExportFormat, type ExportMessage,
+} from '@/shared/export/text'
 
 interface UseExportOptions {
   type: 'chat' | 'note'
   title: string
   /** What to export. A long chat is only partly loaded, so it is read when the export starts. */
   content: string | ExportMessage[] | (() => Promise<ExportMessage[]>)
-  metadata?: {
-    createdAt?: number
-    updatedAt?: number
-    modelIds?: string[]
-  }
+  metadata?: ExportDetails
 }
 
-export type ExportFormat = 'markdown' | 'pdf' | 'docx' | 'json'
+function downloadFile(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
 
-export function useExport({ type, title, content: source, metadata }: UseExportOptions) {
+export function useExport({ title, content: source, metadata }: UseExportOptions) {
   const [isExporting, setIsExporting] = useState(false)
 
-  const readContent = useCallback(async () => typeof source === 'function' ? await source() : source, [source])
-
-  const getMarkdownContent = useCallback((content: string | ExportMessage[]): string => {
-    if (type === 'chat' && Array.isArray(content)) {
-      return chatMessagesToMarkdown(content)
-    }
-    if (type === 'note' && typeof content === 'string') {
-      return toCanonicalNoteMarkdown(content)
-    }
-    return ''
-  }, [type])
-
-  const downloadFile = useCallback((blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }, [])
+  const readContent = useCallback(async (): Promise<ExportContent> =>
+    typeof source === 'function' ? await source() : typeof source === 'string' ? toCanonicalNoteMarkdown(source) : source, [source])
 
   const copyToClipboard = useCallback(
     async (): Promise<void> => {
-      const text = async () => getMarkdownContent(await readContent())
+      const text = async () => exportMarkdown(await readContent())
       if (typeof source !== 'function' || typeof ClipboardItem === 'undefined') {
         await navigator.clipboard.writeText(await text())
         return
@@ -62,7 +42,7 @@ export function useExport({ type, title, content: source, metadata }: UseExportO
       const blob = text().then(value => new Blob([value], { type: 'text/plain' }))
       await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
     },
-    [getMarkdownContent, readContent, source],
+    [readContent, source],
   )
 
   const exportAs = useCallback(
@@ -70,69 +50,15 @@ export function useExport({ type, title, content: source, metadata }: UseExportO
       setIsExporting(true)
       try {
         const content = await readContent()
-        const safeTitle = title.replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'export'
-
-        switch (format) {
-          case 'markdown': {
-            const md = getMarkdownContent(content)
-            const frontmatter = `---\ntitle: ${title}\ndate: ${new Date().toISOString()}\n---\n\n`
-            const blob = new Blob([frontmatter + md], { type: 'text/markdown' })
-            downloadFile(blob, `${safeTitle}.md`)
-            break
-          }
-
-          case 'json': {
-            let data
-            if (type === 'chat' && Array.isArray(content)) {
-              data = exportChatToJSON(title, content, { ...metadata, title })
-            } else if (type === 'note' && typeof content === 'string') {
-              data = exportNoteToJSON(title, content, { ...metadata, title })
-            }
-            const blob = new Blob([JSON.stringify(data, null, 2)], {
-              type: 'application/json',
-            })
-            downloadFile(blob, `${safeTitle}.json`)
-            break
-          }
-
-          case 'pdf': {
-            const { generatePdfFromMarkdown } = await import('@/features/files/lib/export/pdf')
-            const md = getMarkdownContent(content)
-            const blob = await generatePdfFromMarkdown(title, md)
-            downloadFile(blob, `${safeTitle}.pdf`)
-            break
-          }
-
-          case 'docx': {
-            const { generateDocxFromMessages, generateDocxFromMarkdown } = await import(
-              '@/features/files/lib/export/docx'
-            )
-            let blob: Blob
-            if (type === 'chat' && Array.isArray(content)) {
-              blob = await generateDocxFromMessages(
-                title,
-                content.map((m) => ({
-                  role: m.role,
-                  content:
-                    m.content ||
-                    (m.parts
-                      ? m.parts.filter((p) => p.type === 'text').map((p) => p.text).join('')
-                      : ''),
-                })),
-              )
-            } else {
-              const md = getMarkdownContent(content)
-              blob = await generateDocxFromMarkdown(title, md)
-            }
-            downloadFile(blob, `${safeTitle}.docx`)
-            break
-          }
-        }
+        const blob = format === 'markdown' || format === 'json'
+          ? new Blob([exportText(format, title, content, metadata)], { type: exportFormat(format).mimeType })
+          : await (await import('@/shared/export/document')).exportDocument(format, title, content)
+        downloadFile(blob, exportFileName(title, format))
       } finally {
         setIsExporting(false)
       }
     },
-    [type, title, readContent, metadata, getMarkdownContent, downloadFile],
+    [title, readContent, metadata],
   )
 
   return {

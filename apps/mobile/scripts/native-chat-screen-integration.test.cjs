@@ -210,6 +210,8 @@ Module._load = function (request, parent, isMain) {
         }
         return next
       } }, '../../hooks/useTheme': { useTheme }, '../../constants/theme': { borderRadius: { lg: 8, full: 99 }, fontSize: { sm: 12, md: 16 }, spacing: { sm: 8, md: 12, lg: 16, xl: 24 } },
+      './ChatSettingsSheet': { ChatSettingsSheet: props => { state.settingsSheet = props; return null } },
+      '../../hooks/useChatThinking': { useChatThinking: () => ({ levels: state.thinking ?? {}, setLevel: (id, level) => { state.thinking = { ...state.thinking, [id]: level } } }) },
       './ThreadSearchSheet': { ThreadSearchSheet: props => { state.searchSheet = props; return null } }, '../../services/threadSearch': { personalChatSearch: (...scope) => scope },
       './Composer': { Composer: MockComposer }, './RoomSheets': { RoomConfirmDialog: p => { state.confirmation = p.request; return null } }, '../../services/integrationsService': {
         createSkill: async (...args) => { state.skillCalls.push(args); if (state.skillGate) await state.skillGate.promise },
@@ -635,6 +637,27 @@ test('chat menu actions target the open chat and ignore results after the route 
   state.lifecycleGate = null
   assert.deepEqual(state.lifecycle.find(entry => entry[0] === 'archive'), ['archive', CHAT_A])
   assert.equal(state.replaceCalls.length, replaceCount)
+  await act(async () => renderer.unmount())
+})
+
+test('the chat title opens this chat’s settings, and its thinking and tools go with the next message', async () => {
+  reset()
+  state.models = [{ ...model('model-a', 'Model A'), reasoningLevels: [{ value: 'high', label: 'High' }] }]
+  state.thinking = { 'model-a': 'high' }
+  state.stream = async function* () { yield { type: 'text', content: 'Reply' } }
+  state.history = [{ id: CHAT_A, title: 'Chat A' }]
+  const renderer = await mount(CHAT_A)
+  assert.equal(state.settingsSheet.visible, false)
+  await act(async () => { state.headerProps.onPressTitle(); await tick() })
+  assert.equal(state.settingsSheet.visible, true)
+  assert.equal(state.settingsSheet.chatId, CHAT_A)
+  await act(async () => { state.settingsSheet.onToggleTool('browser'); await tick() })
+  await act(async () => { state.settingsSheet.onClose(); state.composer.onChangeInput('question'); await tick() })
+  await act(async () => { state.composer.onSend(); await tick() })
+  assert.equal(state.settingsSheet.visible, false)
+  assert.equal(state.streamArgs[2].reasoning, 'high')
+  assert.deepEqual(state.streamArgs[2].requestedToolIds, ['browser'])
+  state.thinking = {}
   await act(async () => renderer.unmount())
 })
 

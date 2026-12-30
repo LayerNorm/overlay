@@ -43,7 +43,6 @@ reasoning, sub-agent sessions and the contents of attached files. Unknown record
   `localChats` offers its update, never the download of an app the person already has.
 - **Chats → Personal → Imported** (`view=imported`, one chat with `imported=<id>`, one app with `from=<source>`), once
   there is something in it. The routes never use `id`, which names a conversation.
-
 - **iPhone:** More settings → Bring in chats (`/import-chats`), the list (`/imported`) and one chat (`/imported/<id>`). Links to the
   web's Imported pages open them. Coding chats stay on their computer, so they aren't listed.
 

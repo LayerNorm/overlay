@@ -1,4 +1,4 @@
-import { parseByokModelId, isByokModelId, type ByokConnectionRow } from '@/shared/ai/gateway/byok-model-conversion'
+import { parseByokModelId, isByokModelId, type ByokConnectionRow } from '../ai/gateway/byok-model-conversion'
 
 /**
  * Whether a workspace agent is still set to a model on someone's own plan or key, as it is right after moving from

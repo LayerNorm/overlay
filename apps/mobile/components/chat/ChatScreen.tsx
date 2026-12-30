@@ -42,7 +42,8 @@ import {
   setPersonalChatRead,
   setLastOpenedChatId,
 } from '../../services/chatStorage'
-import { chatStream, getAvailableModels, getLastSelectedModelId, setLastSelectedModelId, stopConversation, uploadDocument, type StreamChunk, type IndexedAttachment, type ChatToolRequestId } from '../../services/aiService'
+import { chatStream, getAvailableModels, getLastSelectedModelId, setLastSelectedModelId, stopConversation, uploadDocument, type StreamChunk, type IndexedAttachment } from '../../services/aiService'
+import type { ChatToolRequestId } from '../../../../src/shared/chat/tool-requests'
 import {
   archiveConversation,
   deleteConversation,
@@ -56,6 +57,7 @@ import {
 import { mentionToRequestBody } from '../../lib/chatMentions'
 import { submitPersonalTurn, watchPersonalExecution, type PersonalRun, type PersonalTurn } from '../../services/personalChatService'
 import { getRequestWorkspaceId } from '../../services/appApi'
+import { useChatThinking } from '../../hooks/useChatThinking'
 import { useFavoriteModels } from '../../hooks/useFavoriteModels'
 import { useComposerKeyboardVisible } from '../../hooks/useComposerKeyboardVisible'
 import { resolveAutoModel, savedChatModel, sortChatModels } from '../../lib/chatModels'
@@ -79,10 +81,11 @@ import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTr
 import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
+import { ChatSettingsSheet } from './ChatSettingsSheet'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
 import { personalChatSearch } from '../../services/threadSearch'
 import { createSkill } from '../../services/integrationsService'
-import { RUN_QUESTION_TOOL_NAME, type AssistantVisualBlock, type DraftModalState } from '@overlay/chat-core'
+import { getEffectiveReasoningForModel, RUN_QUESTION_TOOL_NAME, type AssistantVisualBlock, type DraftModalState } from '@overlay/chat-core'
 import { ScreenWithDrawer } from '../ui/ScreenWithDrawer'
 import { FeatureGate } from '../ui/FeatureGate'
 import { useDrawer } from '../../contexts/DrawerContext'
@@ -381,6 +384,7 @@ function ChatScreenOwner({
   const [isSending, setIsSending] = useState(false)
   const [history, setHistory] = useState<ChatMeta[]>([])
   const [modelPickerVisible, setModelPickerVisible] = useState(false)
+  const [settingsOpenFor, setSettingsOpenFor] = useState<string | null>(null)
   const openPlans = useOpenPlans()
   // Without a paid plan, premium models and image and video generation are locked (the server enforces the same).
   const needsPlan = entitlements ? (entitlements.planKind ? entitlements.planKind !== 'paid' : entitlements.tier === 'free') : false
@@ -406,6 +410,7 @@ function ChatScreenOwner({
 
   // ── Phase 2 composer state ────────────────────────────────────────────────
   const [activeChatId, setActiveChatId] = useState<string | null>(null)
+  const { levels: thinkingLevels, setLevel: setThinkingLevel } = useChatThinking(activeChatId)
   const [selectedToolIds, setSelectedToolIds] = useState<ChatToolRequestId[]>([])
   const [memoryEnabled, setMemoryEnabled] = useState(true)
   const [requestMode, setRequestMode] = useState<'chat' | 'automate'>('chat')
@@ -1865,6 +1870,7 @@ function ChatScreenOwner({
     const sentToolIds = selectedToolIds.length ? [...selectedToolIds] : undefined
     const sentMemoryEnabled = isTemporary ? false : memoryEnabled
     const sentModel = selectedModel
+    const sentReasoning = getEffectiveReasoningForModel(sentModel, thinkingLevels[sentModel.id])
 
     const signature = JSON.stringify([workspaceAtSend, capturedInput, capturedImage, sentModel.id, sentRequestMode, indexedAttachments, sentMentions, sentReply])
     const assistantId = pendingTurn.current?.conversationId === activeChat.id && pendingTurn.current.signature === signature
@@ -1973,6 +1979,7 @@ function ChatScreenOwner({
         requestMode: sentRequestMode,
         requestedToolIds: sentToolIds,
         memoryEnabled: sentMemoryEnabled,
+        reasoning: sentReasoning,
         mentions: sentMentions.length > 0 ? sentMentions.map(mentionToRequestBody) : undefined,
         replyContextForModel: sentReply?.bodyForModel,
         indexedFileNames: indexedFileNames.length > 0 ? indexedFileNames : undefined,
@@ -2084,6 +2091,7 @@ function ChatScreenOwner({
     selectedModel,
     selectedToolIds,
     syncConversationMeta,
+    thinkingLevels,
   ])
 
   const sendPresetMessage = useCallback(async (text: string, scope: NativeTranscriptScope, saveOperation: ReturnType<typeof beginOperation>) => {
@@ -2133,6 +2141,7 @@ function ChatScreenOwner({
             temporaryChat: isTemporary || undefined,
             requestMode: 'chat',
             memoryEnabled: isTemporary ? false : memoryEnabled,
+            reasoning: getEffectiveReasoningForModel(model, thinkingLevels[model.id]),
             signal: dataOperation.signal,
           })) {
             if (!dataOperation.isCurrent() || chatRef.current?.id !== sendChat.id) throw new Error('This chat is no longer current.')
@@ -2191,7 +2200,7 @@ function ChatScreenOwner({
       void work
     })
     await handoff
-  }, [adoptServerConversation, beginOperation, isSending, isTemporary, isTranscriptScopeCurrent, memoryEnabled, messages, refreshChat, requestTranscriptEnd, selectedModel])
+  }, [adoptServerConversation, beginOperation, isSending, isTemporary, isTranscriptScopeCurrent, memoryEnabled, messages, refreshChat, requestTranscriptEnd, selectedModel, thinkingLevels])
 
   const handleSaveDraft = useCallback(async (state: DraftModalState, scope: NativeTranscriptScope) => {
     if (!isTranscriptScopeCurrent(scope)) throw new Error('This draft is no longer current.')
@@ -2278,6 +2287,9 @@ function ChatScreenOwner({
       // iOS shares `url` as a link; adding it as the message too would share it twice.
       if (url) await Share.share(Platform.OS === 'ios' ? { url } : { message: url })
     })
+  const archiveChat = () => chatAction('Could not archive the chat', (id) => archiveConversation(id), () => void startFreshConversation())
+  /** Leaves the settings sheet first: only one sheet or alert can be opening at a time. */
+  const afterSettings = (next: () => void) => { setSettingsOpenFor(null); setTimeout(next, 450) }
   const modelLabel = (generationKind === 'image' ? imageModels.find(model => model.id === selectedImageModelId)?.name ?? 'Image'
     : generationKind === 'video' ? videoModels.find(model => model.id === selectedVideoModelId)?.name ?? 'Video'
       : autoSelected ? 'Auto' : selectedModel?.name) ?? 'Auto'
@@ -2297,7 +2309,7 @@ function ChatScreenOwner({
         <Stack.Toolbar.MenuAction icon="magnifyingglass" onPress={() => setSearchOpenFor(activeChatId)}>Search in thread</Stack.Toolbar.MenuAction>
         <Stack.Toolbar.MenuAction icon="pencil" onPress={renameChat}>Rename</Stack.Toolbar.MenuAction>
         <Stack.Toolbar.MenuAction icon="square.and.arrow.up" subtitle="Anyone with the link can view it" onPress={shareChat}>Share link</Stack.Toolbar.MenuAction>
-        <Stack.Toolbar.MenuAction icon="archivebox" onPress={() => chatAction('Could not archive the chat', (id) => archiveConversation(id), () => void startFreshConversation())}>Archive</Stack.Toolbar.MenuAction>
+        <Stack.Toolbar.MenuAction icon="archivebox" onPress={archiveChat}>Archive</Stack.Toolbar.MenuAction>
       </Stack.Toolbar.Menu>
     ) : null,
     savedChat ? (
@@ -2343,7 +2355,7 @@ function ChatScreenOwner({
           keyboardVerticalOffset={headerHeight}
         >
           <ChatHeader theme={theme} busy={isSwitchingChat} title={!chatTitle || chatTitle === 'New Chat' ? 'New chat' : chatTitle} topInset={insets.top} onDrawer={handleOpenDrawer} onNew={() => void startFreshConversation()} menu={chatMenu}
-            subtitle={isTemporary ? `Temporary · ${modelLabel}` : modelLabel} onPressTitle={() => { Keyboard.dismiss(); setModelPickerVisible(true) }} />
+            subtitle={isTemporary ? `Temporary · ${modelLabel}` : modelLabel} onPressTitle={() => { Keyboard.dismiss(); setSettingsOpenFor(activeChatId) }} />
 
           <View style={styles.threadSurface}>
             {showingCachedCopy ? (
@@ -2461,6 +2473,25 @@ function ChatScreenOwner({
             />
           </View>
         </KeyboardAvoidingView>
+
+      <ChatSettingsSheet
+        visible={settingsOpenFor !== null && settingsOpenFor === activeChatId}
+        onClose={() => setSettingsOpenFor(null)}
+        chatId={isTemporary ? null : savedChat?.id ?? null}
+        workspaceId={activeWorkspaceId}
+        title={isTemporary ? 'Temporary chat' : chatTitle}
+        messages={messages}
+        modelLabel={modelLabel}
+        model={generationKind ? undefined : selectedModel ?? undefined}
+        thinking={selectedModel ? thinkingLevels[selectedModel.id] : undefined}
+        capabilities={capabilities}
+        selectedToolIds={selectedToolIds}
+        onChooseModel={() => afterSettings(() => setModelPickerVisible(true))}
+        onThinking={(level) => { if (selectedModel) setThinkingLevel(selectedModel.id, level) }}
+        onToggleTool={handleToggleTool}
+        onRename={() => afterSettings(renameChat)}
+        onArchive={() => afterSettings(archiveChat)}
+      />
 
       <NativePageSheet title="Choose a model" visible={modelPickerVisible} onClose={() => setModelPickerVisible(false)}>
         <ModelPicker fill theme={theme} models={sortedModels} imageModels={imageModels} videoModels={videoModels} selectedId={generationKind === 'image' ? selectedImageModelId ?? undefined : generationKind === 'video' ? selectedVideoModelId ?? undefined : selectedModel?.id} favoriteIds={favoriteIds} onFavorite={toggleFavorite} autoSelected={autoSelected} mode={generationKind ?? 'text'} isLocked={model => needsPlan && !isByokModelId(model.id) && ((model.cost ?? 0) > 0 || imageModels.some(item => item.id === model.id) || videoModels.some(item => item.id === model.id))} onAuto={() => {

@@ -1,17 +1,17 @@
-import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubMode } from '@/shared/ai/gateway/model-types'
-import { DEFAULT_MODEL_ID, isRetiredHostedModelId } from '@/shared/ai/gateway/model-types'
+import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubMode } from './model-types'
+import { DEFAULT_MODEL_ID, isRetiredHostedModelId } from './model-types'
 import {
   gatewayCatalogModelCanChat,
   gatewayCatalogModelToChatModel,
   gatewayCatalogModelToImageModel,
   gatewayCatalogModelToVideoModel,
   type GatewayCatalogModel,
-} from '@/shared/ai/gateway/gateway-catalog'
+} from './gateway-catalog'
 import {
   byokConnectionsToChatModels,
   isByokModelId,
   type ByokConnectionRow,
-} from '@/shared/ai/gateway/byok-model-conversion'
+} from './byok-model-conversion'
 
 const REASONING_DEFAULT: readonly ModelReasoningOption[] = [
   { value: 'provider-default', label: 'Default' },

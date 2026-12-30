@@ -1,56 +1,24 @@
 import type { CapabilityCheck } from '@overlay/app-core'
-import type { ChatToolRequestId } from '../services/aiService'
-import type { Feather } from '@expo/vector-icons'
+import type { ChatToolRequestId } from '../../../src/shared/chat/tool-requests'
 
-/**
- * Per-request tool grants, mirrored from web `ChatComposer`'s
- * TOOL_REQUEST_OPTIONS + `isToolRequestEnabled`. Keep in sync with
- * `src/features/chat/components/ChatComposer.tsx` and
- * `src/shared/chat/tool-requests.ts`.
- */
-
+/** Tools a person can ask for in a message, with the same rules as the web's composer. */
 export interface ChatToolOption {
   id: ChatToolRequestId
   label: string
-  description: string
-  featherIcon: React.ComponentProps<typeof Feather>['name']
+  symbol: string
+  isEnabled: (capabilities: CapabilityCheck) => boolean
 }
 
-export const CHAT_TOOL_OPTIONS: readonly ChatToolOption[] = [
-  {
-    id: 'web_search',
-    label: 'Web Search',
-    description: 'Use live web results',
-    featherIcon: 'globe',
-  },
-  {
-    id: 'sandbox',
-    label: 'Sandbox',
-    description: 'Run code or commands',
-    featherIcon: 'terminal',
-  },
+const CHAT_TOOL_OPTIONS: readonly ChatToolOption[] = [
+  { id: 'web_search', label: 'Search the web', symbol: 'globe', isEnabled: capabilities => capabilities.webSearch },
+  { id: 'browser', label: 'Use its browser', symbol: 'cursorarrow', isEnabled: capabilities => capabilities.computers },
+  { id: 'media', label: 'Make pictures and video', symbol: 'photo', isEnabled: () => true },
 ]
 
-/** Same gate as web `isToolRequestEnabled` — memory also requires vector search. */
-export function isChatToolEnabled(
-  toolId: ChatToolRequestId,
-  capabilities: CapabilityCheck | null | undefined,
-): boolean {
-  if (!capabilities) return false
-  if (toolId === 'web_search') return Boolean(capabilities.webSearch)
-  if (toolId === 'sandbox') return Boolean(capabilities.sandboxes)
-  if (toolId === 'memory') return Boolean(capabilities.memory && capabilities.vectorSearch)
-  return true
+export function chatToolOptionsForCapabilities(capabilities: CapabilityCheck | null | undefined): ChatToolOption[] {
+  return capabilities ? CHAT_TOOL_OPTIONS.filter(option => option.isEnabled(capabilities)) : []
 }
 
-export function isMemoryToggleAvailable(
-  capabilities: CapabilityCheck | null | undefined,
-): boolean {
-  return Boolean(capabilities?.memory && capabilities?.vectorSearch)
-}
-
-export function chatToolOptionsForCapabilities(
-  capabilities: CapabilityCheck | null | undefined,
-): ChatToolOption[] {
-  return CHAT_TOOL_OPTIONS.filter((option) => isChatToolEnabled(option.id, capabilities))
+export function isMemoryToggleAvailable(capabilities: CapabilityCheck | null | undefined): boolean {
+  return Boolean(capabilities?.memory && capabilities.vectorSearch)
 }

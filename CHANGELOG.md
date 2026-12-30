@@ -4,6 +4,12 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Tap a chat's name on the iPhone for its settings: model, how hard it thinks, which tools to ask for, a public link you can turn off, and copying or saving the whole chat as PDF, Word, Markdown or JSON.
+- Web links to a chat or agent now open that chat in the iPhone app instead of an empty one.
+- The iPhone app can run agents on any of your computers and in any folder, move a thread between computers, show what each computer is doing, and manage cloud computers.
+- The iPhone app's Needs you list shows every approval, question and finished task waiting for you, and lets you answer there.
+- Agents on the iPhone have full pages for their model, memory, check-in, tools and look, and threads show their steps and files.
+- AI plans, keys and other apps can be connected, checked and removed from the iPhone, and the workspace pages cover people, invites, rules, spending and plans.
 - The iPhone app can bring in your chats from ChatGPT, Claude and Gemini. Choose their export file, pick the chats, then read, search and continue them; the file itself never leaves your phone.
 - On the iPhone, Apps now has mini-apps you can open, make from a template or your own HTML, and edit, plus ready-made skills, SKILL.md files, well-known MCP servers in one tap, and apps grouped by kind. You can also let everyone in a workspace use an app you connected.
 - Archived on the iPhone now holds everything you put away, including files, tasks, skills, servers, mini-apps and automations, and you can restore or delete several at once.

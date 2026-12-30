@@ -212,6 +212,7 @@ function fixture() {
   const position = load('../../src/shared/chat/message-position.ts')
   const paged = {
     '../lib/transcriptPaging': load('lib/transcriptPaging.ts'),
+    '../../../src/shared/chat/read-whole-thread': load('../../src/shared/chat/read-whole-thread.ts'),
     '../../../src/shared/chat/transcript-limits': load('../../src/shared/chat/transcript-limits.ts'),
     './messageWindow': load('services/messageWindow.ts', {
       './convexClient': convex,

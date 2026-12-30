@@ -77,6 +77,13 @@ test('universal and custom links use existing native destinations', () => {
   assert.equal(incomingRoute('overlay://workspace'), '/workspace')
   assert.equal(incomingRoute('https://getoverlay.io/app/settings/workspace?workspaceId=ws'), '/workspace?workspaceId=ws')
   assert.equal(incomingRoute('overlay://account'), '/account')
+  // Links copied on the web.
+  assert.equal(incomingRoute('https://overlay.works/app/w/ws/chat?view=personal&id=abc'), '/chat/abc?workspaceId=ws')
+  assert.equal(incomingRoute('https://overlay.works/app/w/ws/chat?view=dms&id=abc'), '/dm/abc?workspaceId=ws')
+  assert.equal(incomingRoute('https://overlay.works/app/chat?view=personal-channels&id=abc'), '/channel/abc')
+  assert.equal(incomingRoute('https://overlay.works/app/agents?agent=a1'), '/agent/a1')
+  assert.equal(incomingRoute('https://overlay.works/app/agents?agent=a1&id=abc'), '/dm/abc')
+  assert.equal(incomingRoute('https://overlay.works/app/chat?id=../x'), '/chat?id=../x')
 })
 test('extension links keep the selected workspace when opening Tools', () => {
   assert.equal(incomingRoute('overlay://extensions'), '/tools')

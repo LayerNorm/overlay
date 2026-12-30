@@ -29,7 +29,7 @@ async function inspectPage(page) {
 const from = resolve('src/app/globals.css')
 const { css } = await postcss([tailwindcss()]).process(await readFile(from, 'utf8'), { from })
 const bundle = await build({
-  entryPoints: ['src/features/files/lib/export/pdf.ts'],
+  entryPoints: ['src/shared/export/pdf.ts'],
   bundle: true,
   globalName: 'pdfExport',
   write: false,

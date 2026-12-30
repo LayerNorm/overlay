@@ -278,6 +278,7 @@ open in a new tab there.
 | Files, notes and memories | Yes | Yes | Yes |
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
+| One chat's model, thinking and tools; copy it all or save it as PDF, Word, Markdown or JSON; turn its public link on and off (`src/shared/export`; the iPhone makes PDF and Word files in a hidden web view, `DocumentMaker.dom.tsx`) | Yes | Yes (tap the chat's name) | Yes |
 | Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
