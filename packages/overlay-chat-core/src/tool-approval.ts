@@ -44,7 +44,7 @@ function valueText(key: string, value: unknown): string {
 }
 
 const INPUT_TITLES: Record<string, string> = {
-  type: 'Type', key: 'Press keys', press: 'Press keys', click: 'Click', click_at: 'Click', double_click: 'Double-click',
+  type: 'Type', key: 'Press keys', press: 'Press keys', click: 'Click', click_at: 'Click', drag_at: 'Drag', type_in: 'Type', press_in: 'Press keys', double_click: 'Double-click',
   right_click: 'Right-click', select: 'Choose an option', set_value: 'Change a value', toggle: 'Switch',
   drag: 'Drag and drop', upload_file: 'Upload a file',
 }
@@ -52,7 +52,7 @@ const INPUT_TITLES: Record<string, string> = {
 const MAC_ACTIONS: Record<string, string> = {
   apps: 'List open apps', windows: 'List app windows', snapshot: 'Inspect an app window',
   find: 'Find a control in an app', expand: 'Expand a control', collapse: 'Collapse a control',
-  scroll: 'Scroll in an app', screenshot: 'Take a picture of an app window',
+  scroll: 'Scroll in an app', scroll_at: 'Scroll in an app', screenshot: 'Take a picture of an app window',
 }
 
 const PLACES: Record<string, string> = {

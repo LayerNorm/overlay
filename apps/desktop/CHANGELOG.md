@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Agents can picture and click inside one app window in the background, for apps whose controls can't be read. This needs the next Agent Host.
+- Agents can picture, click, scroll, drag and type inside one app window in the background, even behind other windows, on another desktop or in apps that ignore background input, for apps whose controls can't be read. This needs the next Agent Host.
 - Updated agent-desktop to 1.4.1, which also reads windows on other desktops.
 - Leftover Overlay cursor processes are cleaned up.
 

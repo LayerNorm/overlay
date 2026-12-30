@@ -47,7 +47,7 @@ keys need approval in Ask. A click, choice or switch on a control whose name loo
 deleting is held until the agent passes `confirm: true`, which then needs approval like a risky `computer_input`
 click. Trees are marked as untrusted for the model and never logged. Without a target it goes to the Mac; on a cloud
 Computer it answers `not_available_here`. It joined the computer groups through `LATER_GROUP_MEMBERS`. When a tree is
-empty or unclear, `screenshot` pictures that one window and `click_at` clicks a point in it, both in the background.
+empty or unclear, `screenshot` pictures that one window and `click_at`, `scroll_at` and `drag_at` act on a point in it, and `type_in` and `press_in` type into it, all in the background.
 `computer_screenshot` and `computer_input` come last, because they take over the pointer and keyboard.
 
 Every `computer_*` tool except `computer_recording` and `computer_ui` also runs on the user's own connected Mac (Settings →

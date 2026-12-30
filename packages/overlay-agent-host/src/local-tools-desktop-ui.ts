@@ -4,9 +4,9 @@ import { access, mkdir, readlink, rm, symlink } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { computerUiNameLooksRisky, computerUiVariants, type ComputerUiAction } from '@layernorm/overlay-agent-bridge-protocol'
+import { computerUiNameLooksRisky, computerUiVariants, isComputerUiWindowAction, type ComputerUiAction, type ComputerUiWindowAction } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolFailure } from './local-tools-errors.js'
-import { macWindowScreenshot, type MacImage } from './local-tools-macos.js'
+import { macWindowInput, macWindowScreenshot, type MacImage, type MacWindowInput } from './local-tools-macos.js'
 
 /**
  * `computer_ui` on a Mac: apps and windows through the accessibility tree, using agent-desktop
@@ -70,11 +70,15 @@ function quoted(value: unknown, max = 200): string {
   return JSON.stringify(text.length > max ? `${text.slice(0, max)}…` : text)
 }
 
-/** Takes a picture of one window by its number. */
-export type WindowCapture = (windowNumber: number) => Promise<MacImage>
+/** What the host does itself in one window: a picture by window number, and mouse and keyboard input. */
+export type MacWindows = { capture: (windowNumber: number) => Promise<MacImage>; input: (input: MacWindowInput) => Promise<void> }
+
+type WindowAction = Extract<ComputerUiAction, { action: ComputerUiWindowAction }>
+type WithoutTarget<Input> = Input extends unknown ? Omit<Input, 'pid' | 'windowNumber' | 'left' | 'top'> : never
+type WindowInput = WithoutTarget<MacWindowInput>
 
 type Rect = { x: number; y: number; width: number; height: number }
-type WindowInfo = { id: string; app: string; title: string; bounds: Rect | null; visible: boolean; focused: boolean; accessible: boolean }
+type WindowInfo = { id: string; app: string; title: string; bounds: Rect | null; visible: boolean; focused: boolean; accessible: boolean; pid: number }
 
 /** Finds agent-desktop once and keeps one `LocalDesktopUi` for everything that shares a state folder. */
 export class SharedDesktopUi {
@@ -84,7 +88,7 @@ export class SharedDesktopUi {
     private readonly stateDirectory: string,
     private readonly platform: NodeJS.Platform = process.platform,
     private readonly paths?: AgentDesktopPaths | null,
-    private readonly capture?: WindowCapture,
+    private readonly mac?: MacWindows,
   ) {}
 
   /** agent-desktop on a Mac, or null where there is none. */
@@ -92,7 +96,7 @@ export class SharedDesktopUi {
     this.ui ??= (async () => {
       if (this.platform !== 'darwin') return null
       const paths = this.paths === undefined ? await findAgentDesktop(this.platform) : this.paths
-      return paths ? new LocalDesktopUi(paths, join(this.stateDirectory, 'local-tools', 'agent-desktop'), this.capture) : null
+      return paths ? new LocalDesktopUi(paths, join(this.stateDirectory, 'local-tools', 'agent-desktop'), this.mac) : null
     })()
     return this.ui
   }
@@ -111,13 +115,13 @@ export class LocalDesktopUi {
   private sessionRetryAt = 0
 
   private executable?: Promise<string>
-  /** The latest picture of each window, which `click_at` coordinates refer to. */
+  /** The latest picture of each window, which coordinates refer to. */
   private readonly pictures = new Map<string, { image: { width: number; height: number }; window: { width: number; height: number } }>()
 
   constructor(
     private readonly paths: AgentDesktopPaths,
     private readonly home: string,
-    private readonly capture: WindowCapture = macWindowScreenshot,
+    private readonly mac: MacWindows = { capture: macWindowScreenshot, input: macWindowInput },
   ) {}
 
   /**
@@ -157,50 +161,105 @@ export class LocalDesktopUi {
         return heldForApproval(input.action, risky)
       }
     }
-    if (input.action === 'screenshot') return await this.screenshot(input, signal)
-    if (input.action === 'click_at') return await this.clickAt(input, signal)
+    if (isWindowAction(input)) return await this.windowAction(input, signal)
     const command = agentDesktopCommand(input)
     return command.render(await this.call(command.args, signal, command.stdin))
   }
 
+  private async windowAction(input: WindowAction, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    switch (input.action) {
+      case 'screenshot': return await this.screenshot(input, signal)
+      case 'click_at': return await this.clickAt(input, signal)
+      case 'scroll_at': {
+        const { window, points: [point] } = await this.pointsIn(input.windowId, [input], signal)
+        return await this.send(input.action, window, { kind: 'scroll', ...point!, direction: input.direction, amount: input.amount }, signal)
+      }
+      case 'drag_at': {
+        const { window, points } = await this.pointsIn(input.windowId, [input, { x: input.toX, y: input.toY }], signal)
+        const [from, to] = [points[0]!, points[1]!]
+        const start = await this.controlAt(window, from, signal)
+        if (/menu|pop.?up|combo/i.test(String(start?.role ?? ''))) throw wouldInterrupt()
+        if (input.confirm !== true) {
+          for (const name of [start?.name, (await this.controlAt(window, to, signal))?.name]) if (computerUiNameLooksRisky(name)) return heldForApproval(input.action, String(name))
+        }
+        return await this.send(input.action, window, { kind: 'drag', ...from, toX: to.x, toY: to.y }, signal)
+      }
+      case 'type_in': return await this.send(input.action, await this.window(input, signal), { kind: 'type', text: input.text }, signal)
+      case 'press_in': return await this.send(input.action, await this.window(input, signal), { kind: 'press', keys: input.keys }, signal)
+    }
+  }
+
+  /** Sends input to the window's app alone: the pointer, the keyboard and the window order stay as they are. */
+  private async send(action: string, window: WindowInfo & { bounds: Rect }, input: WindowInput, signal?: AbortSignal): Promise<Record<string, unknown>> {
+    if (!window.pid) throw new LocalToolFailure('desktop_driver_failed', 'The app of this window could not be read. Nothing was sent.')
+    signal?.throwIfAborted()
+    await this.mac.input({ pid: window.pid, windowNumber: windowNumber(window.id), left: window.bounds.x, top: window.bounds.y, ...input })
+    return sent(action)
+  }
+
+  /** Turns pixels of a window's latest picture into points of the window as it is now. */
+  private async pointsIn(windowId: string, pixels: Array<{ x: number; y: number }>, signal?: AbortSignal) {
+    const picture = this.pictures.get(windowId)
+    if (!picture) throw new LocalToolFailure('screenshot_required', 'Take a screenshot of this window first, then use coordinates from it.')
+    if (pixels.some(({ x, y }) => x >= picture.image.width || y >= picture.image.height)) throw new LocalToolFailure('invalid_input', 'The point is outside the window\'s latest picture.')
+    const window = await this.window({ windowId }, signal)
+    if (window.bounds.width !== picture.window.width || window.bounds.height !== picture.window.height) {
+      this.pictures.delete(windowId)
+      throw new LocalToolFailure('stale_screenshot', 'The window changed size since its picture was taken. Nothing was done: take a new screenshot.')
+    }
+    // The middle of each pixel, in the window's own points.
+    const points = pixels.map(({ x, y }) => ({
+      x: (x + 0.5) * window.bounds.width / picture.image.width,
+      y: (y + 0.5) * window.bounds.height / picture.image.height,
+    }))
+    return { window, points }
+  }
+
   private async screenshot(input: { app?: string; windowId?: string }, signal?: AbortSignal): Promise<Record<string, unknown>> {
     const window = await this.window(input, signal)
-    const image = await this.capture(windowNumber(window.id))
+    const image = await this.mac.capture(windowNumber(window.id)).catch((error: unknown) => {
+      throw window.visible || (error instanceof LocalToolFailure && error.code === 'permission_required') ? error : hiddenWindow(window)
+    })
+    // A window Stage Manager set aside is a thumbnail on the screen, so its points don't match its picture.
+    if (!window.visible && Math.abs(image.width / image.height - window.bounds.width / window.bounds.height) > 0.02) throw hiddenWindow(window)
     this.pictures.delete(window.id)
     this.pictures.set(window.id, { image: { width: image.width, height: image.height }, window: window.bounds })
     if (this.pictures.size > MAX_PICTURES) this.pictures.delete(this.pictures.keys().next().value!)
     return {
       ...image, windowId: window.id,
       text: `${quoted(window.app)}, window ${quoted(window.title)} (windowId ${window.id}): ${image.width} by ${image.height} pixels. `
-        + 'Use click_at with this windowId and x and y from this picture.',
+        + 'Use click_at, scroll_at or drag_at with this windowId and x and y from this picture.',
     }
   }
 
   /** Clicks a point of a window's latest picture. The app gets the click directly: the pointer and the window order stay as they are. */
   private async clickAt(input: { windowId: string; x: number; y: number; confirm?: boolean }, signal?: AbortSignal): Promise<Record<string, unknown>> {
-    const picture = this.pictures.get(input.windowId)
-    if (!picture) throw new LocalToolFailure('screenshot_required', 'Take a screenshot of this window first, then use coordinates from it.')
-    if (input.x >= picture.image.width || input.y >= picture.image.height) throw new LocalToolFailure('invalid_input', 'The point is outside the window\'s latest picture.')
-    const window = await this.window(input, signal)
-    if (window.bounds.width !== picture.window.width || window.bounds.height !== picture.window.height) {
-      this.pictures.delete(input.windowId)
-      throw new LocalToolFailure('stale_screenshot', 'The window changed size since its picture was taken. Nothing was clicked: take a new screenshot.')
-    }
-    // The middle of the pixel, in the window's own points.
-    const point = {
-      x: (input.x + 0.5) * window.bounds.width / picture.image.width,
-      y: (input.y + 0.5) * window.bounds.height / picture.image.height,
-    }
+    const { window, points } = await this.pointsIn(input.windowId, [input], signal)
+    const point = points[0]!
     if (input.confirm !== true) {
-      const risky = await this.riskyAt(window, point, signal)
-      if (risky !== null) return heldForApproval('click_at', risky)
+      const name = (await this.controlAt(window, point, signal))?.name
+      if (computerUiNameLooksRisky(name)) return heldForApproval('click_at', String(name))
     }
     const data = await this.call(['mouse-click', '--window-id', window.id, '--window-xy', `${point.x.toFixed(1)},${point.y.toFixed(1)}`], signal)
+      .catch(async (error: unknown) => {
+        // Only after a refusal that sent nothing. agent-desktop presses a control under the point, and otherwise refuses
+        // when it can't rule out that a menu or dialog opens, or when any window is on top. The Dock always counts as one:
+        // it keeps a clear window over the whole display (vercel-labs/agent-desktop#1076).
+        if (!(error instanceof LocalToolFailure) || error.detail?.delivery !== 'not_delivered') throw error
+        // On another desktop agent-desktop never sends, so the same check decides.
+        if (error.code === 'policy_denied' || !window.visible) {
+          if (await this.controlAt(window, point, signal) !== null) {
+            throw wouldInterrupt()
+          }
+        } else if (error.detail.covered !== true) throw error
+        await this.send('click_at', window, { kind: 'click', ...point }, signal)
+        return null
+      })
     const delivery = isRecord(data) && isRecord(data.disposition) ? data.disposition.delivery : undefined
-    return { success: true, text: 'click at was sent. Take a new screenshot of the window to check the result.', ...(typeof delivery === 'string' ? { delivery } : {}) }
+    return { ...sent('click_at'), ...(typeof delivery === 'string' ? { delivery } : {}) }
   }
 
-  /** The window to picture or click: the one named, or an app's focused or largest one. It has to be on this desktop. */
+  /** The window to picture or click: the one named, or an app's focused or largest one. It can be on another desktop. */
   private async window(input: { app?: string; windowId?: string }, signal?: AbortSignal): Promise<WindowInfo & { bounds: Rect }> {
     const windows = windowList(await this.call(['list-windows', ...(input.windowId ? [] : flag('--app', input.app))], signal))
     const area = (window: WindowInfo) => (window.bounds?.width ?? 0) * (window.bounds?.height ?? 0)
@@ -208,27 +267,26 @@ export class LocalDesktopUi {
       ? windows.find((window) => window.id === input.windowId)
       : [...windows].sort((a, b) => Number(b.visible) - Number(a.visible) || Number(b.focused) - Number(a.focused) || area(b) - area(a))[0]
     if (!found) throw new LocalToolFailure('not_found', 'No such window is open. Use windows to see what is open, or launch the app.')
-    if (!found.visible) throw offDesktop(found)
     if (!found.bounds || area(found) <= 0) throw new LocalToolFailure('desktop_driver_failed', 'The size of this window could not be read. Take a screenshot again.')
     return { ...found, bounds: found.bounds }
   }
 
-  /** The name of the smallest control at this point when it looks consequential. A window that only draws a picture has none. */
-  private async riskyAt(window: WindowInfo & { bounds: Rect }, point: { x: number; y: number }, signal?: AbortSignal): Promise<string | null> {
+  /** The smallest control at this point, null when there is none, as in a window that only draws a picture, and undefined when that can't be read. */
+  private async controlAt(window: WindowInfo & { bounds: Rect }, point: { x: number; y: number }, signal?: AbortSignal): Promise<{ name: unknown; role: unknown } | null | undefined> {
     const data = await this.call(['snapshot', '-i', '--compact', '--include-bounds', '--max-depth', '50', '--window-id', window.id, '--timeout-ms', '8000'], signal)
-      .catch((error: unknown) => { if (signal?.aborted) throw error; return null })
+      .catch((error: unknown) => { if (signal?.aborted) throw error; return undefined })
+    if (!isRecord(data) || !isRecord(data.tree)) return undefined
     const x = window.bounds.x + point.x, y = window.bounds.y + point.y
-    let best: { name: unknown; area: number } | null = null
+    let best: { name: unknown; role: unknown; area: number } | null = null
     const visit = (node: unknown) => {
       if (!isRecord(node)) return
       const bounds = rect(node.bounds)
       if (typeof node.ref_id === 'string' && bounds && x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.width && y < bounds.y + bounds.height
-        && (!best || bounds.width * bounds.height <= best.area)) best = { name: node.name ?? node.description, area: bounds.width * bounds.height }
+        && (!best || bounds.width * bounds.height <= best.area)) best = { name: node.name ?? node.description, role: node.role, area: bounds.width * bounds.height }
       if (Array.isArray(node.children)) node.children.forEach(visit)
     }
-    visit(isRecord(data) ? data.tree : null)
-    const name = (best as { name: unknown } | null)?.name
-    return computerUiNameLooksRisky(name) ? String(name) : null
+    visit(data.tree)
+    return best
   }
 
   /** The control's name when it, or the option being chosen, looks consequential. */
@@ -328,6 +386,19 @@ export class LocalDesktopUi {
   }
 }
 
+function isWindowAction(input: ComputerUiAction): input is WindowAction {
+  return isComputerUiWindowAction(input.action)
+}
+
+function sent(action: string): Record<string, unknown> {
+  return { success: true, text: `${action} was sent. Take a new screenshot of the window to check the result.` }
+}
+
+function wouldInterrupt(): LocalToolFailure {
+  return new LocalToolFailure('would_interrupt',
+    'Nothing was done: this control may open a menu or dialog, which would take the keyboard from the person. Use snapshot and refs for it (select picks a menu option), or ask the person to do this step.')
+}
+
 function heldForApproval(action: string, name: string): Record<string, unknown> {
   return {
     success: false, error: 'approval_required', label: name.slice(0, 80),
@@ -335,10 +406,10 @@ function heldForApproval(action: string, name: string): Record<string, unknown> 
   }
 }
 
-function offDesktop(window: WindowInfo): LocalToolFailure {
-  return new LocalToolFailure('window_on_another_desktop',
-    `${quoted(window.app)} is open, but its window is minimized or on another desktop (Space), so macOS can't picture it or take clicks there. `
-    + 'Trying again won\'t help. Ask the person once to bring the window to this desktop. Snapshot and refs may still work.')
+function hiddenWindow(window: WindowInfo): LocalToolFailure {
+  return new LocalToolFailure('window_hidden',
+    `${quoted(window.app)} is open, but its window is minimized or set aside by Stage Manager, so macOS can't picture it or take clicks there. `
+    + 'Trying again won\'t help. Ask the person once to open the window; with Stage Manager it has to be in the current group. Snapshot and refs may still work.')
 }
 
 function windowNumber(id: string): number {
@@ -359,6 +430,7 @@ function windowList(data: unknown): WindowInfo[] {
   return list.filter(isRecord).map((window) => ({
     id: String(window.id ?? ''), app: String(window.app_name ?? window.app ?? ''), title: String(window.title ?? ''),
     bounds: rect(window.bounds), visible: window.visible !== false, focused: window.is_focused === true, accessible: window.accessible !== false,
+    pid: typeof window.pid === 'number' ? window.pid : 0,
   }))
 }
 
@@ -379,7 +451,7 @@ function flag(name: string, value: string | undefined): string[] {
 type AgentDesktopCommand = { args: string[]; stdin?: string; render: (data: unknown) => Record<string, unknown> }
 
 /** The agent-desktop command behind one `computer_ui` action, and how its answer is shown to the agent. */
-export function agentDesktopCommand(input: Exclude<ComputerUiAction, { action: 'screenshot' | 'click_at' }>): AgentDesktopCommand {
+export function agentDesktopCommand(input: Exclude<ComputerUiAction, WindowAction>): AgentDesktopCommand {
   switch (input.action) {
     case 'snapshot':
       return { args: ['snapshot', '-i', '--compact', ...scope(input), ...(input.skeleton ? ['--skeleton'] : []), '--timeout-ms', '8000'], render: snapshotResult }
@@ -395,7 +467,7 @@ export function agentDesktopCommand(input: Exclude<ComputerUiAction, { action: '
   }
 }
 
-function actionCommand(input: Exclude<ComputerUiAction, { action: 'snapshot' | 'find' | 'apps' | 'windows' | 'screenshot' | 'click_at' }>): AgentDesktopCommand {
+function actionCommand(input: Exclude<ComputerUiAction, WindowAction | { action: 'snapshot' | 'find' | 'apps' | 'windows' }>): AgentDesktopCommand {
   const render = (data: unknown) => actionResult(input.action, data)
   switch (input.action) {
     case 'focus': return { args: ['focus-window', ...(input.windowId ? ['--window-id', input.windowId] : flag('--app', input.app))], render }
@@ -420,6 +492,7 @@ export function failureFrom(error: Envelope['error']): LocalToolFailure {
     driverCode: code,
     ...(typeof disposition.delivery === 'string' ? { delivery: disposition.delivery } : {}),
     ...(typeof disposition.retry === 'string' ? { retry: disposition.retry } : {}),
+    ...(isRecord(error?.details) && typeof error.details.covering_pid === 'number' ? { covered: true } : {}),
   }
   const original = typeof error?.message === 'string' ? error.message.slice(0, 400) : 'The action failed.'
   const mayHaveHappened = typeof disposition.delivery === 'string' && disposition.delivery !== 'not_delivered'
@@ -436,7 +509,7 @@ export function failureFrom(error: Envelope['error']): LocalToolFailure {
       return new LocalToolFailure('ambiguous_target', `${original} Use windows to pick one and pass its windowId.${candidates}${mayHaveHappened}`, [], detail)
     }
     case 'WINDOW_NOT_FOUND': case 'APP_NOT_FOUND':
-      return new LocalToolFailure('not_found', `${original.replace(/\.$/, '')}. Use apps or windows to see what is open, or launch the app. If the app is running without a window, trying again won't help: ask the person once to open its window on this desktop.`, [], detail)
+      return new LocalToolFailure('not_found', `${original.replace(/\.$/, '')}. Use apps or windows to see what is open, or launch the app. If the app is running without a window, trying again won't help: ask the person once to open its window.`, [], detail)
     case 'POLICY_DENIED':
       return new LocalToolFailure('policy_denied', `${original} Overlay doesn't allow this action on the person's Mac.`, [], detail)
     default:

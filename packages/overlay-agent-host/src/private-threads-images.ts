@@ -4,7 +4,7 @@ import { IMAGE_NOT_KEPT, SCREENSHOT_NOT_KEPT } from './private-threads-tools.js'
 import type { PrivateUIMessage } from './private-threads-protocol.js'
 
 const IMAGE_TOOLS = new Set(['tool-computer_screenshot', 'tool-computer_view_image', 'tool-computer_ui'])
-const WINDOW_PICTURE_NOT_KEPT = 'An earlier picture of a window; it is not kept. Take a new screenshot of the window to see it.'
+const WINDOW_PICTURE_NOT_KEPT = 'You saw a picture of this window here. It was removed later to save space, so what you said about it then still stands. Take a new screenshot to see the window now.'
 
 /**
  * Drops screenshots and viewed images from finished turns; the tool row keeps its size and the model is told to take a new one.

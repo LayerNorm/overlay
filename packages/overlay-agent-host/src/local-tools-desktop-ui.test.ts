@@ -6,6 +6,7 @@ import test from 'node:test'
 import { OVERLAY_AGENT_PROTOCOL_VERSION, localToolCallSchema, type LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools'
 import { SharedDesktopUi } from './local-tools-desktop-ui'
+import type { MacWindowInput } from './local-tools-macos'
 
 const posixOnly = process.platform === 'win32' ? 'the fake agent-desktop is a POSIX shell script' : false
 
@@ -40,17 +41,21 @@ async function fakeAgentDesktop() {
     .filter((call) => call[0] !== 'session' && call[0] !== 'cursor-overlay')
     .map((call) => call.at(-2) === '--session' && call.at(-1) === 'run-test-1' ? call.slice(0, -2) : call)
   const stateDirectory = join(base, 'state')
+  const sentInput: MacWindowInput[] = []
   const executor = new LocalToolExecutor({
     stateDirectory, grant: () => ({ mode: 'selected_roots', roots: [base] }), platform: 'darwin',
     agentDesktop: { binary, helper: join(base, 'helper') },
-    captureWindow: async () => ({ width: 756, height: 1660, imageBase64: 'cGljdHVyZQ==', mediaType: 'image/jpeg' }),
+    macWindows: {
+      capture: async () => ({ width: 756, height: 1660, imageBase64: 'cGljdHVyZQ==', mediaType: 'image/jpeg' }),
+      input: async (input) => { sentInput.push(input) },
+    },
   })
   const run = async (args: Record<string, unknown>) => await executor.execute(localToolCallSchema.parse({
     protocolVersion: OVERLAY_AGENT_PROTOCOL_VERSION, callId: `call-${Math.random().toString(16).slice(2)}`, environmentId: 'env',
     workspaceId: 'ws', issuedAt: Date.now(), deadlineAt: Date.now() + 60_000,
     request: { kind: 'driver', command: 'ui', args } satisfies LocalToolRequest,
   }))
-  return { base, stateDirectory, executor, reply, calls, allCalls, run, cleanup: () => rm(base, { recursive: true, force: true }) }
+  return { sentInput, base, stateDirectory, executor, reply, calls, allCalls, run, cleanup: () => rm(base, { recursive: true, force: true }) }
 }
 
 const ok = (command: string, data: unknown) => ({ version: '2.6', ok: true, command, data })
@@ -272,7 +277,7 @@ test('a binary named per platform runs through a link named agent-desktop, so it
 })
 
 
-const phone = { id: 'w-516', app_name: 'iPhone Mirroring', title: 'iPhone Mirroring', visible: true, bounds: { x: 573, y: 34, width: 378, height: 830 } }
+const phone = { id: 'w-516', pid: 4242, app_name: 'iPhone Mirroring', title: 'iPhone Mirroring', visible: true, bounds: { x: 573, y: 34, width: 378, height: 830 } }
 
 test('a window is pictured on its own, and click_at turns picture pixels into points of that window', { skip: posixOnly }, async () => {
   const f = await fakeAgentDesktop()
@@ -303,15 +308,25 @@ test('a window is pictured on its own, and click_at turns picture pixels into po
   } finally { await f.cleanup() }
 })
 
-test('a window on another desktop is reported once and clearly, without trying to picture it', { skip: posixOnly }, async () => {
+test('a window on another desktop is pictured and clicked there; one that is a thumbnail is reported clearly', { skip: posixOnly }, async () => {
   const f = await fakeAgentDesktop()
   try {
     await f.reply('list-windows', ok('list-windows', [{ ...phone, visible: false }]))
-    const result = await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })
-    assert.equal(!result.ok && result.error.code, 'window_on_another_desktop')
-    assert.match(String(!result.ok && result.error.message), /Trying again won't help/)
+    await f.reply('snapshot', ok('snapshot', { tree: { role: 'window', name: 'iPhone Mirroring' }, ref_count: 0 }))
+    await f.reply('mouse-click', {
+      version: '2.0', ok: false, command: 'mouse-click',
+      error: { code: 'WINDOW_NOT_FOUND', message: 'The window is not on screen', disposition: { delivery: 'not_delivered', retry: 'safe' } },
+    }, 1)
+    assert.equal((await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })).ok, true)
+    assert.equal((await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })).ok, true)
+    assert.equal(f.sentInput.length, 1)
     const windows = await f.run({ action: 'windows', app: 'iPhone Mirroring' })
     assert.match(String(windows.ok && windows.result.text), /378x830 \[minimized or on another desktop\]/)
+
+    await f.reply('list-windows', ok('list-windows', [{ ...phone, visible: false, bounds: { x: 16, y: 418, width: 44, height: 139 } }]))
+    const result = await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })
+    assert.equal(!result.ok && result.error.code, 'window_hidden')
+    assert.match(String(!result.ok && result.error.message), /Trying again won't help/)
   } finally { await f.cleanup() }
 })
 
@@ -365,5 +380,88 @@ test('a session left open by a host that was killed is ended before a new one st
     await f.reply('list-apps', ok('list-apps', { apps: [] }))
     await f.run({ action: 'apps' })
     assert.deepEqual((await f.allCalls()).filter((call) => call[1] === 'end'), [['session', 'end', 'run-old']])
+  } finally { await f.cleanup() }
+})
+
+const mayOpenDialog = {
+  version: '2.0', ok: false, command: 'mouse-click',
+  error: { code: 'POLICY_DENIED', message: 'mouse-click takes key focus or raises a window', disposition: { delivery: 'not_delivered', retry: 'safe' } },
+}
+
+test('click_at still clicks a window that only draws a picture, where agent-desktop cannot tell what is at the point', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [phone]))
+    await f.reply('snapshot', ok('snapshot', { tree: { role: 'window', name: 'iPhone Mirroring' }, ref_count: 0 }))
+    await f.reply('mouse-click', mayOpenDialog, 1)
+    await f.run({ action: 'screenshot', windowId: 'w-516' })
+    const clicked = await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })
+    assert.equal(clicked.ok && clicked.result.success, true)
+    // Under another window, the Dock's clear one included, the click still goes to this window's app alone.
+    await f.reply('mouse-click', {
+      version: '2.0', ok: false, command: 'mouse-click',
+      error: { code: 'ACTION_FAILED', message: 'covered', details: { covering_pid: 852, covering_window: 'w-42' }, disposition: { delivery: 'not_delivered', retry: 'safe' } },
+    }, 1)
+    assert.equal((await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })).ok, true)
+    const sent = { kind: 'click', pid: 4242, windowNumber: 516, x: 188.75, y: 414.75, left: 573, top: 34 }
+    assert.deepEqual(f.sentInput, [sent, sent])
+    // One that may already have been sent is never repeated.
+    await f.reply('mouse-click', {
+      version: '2.0', ok: false, command: 'mouse-click',
+      error: { code: 'ACTION_FAILED', message: 'failed', details: { covering_pid: 852 }, disposition: { delivery: 'delivered_unverified', retry: 'unsafe' } },
+    }, 1)
+    assert.equal((await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })).ok, false)
+    assert.equal(f.sentInput.length, 2)
+  } finally { await f.cleanup() }
+})
+
+test('click_at leaves a control that opens a menu or dialog alone, also when the window cannot be read', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [phone]))
+    await f.reply('mouse-click', mayOpenDialog, 1)
+    await f.run({ action: 'screenshot', windowId: 'w-516' })
+    for (const tree of [
+      { role: 'window', name: 'Editor', children: [{ role: 'button', name: 'Options', ref_id: '@s1:e1', bounds: { x: 573, y: 34, width: 100, height: 100 } }] },
+      undefined,
+    ]) {
+      await f.reply('snapshot', ok('snapshot', { tree }))
+      const refused = await f.run({ action: 'click_at', windowId: 'w-516', x: 40, y: 40, confirm: true })
+      assert.equal(!refused.ok && refused.error.code, 'would_interrupt')
+    }
+    assert.deepEqual(f.sentInput, [])
+  } finally { await f.cleanup() }
+})
+
+test('scroll_at, drag_at, type_in and press_in go to the window alone', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', { version: '2.0', ok: true, command: 'list-windows', data: [phone] })
+    await f.reply('snapshot', { version: '2.0', ok: true, command: 'snapshot', data: { tree: { role: 'window', children: [
+      { role: 'button', name: 'Trash', ref_id: '@s1:e1', bounds: { x: 573, y: 34, width: 50, height: 50 } },
+      { role: 'popupbutton', name: 'Size', ref_id: '@s1:e2', bounds: { x: 573, y: 134, width: 50, height: 50 } },
+    ] } } })
+    const target = { pid: 4242, windowNumber: 516, left: 573, top: 34 }
+    const early = await f.run({ action: 'scroll_at', windowId: 'w-516', x: 377, y: 829, direction: 'down', amount: 3 })
+    assert.equal(!early.ok && early.error.code, 'screenshot_required')
+    await f.run({ action: 'screenshot', windowId: 'w-516' })
+    for (const input of [
+      { action: 'scroll_at', windowId: 'w-516', x: 377, y: 829, direction: 'down', amount: 3 },
+      { action: 'drag_at', windowId: 'w-516', x: 377, y: 829, toX: 377, toY: 429 },
+      { action: 'type_in', windowId: 'w-516', text: 'Hi\n' },
+      { action: 'press_in', windowId: 'w-516', keys: 'cmd+a' },
+    ]) assert.equal((await f.run(input)).ok, true, input.action)
+    assert.deepEqual(f.sentInput, [
+      { ...target, kind: 'scroll', x: 188.75, y: 414.75, direction: 'down', amount: 3 },
+      { ...target, kind: 'drag', x: 188.75, y: 414.75, toX: 188.75, toY: 214.75 },
+      { ...target, kind: 'type', text: 'Hi\n' },
+      { ...target, kind: 'press', keys: 'cmd+a' },
+    ])
+    // Dropping something on the trash waits for the person, and a menu is never opened by a drag.
+    const held = await f.run({ action: 'drag_at', windowId: 'w-516', x: 377, y: 829, toX: 40, toY: 40 })
+    assert.equal(held.ok && held.result.error, 'approval_required')
+    const menu = await f.run({ action: 'drag_at', windowId: 'w-516', x: 40, y: 240, toX: 377, toY: 829, confirm: true })
+    assert.equal(!menu.ok && menu.error.code, 'would_interrupt')
+    assert.equal(f.sentInput.length, 4)
   } finally { await f.cleanup() }
 })
