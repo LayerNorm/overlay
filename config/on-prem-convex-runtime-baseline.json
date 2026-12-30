@@ -292,6 +292,7 @@
     "src/features/knowledge/hooks/useMemoryImports.ts",
     "src/features/knowledge/hooks/useMemoryPage.ts",
     "src/features/notebook/components/NotebookEditor.tsx",
+    "src/features/settings/components/LocalAgentAccess.tsx",
     "src/features/settings/components/WebhookSettings.tsx",
     "src/features/settings/components/YourComputers.tsx",
     "src/features/settings/components/connected-apps/ConnectedAppsHub.tsx",
@@ -329,6 +330,11 @@
       "cadence": "{ minutes: 30 }",
       "name": "empty conversation cleanup",
       "target": "internal.chat.conversations.runEmptyConversationCleanup"
+    },
+    {
+      "cadence": "{ hours: 1 }",
+      "name": "expire MCP desktop requests",
+      "target": "internal.mcp.localTurns.cleanup"
     },
     {
       "cadence": "{ hours: 1 }",
@@ -516,6 +522,7 @@
     "src/features/knowledge/hooks/useMemoryImports.ts",
     "src/features/knowledge/hooks/useMemoryPage.ts",
     "src/features/notebook/components/NotebookEditor.tsx",
+    "src/features/settings/components/LocalAgentAccess.tsx",
     "src/features/settings/components/WebhookSettings.tsx",
     "src/features/settings/components/YourComputers.tsx",
     "src/features/settings/components/connected-apps/ConnectedAppsHub.tsx",
@@ -665,6 +672,7 @@
     "src/server/knowledge/mention-resolver.ts",
     "src/server/mcp/ConvexMcpGrantRepository.ts",
     "src/server/mcp/agent-network/McpAgentNetworkRepository.ts",
+    "src/server/mcp/local-agent-tools.ts",
     "src/server/mcp/private-thread-tools.ts",
     "src/server/mcp/workspace-admin/default-deps.ts",
     "src/server/memory/ConvexMemoryRepository.ts",
@@ -731,6 +739,7 @@
     "convex/lib/mobilePush.ts",
     "convex/lib/threadPullRequests.ts",
     "convex/lib/workDependencies.ts",
+    "convex/mcp/localTurns.ts",
     "convex/migrations/backfillAuditWorkspaceIds.ts",
     "convex/migrations/grantApiTools.ts",
     "convex/migrations/grantLocalComputer.ts",

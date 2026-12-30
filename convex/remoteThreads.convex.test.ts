@@ -258,3 +258,141 @@ describe('continuing a thread from a browser', () => {
     await expect(send('command-2', message)).rejects.toThrow(/COMPUTER_OFFLINE/)
   })
 })
+
+describe('MCP desktop assignments', () => {
+  async function setup() {
+    const { convex, as, open } = await seed()
+    const alice = as('alice')
+    const device = { workspaceId, environmentId: 'mac-alice' }
+    const grantId = await convex.run(ctx => ctx.db.insert('mcpGrants', {
+      workspaceId, userId: 'alice', kind: 'token', access: 'full', clientName: 'Assistant', refreshVersion: 0, createdAt: Date.now(),
+    }))
+    const server = { workspaceId, userId: 'alice', serverSecret: secret, grantId }
+    const api = (name: string) => fn('mcp/localTurns:' + name, 'mutation')
+    const read = (name: string) => fn('mcp/localTurns:' + name, 'query')
+    const permission = { ...device, agentId: 'atlas', grantId, enabled: true }
+    const list = () => convex.query(read('listByServer'), server)
+    expect(await list()).toEqual([])
+    await alice.mutation(api('allow'), permission)
+    const [{ targetId }] = await list()
+    const input = { ...server, targetId, requestId: 'request-1', message: 'Hi' }
+    const sendLocal = (extra = {}) => convex.mutation(api('sendByServer'), { ...input, ...extra })
+    const take = (turnId: string) => alice.mutation(api('claim'), { ...device, turnId })
+    return { convex, as, open, alice, device, grantId, server, permission, api, read, sendLocal, take }
+  }
+
+  test('a device claims once, returns only the turn result and accepts a single follow-up', async () => {
+    const { convex, open, alice, device, server, api, read, sendLocal, take } = await setup()
+    await open()
+    const receipt = await sendLocal()
+    expect(await sendLocal()).toEqual(receipt)
+    await expect(sendLocal({ message: 'different' })).rejects.toThrow('REQUEST_CONFLICT')
+    const [command] = await alice.query(read('waiting'), device)
+    expect(command).toMatchObject({ create: true, id: receipt.turnId, agentId: 'atlas' })
+    expect(command.localThreadId).toMatch(/^private_[a-f0-9]{24}$/)
+    expect(await take(receipt.turnId)).toBe(true)
+    expect(await take(receipt.turnId)).toBe(false)
+    expect((await sendLocal()).status).toBe('running')
+    await alice.mutation(api('report'), { ...device, turnId: receipt.turnId, outcome: 'done', result: 'Hi there' })
+    const result = await convex.query(read('readByServer'), { ...server, turnId: receipt.turnId })
+    expect(result).toEqual({ status: 'done', result: 'Hi there', turnId: receipt.turnId })
+    await sendLocal({ previous: receipt.turnId, requestId: 'request-2' })
+    await expect(sendLocal({ previous: receipt.turnId, requestId: 'request-3' })).rejects.toThrow('STALE_TURN')
+    expect(await alice.query(read('waiting'), device)).toMatchObject([{ create: false, localThreadId: command.localThreadId }])
+  })
+
+  test('offline, paused and unclaimed requests cannot trigger a late execution', async () => {
+    const { open, alice, device, sendLocal, take } = await setup()
+    await expect(sendLocal()).rejects.toThrow('COMPUTER_OFFLINE')
+    await open()
+    const { turnId } = await sendLocal()
+    await alice.mutation(fn('agents/computers:setPaused', 'mutation'), { ...device, paused: true })
+    expect(await take(turnId)).toBe(false)
+    await expect(sendLocal({ requestId: 'request-2' })).rejects.toThrow('COMPUTER_OFF')
+    await alice.mutation(fn('agents/computers:setPaused', 'mutation'), { ...device, paused: false })
+    const next = await sendLocal({ requestId: 'request-3' })
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 31_000)
+    expect(await take(next.turnId)).toBe(false)
+    expect((await sendLocal({ requestId: 'request-3' })).status).toBe('expired')
+  })
+
+  test('a target is bound to the owner, workspace, grant and exact computer', async () => {
+    const { convex, as, open, alice, device, server, permission, api, read, sendLocal, take } = await setup()
+    await open()
+    await expect(sendLocal({ userId: 'bob' })).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    await expect(sendLocal({ workspaceId: 'other' })).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    await expect(as('bob').mutation(api('allow'), permission)).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    const { turnId } = await sendLocal()
+    await expect(alice.mutation(api('claim'), { ...device, environmentId: 'mac-bob', turnId })).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    expect(await as('bob').query(read('waiting'), device)).toEqual([])
+    await alice.mutation(api('allow'), { ...permission, enabled: false })
+    await expect(take(turnId)).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    await expect(convex.query(read('readByServer'), { ...server, turnId })).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    await alice.mutation(api('allow'), permission)
+    await expect(take(turnId)).rejects.toThrow('LOCAL_ACCESS_DENIED')
+  })
+
+  test('running and pending work share a five-turn device budget', async () => {
+    const { open, sendLocal, take } = await setup()
+    await open()
+    for (let i = 0; i < 5; i++) {
+      const { turnId } = await sendLocal({ requestId: 'request-' + i })
+      if (i < 4) expect(await take(turnId)).toBe(true)
+    }
+    await expect(sendLocal({ requestId: 'request-6' })).rejects.toThrow('COMPUTER_BUSY')
+  })
+
+  test('an expired follow-up can be replaced without changing the completed parent', async () => {
+    const { open, alice, device, api, sendLocal, take } = await setup()
+    await open()
+    const { turnId } = await sendLocal()
+    expect(await take(turnId)).toBe(true)
+    await alice.mutation(api('report'), { ...device, turnId, outcome: 'done', result: 'First' })
+    const missed = await sendLocal({ previous: turnId, requestId: 'missed-1' })
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 31_000)
+    const replacement = await sendLocal({ previous: turnId, requestId: 'replace-1' })
+    expect(await take(missed.turnId)).toBe(false)
+    expect(await take(replacement.turnId)).toBe(true)
+  })
+
+  test('older permissions remain visible after other grants rotate', async () => {
+    const { convex, alice, read, device, grantId } = await setup()
+    await convex.run(async ctx => {
+      for (let i = 0; i < 101; i++) await ctx.db.insert('mcpGrants', {
+        workspaceId, userId: 'alice', kind: 'token', access: 'full', clientName: 'Old',
+        refreshVersion: 0, createdAt: Date.now(), revokedAt: Date.now(),
+      })
+    })
+    expect(await alice.query(read('permissions'), device)).toMatchObject([{ id: grantId, agents: ['atlas'] }])
+  })
+
+  test('hourly cleanup schedules the remainder of a large expired batch', async () => {
+    const { convex, grantId, open, sendLocal } = await setup()
+    await open()
+    const { turnId } = await sendLocal()
+    await convex.run(async ctx => {
+      const row = await ctx.db.get('mcpLocalTurns', turnId)
+      if (!row) throw new Error('Missing request')
+      for (let i = 0; i < 100; i++) await ctx.db.insert('mcpLocalTurns', {
+        workspaceId, userId: row.userId, environmentId: row.environmentId, threadId: row.threadId, targetId: row.targetId,
+        grantId, requestId: 'old-' + i, status: 'done', message: 'Hi', updatedAt: row.updatedAt,
+      })
+    })
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.now() + 86_401_000)
+    await convex.mutation(fn('mcp/localTurns:cleanup', 'mutation'), {})
+    await convex.finishAllScheduledFunctions(vi.runAllTimers)
+    expect(await convex.run(ctx => ctx.db.query('mcpLocalTurns').withIndex('by_request', q => q.eq('grantId', grantId)).first())).toBeNull()
+  })
+
+  test('revocation after enqueue blocks dispatch', async () => {
+    const { convex, grantId, open, sendLocal, take } = await setup()
+    await open()
+    const { turnId } = await sendLocal()
+    await convex.run(ctx => ctx.db.patch(grantId, { revokedAt: Date.now() }))
+    await expect(take(turnId)).rejects.toThrow('LOCAL_ACCESS_DENIED')
+    await expect(sendLocal()).rejects.toThrow('LOCAL_ACCESS_DENIED')
+  })
+})

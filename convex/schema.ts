@@ -312,6 +312,21 @@ export default defineSchema({
   // An access the person granted to another AI app (ChatGPT, Claude, Cursor, a local agent) over
   // Overlay's MCP server. Tokens are signed and carry only this row's id; revoking the row ends
   // them. No secret is stored here.
+  mcpLocalTargets: defineTable({
+    userId: v.string(), workspaceId: v.string(), environmentId: v.string(), agentId: v.string(), grantId: v.id('mcpGrants'),
+  }).index('by_grant', ['grantId', 'environmentId', 'agentId'])
+    .index('by_owner', ['userId', 'workspaceId', 'environmentId']),
+
+  mcpLocalTurns: defineTable({
+    targetId: v.id('mcpLocalTargets'), grantId: v.id('mcpGrants'), requestId: v.string(),
+    threadId: v.string(), environmentId: v.string(), userId: v.string(), workspaceId: v.string(),
+    message: v.string(), previous: v.optional(v.id('mcpLocalTurns')),
+    status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
+    result: v.optional(v.string()), updatedAt: v.number(),
+  }).index('by_request', ['grantId', 'requestId'])
+    .index('by_device', ['userId', 'workspaceId', 'environmentId', 'status', 'updatedAt'])
+    .index('by_thread', ['threadId']),
+
   mcpGrants: defineTable({
     userId: v.string(),
     workspaceId: v.string(),

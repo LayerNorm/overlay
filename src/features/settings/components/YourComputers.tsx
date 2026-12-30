@@ -1,5 +1,6 @@
 'use client'
 
+import { LocalAgentAccess } from './LocalAgentAccess'
 import { localPathName } from '@/shared/agents/local-paths'
 import { useState, type ReactNode } from 'react'
 import { useMutation } from 'convex/react'
@@ -34,7 +35,7 @@ const errorText = (error: unknown, fallback: string) =>
 export function YourComputers() {
   const { user } = useAuth()
   const { activeWorkspaceId } = useWorkspace()
-  const inDesktopApp = useThisComputer(activeWorkspaceId).available
+  const { available: inDesktopApp, environmentId } = useThisComputer(activeWorkspaceId)
   const environments = useLiveAgentEnvironments()
   const { computers, browsers } = groupComputers((environments ?? []).filter((environment) => environment.approvedByUserId === user?.id
     && environment.revokedAt === undefined && environment.status !== 'revoked' && environment.status !== 'pending'))
@@ -49,7 +50,7 @@ export function YourComputers() {
         </p>
       ) : (
         <>
-          {computers.map((group) => <ComputerCard key={group.id} group={group} />)}
+          {computers.map((group) => <ComputerCard key={group.id} group={group} here={environmentId} />)}
           {browsers.map((browser) => <BrowserCard key={browser.id} browser={browser} />)}
         </>
       )}
@@ -132,7 +133,8 @@ function Part({ Icon, name, value, title, children }: { Icon: LucideIcon; name: 
   )
 }
 
-function ComputerCard({ group }: { group: ComputerGroup<Row> }) {
+function ComputerCard({ group, here }: { group: ComputerGroup<Row>; here: string | null }) {
+  const { activeWorkspaceId } = useWorkspace()
   const { computer, rows, browsers } = group
   const { busy, toggle, remove } = useComputerActions()
   const on = rows.every((row) => row.pausedAt === undefined)
@@ -155,6 +157,11 @@ function ComputerCard({ group }: { group: ComputerGroup<Row> }) {
           </Part>
         ))}
         <Part Icon={Folder} name="Folders" value={roots ? foldersLabel(roots) : 'All your files'} title={roots?.join('\n')} />
+        {here && activeWorkspaceId && rows.some(row => row.id === here) && (
+          <Part Icon={Bot} name="Connected apps (MCP)">
+            <LocalAgentAccess workspaceId={activeWorkspaceId} environmentId={here} disabled={!on} />
+          </Part>
+        )}
         <Part Icon={Bot} name="Automations"><AutomationAgents rows={rows} disabled={!on} /></Part>
       </div>
     </Card>

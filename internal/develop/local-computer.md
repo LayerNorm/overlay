@@ -241,3 +241,7 @@ protected Preview needs `--hosting-auth-file` (a private, one-shot file holding
 the exact Preview origin and the project bypass secret; see
 `browser-testing-with-agent-browser.md`). Real screen and input control needs a
 Mac that has granted the permissions above.
+
+## Connected apps
+
+On the connected desktop, Settings ? Computers lets the owner allow individual MCP connections to start a particular agent locally. Automation permission does not grant this access. Turning off the computer prevents pending claims. See [local agent assignments](mcp-access.md#local-agent-assignments).

@@ -133,3 +133,13 @@ The person's enabled Overlay skills are offered as MCP prompts (`prompts/list`, 
 `mcpGrants` Convex tests, `McpAccessService`, token, and access-level unit tests cover the rules above. Live checks against a dev backend: the full flow with the official `@modelcontextprotocol/sdk` client (discovery, registration, PKCE, refresh after a 401, tool calls), read/write/everything tool lists, real note/file/memory tool calls, revocation, and Claude Code on a Boat machine reporting the server connected over a public tunnel.
 
 Code Mode stays in native Overlay agent threads because each program requires approval in the thread. Outside apps and connected agents receive no Code Mode grant at any MCP access level.
+
+## Local agent assignments
+
+An Everything or Admin connection acting as its owner can use three external tools. The owner enables each connection and saved agent separately in **Desktop Settings ? Computers ? Connected apps (MCP)**. This is separate from automation permissions. Joined agents and private thread tokens cannot delegate through these tools.
+
+1. Call `list_local_agent_targets` and match the computer name and agent ID. Use only the selected target. No matches means no access. A replacement computer needs fresh consent.
+2. Call `ask_local_agent` with `targetId`, a unique `requestId` (8 to 100 letters, digits, underscores or hyphens) and `message`. Reuse that exact request for delivery retries within 24 hours. Pass the last completed `turnId` as `previous` to follow up on the same thread. Each request starts at most once during retention.
+3. Call `read_local_agent_reply` with `turnId`. Pending means queued. Running means claimed. Done includes the assistant text up to 16,000 characters. Failed can require opening Desktop to handle a question, approval or provider error. Expired means the desktop never claimed the request. Unknown means contact was lost after claim. Inspect Desktop before any new request.
+
+Keep local tools distinct from `ask_agent` so older servers reject an unsupported operation. Never retry on a cloud route. Use a provider connection or a local provider key. A provider may charge for inference. A metered Overlay model returns MODEL_UNAVAILABLE. Requests and results pass through Overlay and expire after 24 hours with hourly cleanup. The local transcript remains on the device unless the owner independently enables Sync. Removing the grant or clearing its checkbox blocks future claims and result access. Stop an active turn from Desktop.

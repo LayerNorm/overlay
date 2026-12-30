@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- In Desktop Settings ? Computers, you can let a connected MCP app start and continue a saved agent?s threads on this computer. If the computer is unavailable, the request stops without starting a cloud run.
+
 - The iPhone app moves like a native app: hold a message to react or act on it, swipe it to reply, and see what an agent is doing as it happens. Tapping an agent's name opens its threads, and lists slide into place with Undo instead of asking first. It needs the next iPhone build.
 - On iPhone, Work's Needs you lets you answer agents, approve and review in place, and tasks tick off with Undo. Search, Account, the agent page and New agent are simpler and faster to use. New tasks are due today unless you change it.
 - Files on iPhone shows previews of your files, opens them out of their picture and lets you undo a delete or move. New notes open at once, notes are written as rich text on one page, photos swipe and zoom on a black page, and spreadsheets kept in Overlay can be edited.
