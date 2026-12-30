@@ -22,6 +22,7 @@ import {
 } from '../../services/conversationActionsService'
 import { BottomSheet } from '../ui/AppChrome'
 import { ListRow, Section } from '../ui/primitives'
+import { errorText } from '../../lib/errorText'
 
 type SheetMode = 'actions' | 'rename' | 'share'
 
@@ -76,7 +77,7 @@ export function ChatActionsSheet({
     try {
       await action()
     } catch (error) {
-      Alert.alert('Something went wrong', error instanceof Error ? error.message : 'Try again.')
+      Alert.alert('Something went wrong', errorText(error, 'Try again.'))
     } finally {
       setBusy(false)
     }

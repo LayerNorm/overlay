@@ -59,7 +59,7 @@ export function AppCatalog({ scope, header }: { scope: IntegrationRequestScope; 
       hapticSelect()
       setChosen(null)
     } catch (error) {
-      Alert.alert(connected ? `${item.name} is still connected` : `${item.name} did not connect`, error instanceof Error ? error.message : 'Try again in a moment.')
+      Alert.alert(connected ? `${item.name} is still connected` : `${item.name} did not connect`, errorText(error, 'Try again in a moment.'))
     }
   }
 

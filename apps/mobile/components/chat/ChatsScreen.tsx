@@ -30,6 +30,7 @@ import type { MenuGroups } from '../motion/HoldMenu'
 import { showToast } from '../motion/Toast'
 import { useListGlide } from '../../hooks/useListGlide'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
+import { errorText } from '../../lib/errorText'
 
 /** Chats tab: people, channels and your own chats in one list, the most recent first. The iPad sidebar shows the same list. */
 export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.ReactElement {
@@ -73,7 +74,7 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
   const newChannel = () => router.push('/new-channel')
   const fail = (title: string, id?: string) => (reason: unknown) => {
     if (id) setHidden((ids) => ids.filter((value) => value !== id))
-    Alert.alert(title, reason instanceof Error ? reason.message : 'Try again in a moment.')
+    Alert.alert(title, errorText(reason, 'Try again in a moment.'))
   }
   const hide = (id: string) => setHidden((ids) => [...ids, id])
   const settled = (id: string) => setReturning((chats) => chats.filter((chat) => chat.id !== id))

@@ -155,7 +155,7 @@ function AutomationForm({ workspaceId, agentId, automation }: { workspaceId: str
       else await createAutomation({ ...input, enabled: true, ...(chosenAgent !== NO_AGENT ? { agentId: chosenAgent } : {}) })
       if (getRequestWorkspaceId() === workspaceId) router.back()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save the automation.')
+      setError(errorText(cause, 'Could not save the automation.'))
     } finally {
       setSaving(false)
     }

@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- When a connection drops, the iPhone app now says so in plain words everywhere instead of "Network request failed", and no longer shows raw server errors.
 - The iPhone's list of apps now waits until it knows which ones you have connected. It used to say "Connect" on every app for a few seconds and then reorder, so a tap could open the wrong one.
 - Making or editing a mini-app from your own HTML on the iPhone shows its fields again; the sheet was opening empty. Quotes typed quickly stay plain instead of turning curly and breaking the page, and an open mini-app's title is readable in dark mode.
 - Work on the iPhone remembers whether you last chose the list, board or timeline. A short board also stays in place instead of scrolling out of view, and swiping below its cards moves it sideways.

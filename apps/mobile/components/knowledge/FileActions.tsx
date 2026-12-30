@@ -71,7 +71,7 @@ export function useFileActions({ files = [], onDeleted }: { files?: readonly Kno
       .then(() => { if (getRequestWorkspaceId() === scope) after?.() })
       .catch((cause) => {
         if (getRequestWorkspaceId() === scope)
-          Alert.alert(title, cause instanceof Error ? cause.message : 'Try again in a moment.')
+          Alert.alert(title, errorText(cause, 'Try again in a moment.'))
       })
   }
   const rename = (file: KnowledgeFile) =>

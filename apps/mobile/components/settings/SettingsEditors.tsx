@@ -72,6 +72,7 @@ import { ModelPicker } from '../chat/ModelPicker'
 import { ActionRow, NavRow, secondary, sentence } from './SettingsViews'
 import { AccountDeletionConfirmation } from './SettingsPrompts'
 import { RoomNotifications } from './RoomNotifications'
+import { errorText } from '../../lib/errorText'
 
 export const SETTINGS_EDITORS = [
   'invite',
@@ -87,7 +88,6 @@ export const SETTINGS_EDITORS = [
 ] as const
 export type SettingsEditor = (typeof SETTINGS_EDITORS)[number]
 
-const message = (value: unknown, fallback: string) => (value instanceof Error ? value.message : fallback)
 
 /** The shared frame: title in the navigation bar, optional ✓ action, a native form. */
 function EditorPage({
@@ -156,7 +156,7 @@ function useAction() {
       await action()
       return true
     } catch (value) {
-      setError(message(value, fallback))
+      setError(errorText(value, fallback))
       return false
     } finally {
       working.current = false
@@ -352,7 +352,7 @@ function SubscriptionEditor() {
     if (workspaceId)
       void subscriptionRequest<SubscriptionAvailability>(workspaceId)
         .then((value) => active.current && setAvailability(value))
-        .catch((value) => active.current && setError(message(value, 'Connections unavailable.')))
+        .catch((value) => active.current && setError(errorText(value, 'Connections unavailable.')))
     return () => {
       active.current = false
       // Leaving before sign-in finishes removes the half-made connection.
@@ -388,7 +388,7 @@ function SubscriptionEditor() {
         if (!abort.signal.aborted && active.current) accept(result)
         if (result.status !== 'pending' && !(result.status === 'error' && result.retryable)) return
       } catch (value) {
-        if (!abort.signal.aborted && active.current) setError(message(value, 'Could not check sign-in.'))
+        if (!abort.signal.aborted && active.current) setError(errorText(value, 'Could not check sign-in.'))
       }
       if (!abort.signal.aborted) timer = setTimeout(() => void poll(), Math.max(2, login.authorization.interval) * 1000)
     }
@@ -511,7 +511,7 @@ export function WebhooksList({ workspaceId }: { workspaceId: string }) {
     let active = true
     void listWebhookSubscriptions(workspaceId)
       .then((value) => active && setRows(value))
-      .catch((value) => active && setError(message(value, 'Webhooks are unavailable.')))
+      .catch((value) => active && setError(errorText(value, 'Webhooks are unavailable.')))
     return () => {
       active = false
     }

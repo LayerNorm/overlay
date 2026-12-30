@@ -488,6 +488,7 @@ test('conversation notifications read live native state, save the web mutation a
     error: null,
   }
   const { RoomNotifications } = load('components/settings/RoomNotifications.tsx', {
+    '../../lib/errorText': load('lib/errorText.ts', {}),
     react: h.react,
     '@expo/ui/swift-ui': swiftUi, '../ui/HostedView': { HostedView: 'HostedView' }, '../ui/AppForm': { AppForm: 'Form', Section: 'Section', RowArrow: 'RowArrow' },
     '@expo/ui/swift-ui/modifiers': swiftModifiers,

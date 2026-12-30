@@ -294,6 +294,7 @@ test('live resource hides stale workspace values, unsubscribes and exposes retry
   const h = hooks(),
     watches = []
   const { useLiveResource } = load('hooks/useLiveResource.ts', {
+    '../lib/errorText': load('lib/errorText.ts', {}),
     react: h.react,
     'convex/server': { getFunctionName: (value) => value, makeFunctionReference: (value) => value },
     '../services/convexClient': {

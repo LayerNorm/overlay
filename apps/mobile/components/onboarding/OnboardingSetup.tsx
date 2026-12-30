@@ -25,6 +25,7 @@ import {
 import { OverlayMark } from '../shell/Brand'
 import { useOpenPlans } from '../billing/AppStorePlans'
 import { useFocusEffect } from 'expo-router'
+import { errorText } from '../../lib/errorText'
 
 /**
  * Setup on iPhone: Overlay asks the same questions as the web's guided conversation, one at a time, then helps
@@ -107,7 +108,7 @@ export function OnboardingSetup({
     try {
       await operation()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Something went wrong. Your progress is saved. Try again.')
+      setError(errorText(reason, 'Something went wrong. Your progress is saved. Try again.'))
       // A lost response or another device may already have moved setup on.
       try { apply(await requestOnboarding(session.workspaceId)) } catch { /* Keep the last saved state for a retry. */ }
     } finally {

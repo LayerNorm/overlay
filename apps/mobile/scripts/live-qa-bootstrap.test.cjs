@@ -134,6 +134,7 @@ test('Work waits for native authentication and detaches subscriptions when authe
   const hook = hooks(), calls = []
   let ready = false
   const api = load('hooks/useWork.ts', {
+    '../lib/errorText': load('lib/errorText.ts', {}),
     react: hook.react,
     '../contexts/ConvexAuthProvider': { useNativeDataReady: () => ready },
     '../services/workService': {

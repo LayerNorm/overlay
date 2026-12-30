@@ -2538,7 +2538,7 @@ function ChatScreenOwner({
     void action(chatId)
       .then(() => { if (getRequestWorkspaceId() === workspaceId && chatRef.current?.id === chatId) after?.() })
       .catch((error) => {
-        Alert.alert(title, error instanceof Error ? error.message : 'Try again in a moment.')
+        Alert.alert(title, errorText(error, 'Try again in a moment.'))
       })
   }
   const renameChat = () =>
@@ -2571,7 +2571,7 @@ function ChatScreenOwner({
       showToast({
         text: 'Archived', icon: 'archivebox',
         undo: () => void unarchiveConversation(id!).then(() => router.push(`/chat/${id}`),
-          (error: unknown) => Alert.alert('Could not bring the chat back', error instanceof Error ? error.message : 'Try again in a moment.')),
+          (error: unknown) => Alert.alert('Could not bring the chat back', errorText(error, 'Try again in a moment.'))),
       })
       leaveChat()
     })

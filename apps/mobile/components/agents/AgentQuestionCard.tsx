@@ -6,6 +6,7 @@ import type { Theme } from '../../constants/theme'
 import { hapticSelect } from '../../lib/haptics'
 import { decodeRunQuestions, formatRunAnswers } from '../../lib/agentThread'
 import { T } from '../shell/primitives'
+import { errorText } from '../../lib/errorText'
 
 type Draft = { chosen: string[]; written: string }
 const EMPTY: Draft = { chosen: [], written: '' }
@@ -65,7 +66,7 @@ export function AgentQuestionCard({
       setState('sent')
     } catch (reason) {
       setState('idle')
-      setError(reason instanceof Error ? reason.message : 'Unable to send answer.')
+      setError(errorText(reason, 'Unable to send answer.'))
     } finally {
       lock.current = false
     }

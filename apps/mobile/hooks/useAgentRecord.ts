@@ -4,6 +4,7 @@ import type { WorkspaceAgentUpdateInput } from '@overlay/workspace-contracts'
 import { agentSaveErrorMessage } from '../lib/agentEditorInput'
 import { updateAgent } from '../services/agentsService'
 import { watchAgent, type AgentRecord } from '../services/agentThreadService'
+import { errorText } from '../lib/errorText'
 
 /**
  * One agent, kept up to date, with edits that show at once and save by themselves. A failed save puts the old value
@@ -18,7 +19,7 @@ export function useAgentRecord(workspaceId: string | null, agentId: string | nul
     if (!workspaceId || !agentId) return
     let active = true
     let stop: (() => void) | undefined
-    const fail = (reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Unable to open this agent.') }
+    const fail = (reason: unknown) => { if (active) setError(errorText(reason, 'Unable to open this agent.')) }
     try {
       stop = watchAgent(workspaceId, agentId, (value) => { if (active) setSaved(value) }, fail)
     } catch (reason) {

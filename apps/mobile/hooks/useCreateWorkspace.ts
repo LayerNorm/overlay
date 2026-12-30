@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Alert } from 'react-native'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { createWorkspace } from '../services/workspaceService'
+import { errorText } from '../lib/errorText'
 
 /**
  * Asks for a name, creates an organization workspace and switches to it, the same as Create workspace on the
@@ -20,7 +21,7 @@ export function useCreateWorkspace(onCreated?: (workspaceId: string) => void): {
           onCreated?.(created.id)
         })
         .catch((error: unknown) =>
-          Alert.alert('Could not create workspace', error instanceof Error ? error.message : 'Check your connection and try again.'),
+          Alert.alert('Could not create workspace', errorText(error, 'Check your connection and try again.')),
         )
         .finally(() => setCreating(false))
     },

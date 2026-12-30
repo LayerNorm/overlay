@@ -72,6 +72,7 @@ import { AgentPillMenu } from '../navigation/AgentPillMenu'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { hapticSelect } from '../../lib/haptics'
 import { useThreadProposals } from '../work/ThreadProposals'
+import { errorText } from '../../lib/errorText'
 
 /** The thread just made here, and whose it is: it is empty, so it opens as that instead of as a page loading. */
 let fresh: { id: string; agent: AgentRecord } | null = null
@@ -607,7 +608,7 @@ function ConnectedAgentThread({
         router.replace('/(tabs)/agents')
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : 'Unable to update thread.',
+        errorText(reason, 'Unable to update thread.'),
       )
     } finally {
       setBusy(false)

@@ -39,6 +39,7 @@ import { SETTINGS_PAGES, SettingsView, type SettingsPage } from './SettingsViews
 import { SETTINGS_EDITORS, SettingsEditorScreen, WebhooksList, type SettingsEditor } from './SettingsEditors'
 import { syncPushRegistration } from '../../services/pushRegistrationService'
 import { useOpenPlans } from '../billing/AppStorePlans'
+import { errorText } from '../../lib/errorText'
 
 export default function SettingsScreen() {
   const { activeWorkspaceId } = useWorkspace()
@@ -162,7 +163,7 @@ function SettingsScope() {
       await action()
     } catch (value) {
       if (alive.current && currentScope.current === workspaceId)
-        setError(value instanceof Error ? value.message : 'Could not complete this action.')
+        setError(errorText(value, 'Could not complete this action.'))
     } finally {
       working.current = false
       if (alive.current) setBusy(false)

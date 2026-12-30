@@ -28,6 +28,7 @@ import {
 } from '../../services/integrationsService'
 import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
+import { errorText } from '../../lib/errorText'
 
 function SheetChrome({ title, save, children }: { title: string; save: { label: string; disabled: boolean; onPress: () => void }; children: React.ReactNode }) {
   const { theme, isDark } = useTheme()
@@ -83,7 +84,7 @@ function useRecord<T extends { _id: string }>(id: string | undefined, load: () =
     let active = true
     load()
       .then((rows) => { if (active) setState({ record: rows.find((row) => row._id === id) ?? null }) })
-      .catch((error) => { if (active) setState({ error: error instanceof Error ? error.message : 'Could not load.' }) })
+      .catch((error) => { if (active) setState({ error: errorText(error, 'Could not load.') }) })
     return () => { active = false }
   }, [id, load])
   return id ? state : { record: null }
@@ -173,7 +174,7 @@ function SkillForm({ skill }: { skill: SkillSummary | null }) {
       await operation()
       router.back()
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : fallback)
+      setError(errorText(cause, fallback))
     } finally {
       setBusy(false)
     }
@@ -248,7 +249,7 @@ function McpForm({ server }: { server: McpServerSummary | null }) {
       await operation()
       if (close) router.back()
     } catch (cause) {
-      setNote(cause instanceof Error ? cause.message : fallback)
+      setNote(errorText(cause, fallback))
     } finally {
       setBusy(false)
     }

@@ -74,6 +74,7 @@ import { UsagePage } from './UsagePage'
 import { WorkspaceHome } from './WorkspaceHome'
 import { useOpenPlans } from '../billing/AppStorePlans'
 import { agentModelName } from '../../lib/agentModelName'
+import { errorText } from '../../lib/errorText'
 
 const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' })
 const rowButton = [buttonStyle('borderless')]
@@ -91,7 +92,7 @@ const PEOPLE_PAGES = {
 const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/[_-]/g, ' ')
 
 function failure(title: string, cause: unknown) {
-  Alert.alert(title, cause instanceof Error ? cause.message : 'Try again in a moment.')
+  Alert.alert(title, errorText(cause, 'Try again in a moment.'))
 }
 
 /** Runs a workspace action unless the workspace changed underneath it. */

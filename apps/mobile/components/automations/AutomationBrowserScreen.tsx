@@ -30,6 +30,7 @@ import { agentModelName } from '../../lib/agentModelName'
 import { useMode } from '../../contexts/ModeContext'
 import { archiveScopedItem, moveToWorkspace } from '../../services/scopeService'
 import { moveToWorkspaceConfirmation } from '../../lib/moveToWorkspace'
+import { errorText } from '../../lib/errorText'
 
 export function AutomationBrowserScreen() {
   const { workspaceId, theme, router } = useResourceScope()
@@ -91,7 +92,7 @@ export function AutomationBrowserScreen() {
       await operation()
     } catch (cause) {
       if (getRequestWorkspaceId() === captured)
-        setError(cause instanceof Error ? cause.message : 'Could not update this automation.')
+        setError(errorText(cause, 'Could not update this automation.'))
     } finally {
       setBusy(false)
     }
