@@ -31,10 +31,14 @@ function agentFor(item: NeedsYouItem, agents: readonly Agent[] | null | undefine
   return agents?.find((agent) => item.thread.agentId ? agent.id === item.thread.agentId : agent.isDefault)
 }
 
-const BAR: Record<NeedsYouItem['kind'], string> = { approval: 'Needs your OK', question: 'Has a question', review: 'Finished a task' }
+function barText(item: NeedsYouItem, agent: Agent | undefined): string {
+  if (item.kind === 'approval') return 'Needs your OK'
+  if (item.kind === 'question') return 'Has a question'
+  return agent ? 'Finished a task' : 'A task is ready to check'
+}
 
 /** Above the tabs: who is waiting, and how many. It opens the card that goes through them one by one. */
-export function NeedsYouBar({ bottom }: { bottom: number }) {
+export function NeedsYouBar({ shown, bottom }: { shown: boolean; bottom: number }) {
   const { theme, isDark } = useTheme()
   const { workspaceId, open: items, later } = useNeedsYou()
   const { agents } = useAgentDirectory(items.length ? workspaceId : null)
@@ -45,15 +49,15 @@ export function NeedsYouBar({ bottom }: { bottom: number }) {
   const agent = first ? agentFor(first, agents) : undefined
   return (
     <>
-      {first ? (
+      {first && shown ? (
         <View style={{ position: 'absolute', left: 21, right: 21, bottom }}>
           <GlassSurface interactive style={{ borderRadius: 27, borderCurve: 'continuous', overflow: 'hidden' }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${agent?.name ?? 'Overlay'}: ${BAR[first.kind]}. ${waiting.length} waiting`}
+            <Pressable accessibilityRole="button" accessibilityLabel={`${agent ? `${agent.name}: ` : ''}${barText(first, agent)}. ${waiting.length} waiting`}
               onPress={() => { hapticSelect(); setOpen(true) }}
               style={{ height: 54, paddingLeft: 11, paddingRight: 8, flexDirection: 'row', alignItems: 'center', gap: 11 }}>
               {agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={32} />
                 : <Image alt="" source="sf:checkmark.circle" style={{ width: 26, height: 26 }} contentFit="contain" tintColor={theme.muted as string} />}
-              <T numberOfLines={1} style={{ flex: 1, color: theme.foreground, fontSize: 15, fontFamily: 'GeistMedium' }}>{BAR[first.kind]}</T>
+              <T numberOfLines={1} style={{ flex: 1, color: theme.foreground, fontSize: 15, fontFamily: 'GeistMedium' }}>{barText(first, agent)}</T>
               <View style={{ height: 38, paddingHorizontal: 13, borderRadius: 19, justifyContent: 'center', backgroundColor: theme.surfaceMuted }}>
                 <T style={{ color: theme.muted, fontSize: 13.5 }}>{waiting.length === 1 ? 'Open' : `${waiting.length} waiting`}</T>
               </View>
@@ -107,7 +111,7 @@ function NeedsYouSheet({ visible, workspaceId, items, agents, onClose, onLater, 
           {item ? (
             <>
               <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 22, paddingRight: 12, paddingTop: 10, minHeight: 54 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.kind === 'review' ? 'the task' : 'the conversation'} with ${agent?.name ?? 'Overlay'}`} onPress={openIt}
+                <Pressable accessibilityRole="button" accessibilityLabel={item.kind === 'review' ? 'Open the task' : `Open the conversation with ${agent?.name ?? 'Overlay'}`} onPress={openIt}
                   style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 11 }}>
                   {agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={32} /> : null}
                   <T numberOfLines={1} style={{ flexShrink: 1, color: theme.muted, fontSize: 15 }}>{agent?.name ?? (item.kind === 'review' ? 'Ready to check' : 'Overlay')}</T>
