@@ -13,6 +13,7 @@ import { localPathName } from '@/shared/agents/local-paths'
 import {
   folderChangeText, placeFolderChanges, savedFolderChange, type FolderChange, type TimedFolderChange,
 } from '@/shared/agents/folder-changes'
+import { movedToCloudText, movedToComputerText } from '@/shared/agents/thread-move-text'
 import type { ReplyAgent } from './PrivateThreadRows'
 import { LoadMessages, PrivateAgentMessage, PrivateUserMessage } from './PrivateThreadRows'
 import { joinedReply, replyGroups } from './private-thread-view'
@@ -24,6 +25,8 @@ import { useThreadPartActions } from '../thread-work/ThreadPartActions'
  * (internal/develop/private-threads.md, "Moving a thread"). It is shown above the part that runs here, read-only, with
  * a status line where the thread moved. Only the person whose thread it is can read it.
  */
+
+export { movedToCloudText, movedToComputerText }
 
 const PAGE = 100
 const NOOP = () => {}
@@ -40,20 +43,6 @@ export function MoveStatus({ text }: { text: string }) {
 /** "Folder changed from acme-web to docs-site", where the person changed it. */
 export function FolderChangeLine({ change }: { change: FolderChange | null | undefined }) {
   return change ? <MoveStatus text={folderChangeText(change)} /> : null
-}
-
-/** "Moved to MacBook Pro · Payroll folder copied down · Synced". */
-export function movedToComputerText(args: { computerName: string | null; folderName?: string | null; synced?: boolean | null }) {
-  return [
-    `Moved to ${args.computerName ?? 'your computer'}`,
-    args.folderName ? `${args.folderName} folder copied down` : null,
-    args.synced === true ? 'Synced' : args.synced === false ? 'Not synced' : null,
-  ].filter(Boolean).join(' · ')
-}
-
-/** "Moved to the cloud · Payroll synced to Files". */
-export function movedToCloudText(folderName?: string | null) {
-  return ['Moved to the cloud', folderName ? `${folderName} synced to Files` : null].filter(Boolean).join(' · ')
 }
 
 /** "Continued from Claude Code", under a chat imported from another AI app. */

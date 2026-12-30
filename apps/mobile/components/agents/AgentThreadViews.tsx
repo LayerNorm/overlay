@@ -46,6 +46,8 @@ import { agentMessageProjection } from '../../lib/agentThread'
 import { AgentQuestionCard } from './AgentQuestionCard'
 import { AuthorName, Bubble, Delivery, LiveStatus, PlainText, ReactionRow, ReplyCount, ReplyQuote, ReplyText, SystemLine, TimeLine, WorkRow, WorkSteps, type ReactionChip } from '../chat/bubbles'
 import { ApprovalCard, FileCards, GeneratedCard, LinkedFile, MessageImage } from '../chat/cards'
+import { SavedCards } from '../chat/SavedCard'
+import { FOLDER_SAVES_PART, readFolderSaves } from '../../../../src/shared/agents/folder-saves'
 import { MessageSheet, type SheetAction } from '../chat/MessageSheet'
 import { UserMessageBody } from '../chat/UserMessageBody'
 import { errorText } from '../../lib/errorText'
@@ -97,6 +99,9 @@ const messageKey = (message: RoomMessageRecord) => message.clientNonce ?? messag
 /** How long "Thinking" may stand in for a reply that has not started. */
 const REPLY_GRACE_MS = 25_000
 
+const NO_LINES: ReadonlyMap<string, string> = new Map()
+/** The key of the line after the last message. */
+export const END_LINE = 'end'
 const NO_PAGE_ACTIONS = { loadOlder() {}, loadNewer() {}, showLatest() {}, keepPages() {} }
 
 type ToolBlock = Extract<ReturnType<typeof agentMessageProjection>['blocks'][number], { kind: 'tool' }>
@@ -348,6 +353,7 @@ export const AgentReply = memo(function AgentReply({
     !workOpen && (settled ? collapsed.has(index) : foldWork && isWork(segment))
   const steps = segments.some(isWork)
   const created = useMemo(() => settled ? collectCreatedFileIds(projection.blocks) : [], [projection.blocks, settled])
+  const saves = useMemo(() => readFolderSaves(message.parts?.find((part) => part.type === FOLDER_SAVES_PART)?.data), [message.parts])
   const hold = useMemo(() => onHold && settled ? () => onHold(message) : undefined, [message, onHold, settled])
   return (
     <View style={{ gap: 4 }}>
@@ -372,6 +378,7 @@ export const AgentReply = memo(function AgentReply({
           : <React.Fragment key={key}>{piece}</React.Fragment>
       })}
       {created.length ? <FileCards ids={created} workspaceId={workspaceId} onHold={hold} theme={theme} dark={dark} /> : null}
+      {saves ? <SavedCards data={saves} theme={theme} dark={dark} /> : null}
       {working ? (
         <LiveStatus
           avatar={<AgentAvatar agent={writer} dark={dark} foreground={theme.foreground} size={30} working reducedMotion={reducedMotion} />}
@@ -436,8 +443,20 @@ export function AgentThreadView({
   attachments,
   dictation,
   draftRef,
+  lines = NO_LINES,
+  earlier,
+  place,
+  footer,
 }: {
   foldWork?: boolean
+  /** Lines for where the thread's place changed, by the message they come before. The one under `end` follows the last. */
+  lines?: ReadonlyMap<string, string>
+  /** What was said before the thread came here, above its first message. */
+  earlier?: React.ReactNode
+  /** Where the agent works, above the message box. */
+  place?: (busy: boolean) => React.ReactNode
+  /** Stands in for the message box when nothing can be sent here. */
+  footer?: React.ReactNode
   room?: ThreadRoom
   attachments?: Attachments
   dictation?: Dictation
@@ -542,6 +561,7 @@ export function AgentThreadView({
     setTimeout(() => inputRef.current?.focus(), 320)
   }, [agent, colleagues, currentPrincipalId, people])
   const hold = room ? setHeld : undefined
+  const endId = lines.has(END_LINE) ? lastMessage?.id : undefined
   // Deleted messages keep an empty row, so a page of them still has a place.
   const renderRow = useCallback((message: RoomMessageRecord) => {
     if (message.deletedAt) return null
@@ -551,8 +571,11 @@ export function AgentThreadView({
       ? people?.get(message.authorPrincipalId) ?? { name: 'Someone' }
       : null
     const place = layout.get(message.id)
+    const before = lines.get(message.id)
+    const after = message.id === endId ? lines.get(END_LINE) : undefined
     return (
-      <View style={{ paddingTop: place?.stretch ? 0 : place?.together ? 4 : 14 }}>
+      <View style={{ paddingTop: place?.stretch ? 0 : place?.together && !before ? 4 : 14 }}>
+        {before ? <SystemLine text={before} theme={theme} /> : null}
         {place?.stretch ? <TimeLine label={chatTimeLabel(place.stretch)} theme={theme} /> : null}
         {message.authorKind === 'system' ? (
           <SystemLine text={message.content} theme={theme} />
@@ -608,9 +631,10 @@ export function AgentThreadView({
             ) : null}
           </View>
         )}
+        {after ? <SystemLine text={after} theme={theme} /> : null}
       </View>
     )
-  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, foldWork, hold, layout, people, reducedMotion, room, theme, userId])
+  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, endId, foldWork, hold, layout, lines, people, reducedMotion, room, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )
@@ -745,6 +769,7 @@ export function AgentThreadView({
         theme={theme}
         followKey={sentCount}
         target={target}
+        header={paging.hasOlder ? undefined : earlier}
         keepMounted={liveIds}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 10 }}
         keyboardShouldPersistTaps="handled"
@@ -806,6 +831,7 @@ export function AgentThreadView({
           }}
         />
       ) : null}
+      {canSend ? place?.(Boolean(generating) || busy) : footer}
       {canSend ? (
         <MessageCapsule
           value={draft}

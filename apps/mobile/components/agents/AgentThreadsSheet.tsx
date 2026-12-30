@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
+import { useRouter } from 'expo-router'
 import { Check, CircleAlert, LoaderCircle, MessageCircleQuestion, Square } from 'lucide-react-native'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticSelect } from '../../lib/haptics'
@@ -12,6 +13,11 @@ import type { AgentRecord, ThreadActivity, ThreadBundle } from '../../services/a
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { MemberAvatar } from '../identity/IdentityAvatar'
 import { SkeletonRows } from '../ui/Skeleton'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useLiveResource } from '../../hooks/useLiveResource'
+import type { ComputerThread } from '../../lib/syncedThread'
+import { api } from '../../services/convexClient'
+import { Group, GroupRow } from '../ui/Grouped'
 
 type Thread = NonNullable<ThreadBundle>['threads'][number]
 
@@ -85,6 +91,15 @@ export function AgentThreadsSheet({
     () => new Map((activity ?? []).map((item) => [item.conversationId, item.status])),
     [activity],
   )
+  const router = useRouter()
+  const { activeWorkspaceId } = useWorkspace()
+  const copies = useLiveResource(api.agents.localThreadCopies.list, visible && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null)
+  const onComputers = (copies.data ?? []).filter((copy: ComputerThread) => copy.agentId === agent.id)
+  const openCopy = (copyId: string) => {
+    onClose()
+    // The page opens once the sheet has started to leave.
+    setTimeout(() => router.push({ pathname: '/computer-thread/[id]', params: { id: copyId } }), 320)
+  }
   const threads = bundle?.threads ?? []
   const active = threads.filter((thread) => !thread.archivedAt)
   const archived = threads.filter((thread) => thread.archivedAt)
@@ -162,6 +177,14 @@ export function AgentThreadsSheet({
               No threads yet.
             </Text>
           )}
+          {onComputers.length ? (
+            <Group label="On your computers" hint="These stay on your computer. Read them here, or continue them.">
+              {onComputers.map((copy) => (
+                <GroupRow key={copy.copyId} symbol="laptopcomputer" title={copy.title || 'Untitled thread'} onPress={() => openCopy(copy.copyId)}
+                  detail={[copy.computerName ?? 'Your computer', copy.folderName].filter(Boolean).join(' · ')} />
+              ))}
+            </Group>
+          ) : null}
           {archived.length ? (
             <View style={{ gap: 8 }}>
               <Pressable

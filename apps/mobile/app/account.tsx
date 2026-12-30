@@ -13,6 +13,7 @@ import { useNativeDataReady } from '../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAccountIdentity } from '../hooks/useAccountIdentity'
 import { useAgentEyes } from '../hooks/useAgentEyes'
+import { useYourComputers } from '../hooks/useComputers'
 import { useLiveResource } from '../hooks/useLiveResource'
 import { useTheme } from '../hooks/useTheme'
 import { showShellExtensions } from '../lib/shellNavigation'
@@ -28,10 +29,11 @@ export default function SettingsHome(): React.ReactElement {
   const { theme, appearanceMode } = useTheme()
   const { signOut, user } = useAuth()
   const workspace = useWorkspace()
-  const { bootstrap, isFeatureEnabled } = useAppSession()
+  const { bootstrap, capabilities, isFeatureEnabled } = useAppSession()
   const identity = useAccountIdentity()
   const eyes = useAgentEyes(false)
   const ready = useNativeDataReady()
+  const online = useYourComputers().computers?.filter((group) => group.computer.status === 'online').length ?? 0
   const openPlans = useOpenPlans()
   const workspaceId = workspace.activeWorkspaceId
   const billing = useLiveResource(
@@ -82,6 +84,7 @@ export default function SettingsHome(): React.ReactElement {
         </Group>
       ) : null}
       <Group>
+        {capabilities.computers ? <GroupRow symbol="laptopcomputer" title="Computers" value={online ? `${online} online` : undefined} onPress={go('/computers')} /> : null}
         {showShellExtensions(bootstrap?.featureFlagRegistry, isFeatureEnabled('extensions')) ? <GroupRow symbol="square.grid.2x2" title="Apps" onPress={go('/tools')} /> : null}
         {isFeatureEnabled('automations') ? <GroupRow symbol="clock" title="Automations" onPress={go('/automations')} /> : null}
         <GroupRow symbol="brain" title="Memories" onPress={go('/settings?section=memories')} />

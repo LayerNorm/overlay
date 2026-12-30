@@ -175,6 +175,10 @@ function RootLayoutNav(): React.ReactElement {
           ['automations', 'Automations'],
           ['activity', 'Activity'],
           ['voice', 'Voice'],
+          ['computers/index', 'Computers'],
+          ['computers/connect', 'Connect a computer'],
+          ['computers/[id]', ''],
+          ['computers/cloud', ''],
         ].map(([name, title]) => (
           <Stack.Screen key={name} name={name} options={{ ...nativeHeader, title, headerLargeTitle: false }} />
         ))}
@@ -182,6 +186,7 @@ function RootLayoutNav(): React.ReactElement {
         <Stack.Screen name="archived" options={{ ...nativeHeader, title: 'Archived', headerLargeTitle: false }} />
         <Stack.Screen name="workspace" options={{ ...nativeHeader, title: 'Workspace', headerLargeTitle: false }} />
         <Stack.Screen name="chat/index" options={{ ...conversationHeader, title: '' }} />
+        <Stack.Screen name="computer-thread/[id]" options={{ ...conversationHeader, title: '' }} />
         <Stack.Screen
           name="agent-create"
           options={{

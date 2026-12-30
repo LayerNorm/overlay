@@ -490,7 +490,7 @@ function ComputerPage({ workspaceId, agent, save }: SectionProps) {
       </Group>
       {computer ? (
         <View style={{ borderRadius: 20, borderCurve: 'continuous', padding: 16, backgroundColor: theme.surfaceSubtle }}>
-          <AgentComputerPanel key={computer.id} computer={computer} theme={theme} canManage={Boolean(agent.canEdit)} onChange={(value) => setChanged(typeof value === 'function' ? value(computer) : value)} />
+          <AgentComputerPanel key={computer.id} computer={computer} agent={agent} theme={theme} canManage={Boolean(agent.canEdit)} onChange={(value) => setChanged(typeof value === 'function' ? value(computer) : value)} />
         </View>
       ) : busy && on ? <ActivityIndicator color={theme.muted as string} /> : null}
     </Page>

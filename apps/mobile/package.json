@@ -32,6 +32,7 @@
     "@overlay/api-client": "workspace:*",
     "@overlay/app-core": "workspace:*",
     "@overlay/chat-core": "workspace:*",
+    "@overlay/desktop-bridge": "workspace:*",
     "@overlay/tools-core": "workspace:*",
     "@overlay/workspace-contracts": "workspace:*",
     "@react-native-async-storage/async-storage": "2.2.0",

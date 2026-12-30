@@ -34,7 +34,14 @@ import {
   type ThreadBundle,
   type ThreadCompatibility,
 } from '../../services/agentThreadService'
-import { AgentThreadView, type AgentActions, type ThreadRoom } from './AgentThreadViews'
+import { AgentThreadView, END_LINE, type AgentActions, type ThreadRoom } from './AgentThreadViews'
+import { EarlierThread } from './EarlierThread'
+import { MovedToComputerBar } from './MovedToComputerBar'
+import { ThreadPlaceChip } from './ThreadPlace'
+import { folderChangeText, placeFolderChanges } from '../../../../src/shared/agents/folder-changes'
+import { movedToCloudText } from '../../../../src/shared/agents/thread-move-text'
+import { useLiveResource } from '../../hooks/useLiveResource'
+import { useThreadPlace } from '../../hooks/useThreadPlace'
 import { useAttachments } from '../../hooks/useAttachments'
 import { useDictation } from '../../hooks/useDictation'
 import { useOpenPlans } from '../billing/AppStorePlans'
@@ -453,6 +460,15 @@ function ConnectedAgentThread({
       stop?.()
     }
   }, [workspaceId])
+  const place = useThreadPlace({ workspaceId, agentId, conversationId, enabled: allowed })
+  const moves = useLiveResource(api.agents.threadMoves.forConversation, allowed ? { workspaceId, conversationId } : null).data
+  // As one string, so a reply being written does not draw every row again.
+  const linesKey = useMemo(() => {
+    const placed = placeFolderChanges((loaded?.messages ?? []).filter((message) => !message.deletedAt)
+      .map((message) => ({ id: message.id, createdAt: message.createdAt, pending: Boolean(message.delivery) })), place.changes, loaded?.paging.hasOlder ?? false)
+    return JSON.stringify([...[...placed.before].map(([id, change]) => [id, folderChangeText(change)]), ...(placed.end ? [[END_LINE, folderChangeText(placed.end)]] : [])])
+  }, [loaded?.messages, loaded?.paging.hasOlder, place.changes])
+  const lines = useMemo(() => new Map(JSON.parse(linesKey) as [string, string][]), [linesKey])
   const computer = computers?.find((item) => item.ownerType === 'agent' && item.ownerId === agentId)
   const actions = useMemo<AgentActions>(
     () => ({
@@ -511,7 +527,9 @@ function ConnectedAgentThread({
   const thread = bundle?.threads.find(
     (item) => item.conversationId === conversationId,
   )
-  const canSend = !compatibility.compatibility.readOnly && !thread?.archivedAt
+  const movedAway = moves?.movedToComputer ?? null
+  const canSend = !compatibility.compatibility.readOnly && !thread?.archivedAt && !movedAway
+  const earlierPart = moves?.importId ? { kind: 'import' as const, id: moves.importId } : moves?.earlier ? { kind: 'computer' as const, id: moves.earlier.copyId } : null
   const searchAuthor = (match: ThreadSearchMatch) =>
     match.authorName ??
     (match.role === 'assistant'
@@ -621,6 +639,13 @@ function ConnectedAgentThread({
         }}
         onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
         foldWork={uiSettings.collapseAgentWork !== false}
+        lines={lines}
+        earlier={earlierPart ? (
+          <EarlierThread workspaceId={workspaceId} agent={agent} userId={user.id} theme={theme} dark={isDark} last={earlierPart}
+            after={moves?.earlier ? movedToCloudText(moves.earlier.folderName) : undefined} />
+        ) : undefined}
+        place={(replying) => <ThreadPlaceChip place={place} agentName={agent.name} workspaceId={workspaceId} busy={replying} />}
+        footer={movedAway ? <MovedToComputerBar workspaceId={workspaceId} moved={movedAway} /> : undefined}
       />
       <ThreadSearchSheet
         open={searching}
@@ -629,7 +654,7 @@ function ConnectedAgentThread({
         authorOf={searchAuthor}
         onOpenResult={(id) => void openMessage(id)}
       />
-      {screenOpen && computer ? <AgentComputerScreen computer={computer} theme={theme} onClose={() => setScreenOpen(false)} /> : null}
+      {screenOpen && computer ? <AgentComputerScreen computer={computer} agent={agent} onClose={() => setScreenOpen(false)} /> : null}
     </View>
   )
 }
