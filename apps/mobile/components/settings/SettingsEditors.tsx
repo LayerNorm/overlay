@@ -40,7 +40,6 @@ import { useFavoriteModels } from '../../hooks/useFavoriteModels'
 import { api } from '../../services/convexClient'
 import { appJson } from '../../services/appApi'
 import { updateUiSettings } from '../../services/settingsService'
-import { createMemory, deleteMemory, updateMemory } from '../../services/knowledgeService'
 import {
   cancelWorkspaceInvitation,
   resendWorkspaceInvitation,
@@ -75,7 +74,6 @@ import { AccountDeletionConfirmation } from './SettingsPrompts'
 import { RoomNotifications } from './RoomNotifications'
 
 export const SETTINGS_EDITORS = [
-  'memory',
   'invite',
   'member',
   'delete-account',
@@ -170,8 +168,6 @@ function useAction() {
 
 export function SettingsEditorScreen({ editor }: { editor: SettingsEditor }) {
   switch (editor) {
-    case 'memory':
-      return <MemoryEditor />
     case 'invite':
       return <InvitePage />
     case 'member':
@@ -199,64 +195,6 @@ function useParam(name: string) {
   const params = useLocalSearchParams<Record<string, string>>()
   const value = params[name]
   return typeof value === 'string' && value ? value : undefined
-}
-
-// ---------------------------------------------------------------------------
-// Memories
-
-function MemoryEditor() {
-  const id = useParam('id')
-  const router = useRouter()
-  const ready = useNativeDataReady()
-  const { activeWorkspaceId: workspaceId } = useWorkspace()
-  const memories = useLiveResource(api.knowledge.memoryBrowse.list, ready && workspaceId && id ? { workspaceId } : null)
-  const row = id ? memories.data?.find((item) => item.memoryId === id) : undefined
-  const [draft, setDraft] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
-  if (id && !row) return memories.loading || memories.data === undefined ? <Loading title="Memory" /> : <EditorPage title="Memory"><ErrorSection error="This memory is no longer available." /></EditorPage>
-  const value = draft ?? row?.fullContent ?? ''
-  const editable = !row || row.canDelete
-  const save = () =>
-    void run(() => (row ? updateMemory(row.memoryId, value.trim()) : createMemory(value.trim())), 'Could not save memory.').then(
-      (ok) => ok && router.back(),
-    )
-  return (
-    <EditorPage
-      title={row ? 'Edit memory' : 'Add memory'}
-      save={editable ? { label: 'Save memory', disabled: busy || !value.trim() || value.trim() === row?.fullContent, onPress: save } : undefined}
-    >
-      <Section footer={<Text>{editable ? 'Overlay uses memories to personalise answers.' : 'Only the person who saved this memory can change it.'}</Text>}>
-        <TextField
-          key={row?.memoryId ?? 'new'}
-          defaultValue={value}
-          placeholder="Something Overlay should remember"
-          axis="vertical"
-          autoFocus={!row}
-          onValueChange={setDraft}
-          modifiers={[lineLimit({ min: 3, max: 12 })]}
-        />
-      </Section>
-      <ErrorSection error={error} />
-      {row?.canDelete ? (
-        <Section>
-          <Button
-            role="destructive"
-            label="Delete memory"
-            onPress={() =>
-              Alert.alert('Delete this memory?', 'This cannot be undone.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: () => void run(() => deleteMemory(row.memoryId), 'Could not delete memory.').then((ok) => ok && router.back()),
-                },
-              ])
-            }
-          />
-        </Section>
-      ) : null}
-    </EditorPage>
-  )
 }
 
 // ---------------------------------------------------------------------------

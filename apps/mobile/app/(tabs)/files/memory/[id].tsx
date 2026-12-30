@@ -1,7 +1,2 @@
-import React from 'react'
-import { SettingsEditorScreen } from '../../../../components/settings/SettingsEditors'
-
-/** A memory opened from a chat citation: the same native editor as Settings › Memories. */
-export default function MemoryDetailScreen(): React.ReactElement {
-  return <SettingsEditorScreen editor="memory" />
-}
+/** One memory, from the list in Settings or a chat's source. */
+export { MemoryPage as default } from '../../../../components/memories/MemoryPage'

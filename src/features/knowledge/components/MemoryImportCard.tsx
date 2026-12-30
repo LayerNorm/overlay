@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { Brain, CircleCheck, Clock, Loader2, X } from 'lucide-react'
 import { Button, Progress } from '@overlay/ui/primitives'
 import type { MemoryImport } from '../hooks/useMemoryImports'
-import { memoryCount } from '../lib/memory-topics'
+import { memoryImportStatus } from '@/shared/knowledge/memory-list'
 
 function useNow(live: boolean): number {
   const [now, setNow] = useState(() => Date.now())
@@ -27,15 +27,10 @@ export function MemoryImportCard({ row, viewing, onView, onUndo, onDismiss, onUp
   onUpgrade(): void
 }) {
   const now = useNow(row.state === 'waiting')
-  const minutes = Math.max(1, Math.ceil(((row.resumeAt ?? now) - now) / 60_000))
-  const soFar = row.added ? `Added ${memoryCount(row.added)} so far` : 'Reading what you added'
-  const [icon, title, detail]: [ReactNode, string, string | null] =
-    row.state === 'waiting' ? [<Clock key="i" size={16} strokeWidth={1.75} />, soFar, `That’s a lot at once. The rest continues by itself in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`]
-      : row.state === 'full' ? [<Brain key="i" size={16} strokeWidth={1.75} />, row.added ? `Added ${memoryCount(row.added)}` : 'Your memory is full', 'Free holds 500 memories. Upgrade and I’ll add the rest.']
-        : row.state === 'done' ? [<CircleCheck key="i" size={16} strokeWidth={1.75} className="text-emerald-500" />,
-          row.added ? `Added ${memoryCount(row.added)}` : row.skipped ? 'You already had all of it' : 'There was nothing to remember in that',
-          row.added && row.skipped ? `Skipped ${row.skipped.toLocaleString('en-US')} you already had.` : null]
-          : [<Loader2 key="i" size={16} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" />, soFar, 'You can close Settings. This keeps going.']
+  const { title, detail } = memoryImportStatus(row, now)
+  const icon = row.state === 'waiting' ? <Clock size={16} strokeWidth={1.75} /> : row.state === 'full' ? <Brain size={16} strokeWidth={1.75} />
+    : row.state === 'done' ? <CircleCheck size={16} strokeWidth={1.75} className="text-emerald-500" />
+      : <Loader2 size={16} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" />
   const over = row.state === 'done' || row.state === 'full'
   return (
     <div role="status" className="rounded-[18px] bg-(--soft-group) px-3.5 py-3">

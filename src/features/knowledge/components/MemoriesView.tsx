@@ -16,21 +16,18 @@ import { ImportedAppLogo } from '@/features/chat-import/components/ImportedAppLo
 import { useAgentDirectory } from '@/hooks/use-agent-directory'
 import { useLiveWorkspaceManagement } from '@/hooks/use-workspace-members'
 import type { MemoryTopic } from '@/shared/knowledge/memory-import'
+import { groupMemoriesByDay, MEMORY_APPS, MEMORY_TOPIC_IDS, MEMORY_TOPIC_LABELS, memoryBatches, memoryCount, type MemoryApp } from '@/shared/knowledge/memory-list'
 import { api } from '../../../../convex/_generated/api'
 import type { Id } from '../../../../convex/_generated/dataModel'
 import { useMemoryImports, type MemoryImport } from '../hooks/useMemoryImports'
 import {
   MEMORY_PAGE, useDefaultMemoryOwner, useLinkedMemory, useMemoryCounts, useMemoryPage, type MemoryItem, type MemoryOwner,
 } from '../hooks/useMemoryPage'
-import { MEMORY_TOPIC_IDS, MEMORY_TOPICS, memoryCount, memoryDay } from '../lib/memory-topics'
 import { MemoriesLoadingState } from './MemoriesLoadingState'
-import { MEMORY_APPS, MemoryComposer, useMemoryDraft, type MemoryApp } from './MemoryComposer'
+import { MemoryComposer, useMemoryDraft } from './MemoryComposer'
 import { MemoryImportCard } from './MemoryImportCard'
 import { MemoryRow, type MemoryAgent } from './MemoryRow'
 
-/** What one delete or restore call takes (convex/knowledge/memoryEdits.ts). */
-const AT_ONCE = 200
-const batches = <T,>(ids: T[]) => Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, index) => ids.slice(index * AT_ONCE, (index + 1) * AT_ONCE))
 const GROUP = 'divide-y divide-(--soft-line) overflow-hidden rounded-[18px] bg-(--soft-group)'
 
 /** The words the person typed, once they pause. */
@@ -41,18 +38,6 @@ function useSettled(value: string, ms = 200): string {
     return () => clearTimeout(timer)
   }, [ms, value])
   return settled
-}
-
-function groupByDay(rows: MemoryItem[], now: number, searching: boolean) {
-  const groups: { title: string | null; rows: MemoryItem[] }[] = []
-  for (const memory of rows) {
-    // Search shows the best matches first, so days would jump around.
-    const title = searching ? null : memoryDay(memory.createdAt, now)
-    const last = groups.at(-1)
-    if (last && last.title === title) last.rows.push(memory)
-    else groups.push({ title, rows: [memory] })
-  }
-  return groups
 }
 
 /** Deleting (with Undo) and sharing the memories a person picked. `onDone` runs once they are gone or shared. */
@@ -69,13 +54,13 @@ function useMemoryActions(workspaceId: string | null | undefined, workspaceName:
     setBusy(true)
     const gone: Id<'memories'>[] = []
     try {
-      for (const memoryIds of batches(ids)) gone.push(...await removeMany({ workspaceId: workspaceId, memoryIds }))
+      for (const memoryIds of memoryBatches(ids)) gone.push(...await removeMany({ workspaceId: workspaceId, memoryIds }))
     } catch { toast.error('Couldn’t delete everything. Try again.') }
     setBusy(false)
     onDone()
     if (!gone.length) return
     toast(`${memoryCount(gone.length)} deleted.`, { action: { label: 'Undo', onClick: () => {
-      void Promise.all(batches(gone).map(memoryIds => restoreMany({ workspaceId: workspaceId, memoryIds })))
+      void Promise.all(memoryBatches(gone).map(memoryIds => restoreMany({ workspaceId: workspaceId, memoryIds })))
         .then(back => { if (back.reduce((sum, count) => sum + count, 0) < gone.length) toast.error('Free holds 500 memories, so not all of them came back.') },
           () => { toast.error('Couldn’t bring them back. Try again.') })
     } } })
@@ -212,7 +197,7 @@ function Results({ rows, status, search, now, row, onMore }: {
   if (!rows.length) return <p className="rounded-[18px] bg-(--soft-group) px-5 py-8 text-center text-[13px] text-(--muted)">{search ? `Nothing matches “${search}”.` : 'Nothing here yet.'}</p>
   return (
     <>
-      {groupByDay(rows, now, Boolean(search)).map((group, index) => <Section key={`${group.title}-${index}`} title={group.title}>{group.rows.map(row)}</Section>)}
+      {groupMemoriesByDay(rows, now, Boolean(search)).map((group, index) => <Section key={`${group.title}-${index}`} title={group.title}>{group.rows.map(row)}</Section>)}
       {status !== 'Exhausted' ? (
         <Button variant="ghost" size="sm" className="self-center" disabled={status === 'LoadingMore'} onClick={onMore}>{status === 'LoadingMore' ? 'Loading' : 'Show more'}</Button>
       ) : null}
@@ -307,7 +292,7 @@ function MemoryFilters({ counts, topic, words, onTopic, onWords, onSearch, child
             {[null, ...MEMORY_TOPIC_IDS].map(id => (
               <Button key={id ?? 'all'} variant="ghost" size="sm" aria-pressed={topic === id} onClick={() => onTopic(id)}
                 className={cn('h-[30px] shrink-0 gap-1.5 rounded-full px-[11px] text-[13px] font-normal text-(--muted)', topic === id && 'bg-(--surface-subtle) font-medium text-(--foreground)')}>
-                {id ? MEMORY_TOPICS[id].label : 'All'}
+                {id ? MEMORY_TOPIC_LABELS[id].label : 'All'}
                 {counts ? <span className="text-xs font-normal text-(--muted-light) tabular-nums">{count(counts[id ?? 'all'])}</span> : null}
               </Button>
             ))}

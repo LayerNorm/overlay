@@ -437,7 +437,6 @@ function views(h) {
     '../../lib/nativeControls': { useSwitchTint: () => [] },
   })
 }
-const text = (tree) => JSON.stringify(tree)
 test('Settings views cover every page, empty/error states and billing has no purchasing actions', () => {
   const h = hooks(),
     { SettingsView, SETTINGS_PAGES } = views(h)
@@ -448,8 +447,6 @@ test('Settings views cover every page, empty/error states and billing has no pur
     // Every page names itself in the native navigation bar.
     assert.ok(nodes(tree).some((node) => node.type === 'Screen' && node.props.options?.title))
   }
-  const empty = h.render(SettingsView, { ...props, page: 'memories' })
-  assert.match(text(empty), /No memories yet/)
   const failure = h.render(SettingsView, {
     ...props,
     page: 'billing',

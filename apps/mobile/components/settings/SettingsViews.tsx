@@ -27,7 +27,6 @@ import type { Theme } from '../../constants/theme'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { MemberAvatar } from '../identity/IdentityAvatar'
 import { PushPrePrompt } from './SettingsPrompts'
-import type { MemoryRow } from '@overlay/app-core'
 import type {
   WorkspaceBillingSummaryResponse,
   WorkspaceManagementItem,
@@ -60,7 +59,6 @@ export const BANNER_LABELS: [BannerCategory, string, string][] = [
 ]
 const RETENTION_DAYS = [7, 30, 90, 365, 0] as const
 export type SettingsViewData = {
-  memories?: MemoryRow[]
   members?: WorkspaceManagementItem[]
   canManage?: boolean
   dark?: boolean
@@ -78,7 +76,6 @@ export type SettingsViewData = {
 }
 export type SettingsActions = {
   navigate: (page: SettingsPage) => void
-  memory: (memory?: MemoryRow) => void
   invite: () => void
   invitation: (member: WorkspaceManagementItem) => void
   banner: (category: BannerCategory, enabled: boolean) => void
@@ -243,27 +240,6 @@ export function SettingsView({
                 <NavRow key={id} title={label} icon={icon} onPress={() => actions.navigate(id)} />
               ))}
             </Section>
-          ) : null}
-
-          {page === 'memories' ? (
-            <>
-              <Section
-                title="What Overlay remembers"
-                footer={data.memories?.length ? undefined : <Text>No memories yet. Add one, or Overlay saves them as you chat.</Text>}
-              >
-                {data.memories?.map((memory) => (
-                  <Button key={memory.key} onPress={() => actions.memory(memory)}>
-                    <HStack>
-                      <Text modifiers={[lineLimit(3)]}>{memory.content}</Text>
-                      <Spacer />
-                    </HStack>
-                  </Button>
-                ))}
-              </Section>
-              <Section>
-                <ActionRow title="Add memory" icon="plus" onPress={() => actions.memory()} />
-              </Section>
-            </>
           ) : null}
 
           {page === 'members' ? (

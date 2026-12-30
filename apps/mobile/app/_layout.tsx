@@ -177,6 +177,7 @@ function RootLayoutNav(): React.ReactElement {
           ['automations', 'Automations'],
           ['mini-app/[id]', ''],
           ['automation-model', 'Model'],
+          ['memory-add', 'Add a memory'],
           ['activity', 'Activity'],
           ['voice', 'Voice'],
           ['computers/index', 'Computers'],

@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Pressable, View } from 'react-native'
 import { Image } from 'expo-image'
 import { Stack, useRouter } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { runBulkWith } from '../../../../src/shared/archive/archived-actions'
 import { ARCHIVED_CATEGORIES, ARCHIVED_CATEGORY_LABELS, ARCHIVED_KIND_LABELS, filterArchivedItems, summarizeBulk, type ArchivedCategoryFilter, type ArchivedItem, type ArchivedItemKind } from '../../../../src/shared/archive/archived-items'
 import { useArchived } from '../../hooks/useArchived'
@@ -14,6 +13,7 @@ import { PillButton } from '../creatures/PillButton'
 import { T } from '../shell/primitives'
 import { Chips } from '../ui/Chips'
 import { Hint } from '../ui/Grouped'
+import { SelectBar } from '../ui/SelectBar'
 import { SkeletonRows } from '../ui/Skeleton'
 
 const SYMBOLS: Record<ArchivedItemKind, string> = {
@@ -30,7 +30,6 @@ function when(item: ArchivedItem): string {
 export function ArchivedScreen(): React.ReactElement {
   const { theme } = useTheme()
   const router = useRouter()
-  const { bottom } = useSafeAreaInsets()
   const { items, missing, restore, remove } = useArchived()
   const [kind, setKind] = useState<ArchivedCategoryFilter>('all')
   const [query, setQuery] = useState('')
@@ -138,10 +137,10 @@ export function ArchivedScreen(): React.ReactElement {
         />
       )}
       {chosen ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, paddingBottom: Math.max(16, bottom), backgroundColor: theme.background }}>
-          <View style={{ flex: 1 }}><PillButton label={picked.length ? `Restore ${picked.length}` : 'Restore'} disabled={!picked.length || bulk !== null} busy={bulk === 'restore'} onPress={() => void runAll('restore')} /></View>
-          <View style={{ flex: 1 }}><PillButton label={picked.length ? `Delete ${picked.length}` : 'Delete'} variant="secondary" disabled={!picked.length || bulk !== null} busy={bulk === 'delete'} onPress={askDelete} /></View>
-        </View>
+        <SelectBar>
+          <PillButton label={picked.length ? `Restore ${picked.length}` : 'Restore'} disabled={!picked.length || bulk !== null} busy={bulk === 'restore'} onPress={() => void runAll('restore')} />
+          <PillButton label={picked.length ? `Delete ${picked.length}` : 'Delete'} variant="secondary" disabled={!picked.length || bulk !== null} busy={bulk === 'delete'} onPress={askDelete} />
+        </SelectBar>
       ) : null}
     </>
   )

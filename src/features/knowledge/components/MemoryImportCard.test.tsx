@@ -10,7 +10,7 @@ const card = (row: Partial<MemoryImport>) => renderToStaticMarkup(
 
 test('a running import says how far it is and that it goes on by itself', () => {
   expect(card({})).toContain('Reading what you added')
-  expect(card({ added: 1240 })).toContain('Added 1,240 memories so far|You can close Settings. This keeps going.')
+  expect(card({ added: 1240 })).toContain('Added 1,240 memories so far|You can leave this page. It keeps going.')
   expect(card({ state: 'waiting', added: 640, resumeAt: Date.now() + 200_000 })).toContain('The rest continues by itself in 4 minutes.')
 })
 

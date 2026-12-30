@@ -15,7 +15,6 @@ import { DEFAULT_BANNER_PREFERENCES } from '../services/bannerPreferencesService
 
 export const SETTINGS_FIXTURE_SCREENS = [
   'settings',
-  'memories',
   'members',
   'billing',
   'notifications',
@@ -54,22 +53,6 @@ export function SettingsFixture({
     workspaceName: 'LayerNorm',
     canManage: true,
     appearance: dark ? 'Dark' : 'Light',
-    memories: empty
-      ? []
-      : [
-          'Keep updates concise and actionable.',
-          'Use British English in customer emails.',
-          'I prefer focused work in the morning.',
-        ].map((content, index) => ({
-          key: String(index),
-          memoryId: String(index),
-          segmentIndex: 0,
-          content,
-          fullContent: content,
-          source: 'manual',
-          canDelete: true,
-          createdAt: 1794360000000,
-        })),
     members: empty
       ? []
       : [
@@ -171,7 +154,6 @@ export function SettingsFixture({
           onRetry={() => act('retry')}
           actions={{
             navigate: setPage,
-            memory: (row) => act(row ? 'Edit memory' : 'Add memory'),
             invite: () => act('Invite member'),
             plans: () => act('Choose a plan'),
             invitation: () => act('Invitation options'),

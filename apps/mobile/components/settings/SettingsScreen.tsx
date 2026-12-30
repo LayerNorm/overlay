@@ -33,6 +33,7 @@ import {
 } from '../../services/voiceService'
 import { ModelsPage } from '../connections/ProviderPages'
 import { ProfilePage } from './ProfilePage'
+import { MemoriesScreen } from '../memories/MemoriesScreen'
 import { SETTINGS_PAGES, SettingsView, type SettingsPage } from './SettingsViews'
 import { SETTINGS_EDITORS, SettingsEditorScreen, WebhooksList, type SettingsEditor } from './SettingsEditors'
 import { syncPushRegistration } from '../../services/pushRegistrationService'
@@ -44,6 +45,7 @@ export default function SettingsScreen() {
   // Editors (memory, invite, API keys, webhooks…) are their own pushed screens.
   const editor = SETTINGS_EDITORS.find((name) => name === section)
   if (editor) return <SettingsEditorScreen key={`${activeWorkspaceId}:${editor}`} editor={editor} />
+  if (section === 'memories') return <MemoriesScreen />
   if (section === 'account') return <ProfilePage key={activeWorkspaceId} />
   if (section === 'models') return <ModelsPage key={activeWorkspaceId} />
   return <SettingsScope key={activeWorkspaceId} />
@@ -69,10 +71,6 @@ function SettingsScope() {
       : null,
   )
   const { preferences, updatePreferences } = useMobilePreferences()
-  const memories = useLiveResource(
-    api.knowledge.memoryBrowse.list,
-    ready && workspaceId && page === 'memories' ? { workspaceId } : null,
-  )
   const people = useLiveResource(
     api.collaboration.management.view,
     ready && workspaceId && page === 'members' ? { workspaceId, view: 'people' } : null,
@@ -169,13 +167,11 @@ function SettingsScope() {
     }
   }
   const resource =
-    page === 'memories'
-      ? memories
-      : page === 'members'
-        ? people
-        : page === 'billing'
-          ? billing
-          : null
+    page === 'members'
+      ? people
+      : page === 'billing'
+        ? billing
+        : null
   const unavailable =
     resource?.data === null
       ? 'This information is unavailable in this workspace.'
@@ -183,7 +179,6 @@ function SettingsScope() {
   const data = {
     dark: isDark,
     rooms: rooms.data?.rooms.map((row) => ({ id: row._id, title: row.title || 'Conversation' })),
-    memories: memories.data ?? [],
     members: people.data?.items ?? [],
     canManage: people.data?.canManage,
     billing: billing.data,
@@ -237,7 +232,6 @@ function SettingsScope() {
             router.push({ pathname: '/settings', params: { section: next } })
           },
           back: () => router.back(),
-          memory: (row) => edit('memory', row ? { id: row.memoryId } : {}),
           invite: () => edit('invite'),
           invitation: (row) => edit('member', { id: row.id }),
           banner: (category, enabled) => {

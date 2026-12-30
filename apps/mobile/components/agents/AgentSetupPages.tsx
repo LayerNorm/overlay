@@ -17,6 +17,7 @@ import { useTheme } from '../../hooks/useTheme'
 import { modelsForAgentVisibility } from '../../../../src/shared/ai/gateway/byok-model-conversion'
 import { defaultAgentModelId } from '../../lib/agentModelChoice'
 import { api, mutateConvex } from '../../services/convexClient'
+import { MemoriesScreen } from '../memories/MemoriesScreen'
 import { ModelPicker } from '../chat/ModelPicker'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { ChoiceSheet } from '../ui/ChoiceSheet'
@@ -24,30 +25,8 @@ import { Group, GroupRow } from '../ui/Grouped'
 import { T } from '../shell/primitives'
 import { Page, type SectionProps } from './AgentPageFrame'
 
-export function MemoriesPage({ workspaceId, agent }: SectionProps) {
-  const { theme } = useTheme()
-  const router = useRouter()
-  const ready = useNativeDataReady()
-  const memories = useLiveResource(api.knowledge.memoryBrowse.list, ready ? { workspaceId, ownerPrincipalId: agent.principalId } : null)
-  const open = (id: string) => router.push({ pathname: '/(tabs)/files/memory/[id]', params: { id } })
-  return (
-    <Page title={`What ${agent.name} remembers`}>
-      {memories.loading ? <ActivityIndicator color={theme.muted as string} style={{ marginTop: 40 }} /> : memories.data?.length ? (
-        <Group inset={16} hint="Tap one to change or forget it.">
-          {memories.data.map((memory) => (
-            <Pressable key={memory.memoryId} accessibilityRole="button" accessibilityLabel={memory.fullContent}
-              onPress={() => open(memory.memoryId)}
-              style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 13, backgroundColor: pressed ? theme.border : 'transparent' })}>
-              <T numberOfLines={4} style={{ color: theme.foreground, fontSize: 16, lineHeight: 22 }}>{memory.fullContent}</T>
-            </Pressable>
-          ))}
-        </Group>
-      ) : (
-        <CreatureEmpty title={memories.error || memories.data === null ? 'Can’t show memories' : 'Nothing yet'}
-          detail={memories.error || memories.data === null ? 'Check your connection and try again.' : `What ${agent.name} learns while it works shows up here.`} shape={agent.avatarShape} color={agent.avatarColor} />
-      )}
-    </Page>
-  )
+export function MemoriesPage({ agent }: SectionProps) {
+  return <MemoriesScreen agent={agent} />
 }
 
 function timeZoneName(timeZone: string): string {
