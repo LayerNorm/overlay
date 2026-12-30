@@ -57,6 +57,7 @@ export const MCP_CATALOG: readonly McpCatalogEntry[] = [
   { id: 'supabase', name: 'Supabase', description: 'Databases and edge functions', url: 'https://mcp.supabase.com/mcp', transport: 'streamable-http', authType: 'oauth' },
   { id: 'stripe', name: 'Stripe', description: 'Payments, customers and invoices', url: 'https://mcp.stripe.com', transport: 'streamable-http', authType: 'oauth' },
   { id: 'huggingface', name: 'Hugging Face', description: 'Models, datasets and Spaces', url: 'https://huggingface.co/mcp', transport: 'streamable-http', authType: 'none' },
+  { id: 'health-vietnam', name: 'Health Vietnam', description: 'Clinical & nutrition reference guides, knowledge graph and calculators (non-diagnostic)', url: 'https://healthvietnam.com/mcp', transport: 'streamable-http', authType: 'none' },
 ]
 
 export const MCP_CATEGORIES: readonly ExtensionCatalogCategory[] = [
