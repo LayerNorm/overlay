@@ -80,7 +80,8 @@ export function useTextDraft(incoming: SavedText, onSave: SaveText) {
   useEffect(() => {
     saveRef.current = onSave
     saveNow.current = save
-    pending.current = dirty && !stuck ? { draft, updatedAt: base.updatedAt } : null
+    // A save that failed gets one more try on the way out, and a message if that fails too.
+    pending.current = dirty ? { draft, updatedAt: base.updatedAt } : null
     if (!saving) sending.current = null
   })
   useEffect(() => {

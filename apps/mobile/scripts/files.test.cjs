@@ -98,6 +98,11 @@ test('a failed save keeps the draft, says so and does not try again in a loop', 
   await page.edit((draft) => draft.setBody({ text: 'Mine again' }))
   await page.pause()
   assert.equal(page.saves.length, 2, 'a new edit tries again')
+  await act(async () => page.saves[1].reject(new Error('Offline')))
+  await page.leave()
+  assert.deepEqual(page.saves[2].value, { title: 'Plan', content: 'Mine again', expectedUpdatedAt: 10 }, 'leaving gives it one more try')
+  await act(async () => page.saves[2].reject(new Error('Offline')))
+  assert.deepEqual(page.toasts, ['Offline'])
 })
 
 test('an editor that can no longer be read as text fails the save instead of saving something else', async () => {

@@ -89,7 +89,9 @@ export function FlightPage({ id }: { id: string }) {
   // Before the page starts moving, because building a long conversation can hold up the event that says it has.
   useLayoutEffect(() => {
     const current = flight.get()
-    if (!reduced && current?.id === id && !current.at) attach(current.from, current.picture, false)
+    if (current?.id !== id || current.at) return
+    if (reduced) flight.set(null)
+    else attach(current.from, current.picture, false)
   }, [attach, id, reduced])
   useEffect(() => {
     if (reduced) return
