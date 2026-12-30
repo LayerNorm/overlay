@@ -295,6 +295,8 @@ open in a new tab there.
 | Rooms, channels and DMs | Yes | Yes | Yes |
 | Personal channels (one person and their agents) | Yes | Yes | Yes |
 | Search everywhere: names, and the words inside messages, threads and files, opening at the match; by kind and by Workspace, Personal or both (`convex/search/text.ts`) | Yes | Yes (`useTextSearch.ts`) | Yes |
+| Choose where an agent thread works: the cloud or one of your computers, and its folder (`thread-folders.md`) | Yes | Yes (the line above the message box, `useThreadPlace.ts`) | Yes |
+| Computers: status, what each allows, cloud computers, take control and hand back | Yes | Yes (Account → Computers, `ComputerPages.tsx`) | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | @mention agents into an agent thread | Yes | Yes | Yes |
 | Temporary agents and Keep as agent | Yes | Yes (Assignments) | Yes |
@@ -321,6 +323,8 @@ open in a new tab there.
 | This computer, private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected. Setup stays in Desktop. |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads; importing other AI tools' settings and coding chats | Desktop only | No | No |
+| Connections: Slack, GitHub, other AI apps, outside agents, model accounts and keys | Yes | Yes (`components/connections/`). Slack and GitHub open a browser and come back through `/auth/native/connected` | Yes |
+| Archived: chats, threads, agents, files, tasks, skills, apps and automations, restored from one page | Yes | Yes (`useArchived.ts`) | Yes |
 | Chats imported from ChatGPT, Claude and Gemini exports (`chat-import.md`) | Yes: Settings → Import and Chats → Imported | Yes: More settings → Bring in chats | Yes, as on the web |
 | Create a workspace | Yes | Yes | Yes |
 | First-run setup conversation, plans and checkout | Yes | Yes, native; plans through Apple In-App Purchase | Yes (checkout in a new tab) |

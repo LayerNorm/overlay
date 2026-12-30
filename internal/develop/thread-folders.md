@@ -106,6 +106,12 @@ workspace computers) is in `todos.md`.
 - **Computer tools default to the thread's computer.** A local thread sends computer tools to its computer
   (`localEnvironmentId`); offline or not-yours fails with a message telling the agent not to retry.
 
+## On the iPhone
+
+`useThreadPlace.ts` uses the same rules (`src/shared/agents/thread-work.ts`) and the same stored choice. One line above
+the message box shows the place and folder, and opens one sheet for both. The phone can't browse a computer's disk, so
+it offers only folders that computer already allows.
+
 ## Paths
 
 - Cloud: Overlay folders at `~/workspace/<folder>`, repositories at `~/workspace/<repo>` (the home folder). Boat's file

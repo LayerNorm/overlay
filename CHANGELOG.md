@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The docs now cover everything the iPhone app gained to match the web, from choosing a computer and folder to Slack and GitHub, and the to-do lists no longer name gaps that are closed.
 - Search on the iPhone now puts exact matches first. A skill or automation you typed the full name of used to sit below chats that shared only one word.
 - When a connection drops, the iPhone app now says so in plain words everywhere instead of "Network request failed", and no longer shows raw server errors.
 - The iPhone's list of apps now waits until it knows which ones you have connected. It used to say "Connect" on every app for a few seconds and then reorder, so a tap could open the wrong one.

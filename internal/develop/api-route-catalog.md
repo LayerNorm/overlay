@@ -328,6 +328,7 @@ For personal chat regeneration, `POST /api/v1/conversations/act` accepts an opti
 
 ## Terminal clients
 
+- `GET /auth/native/connected` is where a Slack or GitHub connection started in the iPhone app returns (`returnTo`). It opens `overlay://connected` with only the short result code (`slack`, `slackError`, `github`, `githubError`) and never an address from the request.
 - `GET /auth/native/callback` redirects CLI states with a valid ephemeral port and nonce to a fixed IPv4 loopback callback. Other native clients keep the app scheme. The CLI validates the nonce and exchanges the code with its verifier.
 
 - Native exchange and refresh can set a signed web session for a terminal requesting `x-overlay-cli-session: 1` after successful authentication. The CLI stores it in the OS credential store. Other clients retain their native token response.
