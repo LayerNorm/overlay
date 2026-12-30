@@ -32,7 +32,7 @@ import { AttachmentPreviewTray, useComposerAlertToasts } from './ChatComposerAtt
 import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { ChatComposerProps, ComposerViewProps } from './ChatComposerTypes'
 import { sameComposerViewProps, useComposerViewProps } from './chat-composer-memo'
-import { ComposerQueueTray, steerShortcutLabel } from './ChatComposerQueue'
+import { ComposerQueueRows, steerShortcutLabel } from './ChatComposerQueue'
 
 const DOCUMENT_FILE_ACCEPT = [
   '.pdf',
@@ -143,9 +143,13 @@ const ChatComposerView = memo(function ChatComposerView({ viewProps }: { viewPro
         >
           {viewProps.beforeComposerContent}
           {viewProps.billingPromptContent}
-          {viewProps.queue ? <ComposerQueueTray queue={viewProps.queue} canEdit={!viewProps.hasComposerText} /> : null}
           {viewProps.isSendBlocked && !viewProps.isActiveLoading && viewProps.blockedComposerContent ? (
-            viewProps.blockedComposerContent
+            <>
+              {viewProps.queue?.items.length ? (
+                <PromptInput className="mb-2 pb-1.5"><ComposerQueueRows queue={viewProps.queue} canEdit={false} /></PromptInput>
+              ) : null}
+              {viewProps.blockedComposerContent}
+            </>
           ) : (
             <ComposerInputCard {...viewProps} disabledSend={disabledSend} />
           )}
@@ -190,7 +194,9 @@ function ComposerInputCard(props: ComposerViewProps & { disabledSend: boolean })
   return (
     <PromptInput>
       {followUp.node}
-      {props.replyContext && <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} />}
+      {props.queue ? <ComposerQueueRows queue={props.queue} canEdit={!props.hasComposerText} /> : null}
+      <ReplyContextBar replyContext={props.replyContext} setReplyContext={props.setReplyContext} onOpenReplyTarget={props.onOpenReplyTarget} />
+      {props.replyContext || props.queue?.items.length ? <div aria-hidden className="mx-3.5 mt-1.5 h-px bg-(--foreground)/7" /> : null}
       {/* + and send stay in the bottom corners, and the text grows between them. */}
       <PromptInputBody className="flex items-end gap-1 p-1.5!">
         {props.textOnly ? null : <AttachMenu {...props} mixedFileInputRef={mixedFileInputRef} />}
@@ -290,9 +296,9 @@ function ComposerSend(props: ComposerViewProps & { disabledSend: boolean }) {
       {props.queue?.running && props.hasComposerText ? (
         <>
           {/* Inside the box, beside the button, so typing during a reply never changes the composer's height. */}
-          <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ steer · {steerShortcutLabel()}↵ queue</span>
-          <DelayedTooltip label={`Steer now (↵) · queue (${steerShortcutLabel()}↵)`} side="top">
-          <Button variant="primary" size="icon" type="button" aria-label="Steer" className="size-8 shrink-0 rounded-full" onClick={props.queue.onSteerDraft}>
+          <span className="flex h-8 shrink-0 items-center pr-1 text-[11px] whitespace-nowrap text-(--muted-light) max-sm:hidden">↵ send now · {steerShortcutLabel()}↵ queue</span>
+          <DelayedTooltip label={`Send now (↵) · queue (${steerShortcutLabel()}↵)`} side="top">
+          <Button variant="primary" size="icon" type="button" aria-label="Send now" className="size-8 shrink-0 rounded-full" onClick={props.queue.onSteerDraft}>
             <ArrowUp size={17} strokeWidth={2} />
           </Button>
           </DelayedTooltip>

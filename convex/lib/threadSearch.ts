@@ -6,6 +6,7 @@ import {
   THREAD_SEARCH_PAGE_MATCHES,
   THREAD_SEARCH_QUERY_MAX_CHARS,
 } from '../../src/shared/chat/thread-memory'
+import { searchWords } from '../../src/shared/chat/search-text'
 
 /** Enough to recognise a message in a list of results. */
 const RESULT_EXCERPT_CHARS = 160
@@ -19,11 +20,18 @@ export function excerptAround(text: string, terms: readonly string[], chars = TH
   return text.slice(start, safeTextEnd(text, Math.min(text.length, start + chars)))
 }
 
-export const searchWords = (value: string) => value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+export { searchWords }
+
+/** The index also returns text with only some of the words; a search shows only text that has them all. */
+export function hasEveryWord(text: string, terms: readonly string[]): boolean {
+  const lower = text.toLowerCase()
+  return terms.every(term => lower.includes(term))
+}
 
 /**
  * Finds messages in one conversation, its reply threads included, best match first. A page can hold fewer matches than
- * asked for, or none, and still have more after it, because deleted messages are left out after the search.
+ * asked for, or none, and still have more after it: deleted messages, and ones without every word, are left out after
+ * the search.
  * Call only after the conversation's access check.
  */
 export async function searchThread(ctx: QueryCtx, conversationId: Id<'conversations'>, input: { query: string; cursor: string | null }) {
@@ -34,7 +42,8 @@ export async function searchThread(ctx: QueryCtx, conversationId: Id<'conversati
     .withSearchIndex('search_content', q => q.search('content', words).eq('conversationId', conversationId))
     .paginate({ cursor: input.cursor, numItems: THREAD_SEARCH_PAGE_MATCHES })
   return {
-    matches: page.page.filter(message => message.deletedAt === undefined && message.status !== 'generating').map(message => ({
+    matches: page.page.filter(message => message.deletedAt === undefined && message.status !== 'generating'
+      && hasEveryWord(message.content, terms)).map(message => ({
       messageId: message._id,
       turnId: message.turnId,
       role: message.role,

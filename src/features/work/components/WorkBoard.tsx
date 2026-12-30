@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { ItemContextMenu } from '@overlay/ui/primitives'
 import type { WorkItem, WorkStatus } from '@overlay/app-core'
 import { WORK_STATUS_LABELS } from '@/shared/work/status'
 import { columnsByStatus } from '@/shared/work/query'
 import { keyboardMove, neighborsForSlot, slotFromPointer } from '../lib/work-state'
+import { useTaskMenu } from './useTaskMenu'
 import { useWorkData } from './WorkDataProvider'
 import { StatusPicker } from './WorkPickers'
 import { Avatar, DueLabel, StatusIcon, Tag } from './work-ui'
@@ -35,9 +37,11 @@ function Card({
 }) {
   const { canWork, updateTask, personByPrincipal, viewer } = useWorkData()
   const editable = canWork(item)
+  const taskMenu = useTaskMenu()
   const assignee = item.assigneePrincipalId ? personByPrincipal.get(item.assigneePrincipalId) ?? null : null
   const reviewing = item.status === 'review' && viewer && (item.reviewerUserId ?? item.createdBy) === viewer.userId
   return (
+    <ItemContextMenu label="Task" groups={() => taskMenu(item)}>
     <article
       tabIndex={0}
       data-testid="work-card"
@@ -71,6 +75,7 @@ function Card({
         <Avatar person={assignee} size={20} />
       </span>
     </article>
+    </ItemContextMenu>
   )
 }
 

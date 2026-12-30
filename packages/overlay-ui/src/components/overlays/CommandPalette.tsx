@@ -17,6 +17,14 @@ export type CommandPaletteRow = (
       logoUrl?: string
       /** Shown at the row's right end, after the description (a scope tag, for example). */
       trailing?: ReactNode
+      /** The label as shown, with the words that matched marked, say. */
+      title?: ReactNode
+      /** A second line: the text inside the item that matched. */
+      snippet?: ReactNode
+      /** How long ago, at the right end. */
+      time?: string
+      /** At the right end of the second line. */
+      note?: string
     }
 ) & { disabled?: boolean }
 
@@ -40,6 +48,15 @@ export interface CommandPaletteProps {
   onActivateRow: (row: CommandPaletteRow) => void
   /** A control at the right of the search row, such as a scope filter. */
   filter?: ReactNode
+  /** A row of controls between the search row and the results. */
+  filters?: ReactNode
+  /** A quiet label above the results. */
+  heading?: string
+  /**
+   * Selects the first row again when it changes. Without it that also happens whenever the number of rows does, which
+   * would move the selection while results are still arriving.
+   */
+  resetKey?: string
 }
 
 export function CommandPalette({
@@ -55,6 +72,9 @@ export function CommandPalette({
   emptyState,
   onActivateRow,
   filter,
+  filters,
+  heading,
+  resetKey,
 }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const returnFocus = useDialogReturnFocus()
@@ -62,9 +82,18 @@ export function CommandPalette({
   const firstValue = rows.find((row) => !row.disabled)?.id ?? ''
   // Keep the legacy reset on open, category change and result-count change.
   // cmdk owns arrow selection, disabled-item skipping and scrolling thereafter.
+  const reset = resetKey ?? `${rows.length}:${firstValue}`
+  const latestFirst = useRef(firstValue)
+  useEffect(() => { latestFirst.current = firstValue }, [firstValue])
   useEffect(() => {
-    queueMicrotask(() => setActiveValue(firstValue))
-  }, [open, rows.length, breadcrumb?.label, firstValue])
+    queueMicrotask(() => setActiveValue(latestFirst.current))
+  }, [open, breadcrumb?.label, reset])
+  // The first row stays selected as better ones arrive above it, until the person moves.
+  const movedRef = useRef(false)
+  useEffect(() => { movedRef.current = false }, [open, reset])
+  useEffect(() => {
+    if (!movedRef.current) queueMicrotask(() => setActiveValue(firstValue))
+  }, [firstValue])
 
   useEffect(() => {
     if (open) inputRef.current?.focus()
@@ -104,6 +133,9 @@ export function CommandPalette({
         vimBindings={false}
         value={activeValue}
         onValueChange={setActiveValue}
+        // The list also moves the selection by itself, so only the keys and the pointer count as the person moving.
+        onKeyDownCapture={(event) => { if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) movedRef.current = true }}
+        onPointerMoveCapture={() => { movedRef.current = true }}
       >
         {breadcrumb ? (
           <div className="flex shrink-0 items-center gap-1.5 bg-(--surface-muted) px-4 py-2 text-[10px] font-medium uppercase tracking-wider text-(--muted-light)">
@@ -135,7 +167,9 @@ export function CommandPalette({
           placeholder={placeholder}
           trailing={filter}
         />
+        {filters}
         <CommandList aria-busy={loading}>
+          {heading && !showSpinner && !emptyState ? <p className="px-4 pt-1 pb-1 text-xs text-(--muted-light)">{heading}</p> : null}
           {showSpinner ? (
             <div
               role="status"
@@ -149,7 +183,7 @@ export function CommandPalette({
               {emptyState}
             </div>
           ) : (
-            rows.map((row) => (
+            rows.map((row) => row.kind === 'item' ? <ItemRow key={row.id} row={row} onSelect={() => onActivateRow(row)} /> : (
               <CommandItem
                 key={row.id}
                 value={row.id}
@@ -161,13 +195,7 @@ export function CommandPalette({
                     : undefined
                 }
               >
-                {row.kind === 'item' && row.logoUrl ? (
-                  <img
-                    src={row.logoUrl}
-                    alt=""
-                    className="h-4 w-4 shrink-0 rounded-sm object-contain"
-                  />
-                ) : row.icon ? (
+                {row.icon ? (
                   <span
                     className={
                       row.kind === 'action'
@@ -197,17 +225,37 @@ export function CommandPalette({
                     aria-hidden="true"
                   />
                 ) : null}
-                {row.kind === 'item' && row.description ? (
-                  <span className="ml-2 max-w-[45%] shrink-0 truncate text-[11px] text-(--muted-light)">
-                    {row.description}
-                  </span>
-                ) : null}
-                {row.kind === 'item' && row.trailing ? row.trailing : null}
               </CommandItem>
             ))
           )}
         </CommandList>
       </Command>
     </CommandDialog>
+  )
+}
+
+/** What a search found: its name, where it is and when, and under it the text that matched. */
+function ItemRow({ row, onSelect }: { row: Extract<CommandPaletteRow, { kind: 'item' }>; onSelect(): void }) {
+  return (
+    <CommandItem
+      value={row.id} disabled={row.disabled} onSelect={onSelect}
+      className="mx-2 grid min-h-9.5 grid-cols-[20px_minmax(0,1fr)_auto] gap-x-2.5 gap-y-0 rounded-[10px] px-2.5 transition-none"
+    >
+      <span className="flex justify-center text-(--muted)">
+        {row.logoUrl ? <img src={row.logoUrl} alt="" className="size-4 rounded-sm object-contain" /> : row.icon}
+      </span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 truncate font-medium text-(--foreground)">{row.title ?? row.label}</span>
+        {row.description ? <span className="max-w-[45%] shrink-0 truncate text-xs text-(--muted-light)">{row.description}</span> : null}
+        {row.trailing}
+      </span>
+      <span className="text-right text-xs whitespace-nowrap text-(--muted-light)">{row.time}</span>
+      {row.snippet ? (
+        <>
+          <span className="col-start-2 min-w-0 truncate text-[13px] text-(--muted)">{row.snippet}</span>
+          <span className="text-right text-xs whitespace-nowrap text-(--muted-light)">{row.note}</span>
+        </>
+      ) : null}
+    </CommandItem>
   )
 }

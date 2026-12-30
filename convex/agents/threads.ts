@@ -12,7 +12,7 @@ import {
   listArchivedAgentThreads,
   resolveLatestActivityAgentThread,
   resolveMainAgentThread,
-  setAgentThreadArchived,
+  renameAgentThread, setAgentThreadArchived,
 } from './agentThreads'
 import { branchAgentThread, deleteAgentThreadTurn } from './threadTurns'
 
@@ -110,6 +110,18 @@ export const setArchived = mutation({
     const conversation = await ctx.db.get(args.conversationId)
     if (conversation?.workspaceId !== args.workspaceId) throw new Error('THREAD_NOT_FOUND')
     await setAgentThreadArchived(ctx, { ...args, userId: viewer.userId })
+    return null
+  },
+})
+
+export const rename = mutation({
+  args: { ...agentArgs, conversationId: v.id('conversations'), title: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { viewer } = await visibleAgent(ctx, args)
+    const conversation = await ctx.db.get(args.conversationId)
+    if (conversation?.workspaceId !== args.workspaceId) throw new Error('THREAD_NOT_FOUND')
+    await renameAgentThread(ctx, { ...args, userId: viewer.userId })
     return null
   },
 })

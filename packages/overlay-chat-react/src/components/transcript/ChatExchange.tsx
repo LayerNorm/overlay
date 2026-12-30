@@ -26,6 +26,7 @@ import { Message, MessageContent } from '@overlay/ui/ai'
 import type { RunPlanPhase, RunPlanStep } from '../exchange'
 import type { GeneratedUiData } from '@overlay/chat-core/generated-ui'
 import { UsageExhaustedNotice } from '../UsageExhaustedNotice'
+import { MessageContextMenu } from './MessageMenu'
 import { ExchangeActions } from './ExchangeActions'
 import { ExchangeLoadingState, responseLoadingPresentation } from './ExchangeLoadingState'
 import { AssistantVisualBlocks } from './AssistantVisualBlocks'
@@ -74,7 +75,7 @@ export interface ChatExchangeProps {
   turnIdForActions: string | null
   modelLabel: string
   onDeleteTurn: () => void
-  onReply: () => void
+  onReply: (words?: string) => void
   onBranch?: () => void
   /** User stopped streaming for this exchange; show notice + footer actions. */
   interrupted?: boolean
@@ -142,6 +143,7 @@ export function ChatExchange({
         data-exchange-turn={turnIdForActions ?? undefined}
       >
         <ExchangeUserMessage
+          onDeleteTurn={presentation?.showActions !== false && turnIdForActions && !actionsLocked && !isExiting ? onDeleteTurn : undefined}
           replyThreadMeta={replyThreadMeta}
           onJumpToReply={onJumpToReply}
           userImages={userImages}
@@ -154,6 +156,18 @@ export function ChatExchange({
           isExiting={isExiting}
         />
 
+        <MessageContextMenu actions={responseSettled ? {
+          text: copyPlainText,
+          ...(showFooter ? {
+            onReply,
+            onRetry: retryDisabled ? undefined : onRetry,
+            onBranch: turnIdForActions ? onBranch : undefined,
+            onDelete: turnIdForActions ? onDeleteTurn : undefined,
+            deleteLabel: 'Delete message and reply',
+            locked: actionsLocked || isExiting,
+          } : {}),
+        } : { text: copyPlainText }}>
+        <div>
         <Message>
           <MessageContent className="reply-column gap-2 [--reply-gap:8px]">
             <AssistantVisualBlocks
@@ -215,6 +229,8 @@ export function ChatExchange({
             )}
           </MessageContent>
         </Message>
+        </div>
+        </MessageContextMenu>
       </div>
     )
 }
@@ -230,6 +246,7 @@ function interruptedCopyText(
 }
 
 function ExchangeUserMessage({
+  onDeleteTurn,
   replyThreadMeta,
   onJumpToReply,
   userImages,
@@ -241,6 +258,7 @@ function ExchangeUserMessage({
   userMentions,
   isExiting,
 }: {
+  onDeleteTurn?: () => void
   replyThreadMeta: ChatExchangeProps['replyThreadMeta']
   onJumpToReply: ChatExchangeProps['onJumpToReply']
   userImages: ChatExchangeProps['userImages']
@@ -254,6 +272,8 @@ function ExchangeUserMessage({
 }) {
   const showTextBubble = userBodyText.length > 0
   return (
+    <MessageContextMenu actions={{ text: userBodyText, onDelete: onDeleteTurn, deleteLabel: 'Delete message and reply' }}>
+    <div>
     <Message align="end">
       <MessageContent className="max-w-[min(92%,36rem)] gap-2 sm:max-w-[75%]">
         {replyThreadMeta && (
@@ -332,6 +352,8 @@ function ExchangeUserMessage({
         )}
       </MessageContent>
     </Message>
+    </div>
+    </MessageContextMenu>
   )
 }
 

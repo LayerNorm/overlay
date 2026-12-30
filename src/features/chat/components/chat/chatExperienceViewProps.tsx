@@ -257,6 +257,7 @@ export function buildChatExperienceViewProps(
             inputState: {
               replyContext: c.replyContext,
               setReplyContext: c.setReplyContext,
+              onOpenReplyTarget: ({ replyToTurnId }: { replyToTurnId?: string }) => { if (replyToTurnId) c.jumpToReplyTarget(replyToTurnId) },
               textareaRef: c.textareaRef,
               input: c.input,
               inputRevision: c.inputRevision,

@@ -14,7 +14,7 @@ import type { RoomChatActions } from './RoomMessageItem'
 type SendMessage = (content: string, options?: { parts?: RoomMessageRecord['parts'] }) => Promise<{ accepted: boolean }>
 
 export type AgentThreadTurnActions = {
-  actionsFor: (message: RoomMessageRecord, onReply: () => void) => RoomChatActions
+  actionsFor: (message: RoomMessageRecord, onReply: (words?: string) => void) => RoomChatActions
 }
 
 /** The person's message an agent reply answers: agent turn ids are `agent_<messageId>_<agentId>`. */

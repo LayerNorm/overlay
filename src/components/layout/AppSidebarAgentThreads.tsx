@@ -2,16 +2,20 @@
 
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Archive, CloudOff, Laptop, Workflow } from '@overlay/ui/icons'
+import { Pin } from 'lucide-react'
+import { RenameInput } from './RenameInput'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { SlackMark } from '@/components/brand/AppMarks'
 import { PrincipalAvatar } from '@/components/identity/PrincipalAvatar'
-import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
+import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem, WorkspaceAgentThread } from '@overlay/workspace-contracts'
 import { ThreadActivityIndicator, ThreadTip } from './sidebar/ThreadActivityIndicator'
 import { ThreadPullRequests } from './sidebar/ThreadPullRequests'
 import { hasThreadActivity, THREAD_ACTIVITY_LABELS, type ThreadActivity, type ThreadActivityStatus } from '@/shared/agents/thread-activity'
 import { useTranscriptPrefetchIntent } from '@/components/providers/transcript-cache-client'
 import {
   Button,
+  ItemContextMenu,
+  type MenuGroups,
   SidebarMenu,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
@@ -23,6 +27,11 @@ export const AGENT_THREAD_PAGE = 5
 // A fixed spread of widths (by position), so server and client render the same bars.
 const TITLE_WIDTHS = ['70%', '52%', '62%', '45%', '58%', '66%']
 
+export type ThreadMenu = {
+  groups(agent: WorkspaceAgentDirectoryItem, thread: WorkspaceAgentThread, status: ThreadActivityStatus | undefined, startRename: () => void): MenuGroups
+  rename(agent: WorkspaceAgentDirectoryItem, thread: WorkspaceAgentThread, title: string): void
+}
+
 /** Symbols in a row are 14px, drawn a little heavier so they hold up at that size. */
 const SYMBOL = { size: 14, strokeWidth: 2.1 }
 
@@ -30,22 +39,29 @@ const SYMBOL = { size: 14, strokeWidth: 2.1 }
  * One row under an agent. The row is what highlights: it starts where the title does and holds every symbol on its
  * right. Its button covers the whole row, and only the symbols that do something sit above it.
  */
-function ThreadRow({ active = false, status, tip, symbols, children, ...button }: {
+function ThreadRow({ active = false, status, tip, symbols, menu, renaming, children, ...button }: {
   active?: boolean
   status?: ThreadActivityStatus
   /** The card shown when the pointer rests on the row. */
   tip?: { title: string; details?: string }
   symbols?: ReactNode
+  /** The right-click menu. */
+  menu?: () => MenuGroups
+  /** The title is being edited in place. */
+  renaming?: ComponentProps<typeof RenameInput>
 } & ComponentProps<typeof SidebarMenuSubButton>) {
   const row = (
     <SidebarMenuSubItem className="agent-thread-row" data-active={active} data-status={status}>
-      <SidebarMenuSubButton aria-current={active ? 'page' : undefined} className="agent-thread-button" {...button}>
-        <span className="flex-1 truncate">{children}</span>
-      </SidebarMenuSubButton>
-      {symbols ? <span className="agent-thread-symbols">{symbols}</span> : null}
+      {renaming ? <RenameInput {...renaming} /> : (
+        <SidebarMenuSubButton aria-current={active ? 'page' : undefined} className="agent-thread-button" {...button}>
+          <span className="flex-1 truncate">{children}</span>
+        </SidebarMenuSubButton>
+      )}
+      {symbols && !renaming ? <span className="agent-thread-symbols">{symbols}</span> : null}
     </SidebarMenuSubItem>
   )
-  return tip ? <ThreadTip {...tip} status={status}>{row}</ThreadTip> : row
+  const withMenu = menu ? <ItemContextMenu label="Thread" groups={menu} disabled={Boolean(renaming)}>{row}</ItemContextMenu> : row
+  return tip && !renaming ? <ThreadTip {...tip} status={status}>{withMenu}</ThreadTip> : withMenu
 }
 
 export function AgentThreadRows({
@@ -57,6 +73,7 @@ export function AgentThreadRows({
   onOpenThread,
   onOpenAutomation,
   onArchiveThread,
+  threadMenu,
 }: {
   agent: WorkspaceAgentDirectoryItem
   bundle: WorkspaceAgentBundle | 'loading' | 'error'
@@ -66,7 +83,10 @@ export function AgentThreadRows({
   onOpenThread(agent: WorkspaceAgentDirectoryItem, conversationId: string): void
   onOpenAutomation(automationId: string): void
   onArchiveThread(agent: WorkspaceAgentDirectoryItem, conversationId: string, archived: boolean): void
+  /** What right-clicking a thread offers; `rename` edits its title in the row. */
+  threadMenu?: ThreadMenu
 }) {
+  const [renamingId, setRenamingId] = useState<string | null>(null)
   const prefetch = useTranscriptPrefetchIntent()
   const [limit, setLimit] = useState(AGENT_THREAD_PAGE)
   if (bundle === 'loading') {
@@ -98,6 +118,8 @@ export function AgentThreadRows({
   }
   const statuses = new Map(activity?.map(item => [item.conversationId, item.status]))
   const threads = bundle.threads.filter((thread) => !thread.archivedAt && (!activityOnly || (statuses.has(thread.conversationId) && hasThreadActivity(statuses.get(thread.conversationId)!))))
+  // Pinned threads come first, the last one pinned on top. The rest keep their order.
+  threads.sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
   // An automation is listed as its thread. Only an automation whose thread
   // is not among the agent's threads yet (bound on its next run) keeps its own row.
   const threadIds = new Set(bundle.threads.map((thread) => thread.conversationId))
@@ -131,6 +153,12 @@ export function AgentThreadRows({
             onPointerLeave={prefetch.cancel}
             onFocus={() => { if (!active && !isPrivate) prefetch.intend({ kind: 'room', conversationId: thread.conversationId }) }}
             onBlur={prefetch.cancel}
+            menu={threadMenu && (() => threadMenu.groups(agent, thread, raw, () => setRenamingId(thread.conversationId)))}
+            renaming={renamingId === thread.conversationId ? {
+              name: thread.title,
+              onSave: (title) => threadMenu?.rename(agent, thread, title),
+              onDone: () => setRenamingId(null),
+            } : undefined}
             symbols={(
               <>
                 {canArchive ? (
@@ -140,6 +168,7 @@ export function AgentThreadRows({
                     <Archive {...SYMBOL} aria-hidden />
                   </Button>
                 ) : null}
+                {thread.pinnedAt ? <Pin {...SYMBOL} size={12} aria-label="Pinned" /> : null}
                 {thread.origin?.platform === 'slack' ? <SlackMark size={12} /> : null}
                 {starter ? (
                   <span className="flex" title={`Started by ${starter.displayName}`}>

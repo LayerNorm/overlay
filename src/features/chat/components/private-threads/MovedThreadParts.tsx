@@ -82,7 +82,7 @@ export function ReadOnlyMessages({ messages, agent }: {
           <Fragment key={`${message.id}:${index}`}>
             {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
               <PrivateAgentMessage message={message} agent={agent}
-                actions={{ ...READ_ONLY, ...(onQuote ? { onReply: () => onQuote(messageWords(message)) } : {}) }}
+                actions={{ ...READ_ONLY, ...(onQuote ? { onReply: (words?: string) => onQuote(words ?? messageWords(message)) } : {}) }}
                 streaming={false} latest={false} onApprove={NOOP} onAnswer={NOOP} />
             )}
             <FolderChangeLine change={savedFolderChange(group.at(-1)!, localPathName)} />

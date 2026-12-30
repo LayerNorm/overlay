@@ -34,7 +34,8 @@ message. Private thread pages stop at 1 MB.
 
 ## Reaching everything
 
-- **Search:** Command or Control F, or Search in thread, searches the whole thread (`ThreadSearchDialog`), because the browser's find can't see unloaded messages. Pressing the shortcut again uses the browser's. `rooms.search` and `personal.search` use the `search_content` index, check access like any read and leave out deleted messages. On mobile, Search in thread is in the thread's menu.
+- **Find:** Command or Control F, or Find in thread, finds words in the whole thread (`ThreadFindBar`), because the browser's find can't see unloaded messages. Pressing the shortcut again uses the browser's. `rooms.search` and `personal.search` use the `search_content` index, check access like any read and leave out deleted messages. On mobile, Search in thread is in the thread's menu.
+- **Search everywhere:** ⌘K also looks in message text with `convex/search/text.ts`, which uses the same index and only reads what the person can open. It is called once per search, not subscribed to, so results don't move while someone reads them.
 - **Pins** are read when their panel opens, wherever they are in the history.
 - **Progress and Changes** have their own pages (`useThreadActivity`). Private threads also know the totals for the whole thread. Elsewhere a "+" shows there is more.
 - **Export and copy** read the whole chat a page at a time. They fail rather than leave messages out.

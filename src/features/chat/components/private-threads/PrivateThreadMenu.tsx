@@ -2,29 +2,32 @@
 
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Archive, MoreHorizontal, Search, Trash2, Undo2 } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
-import {
-  Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, toast,
-} from '@overlay/ui/primitives'
+import { Button, ItemDropdownMenu, toast } from '@overlay/ui/primitives'
 import { ConfirmDialog } from '@overlay/ui/overlays'
+import { renameItem } from '@/components/dialogs/item-dialogs'
+import { conversationMenu } from '@/components/menus/conversation-menu'
+import { useLocalThreadActions } from '@/components/desktop/useLocalThreadActions'
+import { useLocalThreadMarks } from '@/components/desktop/useLocalThreadMarks'
+import { announceArchived } from '@/shared/app/archive-toast'
+import { moveToCloudRequest } from '@/shared/app/one-shot-request'
 import { useLocalThreadArchive } from '@/components/desktop/useLocalThreadArchive'
 import type { LocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { FLOATING_BUTTON } from '@/components/layout/FloatingBar'
-import { ThreadSearchDialog } from '../timeline/ThreadSearchDialog'
+import { roomMessageDomId } from '../collaboration/room-message-view'
+import { ThreadFindBar } from '../timeline/ThreadFindBar'
 import type { LocalThread } from './private-thread-types'
 import { privateThreadSearch } from './search-private-thread'
-import type { useLocalThreadSync } from './useLocalThreadSync'
 import { undoConfirmText, undoResultText, usePrivateThreadUndo } from './usePrivateThreadUndo'
 
 /** The header menu of a thread on this computer, and what its items open. */
-export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, sync, canUndo, canSearch, openMessage }: {
+export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, canUndo, canSearch, openMessage }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
   thread: LocalThread
   agentName: string
   running: boolean
-  sync: ReturnType<typeof useLocalThreadSync>
   canUndo: boolean
   canSearch: boolean
   /** Shows a message, loading it first. False when it is no longer in the thread. */
@@ -33,7 +36,8 @@ export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, s
   const router = useRouter()
   const threadId = thread.id
   const { setArchived } = useLocalThreadArchive(owner.workspaceId)
-  const [deleting, setDeleting] = useState(false)
+  const [pins, setPinned] = useLocalThreadMarks('pinned', owner.workspaceId)
+  const local = useLocalThreadActions(owner.workspaceId)
   const undo = usePrivateThreadUndo({ bridge: canUndo ? bridge : null, owner, threadId, running })
   const [undoing, setUndoing] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -45,40 +49,27 @@ export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, s
     }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t open that message. Try again.'))
   }
 
+  const leaveThread = () => router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
+  const menu = () => conversationMenu({
+    onFind: canSearch ? () => setSearchOpen(true) : undefined,
+    onUndoFiles: undo.checkpoint ? { disabled: running, run: () => setUndoing(true) } : undefined,
+    onRename: local ? () => renameItem(thread.title, (name) => void local.rename(threadId, name)) : undefined,
+    pinned: threadId in pins,
+    onPin: (pinned) => setPinned(threadId, pinned),
+    onMoveToCloud: () => moveToCloudRequest.ask(threadId),
+    onArchive: () => {
+      setArchived(threadId, true)
+      announceArchived({ name: thread.title, undo: async () => setArchived(threadId, false) })
+      leaveThread()
+    },
+    onDelete: local ? () => void local.remove(threadId).then((gone) => { if (gone) leaveThread() }) : undefined,
+  })
+
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" aria-label="Thread options" className={FLOATING_BUTTON}><MoreHorizontal size={16} /></Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {canSearch ? (
-            <DropdownMenuItem onSelect={() => setSearchOpen(true)} className="gap-2 text-xs">
-              <Search size={14} strokeWidth={1.75} />
-              Search in thread
-            </DropdownMenuItem>
-          ) : null}
-          {undo.checkpoint ? (
-            <DropdownMenuItem disabled={running} onSelect={() => setUndoing(true)} className="gap-2 text-xs">
-              <Undo2 size={14} strokeWidth={1.75} />
-              Undo last file changes
-            </DropdownMenuItem>
-          ) : null}
-          <DropdownMenuItem onSelect={() => {
-            setArchived(threadId, true)
-            toast('Archived', { action: { label: 'Undo', onClick: () => setArchived(threadId, false) } })
-            router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
-          }} className="gap-2 text-xs">
-            <Archive size={14} strokeWidth={1.75} />
-            Archive
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setDeleting(true)} className="gap-2 text-xs text-destructive">
-            <Trash2 size={14} strokeWidth={1.75} />
-            Delete from this computer
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {canSearch ? <ThreadSearchDialog open={searchOpen} onOpenChange={setSearchOpen} search={search} onOpenResult={openResult} /> : null}
+      <ItemDropdownMenu label="Thread options" groups={menu}>
+        <Button variant="ghost" aria-label="Thread options" className={FLOATING_BUTTON}><MoreHorizontal size={16} /></Button>
+      </ItemDropdownMenu>
       <ConfirmDialog
         isOpen={undoing && Boolean(undo.checkpoint)}
         title="Undo the last file changes?"
@@ -93,24 +84,10 @@ export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, s
           }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t undo the changes.'))
         }}
       />
-      <ConfirmDialog
-        isOpen={deleting}
-        title="Delete this thread?"
-        description={sync.synced
-          ? 'It is removed from this computer, and its synced copy is deleted. This can’t be undone.'
-          : 'It is removed from this computer. It isn’t synced, so it has no other copy and this can’t be undone.'}
-        confirmLabel="Delete"
-        destructive
-        onCancel={() => setDeleting(false)}
-        onConfirm={() => {
-          setDeleting(false)
-          void bridge.call('localThreads.delete', { owner, threadId }).then(() => {
-            // Its synced copy goes with it.
-            if (sync.synced) void sync.turnOff()
-            router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
-          }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t delete the thread.'))
-        }}
-      />
+      {canSearch ? (
+        <ThreadFindBar open={searchOpen} onOpenChange={setSearchOpen} conversationId={threadId} search={search}
+          rowOf={(id) => document.getElementById(roomMessageDomId(id))} onOpenResult={openResult} />
+      ) : null}
     </>
   )
 }

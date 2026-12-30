@@ -52,6 +52,7 @@ export function minimalSummary(summary: PersonalChatSummary): PersonalChatSummar
     activity: summary.activity,
     lastReadAt: summary.lastReadAt,
     markedUnreadAt: summary.markedUnreadAt,
+    pinnedAt: summary.pinnedAt,
   }
 }
 

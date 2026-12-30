@@ -368,13 +368,14 @@ export const setThreadFollow = mutation({
   handler: async (ctx, args) => await setThreadFollowFor(ctx, { ...args, ...await nativeRoomActor(ctx, args.workspaceId) }),
 })
 
-/** The member's own room state: archive, mute level and read position. */
+/** The member's own room state: archive, pin, mute level and read position. */
 export const updateMyState = mutation({
   args: {
     ...roomArgs,
     archived: v.optional(v.boolean()),
     markRead: v.optional(v.boolean()),
     markUnread: v.optional(v.boolean()),
+    pinned: v.optional(v.boolean()),
     readSequence: v.optional(v.number()),
     notificationLevel: v.optional(v.union(v.literal('all'), v.literal('mentions'), v.literal('muted'))),
   },

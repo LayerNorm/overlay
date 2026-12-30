@@ -327,6 +327,7 @@ function useSidebarPanelChrome(args: {
   const {
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     openGlobalSearch,
     closeGlobalSearch,
   } = useGlobalSearch()
@@ -426,6 +427,7 @@ function useSidebarPanelChrome(args: {
     panelTitle,
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     closeGlobalSearch,
     openGlobalSearch,
     shouldLoadCollaborationUnread,
@@ -621,6 +623,7 @@ function useSidebarDerivedPanels(args: {
   const {
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     closeGlobalSearch,
     openGlobalSearch,
     panelTitle,
@@ -677,6 +680,7 @@ function useSidebarDerivedPanels(args: {
     createChat,
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     closeGlobalSearch,
     openGlobalSearch,
     effectivePendingSecondaryNavId,
@@ -783,6 +787,7 @@ export function useAppSidebarState({
     createChat,
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     closeGlobalSearch,
     openGlobalSearch,
     effectivePendingSecondaryNavId,
@@ -861,6 +866,7 @@ export function useAppSidebarState({
     createChat,
     globalSearchOpen,
     globalSearchInitialCategory,
+    globalSearchInitialQuery,
     closeGlobalSearch,
     openGlobalSearch,
     effectivePendingSecondaryNavId,

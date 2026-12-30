@@ -12,7 +12,7 @@ export interface ExchangeActionsProps {
   onRetry?: () => void
   retryDisabled: boolean
   onDeleteTurn?: () => void
-  onReply?: () => void
+  onReply?: (words?: string) => void
   onBranch?: () => void
   turnIdForActions: string | null
   actionsLocked: boolean
@@ -88,7 +88,7 @@ export function ExchangeActions({
       <DelayedTooltip label="Reply">
         <Button variant="ghost"
         type="button"
-        onClick={onReply}
+        onClick={() => onReply()}
         disabled={isExiting}
         size="icon-sm"
           className={ACTION_BUTTON_CLASS}

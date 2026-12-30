@@ -59,7 +59,7 @@ export function EarlierCloudMessage({ workspaceId, conversationId, row, agent }:
       onCopyPermalink={NOOP} onOpenAttachmentPreview={onOpenAttachmentPreview}
       chatActions={{
         retryDisabled: true, actionsLocked: false,
-        ...(onQuote ? { onReply: () => onQuote(view.text) } : {}),
+        ...(onQuote ? { onReply: (words?: string) => onQuote(words ?? view.text) } : {}),
         ...(onBranch ? { onBranch } : {}),
       }}
     />

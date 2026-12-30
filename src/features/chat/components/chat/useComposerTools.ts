@@ -8,6 +8,7 @@ import {
   type ChatToolRequestId,
 } from '@/shared/chat/tool-requests'
 import type { useChatAttachments } from '../useChatAttachments'
+import type { ReplyContext } from '../ChatComposerTypes'
 
 type AttachmentsApi = ReturnType<typeof useChatAttachments>
 
@@ -27,11 +28,7 @@ export function useComposerTools({
   const [memoryEnabled, setMemoryEnabled] = useState(() =>
     defaultMemoryEnabled({ temporary: false }),
   )
-  const [replyContext, setReplyContext] = useState<{
-    snippet: string
-    bodyForModel: string
-    replyToTurnId?: string
-  } | null>(null)
+  const [replyContext, setReplyContext] = useState<ReplyContext>(null)
   const modeMenuRef = useRef<HTMLDivElement>(null)
 
   const clearTransientComposerState = useCallback(() => {

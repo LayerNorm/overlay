@@ -328,10 +328,8 @@ export default function AppSidebar({
         open={s.globalSearchOpen}
         onClose={s.closeGlobalSearch}
         initialCategory={s.globalSearchInitialCategory}
+        initialQuery={s.globalSearchInitialQuery}
         workspaceId={s.activeWorkspaceId}
-        onNewChat={() => {
-          void s.createChat()
-        }}
       />
     </>
     </ShellAdapterProvider>

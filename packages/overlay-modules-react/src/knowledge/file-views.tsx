@@ -1,5 +1,5 @@
 'use client'
-import { Button } from '@overlay/ui/primitives'
+import { Button, ItemContextMenu, type MenuGroups } from '@overlay/ui/primitives'
 import { unstyledButton } from '@overlay/ui/control-reset'
 import type { KnowledgeFileNode } from '@overlay/app-core'
 import { filePathLabel } from '@overlay/app-core'
@@ -14,6 +14,9 @@ import { BulkSelectMarker } from './selection'
  * is viewing). Absent means none.
  */
 export const KnowledgeRowActionsContext = createContext<((node: KnowledgeFileNode, place?: 'row' | 'header') => ReactNode) | null>(null)
+
+/** The right-click menu of a file or folder, from the host. */
+export const KnowledgeRowMenuContext = createContext<((node: KnowledgeFileNode) => MenuGroups) | null>(null)
 
 export function KnowledgeFileList({
   nodes,
@@ -80,6 +83,7 @@ export function FileTreeRow({
 }) {
   const [dragOver, setDragOver] = useState(false)
   const renderRowActions = useContext(KnowledgeRowActionsContext)
+  const rowMenu = useContext(KnowledgeRowMenuContext)
   const isFileViewerSelected = node.type === 'file' && node._id === selectedId
   const isBulkSelected = Boolean(bulkSelectedIds?.has(node._id))
 
@@ -93,6 +97,7 @@ export function FileTreeRow({
   }
 
   return (
+      <ItemContextMenu label={node.name} disabled={!rowMenu || bulkSelectMode} groups={() => rowMenu?.(node) ?? []}>
       <div
         draggable={!bulkSelectMode}
         aria-selected={isBulkSelected || (isFileViewerSelected && !bulkSelectMode)}
@@ -150,6 +155,7 @@ export function FileTreeRow({
           </Button>
         ) : null}
       </div>
+      </ItemContextMenu>
   )
 }
 
@@ -220,8 +226,10 @@ function CardActionsOverlay({
   children: ReactNode
 }) {
   const renderRowActions = useContext(KnowledgeRowActionsContext)
+  const rowMenu = useContext(KnowledgeRowMenuContext)
   const actions = !selectMode ? renderRowActions?.(node) : null
   return (
+    <ItemContextMenu label={node.name} disabled={!rowMenu || selectMode} groups={() => rowMenu?.(node) ?? []}>
     <div className="group/card relative" style={{ breakInside: 'avoid' }}>
       {children}
       {actions ? (
@@ -230,6 +238,7 @@ function CardActionsOverlay({
         </span>
       ) : null}
     </div>
+    </ItemContextMenu>
   )
 }
 

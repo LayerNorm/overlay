@@ -71,6 +71,27 @@
   border-color: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 
+/* A queued message or a reply in the message box (ComposerRow). It opens from nothing and closes as it is sent. */
+.composer-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 16px;
+  transition: height var(--motion-press) var(--motion-ease), opacity var(--motion-press) var(--motion-ease);
+}
+@starting-style {
+  .composer-row { height: 0; opacity: 0; }
+}
+.composer-row[data-leaving] { height: 0; opacity: 0; pointer-events: none; }
+.composer-row-actions { display: none; align-items: center; }
+.composer-row:is(:hover, :focus-within, [data-menu-open]) .composer-row-actions { display: flex; }
+@media (hover: none) {
+  .composer-row-actions { display: flex; }
+}
+
 /*
   The default border color has changed to `currentcolor` in Tailwind CSS v4,
   so we've added these compatibility styles to make sure everything still
@@ -488,7 +509,7 @@ html {
 }
 
 /* The native bridge owns desktop detection; regular browser layout stays identical. */
-html[data-desktop="mac"] aside[aria-label="Sidebar"] { padding-top: 28px; }
-html[data-desktop="mac"] aside[aria-label="Sidebar"]::before { content: ''; position: absolute; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
+html[data-desktop="mac"]:not([data-full-screen]) aside[aria-label="Sidebar"] { padding-top: 28px; }
+html[data-desktop="mac"]:not([data-full-screen]) aside[aria-label="Sidebar"]::before { content: ''; position: absolute; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
 html[data-desktop] .app-main header { -webkit-app-region: drag; }
 html[data-desktop] :is(button, input, textarea, select, a, [role="button"]) { -webkit-app-region: no-drag; }
