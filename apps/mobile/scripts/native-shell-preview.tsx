@@ -30,7 +30,7 @@ function NativeShellPreview() {
       ? AgentFixture
     : ['personal-new', 'personal-stream', 'model-picker', 'channel-room', 'message-thread'].includes(preview?.screen)
       ? ChatFixture
-    : ['activity-feed', 'files-list', 'note', 'file-preview', 'automations-list', 'automation-detail', 'search-mentions'].includes(preview?.screen)
+    : ['activity-feed', 'file-preview', 'automations-list', 'automation-detail', 'search-mentions'].includes(preview?.screen)
       ? ResourceFixture
     : SETTINGS_FIXTURE_SCREENS.includes(preview?.screen) ? SettingsFixture : ShellFixture
   return (

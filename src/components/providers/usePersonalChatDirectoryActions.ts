@@ -41,6 +41,14 @@ export function usePersonalChatDirectoryActions(workspaceId: string | null) {
     if (summary) store.setQuery(api.chat.personal.getSummary, queryArgs, update(summary))
   }), [readMutationBase])
 
+  const pinMutationBase = useConvexMutation(api.chat.personal.setPinned)
+  const pinMutation = useMemo(() => pinMutationBase.withOptimisticUpdate((store, args) => {
+    updatePersonalChatList(store, args.workspaceId, false, args.conversationId, (row) => ({ ...row, pinnedAt: args.pinned ? Date.now() : undefined }))
+  }), [pinMutationBase])
+  const setPinned = useCallback(async (summary: PersonalChatSummary, pinned: boolean) => {
+    await pinMutation({ workspaceId: summary.workspaceId, conversationId: summary._id, pinned })
+  }, [pinMutation])
+
   const rename = useCallback(async (conversationId: string, title: string, generated = false) => {
     if (!workspaceId) throw new Error('Native personal chat is unavailable')
     await renameMutation({
@@ -64,5 +72,5 @@ export function usePersonalChatDirectoryActions(workspaceId: string | null) {
     })
   }, [readMutation])
 
-  return { rename, setRead }
+  return { rename, setRead, setPinned }
 }

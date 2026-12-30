@@ -1988,10 +1988,11 @@ export default defineSchema({
     .index('by_conversationId_threadRootMessageId_createdAt', ['conversationId', 'threadRootMessageId', 'createdAt'])
     .index('by_conversationId_status_updatedAt', ['conversationId', 'status', 'updatedAt'])
     .index('by_status_updatedAt', ['status', 'updatedAt'])
-    // An agent searching its own thread. Convex fills it from existing rows when the schema is deployed.
+    // Search in a thread, by an agent or a person, and across everything a person said or asked for (`userId`).
+    // Convex fills it from existing rows when the schema is deployed.
     .searchIndex('search_content', {
       searchField: 'content',
-      filterFields: ['conversationId', 'threadRootMessageId'],
+      filterFields: ['conversationId', 'threadRootMessageId', 'userId'],
     }),
 
   // What agents remember of older messages, per reading context. See convex/lib/threadSummaries.ts.
@@ -2899,8 +2900,11 @@ export default defineSchema({
     lastReadSequence: v.optional(v.number()),
     markedUnreadAt: v.optional(v.number()),
     archivedAt: v.optional(v.number()),
+    /** Keeps the conversation at the top of this person's lists. */
+    pinnedAt: v.optional(v.number()),
     removedAt: v.optional(v.number()),
   })
+    .index('by_workspaceId_principalId_pinnedAt', ['workspaceId', 'principalId', 'pinnedAt'])
     .index('by_conversationId_principalId', ['conversationId', 'principalId'])
     .index('by_conversationId_status', ['conversationId', 'status'])
     .index('by_workspaceId_principalId_status', ['workspaceId', 'principalId', 'status'])

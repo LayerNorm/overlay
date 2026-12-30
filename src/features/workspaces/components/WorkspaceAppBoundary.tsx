@@ -9,6 +9,9 @@ import type { WorkspaceLifecycleStatus } from '@/shared/workspaces/types'
 import { workspaceClient } from '../lib/workspace-client'
 import { useAuth } from '@/contexts/AuthContext'
 import { WorkspaceProvider, useWorkspace } from '@/contexts/WorkspaceContext'
+import { MessageSearchProvider } from '@overlay/chat-react/transcript'
+import { openGlobalSearchFor } from '@/shared/workspace/sidebar-events'
+import { ItemDialogsHost } from '@/components/dialogs/item-dialogs'
 import { ConfirmActionHost } from '@/components/dialogs/confirm-action'
 import { ThisComputerLink } from '@/components/desktop/ThisComputerLink'
 import { ChromeBrowserLink } from '@/components/chrome/ChromeBrowserLink'
@@ -112,7 +115,10 @@ export function WorkspaceAppBoundary({
       <ChromeBrowserLink />
       <ThisComputerLink />
       <ConfirmActionHost />
-      <WorkspaceHydrationBoundary>{children}</WorkspaceHydrationBoundary>
+      <ItemDialogsHost />
+      <MessageSearchProvider value={openGlobalSearchFor}>
+        <WorkspaceHydrationBoundary>{children}</WorkspaceHydrationBoundary>
+      </MessageSearchProvider>
     </WorkspaceProvider>
   )
 }

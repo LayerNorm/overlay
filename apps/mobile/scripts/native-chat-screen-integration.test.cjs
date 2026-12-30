@@ -149,7 +149,6 @@ Module._load = function (request, parent, isMain) {
       '../../services/shellService': { openAgentThread: async () => null },
       '../../lib/mobileEntryState': { mobileEntryState: () => 'ready' },
       '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
-      './AccountSheet': { AccountSheet: () => null },
       './PermanentSidebar': { PermanentSidebar: () => React.createElement('PermanentSidebar') },
       './EntryScreens': { BootScreen: () => null, OfflineBanner: () => null, WorkspaceGate: () => null },
       './primitives': { Button: () => null, T: () => null },
@@ -179,7 +178,7 @@ Module._load = function (request, parent, isMain) {
         generateMessageId: () => 'message-' + (++uuid),
         generateTempTitle: x => x,
       },
-      '../ui/TopFade': { TopFade: () => null },
+      '../ui/TopFade': { TopFade: () => null, BottomFade: () => null },
       '../../lib/shrinkPhoto': { shrinkPhoto: async (photo, limit) => { state.shrunk.push({ photo, limit }); if (state.shrinkError) throw state.shrinkError; return { uri: 'file:///small.jpg', dataUrl: photo.dataUrl ?? 'data:image/jpeg;base64,c21hbGw=' } } },
       '../../services/transcriptPictureLoader': { loadTranscriptPicture: async (url, workspaceId) => { state.pictureLoads.push({ url, workspaceId }); return 'data:image/webp;base64,cGljdHVyZQ==' } },
       '../../services/chatStorage': storage, '../../services/aiService': ai, '../../services/conversationActionsService': {

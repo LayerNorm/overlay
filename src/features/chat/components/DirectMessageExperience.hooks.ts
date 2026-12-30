@@ -1,6 +1,7 @@
 'use client'
 import { askedAgents, placeRepliesAfterQuestions, type AskedAgent } from './collaboration/asked-in-thread'
 import { quoteReply } from './chat/quote-reply'
+import type { ReplyContext } from './ChatComposerTypes'
 import type { AgentThreadAudience } from './collaboration/SharedAgentThread'
 import { humanThreadMessage } from '@/shared/agents/thread-message'
 import { agentScope } from '@/shared/agents/agent-scope'
@@ -1462,9 +1463,7 @@ export function useRoomComposer({
   // ── composer state (identical wiring to the personal chat composer) ─────────
   const [isDragging, setIsDragging] = useState(false)
   const [showModeMenu, setShowModeMenu] = useState(false)
-  const [replyContext, setReplyContext] = useState<
-    { snippet: string; bodyForModel: string; replyToTurnId?: string } | null
-  >(null)
+  const [replyContext, setReplyContext] = useState<ReplyContext>(null)
   const modeMenuRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<import('./chat-interface/MentionInput').MentionInputHandle>(null)
   const lastTypingSentAt = useRef(0)
@@ -1637,8 +1636,8 @@ export function useRoomComposer({
     }
   }
 
-  function beginQuoteReply(message: Pick<OptimisticMessage, 'content' | 'turnId'>) {
-    const quote = quoteReply(message.content, message.turnId)
+  function beginQuoteReply(message: QuotedMessage) {
+    const quote = quoteReply(message.content, { replyToTurnId: message.turnId, author: message.author, messageId: message.id })
     if (!quote) return
     setReplyContext(quote)
     composerRef.current?.focus()
@@ -2094,6 +2093,9 @@ export function useMessageNavigation({
   return { highlightedMessageId, jumpToMessage, jumpToLatest }
 }
 
+/** What a reply quotes, and where to go back to it. */
+type QuotedMessage = { content: string; turnId?: string; id?: string; author?: string }
+
 export function useRoomActions({
   conversationId,
   conversationType,
@@ -2129,7 +2131,7 @@ export function useRoomActions({
   const listedChat = { _id: conversationId, title, conversationType, ...(personalChannel ? { scope: 'personal' as const } : {}) }
 
   async function updateState(
-    state: { notificationLevel?: 'all' | 'mentions' | 'muted'; markUnread?: boolean; archived?: boolean },
+    state: { notificationLevel?: 'all' | 'mentions' | 'muted'; markUnread?: boolean; archived?: boolean; pinned?: boolean },
     confirmation: string,
   ) {
     try {
@@ -2311,7 +2313,7 @@ export type RoomMessageContext = {
   togglePinned: (messageId: string) => Promise<void>
   toggleSaved: (messageId: string) => Promise<void>
   openThread: (messageId: string) => void
-  beginQuoteReply: (message: Pick<OptimisticMessage, 'content' | 'turnId'>) => void
+  beginQuoteReply: (message: QuotedMessage) => void
   sendMessage: SendMessage
   onOpenAttachmentPreview: (preview: AttachmentPreview, options?: AttachmentPreviewOpenOptions) => void
   copyMessagePermalink: (messageId: string) => Promise<void>

@@ -290,7 +290,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
           title={thread.title}
           working={running}
           actions={(
-            <PrivateThreadMenu bridge={bridge} owner={owner} thread={thread} agentName={agent.name} running={running} sync={sync}
+            <PrivateThreadMenu bridge={bridge} owner={owner} thread={thread} agentName={agent.name} running={running}
               canUndo={canUndo} canSearch={paged && started} openMessage={openMessage} />
           )}
         />
@@ -325,12 +325,15 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
                     {index === gapBefore ? <LoadMessages label="newer" loading={loading === 'newer'} onLoad={() => load('newer')} /> : null}
                     <PrivateRow message={message} ids={ids} keep={index >= rows.length - 2} highlighted={highlighted !== null && ids.includes(highlighted)}>
                       {before}
-                      {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
+                      {message.role === 'user' ? (
+                        <PrivateUserMessage message={message} locked={running}
+                          onDelete={actionsFor({ ids, latest: false, answers: false }, NOOP).onDeleteTurn} />
+                      ) : (
                         <PrivateAgentMessage message={message} agent={agent}
                           streaming={running && index === rows.length - 1}
                           latest={index === rows.length - 1}
                           actions={actionsFor({ ids, latest: index === rows.length - 1, answers: rows[index - 1]?.messages[0]?.role === 'user' },
-                            () => quote(messageWords(message)))}
+                            (words) => quote(words ?? messageWords(message), { author: agent.name, messageId: message.id }))}
                           onApprove={(id, approved) => { continuation.answered(); void addToolApprovalResponse({ id, approved }) }}
                             onAnswer={(toolCallId, answer) => {
                               continuation.answered()
@@ -364,6 +367,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
             }}
             inputState={{
               replyContext, setReplyContext, textareaRef, input, inputRevision,
+              onOpenReplyTarget: ({ messageId }) => { if (messageId) openMessage(messageId) },
               onInputChange: setInput, onMentionsChange: handleMentionsChange, onPaste: composer.onPaste, hasComposerText: composer.hasText,
             }}
             toolState={{

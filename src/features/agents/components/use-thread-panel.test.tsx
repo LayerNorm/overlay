@@ -9,7 +9,7 @@ import { useThreadPanel } from './use-thread-panel'
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
 function ShownPage({ panels }: { panels: readonly ThreadPanelKind[] }) {
-  return <>{useThreadPanel({ threadId: 'thread', threadOpen: true, panels }).shownPage?.kind}</>
+  return <>{useThreadPanel({ agentId: 'agent', threadId: 'thread', threadOpen: true, panels }).shownPage?.kind}</>
 }
 
 function shownPage(t: test.TestContext, panels: readonly ThreadPanelKind[]) {

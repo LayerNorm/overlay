@@ -321,6 +321,16 @@ path); never to repeat visible text, as on tool-call rows.
 
 ## Menus and rich popovers
 
+**An item's actions are listed once.** `ItemContextMenu` (right-click, or a long press on a phone) and
+`ItemDropdownMenu` (⋯) take the same `groups`, so an action added to the list is in both. The lists are
+`conversationMenu` (threads, chats, channels), `useFileMenu`, `useTaskMenu`, `useAgentMenus` and `messageMenu`. Leave
+out what the person can't do instead of disabling it. Groups are set apart by space, never by lines or headings.
+Copying needs `immediate`; everything else runs after the menu closes, so it can open a dialog. An open menu puts
+`data-menu-open` on its item, which keeps the hover highlight. Text fields, links and pictures in a message keep the
+system menu, and so does Shift. Selected words in a message get their own short menu. Archive is immediate, with Undo;
+leaving a channel and deleting from a computer ask first. Rename happens in the row (`RenameInput`), or in a dialog
+(`renameItem`) where there is no row.
+
 Import dropdown/popover primitives from `@overlay/ui` (or its `primitives`
 entry point), never Radix in domain packages. Actions with one selection use
 DropdownMenu; arbitrary controls, disclosures and model multi-selection use
@@ -484,7 +494,7 @@ The Work page (`src/features/work/`) follows the existing patterns and adds a fe
   nothing is dragged into it. The group heads the list with "Agents want to do these. Approve to start them." and the
   Board column appears only when it has tasks. The task panel shows a proposal card: Approve moves it to Todo and starts
   the agent under the approver; Dismiss archives it, and an optional reason is left as a comment for the agent. Moving a
-  proposal to any other status also approves it (the only way on iPhone). In the thread, the reply that proposed tasks
+  proposal to any other status also approves it. On iPhone, slide to approve on the card in Needs you or on the task page. In the thread, the reply that proposed tasks
   ends with a "Proposed N tasks · …" row (`ProposalTrace`, from `work/browse:proposalsForConversation`), open while any
   still needs approval; each line opens the task in Work.
 - **Start times.** A task with `startAt` shows "Starts Fri 9:00 AM" on its row and a Starts row in the panel, with Start
@@ -849,8 +859,11 @@ visible beside the existing Download control and retry by activating that contro
   keeps scrolling.
   A row's element is replaced when it starts or stops rendering, so find it again by id instead of keeping it.
 - **Only a new turn may scroll the list.** During a jump, pages don't load or unload and nothing else moves the reader.
-- **Search looks the same everywhere.** `ThreadSearchDialog` is a command palette opened with Command or Control F or
-  "Search in thread". Pressing the shortcut again uses the browser's find. A result opens centred and highlighted for 2 seconds.
+- **Find and search are two things.** ⌘F or Ctrl+F, or "Find in thread", opens `ThreadFindBar`: a small bar over the
+  thread that marks every match and steps through them, loading older pages as needed. Pressing the shortcut again uses
+  the browser's find. ⌘K searches everything (`GlobalSearchDialog`): titles at once, then the text of threads, chats,
+  files and tasks from `convex/search/text.ts`. Opening a result found by its text opens the find bar on it
+  (`findRequest`).
 - **Say when something isn't shown.** A shortened reply says so and offers the rest. Never end one as if it were complete.
 
 ## Streamed agent replies

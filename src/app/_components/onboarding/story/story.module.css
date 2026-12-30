@@ -5,9 +5,9 @@
 .stage[data-gone='true'] { opacity: 0; }
 
 /* The Mac app draws its window buttons over the page, so the story leaves the same strip above it as the app does. */
-:global(html[data-desktop='mac']) .stage { padding-top: 32px; }
-:global(html[data-desktop='mac']) .stage::before { content: ''; position: absolute; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
-:global(html[data-desktop='mac']) .main { margin-top: 0; }
+:global(html[data-desktop='mac']:not([data-full-screen])) .stage { padding-top: 32px; }
+:global(html[data-desktop='mac']:not([data-full-screen])) .stage::before { content: ''; position: absolute; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }
+:global(html[data-desktop='mac']:not([data-full-screen])) .main { margin-top: 0; }
 
 .rail { position: relative; z-index: 3; display: flex; width: 0; flex: none; flex-direction: column; align-items: center; gap: 4px; padding-top: 13px; clip-path: inset(0); transition: width 600ms cubic-bezier(.65,0,.25,1); }
 /* Once it is open, More's menu may reach out of it. */

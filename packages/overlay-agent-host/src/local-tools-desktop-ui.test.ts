@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { OVERLAY_AGENT_PROTOCOL_VERSION, localToolCallSchema, type LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor } from './local-tools'
+import { SharedDesktopUi } from './local-tools-desktop-ui'
 
 const posixOnly = process.platform === 'win32' ? 'the fake agent-desktop is a POSIX shell script' : false
 
@@ -42,6 +43,7 @@ async function fakeAgentDesktop() {
   const executor = new LocalToolExecutor({
     stateDirectory, grant: () => ({ mode: 'selected_roots', roots: [base] }), platform: 'darwin',
     agentDesktop: { binary, helper: join(base, 'helper') },
+    captureWindow: async () => ({ width: 756, height: 1660, imageBase64: 'cGljdHVyZQ==', mediaType: 'image/jpeg' }),
   })
   const run = async (args: Record<string, unknown>) => await executor.execute(localToolCallSchema.parse({
     protocolVersion: OVERLAY_AGENT_PROTOCOL_VERSION, callId: `call-${Math.random().toString(16).slice(2)}`, environmentId: 'env',
@@ -100,7 +102,7 @@ test('an empty tree tells the agent to fall back to screenshots', { skip: posixO
   try {
     await f.reply('snapshot', ok('snapshot', { app: 'Game', snapshot_id: 's2', ref_count: 0, complete: true, tree: { role: 'window', name: 'Game' } }))
     const result = await f.run({ action: 'snapshot', app: 'Game' })
-    assert.match(String(result.ok && result.result.text), /use computer_screenshot and computer_input/)
+    assert.match(String(result.ok && result.result.text), /use screenshot and click_at/)
   } finally { await f.cleanup() }
 })
 
@@ -180,7 +182,7 @@ test('agent-desktop errors become codes the agent can act on', { skip: posixOnly
     await f.reply('focus-window', failed('focus-window', 'WINDOW_NOT_FOUND'), 1)
     const hidden = await f.run({ action: 'focus', app: 'Finder' })
     assert.equal(!hidden.ok && hidden.error.code, 'not_found')
-    assert.match(String(!hidden.ok && hidden.error.message), /^WINDOW_NOT_FOUND happened\. Use apps.*another desktop \(Space\)/)
+    assert.match(String(!hidden.ok && hidden.error.message), /^WINDOW_NOT_FOUND happened\. Use apps.*ask the person once/)
 
     await f.reply('list-apps', 'not json')
     const broken = await f.run({ action: 'apps' })
@@ -211,7 +213,7 @@ test('keys never force quit shortcuts, and lists show only what the agent can us
     assert.equal(apps.ok && apps.result.text, 'Open apps (1):\n"Finder" com.apple.finder')
     const windows = await f.run({ action: 'windows' })
     assert.match(String(windows.ok && windows.result.text), /w-1 "Mail" "Inbox" \[focused\]/)
-    assert.match(String(windows.ok && windows.result.text), /w-2 "Paint" "Canvas" \[no accessibility: use screenshots\]/)
+    assert.match(String(windows.ok && windows.result.text), /w-2 "Paint" "Canvas" \[no controls: use screenshot\]/)
     await f.run({ action: 'launch', app: 'System Settings' })
     assert.deepEqual((await f.calls()).at(-1), ['launch', 'System Settings'], 'launching never brings the app to the front')
   } finally { await f.cleanup() }
@@ -224,6 +226,7 @@ test('actions run in one untraced session with the cursor on, ended when the hos
     await f.run({ action: 'apps' })
     await f.run({ action: 'apps' })
     assert.deepEqual(await f.allCalls(), [
+      ['session', 'list'],
       ['session', 'gc'],
       ['session', 'start', '--no-trace', '--name', 'Overlay'],
       ['cursor-overlay', 'enable', '--session', 'run-test-1', '--label', 'Overlay'],
@@ -246,7 +249,7 @@ test('actions still run when agent-desktop cannot start a session', { skip: posi
     const apps = await f.run({ action: 'apps' })
     assert.equal(apps.ok, true)
     await f.run({ action: 'apps' })
-    assert.deepEqual(await f.allCalls(), [['session', 'gc'], ['session', 'start', '--no-trace', '--name', 'Overlay'], ['list-apps'], ['list-apps']],
+    assert.deepEqual(await f.allCalls(), [['session', 'list'], ['session', 'gc'], ['session', 'start', '--no-trace', '--name', 'Overlay'], ['list-apps'], ['list-apps']],
       'a failed session is not retried on every action')
   } finally { await f.cleanup() }
 })
@@ -268,3 +271,99 @@ test('a binary named per platform runs through a link named agent-desktop, so it
   } finally { await f.cleanup() }
 })
 
+
+const phone = { id: 'w-516', app_name: 'iPhone Mirroring', title: 'iPhone Mirroring', visible: true, bounds: { x: 573, y: 34, width: 378, height: 830 } }
+
+test('a window is pictured on its own, and click_at turns picture pixels into points of that window', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [
+      { ...phone, id: 'w-9', title: '', bounds: { x: 0, y: 0, width: 1512, height: 33 }, visible: false }, phone,
+    ]))
+    await f.reply('snapshot', ok('snapshot', { tree: { role: 'window', name: 'iPhone Mirroring' }, ref_count: 0 }))
+    await f.reply('mouse-click', ok('mouse-click', { disposition: { delivery: 'delivered_unverified' } }))
+
+    const early = await f.run({ action: 'click_at', windowId: 'w-516', x: 10, y: 10 })
+    assert.equal(!early.ok && early.error.code, 'screenshot_required')
+
+    const picture = await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })
+    assert.equal(picture.ok && picture.result.windowId, 'w-516')
+    assert.equal(picture.ok && picture.result.imageBase64, 'cGljdHVyZQ==')
+
+    const clicked = await f.run({ action: 'click_at', windowId: 'w-516', x: 377, y: 829 })
+    assert.equal(clicked.ok && clicked.result.success, true)
+    assert.deepEqual((await f.calls()).at(-1), ['mouse-click', '--window-id', 'w-516', '--window-xy', '188.8,414.8'])
+
+    const outside = await f.run({ action: 'click_at', windowId: 'w-516', x: 756, y: 1 })
+    assert.equal(!outside.ok && outside.error.code, 'invalid_input')
+    await f.reply('list-windows', ok('list-windows', [{ ...phone, bounds: { ...phone.bounds, width: 300 } }]))
+    const resized = await f.run({ action: 'click_at', windowId: 'w-516', x: 1, y: 1 })
+    assert.equal(!resized.ok && resized.error.code, 'stale_screenshot')
+    assert.equal((await f.calls()).filter((call) => call[0] === 'mouse-click').length, 1)
+  } finally { await f.cleanup() }
+})
+
+test('a window on another desktop is reported once and clearly, without trying to picture it', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [{ ...phone, visible: false }]))
+    const result = await f.run({ action: 'screenshot', app: 'iPhone Mirroring' })
+    assert.equal(!result.ok && result.error.code, 'window_on_another_desktop')
+    assert.match(String(!result.ok && result.error.message), /Trying again won't help/)
+    const windows = await f.run({ action: 'windows', app: 'iPhone Mirroring' })
+    assert.match(String(windows.ok && windows.result.text), /378x830 \[minimized or on another desktop\]/)
+  } finally { await f.cleanup() }
+})
+
+test('click_at holds a point on a control named like sending until confirm: true', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-windows', ok('list-windows', [phone]))
+    await f.reply('snapshot', ok('snapshot', { tree: { role: 'window', name: 'Mail', children: [
+      { role: 'group', name: 'Toolbar', ref_id: '@s1:e1', bounds: { x: 573, y: 34, width: 378, height: 60 }, children: [
+        { role: 'button', name: 'Send', ref_id: '@s1:e2', bounds: { x: 580, y: 40, width: 40, height: 30 } },
+      ] },
+    ] } }))
+    await f.reply('mouse-click', ok('mouse-click', {}))
+    await f.run({ action: 'screenshot', windowId: 'w-516' })
+    const held = await f.run({ action: 'click_at', windowId: 'w-516', x: 40, y: 40 })
+    assert.equal(held.ok && held.result.error, 'approval_required')
+    assert.equal(held.ok && held.result.label, 'Send')
+    assert.equal((await f.calls()).some((call) => call[0] === 'mouse-click'), false)
+    const sent = await f.run({ action: 'click_at', windowId: 'w-516', x: 40, y: 40, confirm: true })
+    assert.equal(sent.ok && sent.result.success, true)
+  } finally { await f.cleanup() }
+})
+
+test('executors that share one session keep its refs and pictures, and only the owner ends it', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('list-apps', ok('list-apps', { apps: [] }))
+    const shared = new SharedDesktopUi(f.stateDirectory, 'darwin', { binary: join(f.base, 'agent-desktop') })
+    for (const callId of ['one', 'two']) {
+      const turn = new LocalToolExecutor({ stateDirectory: f.stateDirectory, grant: () => ({ mode: 'all_user_files' }), platform: 'darwin', desktopUi: shared })
+      await turn.execute(localToolCallSchema.parse({
+        protocolVersion: 1, callId, environmentId: 'e', workspaceId: 'w', issuedAt: Date.now(), deadlineAt: Date.now() + 60_000,
+        request: { kind: 'driver', command: 'ui', args: { action: 'apps' } },
+      }))
+      await turn.shutdown()
+    }
+    const sessions = async (verb: string) => (await f.allCalls()).filter((call) => call[0] === 'session' && call[1] === verb).length
+    assert.equal(await sessions('start'), 1)
+    assert.equal(await sessions('end'), 0)
+    await shared.stop()
+    assert.equal(await sessions('end'), 1)
+  } finally { await f.cleanup() }
+})
+
+test('a session left open by a host that was killed is ended before a new one starts', { skip: posixOnly }, async () => {
+  const f = await fakeAgentDesktop()
+  try {
+    await f.reply('session', ok('session', { session_id: 'run-test-1', sessions: [
+      { session_id: 'run-old', ended_at: null }, { session_id: 'run-done', ended_at: 5 },
+    ] }))
+    await f.reply('list-apps', ok('list-apps', { apps: [] }))
+    await f.run({ action: 'apps' })
+    assert.deepEqual((await f.allCalls()).filter((call) => call[1] === 'end'), [['session', 'end', 'run-old']])
+  } finally { await f.cleanup() }
+})

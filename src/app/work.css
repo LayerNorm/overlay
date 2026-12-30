@@ -67,7 +67,7 @@
     transition: opacity var(--motion-press), transform var(--motion-move) var(--motion-ease);
   }
 
-  &:is(:hover, [aria-selected='true'])::before { opacity: 1; transform: none; }
+  &:is(:hover, [aria-selected='true'], [data-menu-open])::before { opacity: 1; transform: none; }
 
   /* The line starts under the title. */
   & + &::after {
@@ -79,8 +79,8 @@
     transition: opacity var(--motion-press);
   }
 
-  &:is(:hover, [aria-selected='true'], [data-lifted])::after,
-  &:is(:hover, [aria-selected='true'], [data-lifted]) + &::after { opacity: 0; }
+  &:is(:hover, [aria-selected='true'], [data-lifted], [data-menu-open])::after,
+  &:is(:hover, [aria-selected='true'], [data-lifted], [data-menu-open]) + &::after { opacity: 0; }
 }
 
 [data-lifted] {
@@ -186,7 +186,7 @@
   outline: none;
   transition: background var(--motion-press), opacity var(--motion-press), box-shadow var(--motion-press);
 
-  &:hover { background: var(--soft-press); }
+  &:is(:hover, [data-menu-open]) { background: var(--soft-press); }
   &:is(:focus-visible, [aria-current='true']) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--foreground) 18%, transparent); }
 }
 

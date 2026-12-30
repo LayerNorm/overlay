@@ -23,6 +23,7 @@ export type ComposerQueue = {
   steer: (text: string, mentions: MentionItem[]) => void
   steerItem: (id: string) => void
   remove: (id: string) => void
+  move: (id: string, by: -1 | 1) => void
   /** Removes a queued message and returns it for editing. */
   take: (id: string) => QueuedMessage | null
   /** Keeps queued messages from sending after a manual stop. */
@@ -37,6 +38,10 @@ function scopeKey(scope: QueueScope | null): string | null {
 
 function newQueuedMessage(text: string, mentions: MentionItem[]): QueuedMessage {
   return { id: crypto.randomUUID(), text, mentions }
+}
+
+function joinMessages(first: QueuedMessage, second: QueuedMessage): QueuedMessage {
+  return { ...first, text: `${first.text}\n\n${second.text}`, mentions: [...first.mentions, ...second.mentions] }
 }
 
 /**
@@ -176,7 +181,8 @@ export function useComposerQueue({
       deliverSteer(message, stateRef.current.key, () => now(message))
       return
     }
-    setState(current => ({ ...current, paused: false, steering: message }))
+    // A second message sent before the first one leaves joins it, so neither is lost.
+    setState(current => ({ ...current, paused: false, steering: current.steering ? joinMessages(current.steering, message) : message }))
     interrupt()
   }, [deliverSteer, interrupt])
 
@@ -195,6 +201,17 @@ export function useComposerQueue({
     setState(current => ({ ...current, items: current.items.filter(item => item.id !== id) }))
   }, [])
 
+  const move = useCallback((id: string, by: -1 | 1) => {
+    setState(current => {
+      const from = current.items.findIndex(item => item.id === id)
+      const to = from + by
+      if (from < 0 || to < 0 || to >= current.items.length) return current
+      const items = [...current.items]
+      ;[items[from], items[to]] = [items[to]!, items[from]!]
+      return { ...current, items }
+    })
+  }, [])
+
   const take = useCallback((id: string) => {
     const item = stateRef.current.items.find(candidate => candidate.id === id) ?? null
     if (item) setState(current => ({ ...current, items: current.items.filter(candidate => candidate.id !== id) }))
@@ -205,7 +222,7 @@ export function useComposerQueue({
     setState(current => current.items.length > 0 ? { ...current, paused: true } : current)
   }, [])
 
-  return { items: state.items, paused: state.paused, enqueue, steer, steerItem, remove, take, pause }
+  return { items: state.items, paused: state.paused, enqueue, steer, steerItem, remove, move, take, pause }
 }
 
 export type QueueDraft = { text: string; mentions: MentionItem[] }
@@ -262,5 +279,6 @@ export function useComposerQueueControls({
       if (item) loadDraft(item)
     },
     onRemoveItem: queue.remove,
+    onMoveItem: queue.move,
   }
 }

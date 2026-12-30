@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { View } from 'react-native'
 import { BatteryFull, PanelLeft, Search, Signal, Wifi } from 'lucide-react-native'
 import { getTheme } from '../constants/theme'
-import { AccountSheet } from '../components/shell/AccountSheet'
 import {
   BootScreen,
   OfflineBanner,
@@ -56,7 +55,6 @@ export function ShellFixture({
   const theme = getTheme(dark)
   const [screen, setScreen] = useState(initialScreen)
   const [scope, setScope] = useState<'personal' | 'workspace'>('workspace')
-  const [workspace, setWorkspace] = useState('layernorm')
   const action = onAction
   const drawer = screen === 'agents-drawer' || screen === 'chats-drawer'
   return (
@@ -114,7 +112,7 @@ export function ShellFixture({
               else action(id)
             }}
             onClose={() => setScreen('main')}
-            onAccount={() => setScreen('account-sheet')}
+            onAccount={() => action('Account')}
             onSearch={() => action('Search')}
             onAdd={() => action('Create')}
             onAgent={(id) => action(id)}
@@ -156,36 +154,6 @@ export function ShellFixture({
           style={{ width: 134, height: 5, borderRadius: 9, backgroundColor: theme.foreground }}
         />
       </View>
-      {screen === 'account-sheet' ? (
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
-          <AccountSheet
-            theme={theme}
-            name="Divyansh Lalwani"
-            email="divyansh@layernorm.com"
-            workspaces={[
-              { id: 'layernorm', name: 'LayerNorm', description: 'Pro workspace' },
-              { id: 'personal', name: 'Personal', description: 'Your private workspace' },
-            ]}
-            activeId={workspace}
-            onSwitch={setWorkspace}
-            onClose={() => setScreen('main')}
-            onSettings={() => action('Settings')}
-            onSignOut={() => setScreen('sign-in')}
-          />
-          <View
-            style={{
-              height: 27,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: theme.surfaceElevated,
-            }}
-          >
-            <View
-              style={{ width: 134, height: 5, borderRadius: 9, backgroundColor: theme.foreground }}
-            />
-          </View>
-        </View>
-      ) : null}
     </View>
   )
 }

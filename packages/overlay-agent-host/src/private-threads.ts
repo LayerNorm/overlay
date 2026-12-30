@@ -14,6 +14,7 @@ import {
   type UIMessageChunk,
 } from 'ai'
 import { localProjectInstructions } from './local-project-instructions.js'
+import { SharedDesktopUi } from './local-tools-desktop-ui.js'
 import { LocalToolExecutor } from './local-tools.js'
 import { deleteThreadOutput, keepCommandLogsPruned, threadOutputDirectory } from './local-tools-output.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
@@ -95,6 +96,8 @@ export class PrivateThreadService {
   /** Earlier parts of replies that are still going, whose images are dropped when the reply ends. */
   private readonly openReplies = new Map<string, string[]>()
   private readonly localMcp: LocalMcpServers
+  /** One for every turn: an approval continues in a new turn, which must still know the refs the last one read. */
+  private readonly desktopUi: SharedDesktopUi
   /** Threads whose text is being indexed, one batch at a time. */
   private readonly indexing = new Map<string, Promise<void>>()
   /** Deletions that were cut off when the host last quit. */
@@ -104,6 +107,7 @@ export class PrivateThreadService {
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
     this.localMcp = options.localMcp ?? new LocalMcpServers({ log: options.log })
+    this.desktopUi = new SharedDesktopUi(options.stateDirectory)
     this.stopPruning = keepCommandLogsPruned(options.stateDirectory)
     this.resumedDeletes = Promise.all(options.store.deleting().map(threadId => this.finishDelete(threadId)))
   }
@@ -304,6 +308,7 @@ export class PrivateThreadService {
       outputDirectory: threadOutputDirectory(this.options.stateDirectory, threadId),
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
       searchTools: this.options.searchTools === true,
+      desktopUi: this.desktopUi,
     })
     let failure: string | undefined
     // Losing access to Overlay ends the turn like Stop does, but says why.
@@ -595,7 +600,7 @@ export class PrivateThreadService {
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
     await Promise.all([...this.titles.keys()].map(threadId => this.stopTitle(threadId)))
     await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
-    await this.localMcp.shutdown()
+    await Promise.all([this.localMcp.shutdown(), this.desktopUi.stop()])
   }
 }
 

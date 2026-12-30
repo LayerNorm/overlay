@@ -6,7 +6,7 @@ import {
   themeCreatureFills,
 } from '../../../../src/shared/agents/agent-creature'
 import { OverlayMark } from './Brand'
-import { useAgentEyes } from '../../hooks/useAgentEyes'
+import { LookingAround } from './AgentEyes'
 
 export type AgentAvatarIdentity = { name: string; agentRole?: string; isDefault?: boolean; avatarShape?: string; avatarColor?: string }
 
@@ -25,13 +25,18 @@ export function AgentAvatar({
   working?: boolean
   reducedMotion?: boolean
 }) {
-  const eyes = useAgentEyes(working, reducedMotion)
   // A personal chief can keep the old default flag but is always a creature.
-  if (agent.isDefault && agent.agentRole !== 'personal_chief') return <OverlayMark size={size} color={foreground} eyeX={eyes.x} eyeY={eyes.y} />
+  if (agent.isDefault && agent.agentRole !== 'personal_chief') return <OverlayMark size={size} color={foreground} looking={working} reducedMotion={reducedMotion} />
   const fills = themeCreatureFills(agent.avatarColor ?? '#71717a')
   const fill = dark ? fills.dark : fills.light
   const shape = normalizeCreatureShape(agent.avatarShape)
-  return (
+  const eyes = (
+    <G fill={creatureEyeColor(dark)}>
+      <Rect x="36" y="45" width="9.5" height="17" rx="4.75" />
+      <Rect x="54.5" y="45" width="9.5" height="17" rx="4.75" />
+    </G>
+  )
+  const creature = (
     <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel={agent.name}>
       <G fill={fill} stroke={fill} strokeLinejoin="round">
         {shape === 'blob' ? (
@@ -57,10 +62,12 @@ export function AgentAvatar({
           <Circle cx="50" cy="53" r="40" />
         )}
       </G>
-      <G fill={creatureEyeColor(dark)} transform={`translate(${eyes.x} ${eyes.y})`}>
-        <Rect x="36" y="45" width="9.5" height="17" rx="4.75" />
-        <Rect x="54.5" y="45" width="9.5" height="17" rx="4.75" />
-      </G>
+      {working ? null : eyes}
     </Svg>
   )
+  return working ? (
+    <LookingAround size={size} reducedMotion={reducedMotion} eyes={<Svg width={size} height={size} viewBox="0 0 100 100">{eyes}</Svg>}>
+      {creature}
+    </LookingAround>
+  ) : creature
 }

@@ -4,10 +4,12 @@ import { BatteryFull, Signal, Wifi } from 'lucide-react-native'
 import type { WorkContext, WorkEvent, WorkItem } from '@overlay/app-core'
 import { rankBetween } from '../../../src/shared/work/rank'
 import { getTheme } from '../constants/theme'
-import { toWorkDate } from '../lib/work'
+import { toWorkDate, type MobileWorkFilter } from '../lib/work'
+import { encodeRunQuestions } from '@layernorm/overlay-agent-bridge-protocol/run-questions'
+import type { Ask } from '../components/work/NeedsYouCards'
 import { T } from '../components/shell/primitives'
-import { WorkHeader } from '../components/work/WorkHeader'
-import { WorkDetailView, WorkListView } from '../components/work/WorkViews'
+import { WorkDetailView } from '../components/work/WorkDetail'
+import { WorkListView } from '../components/work/WorkList'
 
 const context: WorkContext = {
   principalId: 'divyansh',
@@ -104,6 +106,17 @@ const fixtures: WorkItem[] = [
     dueDate: null,
   },
 ]
+const thread = { conversationId: 'pricing-thread', title: 'Pricing', agentId: null, conversationType: 'dm', scope: 'workspace' } as const
+const asks: Ask[] = [
+  {
+    kind: 'question', id: 'ask', runId: 'ask', token: 'ask', requestedAt: Date.now() - 300000, thread,
+    question: encodeRunQuestions([{ prompt: 'Which price should the page lead with?', choices: [{ label: 'Monthly' }, { label: 'Yearly', description: 'Two months free' }] }]),
+  },
+  {
+    kind: 'approval', id: 'send', runId: 'send', token: 'send', requestedAt: Date.now() - 120000, thread,
+    requests: [{ approvalId: 'send', toolCallId: 'send', toolName: 'run_command', input: { command: 'npm run build' } }],
+  },
+]
 const events: WorkEvent[] = [
   {
     id: 'review',
@@ -143,6 +156,7 @@ export function WorkFixture({
     status: 'proposed',
     proposal: { reason: 'Customers asked about annual pricing.', agentPrincipalId: 'overlay' },
   }] : fixtures)
+  const [filter, setFilter] = useState<MobileWorkFilter>('needs-you')
   const [id, setId] = useState('pricing')
   const [activity, setActivity] = useState(events)
   const [failure, setFailure] = useState<string | null>(null)
@@ -154,6 +168,8 @@ export function WorkFixture({
     setFailure(null)
     return false
   }
+  const change = (taskId: string, patch: Partial<WorkItem>) =>
+    setItems((values) => values.map((task) => (task.id === taskId ? { ...task, ...patch, updatedAt: Date.now() } : task)))
   const current = items.find((item) => item.id === id) ?? items[0]
   const save = async (patch: Partial<WorkItem>) => {
     if (refused()) return false
@@ -179,15 +195,6 @@ export function WorkFixture({
           <BatteryFull size={21} color={theme.foreground} />
         </View>
       </View>
-      <WorkHeader
-        theme={theme}
-        scope="workspace"
-        title={screen === 'task-detail' ? current.title : undefined}
-        onMenu={() => onAction('sidebar')}
-        onScope={() => onAction('scope')}
-        onSearch={() => onAction('search')}
-        onBack={screen === 'task-detail' ? () => setScreen('work-list') : undefined}
-      />
       <View style={{ flex: 1 }}>
         {screen === 'task-detail' ? (
           <WorkDetailView
@@ -203,8 +210,6 @@ export function WorkFixture({
               state: 'finished',
               updatedAt: current.updatedAt,
             }}
-            theme={theme}
-            dark={dark}
             onThread={(threadId) => onAction('thread:' + threadId)}
             onPatch={save}
             onStatus={(status) => save({ status })}
@@ -232,8 +237,13 @@ export function WorkFixture({
             items={items}
             context={context}
             userId="viewer"
-            theme={theme}
-            dark={dark}
+            layout="List"
+            filter={filter}
+            onFilter={setFilter}
+            asks={asks}
+            agentOf={() => ({ name: 'Overlay', isDefault: true })}
+            canArchive={() => true}
+            onOpenThread={() => onAction('thread')}
             onOpen={(taskId) => {
               setId(taskId)
               setScreen('task-detail')
@@ -241,17 +251,34 @@ export function WorkFixture({
             // New task and Schedule are native form-sheet routes in the app.
             onCreate={() => onAction('new-task')}
             canEdit={() => true}
-            onMove={(moved, { status, beforeId, afterId }) => {
-              if (refused()) return Promise.resolve(false)
-              const before = items.find((task) => task.id === beforeId)
-              const after = items.find((task) => task.id === afterId)
-              const rank = rankBetween(after?.rank ?? null, before?.rank ?? null)
-              setItems((values) =>
-                values.map((task) =>
-                  task.id === moved.id ? { ...task, status: status ?? task.status, rank, updatedAt: Date.now() } : task,
-                ),
-              )
-              return Promise.resolve(true)
+            actions={{
+              onMove: async (moved, { status, beforeId, afterId }) => {
+                if (refused()) return false
+                const before = items.find((task) => task.id === beforeId)
+                const after = items.find((task) => task.id === afterId)
+                const rank = rankBetween(after?.rank ?? null, before?.rank ?? null)
+                change(moved.id, { status: status ?? moved.status, rank })
+                return true
+              },
+              onDates: async (moved, dates) => {
+                if (refused()) return false
+                change(moved.id, dates)
+                return true
+              },
+              onArchive: async (moved) => {
+                setItems((values) => values.filter((task) => task.id !== moved.id))
+                return true
+              },
+              onRestore: async (moved) => {
+                setItems((values) => [...values, moved])
+                return true
+              },
+            }}
+            answers={{
+              onAnswer: async (_, text) => onAction('answer:' + text),
+              onDecide: async (_, approved) => onAction('decide:' + approved),
+              onApproveProposal: async (moved) => change(moved.id, { status: 'todo' }),
+              onChanges: async (moved) => change(moved.id, { status: 'progress' }),
             }}
             onSchedule={(item) => onAction('schedule:' + item.id)}
           />

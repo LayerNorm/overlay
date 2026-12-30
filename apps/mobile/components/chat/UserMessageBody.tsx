@@ -4,17 +4,17 @@ import type { Theme } from '../../constants/theme'
 import { fileSymbol, fileTypeLabel } from '../../lib/fileKinds'
 import { attachedFileNames, personText } from '../../lib/messageText'
 import type { RoomMessageRecord } from '../../lib/roomMessages'
-import { Bubble, PlainText } from './bubbles'
+import { Bubble, PlainText, type Hold } from './bubbles'
 import { FileCard, FileCards, MessageImage } from './cards'
 
 /** What a person sent: their photos, their files, then their words. */
-export function UserMessageBody({ message, mine, workspaceId, background, color, onHold, theme, dark }: {
+export function UserMessageBody({ message, mine, workspaceId, background, color, hold, theme, dark }: {
   message: RoomMessageRecord
   mine: boolean
   workspaceId: string | null
   background: string
   color: string
-  onHold?: () => void
+  hold?: Hold
   theme: Theme
   dark: boolean
 }) {
@@ -28,16 +28,16 @@ export function UserMessageBody({ message, mine, workspaceId, background, color,
       {photos.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, maxWidth: 300, justifyContent: mine ? 'flex-end' : 'flex-start' }}>
           {photos.map((photo, index) => (
-            <MessageImage key={index} url={photo.url!} name={photo.fileName} small={photos.length > 1} onHold={onHold} theme={theme} />
+            <MessageImage key={index} url={photo.url!} name={photo.fileName} small={photos.length > 1} hold={hold} theme={theme} />
           ))}
         </View>
       ) : null}
-      {openable ? <FileCards ids={openable} workspaceId={workspaceId} mine={mine} onHold={onHold} theme={theme} dark={dark} /> : null}
+      {openable ? <FileCards ids={openable} workspaceId={workspaceId} mine={mine} hold={hold} theme={theme} dark={dark} /> : null}
       {names.map((name) => (
-        <FileCard key={name} name={name} detail={fileTypeLabel({ name })} symbol={fileSymbol({ name })} onHold={onHold} theme={theme} dark={dark} />
+        <FileCard key={name} name={name} detail={fileTypeLabel({ name })} symbol={fileSymbol({ name })} hold={hold} theme={theme} dark={dark} />
       ))}
       {text ? (
-        <Bubble mine={mine} background={background} onHold={onHold}>
+        <Bubble mine={mine} background={background} sent={message.delivery === 'sending'} hold={hold}>
           <PlainText text={text} color={color} />
         </Bubble>
       ) : null}

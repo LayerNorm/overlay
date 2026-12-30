@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { agentSettingsRequest } from '@/shared/app/one-shot-request'
 import {
   THREAD_PANEL_MIN_WIDTH,
   type ThreadPanelKind,
@@ -37,7 +38,8 @@ function threadPanelWidth({ width, expanded }: ThreadPanelState, page: ThreadPan
  * An agent thread's right panel: open state, pages, width and expansion, remembered across visits, plus its shortcut
  * while a thread is open (⌥F opens Files).
  */
-export function useThreadPanel({ threadId, threadOpen, panels }: {
+export function useThreadPanel({ agentId, threadId, threadOpen, panels }: {
+  agentId: string | null
   /** A synced or private thread. It only tells threads apart here, so it is never sent anywhere. */
   threadId: string | null
   threadOpen: boolean
@@ -74,6 +76,16 @@ export function useThreadPanel({ threadId, threadOpen, panels }: {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [hasFiles, threadOpen])
+
+  // "Agent settings" in the sidebar's menu.
+  useEffect(() => {
+    if (!agentId) return
+    const take = () => {
+      if (agentSettingsRequest.take(agentId)) setPanel((current) => ({ ...current, open: true, pages: [] }))
+    }
+    queueMicrotask(take)
+    return agentSettingsRequest.listen(take)
+  }, [agentId])
 
   const pages = pagesShowing(panel.pages, panels)
   const page = pages.at(-1) ?? null

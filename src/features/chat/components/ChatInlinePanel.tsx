@@ -6,7 +6,7 @@ import { useConvexAuth, useQuery } from 'convex/react'
 import { api } from '../../../../convex/_generated/api'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { usePanelScope } from '@/hooks/use-panel-scope'
-import { Archive, Bot, Check, Pencil, Slack, UserRound, UsersRound } from 'lucide-react'
+import { Archive, Bot, Check, Pencil, Pin, Slack, UserRound, UsersRound } from 'lucide-react'
 import { Hash, MessageSquare } from '@overlay/ui/icons'
 import { SidebarRowItemsSkeleton } from '@overlay/ui/feedback'
 import { useAsyncSessions } from '@/components/providers/async-sessions-store'
@@ -33,6 +33,8 @@ import { announceArchived } from '@/shared/app/archive-toast'
 import {
   Button,
   Input,
+  ItemContextMenu,
+  type MenuGroups,
   SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuSub,
@@ -44,6 +46,7 @@ import { cn } from '@overlay/ui'
 import { useAuth, type AuthUser } from '@/contexts/AuthContext'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
 import { NewChannelDialog } from './NewChannelDialog'
+import { useChatMenu } from './useChatMenu'
 import {
   chatViewScope,
   isSameChatSurface,
@@ -66,7 +69,7 @@ import { hasThreadActivity, type ThreadActivityStatus } from '@/shared/agents/th
 import { ThreadActivityIndicator } from '@/components/layout/sidebar/ThreadActivityIndicator'
 import { useTranscriptPrefetchIntent } from '@/components/providers/transcript-cache-client'
 
-type Conversation = {
+export type Conversation = {
   _id: string
   title: string
   lastModified: number
@@ -75,6 +78,8 @@ type Conversation = {
   workspaceId?: string
   archivedAt?: number
   unread?: boolean
+  pinnedAt?: number
+  muted?: boolean
   /** Working / Needs you / Ready, as agent threads show it. */
   activity?: ThreadActivityStatus
   lastMessageId?: string
@@ -451,8 +456,8 @@ function useChatRename({
   const [editingChatId, setEditingChatId] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState('')
 
-  function beginRename(chat: Conversation, event: MouseEvent<HTMLButtonElement>) {
-    event.stopPropagation()
+  function beginRename(chat: Conversation, event?: MouseEvent<HTMLButtonElement>) {
+    event?.stopPropagation()
     setEditingChatId(chat._id)
     setEditingTitle(chat.title)
   }
@@ -522,8 +527,8 @@ function useChatArchive({
   const [archiveBusy, setArchiveBusy] = useState(false)
   const [archiveError, setArchiveError] = useState<string | null>(null)
 
-  function requestArchive(chat: Conversation, event: MouseEvent<HTMLButtonElement>) {
-    event.stopPropagation()
+  function requestArchive(chat: Conversation, event?: MouseEvent<HTMLButtonElement>) {
+    event?.stopPropagation()
     setEditingChatId(null)
     // A one-to-one DM has nobody else to keep it for — archive directly
     // instead of asking about scope. Channels and group DMs still ask.
@@ -601,6 +606,7 @@ function ChatListRow({
   onEditingTitleChange,
   onSaveRename,
   onCancelRename,
+  menu,
 }: {
   chat: Conversation
   principals: PrincipalDirectory
@@ -617,6 +623,7 @@ function ChatListRow({
   onEditingTitleChange: (value: string) => void
   onSaveRename: (chatId: string) => void
   onCancelRename: () => void
+  menu: (chat: Conversation, unread: boolean) => MenuGroups
 }) {
   const canRename = chat.conversationType !== 'dm' && chat.conversationType !== 'channel'
   const prefetch = useTranscriptPrefetchIntent()
@@ -626,6 +633,7 @@ function ChatListRow({
   }
   const hoverAction = 'top-1.5 md:opacity-0 group-hover/menu-sub-item:opacity-100 group-focus-within/menu-sub-item:opacity-100'
   return (
+    <ItemContextMenu label="Conversation" disabled={isEditing || isDeleting} groups={() => menu(chat, unread > 0)}>
     <SidebarMenuSubItem
       className={cn(
         'overflow-hidden transition-all duration-200',
@@ -681,6 +689,7 @@ function ChatListRow({
           >
             <ChatConversationIcon chat={chat} size={12} className="shrink-0" principals={principals} />
             <span className="flex-1 truncate">{chat.title}</span>
+            {chat.pinnedAt ? <Pin size={11} className="shrink-0 text-(--muted-light) group-hover/menu-sub-item:hidden" aria-label="Pinned" /> : null}
             {chat.activity && hasThreadActivity(chat.activity) ? (
               <ThreadActivityIndicator status={chat.activity} />
             ) : isStreaming && !unread ? (
@@ -715,6 +724,7 @@ function ChatListRow({
         </>
       )}
     </SidebarMenuSubItem>
+    </ItemContextMenu>
   )
 }
 
@@ -743,6 +753,7 @@ function ChatListBody({
   setEditingTitle,
   saveRename,
   cancelRename,
+  menu,
 }: {
   loading: boolean
   activityOnly: boolean
@@ -768,16 +779,17 @@ function ChatListBody({
   setEditingTitle: (title: string) => void
   saveRename: ReturnType<typeof useChatRename>['saveRename']
   cancelRename: ReturnType<typeof useChatRename>['cancelRename']
+  menu: (chat: Conversation, unread: boolean) => MenuGroups
 }) {
   const viewChats = chatView === 'all' ? chats : chats.filter((chat) => chatInView(chat, chatView))
   const activeChats = activityOnly ? viewChats.filter((chat) =>
     sessions[chat._id]?.status === 'streaming' || (chat.activity && hasThreadActivity(chat.activity)) || (nativePersonalIds.has(chat._id)
       ? Boolean(chat.unread)
-      : Math.max(getUnread(chat._id), collaborationUnread[chat._id] ?? 0) > 0),
+      : chat.unread || Math.max(getUnread(chat._id), collaborationUnread[chat._id] ?? 0) > 0),
   ) : viewChats
-  const filteredChats = searchQuery.trim()
+  const filteredChats = (searchQuery.trim()
     ? activeChats.filter((c) => c.title.toLowerCase().includes(searchQuery.toLowerCase()))
-    : activeChats
+    : activeChats).toSorted((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
   const emptyLabel = {
     personal: 'No personal chats yet',
     'workspace-chats': 'No workspace chats yet',
@@ -845,7 +857,7 @@ function ChatListBody({
               isStreaming={sessions[chat._id]?.status === 'streaming'}
               unread={nativePersonalIds.has(chat._id)
                 ? (chat.unread ? 1 : 0)
-                : Math.max(getUnread(chat._id), collaborationUnread[chat._id] ?? 0)}
+                : Math.max(getUnread(chat._id), collaborationUnread[chat._id] ?? 0, chat.unread ? 1 : 0)}
               editingTitle={editingTitle}
 
               onOpenChat={openChat}
@@ -854,6 +866,7 @@ function ChatListBody({
               onEditingTitleChange={setEditingTitle}
               onSaveRename={(chatId) => void saveRename(chatId)}
               onCancelRename={cancelRename}
+              menu={menu}
             />
           ))}
           {hasMore ? (
@@ -951,21 +964,21 @@ export function ChatInlinePanel({
     }
   }, [baseHref, pathname, router])
 
+  const chatHref = useCallback((chat: Conversation) => {
+    const targetView = chatViewForConversation(chat)
+    const targetBaseHref = buildWorkspaceHref(workspaceId ?? null, baseHref, chatViewScope(targetView) ?? 'personal')
+    return mergeHrefSearchParams(targetBaseHref, new URLSearchParams({ view: targetView, id: chat._id }))
+  }, [baseHref, buildWorkspaceHref, workspaceId])
+
   const openChat = useCallback((chat: Conversation) => {
     const targetView = chatViewForConversation(chat)
-    const targetScope = chatViewScope(targetView) ?? 'personal'
-    const targetBaseHref = buildWorkspaceHref(workspaceId ?? null, baseHref, targetScope)
     rememberLastChatForView(workspaceId, targetView, chat._id)
-    const href = mergeHrefSearchParams(targetBaseHref, new URLSearchParams({
-      ...({}),
-      view: targetView,
-      id: chat._id,
-    }))
+    const href = chatHref(chat)
     // Soft-navigate on the same chat surface so Next does not remount the app
     // shell (and WorkspaceProvider) on every switch.
     navigateChatHref(href, { chatId: chat._id, view: targetView })
     onNavigate?.()
-  }, [baseHref, buildWorkspaceHref, navigateChatHref, onNavigate, workspaceId])
+  }, [chatHref, navigateChatHref, onNavigate, workspaceId])
 
   const {
     newDirectMessageOpen,
@@ -1133,6 +1146,10 @@ export function ChatInlinePanel({
     setEditingChatId,
   })
 
+  const menu = useChatMenu({
+    workspaceId, hrefFor: chatHref, getNativeSummary, activeId, beginRename, requestArchive, navigateAway: navigateAwayFromArchivedChat,
+  })
+
   useEffect(() => {
     const archived = nativePersonal.selectedSummary
     if (!archived?.archivedAt) return
@@ -1166,6 +1183,7 @@ export function ChatInlinePanel({
       setEditingTitle={setEditingTitle}
       saveRename={saveRename}
       cancelRename={cancelRename}
+      menu={menu}
     />
     <ChatListDialogs
       workspaceId={workspaceId}

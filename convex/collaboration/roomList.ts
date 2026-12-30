@@ -13,7 +13,7 @@ const DEFAULT_PAGE = 50
 const MAX_PAGE = 500
 
 /**
- * The channels and direct messages the viewer takes part in and has not archived, newest activity first, live: a new
+ * The channels and direct messages the viewer takes part in and has not archived, pinned ones first and then newest activity first, live: a new
  * message, a rename, a new room, joining, leaving or archiving updates every sidebar at once. Agent threads and
  * automation chats are excluded (they live under their agent); personal AI chats come from the personal chat list.
  * Every membership is read and sorted before the page is cut, so a newly active room is never crowded out; `limit`
@@ -41,6 +41,7 @@ export const list = query({
         q.eq('workspaceId', workspaceId).eq('principalId', viewer.principal.principalId).eq('status', 'active').eq('archivedAt', undefined))
       .take(MAX_PARTICIPATIONS)
     const conversations = await Promise.all(participations.map(row => ctx.db.get(row.conversationId)))
+    const mine = new Map(participations.map(row => [row.conversationId, row]))
     const rooms = conversations
       .filter(conversation => conversation !== null)
       .filter(conversation => {
@@ -49,7 +50,7 @@ export const list = query({
           && (type === 'dm' || type === 'channel') && (kind === 'all' || type === kind)
           && (conversation.scope === 'personal') === (scope === 'personal')
       })
-      .sort((left, right) => right.lastModified - left.lastModified)
+      .sort((left, right) => (mine.get(right._id)?.pinnedAt ?? 0) - (mine.get(left._id)?.pinnedAt ?? 0) || right.lastModified - left.lastModified)
     const page = await Promise.all(rooms.slice(0, pageSize).map(async conversation => ({
       _id: conversation._id,
       title: conversation.title,
@@ -59,6 +60,9 @@ export const list = query({
       conversationType: conversation.conversationType as 'dm' | 'channel',
       scope: conversation.scope,
       workspaceId,
+      pinnedAt: mine.get(conversation._id)?.pinnedAt,
+      muted: mine.get(conversation._id)?.notificationLevel === 'muted',
+      unread: mine.get(conversation._id)?.markedUnreadAt !== undefined,
       otherParticipantTypes: await otherParticipantTypes(ctx, conversation._id, viewer.principal.principalId),
       ...(conversation.conversationType === 'dm'
         ? { otherParticipantPrincipalIds: await otherParticipantPrincipalIds(ctx, conversation._id, viewer.principal.principalId) }

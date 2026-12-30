@@ -63,6 +63,7 @@ import { useAttachments } from '../../hooks/useAttachments'
 import { useDictation } from '../../hooks/useDictation'
 import { useReplyCounts } from '../../hooks/useReplyCounts'
 import { insertMention, trailingMention } from '../../lib/agentMentions'
+import { agentRoleLine } from '../../lib/agentRoleLine'
 import { messageText } from '../../lib/messageText'
 import { outgoingMessage, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { reactionsByMessage } from '../../lib/reactions'
@@ -71,13 +72,17 @@ import { roomMessageActions, type RoomAction } from '../../lib/roomMessageAction
 import type { AgentActions } from '../agents/AgentThreadViews'
 import { useOpenPlans } from '../billing/AppStorePlans'
 import { MemberAvatar } from '../identity/IdentityAvatar'
+import { DropLine, DropList, DropRow } from '../motion/DropMenu'
+import { showToast } from '../motion/Toast'
 import { ConversationHeader } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
-import { TimeLine, useReducedMotion, type ReactionChip } from './bubbles'
+import { TimeLine, useReducedMotion, type Hold, type ReactionChip } from './bubbles'
+import { FaceCluster, SymbolAvatar } from './ConversationRow'
 import { MentionList } from './MentionList'
 import { MessageCapsule } from './MessageCapsule'
-import { MessageSheet } from './MessageSheet'
+import { WritingContext } from './cards'
+import { ConversationGestures } from './MessageRow'
 import { RoomMessageItem, type RoomAuthor } from './RoomMessageItem'
 import { TranscriptList, type TranscriptTarget } from './TranscriptList'
 import { ThreadSearchSheet } from './ThreadSearchSheet'
@@ -176,7 +181,6 @@ function RoomScreenOwner({
   const [input, setInput] = useState('')
   const attachments = useAttachments(activeWorkspaceId)
   const [reply, setReply] = useState<ReplyTarget | null>(null)
-  const [held, setHeld] = useState<RoomMessageRecord | null>(null)
   const openPlans = useOpenPlans()
   const dictation = useDictation({
     workspaceId: activeWorkspaceId,
@@ -355,6 +359,8 @@ function RoomScreenOwner({
     },
     [conversationId, sessionId],
   )
+  /** Lets an agent's suggested answers fill the message box, but not over a message being edited. */
+  const writing = useMemo(() => editingMessageId ? null : { text: input, write: handleInputChange }, [editingMessageId, input, handleInputChange])
 
   const setItems = attachments.setItems
   const resetComposer = useCallback(() => {
@@ -514,7 +520,7 @@ function RoomScreenOwner({
     [conversationId],
   )
 
-  const focusComposer = () => { setTimeout(() => inputRef.current?.focus(), 320) }
+  const focusComposer = () => { setTimeout(() => inputRef.current?.focus(), 60) }
   const startEdit = (message: RoomMessageRecord) => {
     setReply(null)
     setItems([])
@@ -606,6 +612,37 @@ function RoomScreenOwner({
     const found = displayRecords.find((message) => message.turnId === turnId || message.id === turnId)
     if (found) setTarget({ id: found.id })
   }
+  const runAction = (message: RoomMessageRecord, action: RoomAction) => {
+    if (action === 'thread') openThread(message.id)
+    else if (action === 'reply') startReply(message)
+    else if (action === 'pin') handleTogglePin(message.id)
+    else if (action === 'save') handleToggleSaved(message.id)
+    else if (action === 'copy') {
+      void Clipboard.setStringAsync(messageText(message))
+      showToast({ text: 'Copied', icon: 'doc.on.doc' })
+    }
+    else if (action === 'share') void Share.share({ message: messageText(message) }).catch(() => undefined)
+    else if (action === 'retry') void deliver(message)
+    else if (action === 'edit') startEdit(message)
+    else if (action === 'delete') handleDeleteMessage(message.id)
+    else if (action === 'report') handleReportMessage(message)
+    else if (action === 'unread') {
+      void updateRoomParticipantState(conversationId, { markUnread: true }).catch(() => undefined)
+      router.back()
+    }
+  }
+  const holdFor = (message: RoomMessageRecord): Hold => ({
+    groups: () => roomMessageActions({
+      mine: Boolean(message.delivery) || isOwnRoomMessage(message, state.currentPrincipalId),
+      failed: message.delivery === 'failed',
+      inThread: isThread,
+      pinned: state.pinnedIds.has(message.id),
+      saved: state.savedIds.has(message.id),
+      hasText: Boolean(messageText(message)),
+      run: (action) => runAction(message, action),
+    }),
+    onReact: message.delivery ? undefined : (emoji) => handleToggleReaction(message.id, emoji),
+  })
   const messageItem = (message: RoomMessageRecord, place: { first: boolean; last: boolean }) => (
     <RoomMessageItem
       message={message}
@@ -622,7 +659,8 @@ function RoomScreenOwner({
       actions={agentActions}
       foldWork={uiSettings.collapseAgentWork !== false}
       reducedMotion={reducedMotion}
-      onHold={setHeld}
+      holdFor={holdFor}
+      onReply={startReply}
       onToggleReaction={handleToggleReaction}
       onOpenThread={openThread}
       onRetry={(item) => void deliver(item)}
@@ -643,24 +681,6 @@ function RoomScreenOwner({
     )
   }
 
-  const runAction = (message: RoomMessageRecord, action: RoomAction) => {
-    if (action === 'thread') openThread(message.id)
-    else if (action === 'reply') startReply(message)
-    else if (action === 'pin') handleTogglePin(message.id)
-    else if (action === 'save') handleToggleSaved(message.id)
-    else if (action === 'copy') void Clipboard.setStringAsync(messageText(message))
-    // iOS shows the share sheet, or an alert, only once the message sheet has left.
-    else if (action === 'share') setTimeout(() => void Share.share({ message: messageText(message) }).catch(() => undefined), 350)
-    else if (action === 'retry') void deliver(message)
-    else if (action === 'edit') startEdit(message)
-    else if (action === 'delete') setTimeout(() => handleDeleteMessage(message.id), 350)
-    else if (action === 'report') setTimeout(() => handleReportMessage(message), 350)
-    else if (action === 'unread') {
-      void updateRoomParticipantState(conversationId, { markUnread: true }).catch(() => undefined)
-      router.back()
-    }
-  }
-  const heldMine = Boolean(held && (held.delivery || isOwnRoomMessage(held, state.currentPrincipalId)))
   const mentionQuery = editingMessageId ? null : trailingMention(input)
   const mentionRows = mentionQuery === null ? [] : others
     .filter((participant) => participant.displayName.toLowerCase().includes(mentionQuery.toLowerCase()))
@@ -678,10 +698,17 @@ function RoomScreenOwner({
     })
   const title = isThread ? 'Thread' : conversationType === 'channel' ? '#' + state.title.replace(/^#/, '') : state.title || 'Direct message'
   const peer = !isThread && conversationType === 'dm' && others.length === 1 ? others[0]! : null
-  const peerAgent = peer ? agentsById.get(peer.principalId) : undefined
+  const face = (person: ConversationParticipant, size: number) => {
+    const agent = agentsById.get(person.principalId)
+    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} />
+  }
+  const me = activeParticipants.find((participant) => participant.principalId === state.currentPrincipalId)
+  const muted = me?.notificationLevel === 'muted'
+  const setMuted = (off: boolean) => void updateRoomParticipantState(conversationId, { notificationLevel: off ? 'muted' : 'all' })
+    .then(() => showToast({ text: off ? 'Notifications are off' : 'Notifications are on', icon: off ? 'bell.slash' : 'bell' }))
+    .catch(() => Alert.alert('Could not change notifications', 'Try again in a moment.'))
   const openPage = () => {
-    if (peerAgent) router.push({ pathname: '/agent/[id]', params: { id: peerAgent.id } })
-    else router.push({ pathname: '/room/[id]', params: { id: conversationId, type: conversationType, title: state.title } })
+    router.push({ pathname: '/room/[id]', params: { id: conversationId, type: conversationType, title: state.title } })
   }
 
   return (
@@ -689,9 +716,29 @@ function RoomScreenOwner({
       <ConversationHeader
         title={title}
         subtitle={isThread ? undefined : headerSubtitle}
-        avatar={peerAgent ? <AgentAvatar agent={peerAgent} dark={isDark} foreground={theme.foreground} size={30} />
-          : peer ? <MemberAvatar name={peer.displayName} photoUrl={peer.photoUrl} size={30} /> : undefined}
-        onPressTitle={isThread ? undefined : openPage}
+        id={isThread ? undefined : conversationId}
+        avatar={isThread || !others.length && conversationType === 'dm' ? undefined
+          : conversationType === 'channel' ? <SymbolAvatar symbol="number" size={30} />
+            : others.length > 1 ? <FaceCluster size={30} faces={others.map((person) => face(person, 15))} /> : face(others[0]!, 30)}
+        menu={isThread || state.loading ? undefined : (close) => (
+          <>
+            <DropList>
+              {others.map((person) => {
+                const agent = agentsById.get(person.principalId)
+                return (
+                  <DropRow
+                    key={person.principalId} picture={face(person, 36)} title={person.displayName}
+                    detail={agent ? agentRoleLine(agent) ?? 'Agent' : onlinePrincipalIds.has(person.principalId) ? 'Online' : 'Member'}
+                    onPress={agent ? () => close(() => router.push({ pathname: '/agent/[id]', params: { id: agent.id } })) : undefined}
+                  />
+                )
+              })}
+            </DropList>
+            {others.length ? <DropLine /> : null}
+            {me ? <DropRow icon={muted ? 'bell' : 'bell.slash'} title={muted ? 'Turn on notifications' : 'Turn off notifications'} onPress={() => close(() => setMuted(!muted))} /> : null}
+            <DropRow icon="info.circle" title="Details" onPress={() => close(openPage)} />
+          </>
+        )}
       >
         {isThread ? (
           <Stack.Toolbar.Button
@@ -721,6 +768,8 @@ function RoomScreenOwner({
               </T>
             </View>
           ) : (
+            <WritingContext value={writing}>
+            <ConversationGestures>
             <TranscriptList
               rows={displayRecords}
               keyOf={messageKey}
@@ -738,6 +787,8 @@ function RoomScreenOwner({
                 </View>
               ) : null}
             />
+            </ConversationGestures>
+            </WritingContext>
           )}
         </View>
 
@@ -758,20 +809,6 @@ function RoomScreenOwner({
         </View>
       </KeyboardAvoidingView>
 
-      <RoomMessageSheet
-        visible={Boolean(held)}
-        onClose={() => setHeld(null)}
-        onReact={held && !held.delivery ? (emoji) => handleToggleReaction(held.id, emoji) : undefined}
-        about={held ? {
-          mine: heldMine,
-          failed: held.delivery === 'failed',
-          inThread: isThread,
-          pinned: state.pinnedIds.has(held.id),
-          saved: state.savedIds.has(held.id),
-          hasText: Boolean(messageText(held)),
-        } : null}
-        onAction={(action) => { if (held) runAction(held, action) }}
-      />
       <ThreadSearchSheet
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
@@ -791,11 +828,3 @@ const styles = StyleSheet.create({
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 40 },
   listContent: { paddingHorizontal: 14, paddingBottom: 10 },
 })
-
-/** The hold sheet for a room message: only what can be done with this one. */
-function RoomMessageSheet({ about, onAction, ...sheet }: Omit<React.ComponentProps<typeof MessageSheet>, 'groups'> & {
-  about: Omit<Parameters<typeof roomMessageActions>[0], 'run'> | null
-  onAction: Parameters<typeof roomMessageActions>[0]['run']
-}) {
-  return <MessageSheet {...sheet} groups={about ? roomMessageActions({ ...about, run: onAction }) : []} />
-}

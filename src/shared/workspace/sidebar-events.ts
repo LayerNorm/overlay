@@ -1,5 +1,12 @@
 import type { WorkspaceAgentCreatureShape } from '@overlay/workspace-contracts'
 
+/** Opens global search, on some words when given. */
+export const GLOBAL_SEARCH_EVENT = 'overlay:global-search'
+
+export function openGlobalSearchFor(query: string): void {
+  window.dispatchEvent(new CustomEvent<string>(GLOBAL_SEARCH_EVENT, { detail: query }))
+}
+
 export const NEW_AGENT_EVENT = 'overlay:sidebar-new-agent'
 export const AGENT_DRAFT_PREVIEW_EVENT = 'overlay:agent-draft-preview'
 

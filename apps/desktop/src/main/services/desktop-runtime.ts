@@ -1,5 +1,6 @@
 import {
   app,
+  BrowserWindow,
   autoUpdater as systemUpdater,
   ipcMain,
   powerMonitor,
@@ -474,7 +475,11 @@ export function registerDesktopRuntime(): void {
     activeCalls++
     try {
       if (method === 'handshake')
-        return { ...(await handlers.handshake(undefined)), surface: panelWindows.has(event.sender) ? 'panel' : 'main' }
+        return {
+          ...(await handlers.handshake(undefined)),
+          surface: panelWindows.has(event.sender) ? 'panel' : 'main',
+          fullScreen: BrowserWindow.fromWebContents(event.sender)?.isFullScreen() ?? false
+        }
       // The method and its argument are checked together before dispatch.
       const handler = handlers[method as Method] as (input: unknown) => unknown
       return await handler(parsed.data)

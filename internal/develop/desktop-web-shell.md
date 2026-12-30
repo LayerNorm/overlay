@@ -83,7 +83,9 @@ app theme rather than the macOS appearance; without the tag it falls back to sys
 Regular browsers do not receive Desktop settings. Composers are identical on web and
 desktop: there is no composer microphone or screenshot button.
 Titlebar CSS reserves traffic-light space and makes interactive header children
-non-draggable.
+non-draggable. In full screen there are no traffic lights: the handshake's `fullScreen` and the
+`window.fullScreen` event set `data-full-screen` on the root, and that space goes away. Apps before 0.17 don't
+send it and keep the space.
 
 Settings → Desktop (Lucide `Laptop` in the settings sidebar) groups its controls into This computer, Model keys,
 MCP servers and About sections.

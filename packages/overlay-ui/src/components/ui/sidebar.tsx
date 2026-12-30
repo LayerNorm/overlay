@@ -184,7 +184,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<'li'>) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  'peer/menu-button flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md text-left text-sm text-(--foreground) outline-none transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground) focus-visible:ring-1 focus-visible:ring-(--muted-light) disabled:pointer-events-none disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60 data-[active=true]:bg-(--surface-subtle) data-[active=true]:font-medium data-[active=true]:text-(--foreground) group-has-data-[sidebar=menu-action]/menu-item:pr-8 [&>svg]:size-4 [&>svg]:shrink-0 [&>span:last-child]:truncate',
+  'peer/menu-button flex w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md text-left text-sm text-(--foreground) outline-none transition-colors hover:bg-(--surface-subtle) in-data-menu-open:bg-(--surface-subtle) hover:text-(--foreground) focus-visible:ring-1 focus-visible:ring-(--muted-light) disabled:pointer-events-none disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60 data-[active=true]:bg-(--surface-subtle) data-[active=true]:font-medium data-[active=true]:text-(--foreground) group-has-data-[sidebar=menu-action]/menu-item:pr-8 [&>svg]:size-4 [&>svg]:shrink-0 [&>span:last-child]:truncate',
   {
     variants: {
       size: {
@@ -289,7 +289,7 @@ function SidebarMenuSubButton({
       data-active={isActive}
       {...(!asChild ? { type: 'button' as const } : {})}
       className={cn(
-        'flex h-8 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md px-2 text-left text-sm text-(--foreground) outline-none transition-colors hover:bg-(--surface-subtle) hover:text-(--foreground) focus-visible:ring-1 focus-visible:ring-(--muted-light) disabled:pointer-events-none disabled:opacity-60 data-[active=true]:bg-(--surface-subtle) data-[active=true]:font-medium data-[active=true]:text-(--foreground) [&>svg]:size-4 [&>svg]:shrink-0 [&>span:last-child]:truncate',
+        'flex h-8 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md px-2 text-left text-sm text-(--foreground) outline-none transition-colors hover:bg-(--surface-subtle) in-data-menu-open:bg-(--surface-subtle) hover:text-(--foreground) focus-visible:ring-1 focus-visible:ring-(--muted-light) disabled:pointer-events-none disabled:opacity-60 data-[active=true]:bg-(--surface-subtle) data-[active=true]:font-medium data-[active=true]:text-(--foreground) [&>svg]:size-4 [&>svg]:shrink-0 [&>span:last-child]:truncate',
         className,
       )}
       {...props}

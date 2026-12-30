@@ -1,7 +1,9 @@
-import type { CreateWorkItemRequest, WorkItem, WorkPerson } from '@overlay/app-core'
+import type { CreateWorkItemRequest, WorkItem, WorkPerson, WorkStatus } from '@overlay/app-core'
 import { validateWorkDates, validateWorkTitle, WORK_LIMITS } from '../../../src/shared/work/status'
 
-import { assignedToViewer, needsViewer, type WorkViewer } from '../../../src/shared/work/query'
+import { addDays, dayOfWeek, formatWorkDate, startOfWeek } from '../../../src/shared/work/dates'
+import { assignedToViewer, needsViewer, reviewerOf, sortByRank, type WorkViewer } from '../../../src/shared/work/query'
+import { rankBetween } from '../../../src/shared/work/rank'
 
 export { filterWork, groupByStatus } from '../../../src/shared/work/query'
 export type { WorkFilter } from '../../../src/shared/work/query'
@@ -21,6 +23,57 @@ export function needsYouOnMobile(item: WorkItem, viewer: WorkViewer): boolean {
 
 export function filterMobileWork(items: readonly WorkItem[], filter: MobileWorkFilter, viewer: WorkViewer): WorkItem[] {
   return filter === 'all' ? [...items] : items.filter((item) => needsYouOnMobile(item, viewer))
+}
+
+/** What needs you, apart: an agent's ideas and finished work wait for an answer; the rest is yours to do. */
+export function splitNeedsYou(items: readonly WorkItem[], viewer: WorkViewer): { proposals: WorkItem[]; reviews: WorkItem[]; yours: WorkItem[] } {
+  const open = sortByRank(filterMobileWork(items, 'needs-you', viewer))
+  const answers = (item: WorkItem) => reviewerOf(item) === viewer.userId
+  const proposals = open.filter((item) => item.status === 'proposed' && answers(item))
+  const reviews = open.filter((item) => item.status === 'review' && answers(item))
+  return { proposals, reviews, yours: open.filter((item) => !proposals.includes(item) && !reviews.includes(item)) }
+}
+
+/** Where a task lands when it moves to the end or the top of a status, and the rank that shows it there at once. */
+export function placeInStatus(items: readonly WorkItem[], item: WorkItem, status: WorkStatus, edge: 'top' | 'end') {
+  const column = sortByRank(items.filter((task) => task.id !== item.id && task.status === status))
+  const after = edge === 'end' ? column.at(-1) : undefined
+  const before = edge === 'top' ? column[0] : undefined
+  return { move: { status, afterId: after?.id ?? null, beforeId: before?.id ?? null }, rank: rankBetween(after?.rank, before?.rank) }
+}
+
+/** The move that puts a task back exactly where it is now. */
+export function placeBack(items: readonly WorkItem[], item: WorkItem) {
+  const column = sortByRank(items.filter((task) => task.status === item.status))
+  const at = column.findIndex((task) => task.id === item.id)
+  return { status: item.status, afterId: column[at - 1]?.id ?? null, beforeId: column[at + 1]?.id ?? null }
+}
+
+/** The days offered for a task with one tap. Days that fall together show once, under the nearest name. */
+export function quickDates(today: string): { label: string; date: string }[] {
+  const friday = addDays(startOfWeek(today), 4)
+  const days = [
+    { label: 'Today', date: today },
+    { label: 'Tomorrow', date: addDays(today, 1) },
+    ...(friday > today ? [{ label: 'Friday', date: friday }] : []),
+    { label: 'Next week', date: addDays(startOfWeek(today), 7) },
+  ]
+  return days.filter((day, index) => days.findIndex((other) => other.date === day.date) === index)
+}
+
+/** "Today", "Friday" for the coming days, then the date. */
+export function dueLabel(date: string, today: string): string {
+  if (date === today) return 'Today'
+  if (date === addDays(today, 1)) return 'Tomorrow'
+  if (date === addDays(today, -1)) return 'Yesterday'
+  if (date > today && date < addDays(today, 7)) return WEEKDAYS[dayOfWeek(date)]!
+  return formatWorkDate(date, today)
+}
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** A new due day. A task can't start after it is due, so a later start moves with it. */
+export function dueOn(item: Pick<WorkItem, 'startDate'>, dueDate: string | null): { dueDate: string | null; startDate: string | null } {
+  return { dueDate, startDate: dueDate && item.startDate && item.startDate > dueDate ? dueDate : item.startDate }
 }
 export { WORK_STATUS_LABELS, WORK_STATUSES } from '../../../src/shared/work/status'
 export { formatWorkDate, toWorkDate, addDays } from '../../../src/shared/work/dates'

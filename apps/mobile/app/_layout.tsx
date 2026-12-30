@@ -8,6 +8,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useFonts } from 'expo-font'
 import { DrawerProvider, useIsSidebarPermanent } from '../contexts/DrawerContext'
 import { AppShell } from '../components/shell/AppShell'
+import { noteTouch } from '../lib/lastTouch'
+import { MotionLayers } from '../components/motion/MotionLayers'
 import { SessionGate } from '../components/shell/SessionGate'
 import { ThemeProvider, useTheme } from '../hooks/useTheme'
 import { AuthProvider, useAuth } from '../contexts/AuthContext'
@@ -83,6 +85,7 @@ function RootLayoutNav(): React.ReactElement {
     // appearance, including an in-app Light/Dark choice that differs from the system.
     <NavigationThemeProvider value={isDark ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: theme.background as string } } : { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: theme.background as string } }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <MotionLayers>
       <Stack
         screenLayout={SessionScreenLayout}
         screenOptions={{
@@ -171,13 +174,13 @@ function RootLayoutNav(): React.ReactElement {
         />
         {[
           ['settings', 'More settings'],
-          ['search', 'Search'],
           ['automations', 'Automations'],
           ['activity', 'Activity'],
           ['voice', 'Voice'],
         ].map(([name, title]) => (
           <Stack.Screen key={name} name={name} options={{ ...nativeHeader, title, headerLargeTitle: false }} />
         ))}
+        <Stack.Screen name="search" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="tools" options={{ ...nativeHeader, title: 'Apps', headerLargeTitle: false }} />
         <Stack.Screen name="archived" options={{ ...nativeHeader, title: 'Archived', headerLargeTitle: false }} />
         <Stack.Screen name="workspace" options={{ ...nativeHeader, title: 'Workspace', headerLargeTitle: false }} />
@@ -282,6 +285,7 @@ function RootLayoutNav(): React.ReactElement {
           }}
         />
       </Stack>
+      </MotionLayers>
     </NavigationThemeProvider>
   )
 }
@@ -321,9 +325,11 @@ export default function RootLayout(): React.ReactElement {
                 <ProviderModelsBridge />
                 <ModeProvider>
                   <DrawerProvider>
-                    <AppShell>
-                      <RootLayoutNav />
-                    </AppShell>
+                    <View style={{ flex: 1 }} onTouchStart={noteTouch}>
+                      <AppShell>
+                        <RootLayoutNav />
+                      </AppShell>
+                    </View>
                   </DrawerProvider>
                 </ModeProvider>
               </WorkspaceProvider>

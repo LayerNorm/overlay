@@ -8,14 +8,14 @@ import { SidebarListSkeleton } from '@overlay/ui/feedback'
 import {
   canMoveFileInTree,
   filterFilesForTreeSearch,
-  fileTreeRouteView,
+  type KnowledgeFile,
   type FileTreeEntry,
 } from '@overlay/app-core'
 import { FilesInlineTree } from '@overlay/modules-react'
 import { useFileTree, useFileTreeCommands } from '@/hooks/use-file-tree'
-import { usePanelListView, usePanelScope } from '@/hooks/use-panel-scope'
-import { useWorkspaceHref } from '@/hooks/use-workspace-href'
-import { withPanelScope } from '@/shared/workspaces/panel-scope'
+import { usePanelListView } from '@/hooks/use-panel-scope'
+import { useFileHref, useFileMenu } from '@/components/menus/useFileMenu'
+import { RenameInput } from './RenameInput'
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -30,6 +30,8 @@ import { cn } from '@overlay/ui'
 import type { InlineNavItem } from '@overlay/shell-react'
 export type { InlineNavItem } from '@overlay/shell-react'
 
+const NO_FILES: KnowledgeFile[] = []
+
 export function FilesInlinePanel({
   searchQuery = '',
   onNavigate,
@@ -43,14 +45,15 @@ export function FilesInlinePanel({
   const activeFileId = searchParams?.get('file') ?? null
   const activeNoteId = searchParams?.get('id') ?? null
   const activeCanonicalFileId = activeFileId ?? activeNoteId
-  const scope = usePanelScope()
   const listView = usePanelListView()
-  const buildWorkspaceHref = useWorkspaceHref()
+  const hrefFor = useFileHref()
 
   const liveFiles = useFileTree(listView)
   const files = useMemo(() => (liveFiles ?? []) as FileTreeEntry[], [liveFiles])
   const loading = liveFiles === undefined
   const { move } = useFileTreeCommands()
+  const { menuFor, saveName } = useFileMenu(liveFiles ?? NO_FILES)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
 
   function toggleFile(fileId: string) {
     setExpanded((prev) => {
@@ -62,16 +65,7 @@ export function FilesInlinePanel({
   }
 
   function openFile(file: FileTreeEntry) {
-    if (file.type === 'folder') {
-      router.push(buildWorkspaceHref(null, `/app/files?${withPanelScope(new URLSearchParams({ folder: file._id }), scope)}`, scope))
-      onNavigate?.()
-      return
-    }
-    if (fileTreeRouteView(file) === 'note') {
-      router.push(buildWorkspaceHref(null, `/app/notes?${withPanelScope(new URLSearchParams({ id: file._id }), scope)}`, scope))
-    } else {
-      router.push(buildWorkspaceHref(null, `/app/files?${withPanelScope(new URLSearchParams({ file: file._id }), scope)}`, scope))
-    }
+    router.push(hrefFor(file))
     onNavigate?.()
   }
 
@@ -95,6 +89,15 @@ export function FilesInlinePanel({
         onToggle={toggleFile}
         onOpen={openFile}
         onMove={moveFile}
+        menuFor={(id) => menuFor(id, () => setRenamingId(id))}
+        renderRename={(file) => file._id === renamingId ? (
+          <RenameInput
+            name={file.name} maxLength={200}
+            // A file's extension stays unselected, so typing replaces only the name.
+            selectTo={file.type !== 'folder' && file.name.lastIndexOf('.') > 0 ? file.name.lastIndexOf('.') : file.name.length}
+            onSave={(name) => saveName(file._id, name)} onDone={() => setRenamingId(null)}
+          />
+        ) : null}
       />
     </SidebarResourceList>
   )

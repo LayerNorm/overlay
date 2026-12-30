@@ -24,12 +24,15 @@ vi.mock('@overlay/ui/primitives', () => {
   return {
   SidebarMenu: 'ul', SidebarMenuItem: 'li',
   SidebarMenuButton: 'button', SidebarMenuAction: 'button', SidebarMenuSubButton: 'button',
-  SidebarMenuSubItem: 'li', Button: 'button', TooltipProvider: Pass, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, toast: { error: vi.fn() },
+  SidebarMenuSubItem: 'li', Button: 'button', ItemContextMenu: Pass, TooltipProvider: Pass, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, toast: { error: vi.fn() },
   }
 })
+vi.mock('@/components/dialogs/item-dialogs', () => ({ shareItem: vi.fn(), renameItem: vi.fn() }))
+vi.mock('@/components/dialogs/confirm-action', () => ({ confirmAction: vi.fn() }))
 vi.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: mocks.authenticated, isLoading: !mocks.authenticated }),
   useMutation: () => mocks.mutate,
+  useConvex: () => ({}),
   useQuery: () => undefined,
   useQueries(queries: Record<string, unknown>) {
     // Convex useSubscription schedules a render-phase update when its query object changes.

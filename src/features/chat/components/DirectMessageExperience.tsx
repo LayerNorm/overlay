@@ -35,7 +35,7 @@ import {
   RoomComposer,
   RoomDialogs,
   RoomHeaderActions,
-  RoomSearch,
+  RoomFind,
   useRoomPanelTranscript,
   RoomHeaderLeading,
   RoomRealtimeSubscriptions,
@@ -50,6 +50,7 @@ import { useThreadWork } from './thread-work/useThreadWork'
 import { RoomConnectorActions } from './chat/ConnectorActionsProvider'
 import { isSharedRoom } from '@/shared/agents/room-access'
 import { useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
+import { useRenameAgentThread } from './useRenameAgentThread'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
 import { MovedAwayOr, useMoveToComputer, useThreadMoves } from './thread-work/useThreadMoves'
 import { ThreadPartActionsProvider } from './thread-work/ThreadPartActions'
@@ -321,7 +322,7 @@ export function DirectMessageExperience({
   useThreadSwitchReady(!transcript.loading && threadWork.ready)
   // Quoting and opening files from the part of the thread said on a computer.
   const partHandlers = useForwardedHandlers({
-    onQuote: (text: string) => composer.beginQuoteReply({ content: text, turnId: '' }), onOpenAttachmentPreview: panels.openAttachmentPreview,
+    onQuote: (text: string) => composer.beginQuoteReply({ content: text }), onOpenAttachmentPreview: panels.openAttachmentPreview,
   }, NO_RENDER_FUNCTIONS)
   const privateSwitch = usePrivateThreadSwitch(activeWorkspaceId, composer.inputRef)
   const { available: privateAvailable, makePrivate: switchToPrivate } = privateSwitch
@@ -369,6 +370,7 @@ export function DirectMessageExperience({
         setThreadRootId: thread.setThreadRootId,
       })
 
+  const renameThread = useRenameAgentThread({ workspaceId: activeWorkspaceId, agentId, conversationId, title: transcript.conversationTitle, fallbackTitle: vm.title })
   const header = roomHeaderPresentation({
     guided: Boolean(guided),
     headerAgent: vm.headerAgent,
@@ -402,8 +404,6 @@ export function DirectMessageExperience({
         onPaging={transcript.setPaging}
         onLinkedMessage={room.setLinkedMessageId}
       />
-      <RoomSearch open={searchOpen} onOpenChange={setSearchOpen} guided={Boolean(guided)} workspaceId={activeWorkspaceId}
-        conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />
       <AgentAssignmentsProvider workspaceId={activeWorkspaceId} conversationId={conversationId}>
       <RoomTranscriptProvider value={panelTranscript}>
       <SentChipCards>
@@ -448,6 +448,9 @@ export function DirectMessageExperience({
                 menuTriggerRef={room.menuTriggerRef}
                 onShare={() => room.setShareOpen(true)}
                 onSearch={() => setSearchOpen(true)}
+                onRename={renameThread}
+                find={<RoomFind open={searchOpen} onOpenChange={setSearchOpen} guided={Boolean(guided)} workspaceId={activeWorkspaceId}
+                  conversationId={conversationId} ctx={messageCtx} onOpenMessage={room.navigation.jumpToMessage} />}
               />
             )}
           />
@@ -480,6 +483,7 @@ export function DirectMessageExperience({
               surfacePlatform={transcript.surfacePlatform}
               composerProps={{
                 composer,
+                onOpenReplyTarget: room.navigation.jumpToMessage,
                 mentionCategories: vm.mentionCategories,
                 capabilities,
                 participantsHaveAgent: roster.participants.some((participant) => participant.principalType === 'agent'),

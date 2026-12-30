@@ -1,20 +1,22 @@
-import React, { useState } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import type { FunctionReturnType } from 'convex/server'
-import { describeToolApproval, type GeneratedUiPart } from '@overlay/chat-core'
+import { describeToolApproval, type GeneratedQuestionnaireData, type GeneratedUiPart } from '@overlay/chat-core'
+import { selectedQuestionnaireChoices, toggleQuestionnaireChoice } from '../../../../packages/overlay-ui/src/components/primitives/questionnaire-draft'
 import type { Theme } from '../../constants/theme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useChatTextSize } from '../../hooks/useChatTextSize'
 import { useFileImageSource } from '../../hooks/useFileImageSource'
 import { useLiveResource } from '../../hooks/useLiveResource'
-import { hapticImpact } from '../../lib/haptics'
+import { hapticImpact, hapticSelect } from '../../lib/haptics'
 import { fileIdFromUrl, fileSymbol, fileTypeLabel } from '../../lib/fileKinds'
 import { rememberItem } from '../../lib/openedItem'
 import { api } from '../../services/convexClient'
 import { T } from '../shell/primitives'
+import { Holdable, type Hold } from './bubbles'
 
 /** What an agent hands you in a conversation: something to decide, open, send or connect. */
 
@@ -149,24 +151,23 @@ function Code({ text, theme }: { text: string; theme: Theme }) {
 }
 
 /** A file in a conversation. Tapping it opens the file on its own page. */
-export function FileCard({ name, detail, symbol, onPress, onHold, theme, dark }: {
+export function FileCard({ name, detail, symbol, onPress, hold, theme, dark }: {
   name: string
   detail: string
   symbol: string
   onPress?: () => void
-  onHold?: () => void
+  hold?: Hold
   theme: Theme
   dark: boolean
 }) {
   return (
+    <Holdable hold={hold} radius={19} style={{ maxWidth: 310 }}>
     <Pressable
       accessibilityRole={onPress ? 'button' : 'text'}
       accessibilityLabel={`${name}, ${detail}`}
-      disabled={!onPress && !onHold}
+      disabled={!onPress}
       onPress={onPress}
-      onLongPress={onHold}
       style={({ pressed }) => ({
-        maxWidth: 310,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
@@ -186,17 +187,18 @@ export function FileCard({ name, detail, symbol, onPress, onHold, theme, dark }:
         <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13, lineHeight: 17 }}>{detail}</T>
       </View>
     </Pressable>
+    </Holdable>
   )
 }
 
 type FileSummary = NonNullable<FunctionReturnType<typeof api.files.browse.summariesByIds>>[number]
 
 /** The files a reply made or sent, each opening its own page. Pictures show as pictures. */
-export function FileCards({ ids, workspaceId, mine = false, onHold, theme, dark }: {
+export function FileCards({ ids, workspaceId, mine = false, hold, theme, dark }: {
   ids: readonly string[]
   workspaceId: string | null
   mine?: boolean
-  onHold?: () => void
+  hold?: Hold
   theme: Theme
   dark: boolean
 }) {
@@ -208,9 +210,9 @@ export function FileCards({ ids, workspaceId, mine = false, onHold, theme, dark 
       {files.data.map((file: FileSummary) => {
         const open = () => router.push({ pathname: '/file/[id]', params: { id: file._id } })
         return file.mimeType?.startsWith('image/') && file.downloadUrl ? (
-          <MessageImage key={file._id} url={file.downloadUrl} name={file.name} onPress={open} onHold={onHold} theme={theme} />
+          <MessageImage key={file._id} url={file.downloadUrl} name={file.name} onPress={open} hold={hold} theme={theme} />
         ) : (
-          <FileCard key={file._id} name={file.name} detail={fileTypeLabel(file)} symbol={fileSymbol(file)} onPress={open} onHold={onHold} theme={theme} dark={dark} />
+          <FileCard key={file._id} name={file.name} detail={fileTypeLabel(file)} symbol={fileSymbol(file)} onPress={open} hold={hold} theme={theme} dark={dark} />
         )
       })}
     </View>
@@ -218,14 +220,14 @@ export function FileCards({ ids, workspaceId, mine = false, onHold, theme, dark 
 }
 
 /** A file an agent put in its reply by address: it opens on its own page. */
-export function LinkedFile({ url, mediaType, onHold, theme, dark }: { url: string; mediaType?: string; onHold?: () => void; theme: Theme; dark: boolean }) {
+export function LinkedFile({ url, mediaType, hold, theme, dark }: { url: string; mediaType?: string; hold?: Hold; theme: Theme; dark: boolean }) {
   const router = useRouter()
   const { activeWorkspaceId } = useWorkspace()
   const id = fileIdFromUrl(url)
-  if (id) return <FileCards ids={[id]} workspaceId={activeWorkspaceId} onHold={onHold} theme={theme} dark={dark} />
+  if (id) return <FileCards ids={[id]} workspaceId={activeWorkspaceId} hold={hold} theme={theme} dark={dark} />
   const name = decodeURIComponentSafe(url.split(/[?#]/)[0]!.split('/').pop() ?? '') || 'File'
   const file = { name, mimeType: mediaType }
-  return <FileCard name={name} detail={fileTypeLabel(file)} symbol={fileSymbol(file)} onHold={onHold} theme={theme} dark={dark}
+  return <FileCard name={name} detail={fileTypeLabel(file)} symbol={fileSymbol(file)} hold={hold} theme={theme} dark={dark}
     onPress={() => router.push({ pathname: '/photo', params: { item: rememberItem({ url, name, mimeType: mediaType || 'application/octet-stream' }) } })} />
 }
 
@@ -238,11 +240,11 @@ function decodeURIComponentSafe(value: string): string {
 }
 
 /** A picture in a conversation, in its own shape. Tapping it fills the screen. */
-export function MessageImage({ url, name, onPress, onHold, theme, small = false }: {
+export function MessageImage({ url, name, onPress, hold, theme, small = false }: {
   url: string
   name?: string
   onPress?: () => void
-  onHold?: () => void
+  hold?: Hold
   theme: Theme
   /** One of several, drawn as an even square. */
   small?: boolean
@@ -257,13 +259,13 @@ export function MessageImage({ url, name, onPress, onHold, theme, small = false 
   const height = small ? 146 : Math.min(330, Math.max(150, width / ratio))
   const id = fileIdFromUrl(url)
   return (
+    <Holdable hold={hold} radius={22}>
     <Pressable
       accessibilityRole="imagebutton"
       accessibilityLabel={name || 'Photo'}
       onPress={onPress ?? (() => id
         ? router.push({ pathname: '/file/[id]', params: { id } })
         : router.push({ pathname: '/photo', params: { item: rememberItem({ url, name: name ?? 'Photo' }) } }))}
-      onLongPress={onHold}
       style={({ pressed }) => ({ width, height, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: theme.surfaceSubtle, opacity: pressed ? 0.88 : 1 })}
     >
       <Image
@@ -276,6 +278,43 @@ export function MessageImage({ url, name, onPress, onHold, theme, small = false 
         onError={() => setFailed(source)}
       />
     </Pressable>
+    </Holdable>
+  )
+}
+
+/** What is being written, for a question whose answers fill the message box. Nothing is sent by picking one. */
+export const WritingContext = createContext<{ text: string; write: (text: string) => void } | null>(null)
+
+/** A question an agent asked on the way, with answers to pick from. */
+function SuggestedAnswers({ data, theme, dark }: { data: GeneratedQuestionnaireData; theme: Theme; dark: boolean }) {
+  const size = useChatTextSize()
+  const writing = useContext(WritingContext)
+  const picked = selectedQuestionnaireChoices(writing?.text ?? '', data.choices)
+  return (
+    <Card theme={theme}>
+      <T style={{ color: theme.foreground, fontSize: size, lineHeight: Math.round(size * 1.36), fontFamily: 'GeistMedium' }}>{data.prompt}</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {data.choices.map((choice) => {
+          const on = picked.includes(choice.id)
+          return (
+            <Pressable
+              key={choice.id}
+              accessibilityRole={data.multiple ? 'checkbox' : 'radio'}
+              accessibilityLabel={choice.label}
+              accessibilityState={{ checked: on, disabled: !writing }}
+              disabled={!writing}
+              onPress={() => {
+                hapticSelect()
+                writing?.write(toggleQuestionnaireChoice(writing.text, data.choices, choice.id, data.multiple))
+              }}
+              style={({ pressed }) => ({ minHeight: 44, maxWidth: '100%', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 11, justifyContent: 'center', backgroundColor: on ? (dark ? '#4b4b54' : '#0a0a0a') : cardInset(dark), opacity: pressed ? 0.75 : 1 })}
+            >
+              <T style={{ color: on ? '#ffffff' : theme.foreground, fontSize: 16, lineHeight: 22 }}>{choice.label}</T>
+            </Pressable>
+          )
+        })}
+      </View>
+    </Card>
   )
 }
 
@@ -291,6 +330,7 @@ export function GeneratedCard({ part, theme, dark }: { part: GeneratedUiPart; th
     setCopied(true)
     setTimeout(() => setCopied(false), 1400)
   }
+  if (data.kind === 'questionnaire') return <SuggestedAnswers data={data} theme={theme} dark={dark} />
   if (data.kind === 'connector.connect') {
     return (
       <Card theme={theme}>
@@ -304,7 +344,6 @@ export function GeneratedCard({ part, theme, dark }: { part: GeneratedUiPart; th
       </Card>
     )
   }
-  if (data.kind !== 'draft.text' && data.kind !== 'draft.email') return null
   const email = data.kind === 'draft.email' ? data : null
   const inset = { borderRadius: 16, borderCurve: 'continuous' as const, backgroundColor: cardInset(dark), padding: 13, gap: 8 }
   return (

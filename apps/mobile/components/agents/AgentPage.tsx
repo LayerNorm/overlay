@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, ScrollView, TextInput, 
 import type { Computer } from '@overlay/workspace-contracts'
 import { useHeaderHeight } from '@react-navigation/elements'
 import { Stack, useRouter } from 'expo-router'
+import Animated, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { useNativeDataReady } from '../../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -23,6 +24,7 @@ import { AGENT_TOOL_GROUPS, enabledAgentToolGroupIds, toolIdsForEnabledGroups } 
 import { computerStatusLabel } from '../../lib/computerStatus'
 import { formatSchedule } from '../../lib/automationSchedule'
 import { errorText } from '../../lib/errorText'
+import { hapticSelect } from '../../lib/haptics'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { archiveAgent, destroyAgentComputer, provisionAgentComputer } from '../../services/agentsService'
 import { archiveAgentThread, removeAgentThread, type AgentComputer, type AgentRecord } from '../../services/agentThreadService'
@@ -36,9 +38,11 @@ import { ChoiceSheet } from '../ui/ChoiceSheet'
 import { FeatureGate } from '../ui/FeatureGate'
 import { Group, GroupRow, Hint } from '../ui/Grouped'
 import { AgentComputerPanel } from './AgentComputerPreview'
-import { agentRoleLine } from './AgentDirectory'
+import { agentRoleLine } from '../../lib/agentRoleLine'
+import { listTimeLabel } from '../../lib/replyBubbles'
+import { Fold } from '../motion/Fold'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
-import { LookPicker } from './LookPicker'
+import { LiveCreature, LookPicker } from './LookPicker'
 
 type PageProps = { agentId: string; conversationId?: string; section?: string }
 
@@ -107,11 +111,26 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
   const room = useLiveResource(api.collaboration.rooms.state, scope && conversationId ? { ...scope, conversationId: conversationId as Id<'conversations'> } : null)
   const computer = useAgentComputer(workspaceId, agent.id)
 
+  // The big creature goes into the bar as the page moves up, and its name takes over there.
+  const top = useHeaderHeight()
+  const scrolled = useSharedValue(0)
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrolled.set(Math.min(1, Math.max(0, (event.contentOffset.y + top) / 120)))
+  })
+  const big = useAnimatedStyle(() => {
+    const gone = scrolled.get()
+    return { opacity: 1 - gone * gone, transform: [{ scale: 1 - gone * 0.55 }] }
+  })
+  const small = useAnimatedStyle(() => ({ opacity: interpolate(scrolled.get(), [0.67, 1], [0, 1], 'clamp') }))
+  const [lookOpen, setLookOpen] = useState(false)
+
   const editable = Boolean(agent.canEdit)
   // The Overlay agent keeps its own name, job and mark.
   const styled = editable && !agent.isDefault
   const chief = agent.agentRole === 'personal_chief' || agent.agentRole === 'workspace_chief'
   const threads = bundle.data?.threads ?? []
+  const active = threads.filter((item) => !item.archivedAt)
+  const status = new Map((activity.data ?? []).map((item) => [item.conversationId, item.status]))
   const thread = threads.find((item) => item.conversationId === conversationId)
   const mine = automations.data?.filter((item) => item.agentId === agent.id) ?? []
   const groups = enabledAgentToolGroupIds(agent.allowedToolIds, agent.isDefault)
@@ -139,10 +158,26 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
     const result = await openAgentThread(workspaceId, agent.id, true)
     if (result && getRequestWorkspaceId() === workspaceId) router.replace(`/dm/${result.conversationId}` as never)
   }, 'Could not start a thread')
+  const openThread = (id: string) => {
+    setThreadsOpen(false)
+    if (id === conversationId) router.back()
+    else router.replace(`/dm/${id}` as never)
+  }
   const toAgents = () => router.dismissTo('/(tabs)/agents')
 
   return (
     <>
+      <Stack.Screen
+        options={{
+          headerTitleAlign: 'center',
+          headerTitle: () => (
+            <Animated.View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 220 }, small]}>
+              <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={28} />
+              <T numberOfLines={1} style={{ flexShrink: 1, color: theme.foreground, fontSize: 17, fontFamily: 'GeistSemibold' }}>{agent.name}</T>
+            </Animated.View>
+          ),
+        }}
+      />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More" hidden={!thread && !(editable && !agent.isDefault && !chief)}>
           <Stack.Toolbar.MenuAction
@@ -198,7 +233,9 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
           </Stack.Toolbar.MenuAction>
         </Stack.Toolbar.Menu>
       </Stack.Toolbar>
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
@@ -206,7 +243,7 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60, gap: 22 }}
       >
         <View style={{ alignItems: 'center', gap: 14 }}>
-          <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={112} working />
+          <Animated.View style={[{ transformOrigin: 'bottom' }, big]}><LiveCreature agent={agent} size={112} /></Animated.View>
           <View style={{ alignSelf: 'stretch', gap: 2 }}>
             <InlineField
               label="Name"
@@ -234,23 +271,37 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
           </View>
         </View>
 
-        <Group>
-          <GroupRow symbol="list.bullet" title="Threads" value={bundle.data ? String(threads.filter((item) => !item.archivedAt).length) : ''} onPress={() => setThreadsOpen(true)} />
+        <Group label="Threads" inset={16}>
+          {active.slice(0, 3).map((item) => {
+            const doing = status.get(item.conversationId)
+            return (
+              <GroupRow
+                key={item.conversationId}
+                title={item.title || 'Untitled thread'}
+                value={doing === 'needs_input' ? 'Needs you' : doing === 'working' ? 'Now' : listTimeLabel(item.lastModified)}
+                chevron={false}
+                onPress={() => openThread(item.conversationId)}
+              />
+            )
+          })}
+          {threads.length > Math.min(3, active.length) ? <GroupRow title="All threads" value={active.length ? String(active.length) : undefined} onPress={() => setThreadsOpen(true)} /> : null}
           <GroupRow symbol="square.and.pencil" title="New thread" chevron={false} disabled={busy} onPress={newThread} />
         </Group>
 
-        {styled ? (
-          <Group label="Look">
-            <LookPicker
-              shape={agent.avatarShape ?? 'circle'}
-              color={agent.avatarColor ?? DEFAULT_AGENT_AVATAR_COLOR}
-              onShape={(avatarShape) => void save({ avatarShape })}
-              onColor={(avatarColor) => void save({ avatarColor })}
-            />
-          </Group>
-        ) : null}
-
         <Group>
+          {styled ? (
+            <View>
+              <GroupRow symbol="paintpalette" title="Look" chevron={false} value={lookOpen ? 'Done' : undefined} onPress={() => { hapticSelect(); setLookOpen(!lookOpen) }} />
+              <Fold open={lookOpen}>
+                <LookPicker
+                  shape={agent.avatarShape ?? 'circle'}
+                  color={agent.avatarColor ?? DEFAULT_AGENT_AVATAR_COLOR}
+                  onShape={(avatarShape) => void save({ avatarShape })}
+                  onColor={(avatarColor) => void save({ avatarColor })}
+                />
+              </Fold>
+            </View>
+          ) : null}
           {editable ? <GroupRow symbol="text.quote" title="Instructions" onPress={() => openSection('instructions')} /> : null}
           <GroupRow symbol="square.grid.2x2" title="Apps and tools" value={`${apps} on`} onPress={() => openSection('apps')} />
           {capabilities.computers && (editable || computer) ? (
@@ -291,7 +342,7 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
             />
           ) : null}
         </Group>
-      </ScrollView>
+      </Animated.ScrollView>
 
       <AgentThreadsSheet
         visible={threadsOpen}
@@ -300,11 +351,7 @@ function Overview({ workspaceId, agent, save, conversationId }: SectionProps & {
         activity={activity.data}
         currentId={conversationId ?? ''}
         onClose={() => setThreadsOpen(false)}
-        onOpen={(id) => {
-          setThreadsOpen(false)
-          if (id === conversationId) router.back()
-          else router.replace(`/dm/${id}` as never)
-        }}
+        onOpen={openThread}
         onNewThread={() => { setThreadsOpen(false); newThread() }}
       />
 

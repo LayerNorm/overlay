@@ -355,6 +355,19 @@ test('an older Mac host is never sent a computer_ui action', async () => {
   } finally { await mac.close() }
 })
 
+test('a Mac host without window pictures is never sent one of those actions', async () => {
+  const mac = await connectedMac([macEnvironment({ capabilities: { localTools: { version: 1, os: 'darwin', features: ['exec', 'files', 'desktop_ui'], homeDirectory: '/Users/dev' } } })])
+  try {
+    const computer = (await mac.service.findForUser({ workspaceId: 'ws-1', userId: 'user-1' }))!
+    const old = new LocalHostSandboxInstance(computer, mac.service, { userId: 'user-1', toolName: 'computer_ui' })
+    for (const args of [{ action: 'screenshot', app: 'Finder' }, { action: 'click_at', windowId: 'w-1', x: 1, y: 1 }]) {
+      await assert.rejects(runComputerDriverCommand(old, 'ui', args), (error: unknown) => error instanceof ComputerDesktopDriverError
+        && error.code === 'desktop_ui_window_unsupported')
+    }
+    assert.equal(mac.repository.calls.size, 0)
+  } finally { await mac.close() }
+})
+
 test('a recently seen Mac gets a short grace period to reconnect before it counts as offline', async () => {
   let now = Date.UTC(2026, 11, 12, 12)
   let environments = [macEnvironment({ lastSeenAt: now - 60_000 })]

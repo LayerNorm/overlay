@@ -19,7 +19,7 @@ import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
 import { isCommandOutputLog, keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
-import { LocalDesktopUi, findAgentDesktop, type AgentDesktopPaths } from './local-tools-desktop-ui.js'
+import { SharedDesktopUi, type AgentDesktopPaths, type LocalDesktopUi, type WindowCapture } from './local-tools-desktop-ui.js'
 import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { resolveLocalToolPath } from './local-tools-paths.js'
@@ -47,6 +47,10 @@ export type LocalToolsOptions = {
   outputDirectory?: string
   /** The agent-desktop binary for `computer_ui`; found beside the host or in its package when left out. Tests pass a fake. */
   agentDesktop?: AgentDesktopPaths | null
+  /** Tests replace the picture of a window. */
+  captureWindow?: WindowCapture
+  /** `computer_ui` shared by several executors, which leave it running. Refs and window pictures then outlive one of them. */
+  desktopUi?: SharedDesktopUi
   /**
    * Downloads the pinned rg and fd into the state folder and adds them to the end of PATH for agent commands
    * (`search-tools.ts`). The host's own commands turn it on; tests leave it off so they never download.
@@ -62,7 +66,7 @@ export class LocalToolExecutor {
   private readonly browser: LocalBrowser
 
   private lastGrantRefresh = 0
-  private desktopUi?: Promise<LocalDesktopUi | null>
+  private ownDesktopUi?: SharedDesktopUi
 
   constructor(private readonly options: LocalToolsOptions) {
     this.platform = options.platform ?? process.platform
@@ -75,7 +79,7 @@ export class LocalToolExecutor {
     const features: LocalToolFeature[] = ['exec', 'files', 'terminal', 'file_replace', 'exec_output']
     if (this.platform !== 'win32') features.push('terminal_input')
     if (this.platform === 'darwin') features.push('screenshot', 'input')
-    if (await this.ui()) features.push('desktop_ui')
+    if (await this.ui()) features.push('desktop_ui', 'desktop_ui_window')
     if (await LocalBrowser.findBinary()) features.push('browser', 'browser_debug')
     return {
       version: LOCAL_TOOLS_VERSION,
@@ -166,12 +170,9 @@ export class LocalToolExecutor {
 
   /** agent-desktop on a Mac, or null where there is none. */
   private ui(): Promise<LocalDesktopUi | null> {
-    this.desktopUi ??= (async () => {
-      if (this.platform !== 'darwin') return null
-      const paths = this.options.agentDesktop === undefined ? await findAgentDesktop(this.platform) : this.options.agentDesktop
-      return paths ? new LocalDesktopUi(paths, join(this.options.stateDirectory, 'local-tools', 'agent-desktop')) : null
-    })()
-    return this.desktopUi
+    if (this.options.desktopUi) return this.options.desktopUi.get()
+    this.ownDesktopUi ??= new SharedDesktopUi(this.options.stateDirectory, this.platform, this.options.agentDesktop, this.options.captureWindow)
+    return this.ownDesktopUi.get()
   }
 
   private async driver(command: string, args: Record<string, unknown>, grant: FilesystemGrant, signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -223,7 +224,7 @@ export class LocalToolExecutor {
   }
 
   async shutdown(): Promise<void> {
-    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug(), this.desktopUi?.then((ui) => ui?.stop())])
+    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug(), this.ownDesktopUi?.stop()])
   }
 }
 

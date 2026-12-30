@@ -160,8 +160,10 @@ agent see its model and access without controls. The panel has no tabs. `thread-
 files, notes and links from the conversation open as pages on top of it. ⌥F opens Files, and does nothing while a
 dialog is open. There is no Terminal page: commands the agent ran are tool rows in the transcript.
 
-On iPhone the pill opens the same settings as a full page (`AgentPage`), with Threads among the first rows. Its message
-bar, bubbles and files are described in `surfaces.md`.
+On iPhone the pill opens a menu under itself (`AgentPillMenu`): the agent, its threads and New thread. Choosing a
+thread changes the page in place (`router.setParams`), so going back still leads to the list. The agent's row opens
+the same settings as a full page (`AgentPage`). Owner-approved, 2026-12-30. The message bar, bubbles, gestures and
+files are described in `surfaces.md`.
 
 A private thread (not synced) has the same panel without Files and Assignments, which need a cloud conversation
 (`PRIVATE_THREAD_PANELS`). `pagesShowing` hides those pages there, and ⌥F does nothing. See `private-threads.md`.

@@ -48,10 +48,10 @@ const nodeBinary = path.join(runtime, nodeBuild.name)
 const hostCli = path.join(runtime, 'overlay-agent-host.mjs')
 const stamp = path.join(runtime, '.bundle-stamp')
 // agent-desktop (vercel-labs/agent-desktop, Apache-2.0): the npm package ships prebuilt binaries for every platform;
-// only the Apple silicon CLI and its helper are copied. Its install script is never run. 1.3.1 was released from
-// commit b0b7277bea09b770ef9d1fb45aad667bc432cd57.
-const AGENT_DESKTOP_VERSION = '1.3.1'
-const AGENT_DESKTOP_INTEGRITY = 'sha512-5pBKkFkdB/VIAWRfqoA8lYp5/fenfxUHI15Pc4k8Nn2LmLxxo1PkAb0WLypknyOCczuIwuzFp/rZHGGawEV+hw=='
+// only the Apple silicon CLI and its helper are copied. Its install script is never run. 1.4.1 was released from
+// commit e00ed7ab4b53e5dbbe2a01600783b33ca97fbd29.
+const AGENT_DESKTOP_VERSION = '1.4.1'
+const AGENT_DESKTOP_INTEGRITY = 'sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw=='
 // agent-desktop is used on macOS only.
 const AGENT_DESKTOP_FILES = !mac ? [] : [
   ['agent-desktop-darwin-arm64', 'agent-desktop'],

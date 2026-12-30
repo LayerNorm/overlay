@@ -442,8 +442,8 @@ function TextChatMessage(props: PlannedTextChatMessageProps) {
       onDeleteTurn={() => {
         if (!props.readOnly && turn.turnId) return props.onDeleteTurn(turn.turnId)
       }}
-      onReply={() => {
-        if (!props.readOnly) props.onReplyToAssistantText(turn.replyPlain, turn.turnId)
+      onReply={(words) => {
+        if (!props.readOnly) props.onReplyToAssistantText(words ?? turn.replyPlain, turn.turnId)
       }}
       onBranch={() => props.onBranch(turn.turnId)}
       interrupted={turn.interruptedHere}

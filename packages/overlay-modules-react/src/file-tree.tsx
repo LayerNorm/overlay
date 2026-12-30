@@ -1,7 +1,7 @@
 'use client'
 import type { FileTreeEntry } from '@overlay/app-core'
 import { childFilesForTree, rootFilesForTree } from '@overlay/app-core'
-import { SidebarMenuAction, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@overlay/ui/primitives'
+import { ItemContextMenu, type MenuGroups, SidebarMenuAction, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@overlay/ui/primitives'
 import { BookOpen, ChevronRight, Folder, FolderOpen } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
@@ -15,6 +15,10 @@ export interface FilesInlineBranchProps {
   onToggle: (fileId: string) => void
   onOpen: (file: FileTreeEntry) => void
   onMove: (fileId: string, parentId: string | null) => void
+  /** The right-click menu of a row. */
+  menuFor?: (fileId: string) => MenuGroups
+  /** What replaces a row's name while it is edited, or null. */
+  renderRename?: (file: FileTreeEntry) => ReactNode
 }
 
 export function FilesInlineBranch({
@@ -25,15 +29,22 @@ export function FilesInlineBranch({
   onToggle,
   onOpen,
   onMove,
+  menuFor,
+  renderRename,
 }: FilesInlineBranchProps) {
   const children = childFilesForTree(allFiles, file._id)
   const open = expanded.has(file._id)
   const [dragOver, setDragOver] = useState(false)
+  const rename = renderRename?.(file)
+  const icon = file.type === 'folder'
+    ? open ? <FolderOpen aria-hidden /> : <Folder aria-hidden />
+    : file.kind === 'note' ? <BookOpen aria-hidden /> : <FileTypeIcon file={file} size={16} />
 
   return (
     <div>
+      <ItemContextMenu label={file.name} disabled={!menuFor || Boolean(rename)} groups={() => menuFor?.(file._id) ?? []}>
       <div
-        draggable
+        draggable={!rename}
         onDragStart={(event) => {
           event.dataTransfer.setData('application/x-overlay-file-id', file._id)
           event.dataTransfer.effectAllowed = 'move'
@@ -56,21 +67,19 @@ export function FilesInlineBranch({
         }}
         className={`group/menu-sub-item relative rounded-md ${dragOver ? 'bg-(--surface-subtle) ring-1 ring-inset ring-(--foreground)' : ''}`}
       >
-        <SidebarMenuSubButton
-          isActive={activeFileId === file._id}
-          aria-current={activeFileId === file._id ? 'page' : undefined}
-          onClick={() => onOpen(file)}
-          className={file.type === 'folder' ? 'pr-8' : undefined}
-        >
-          {file.type === 'folder'
-            ? open
-              ? <FolderOpen aria-hidden />
-              : <Folder aria-hidden />
-            : file.kind === 'note'
-              ? <BookOpen aria-hidden />
-              : <FileTypeIcon file={file} size={16} />}
-          <span className="min-w-0 flex-1 truncate">{file.name}</span>
-        </SidebarMenuSubButton>
+        {rename ? (
+          <div className="flex h-7 min-w-0 items-center gap-2 px-2 text-sm [&>svg]:size-4 [&>svg]:shrink-0">{icon}{rename}</div>
+        ) : (
+          <SidebarMenuSubButton
+            isActive={activeFileId === file._id}
+            aria-current={activeFileId === file._id ? 'page' : undefined}
+            onClick={() => onOpen(file)}
+            className={file.type === 'folder' ? 'pr-8' : undefined}
+          >
+            {icon}
+            <span className="min-w-0 flex-1 truncate">{file.name}</span>
+          </SidebarMenuSubButton>
+        )}
         {file.type === 'folder' ? (
           <SidebarMenuAction
             onClick={(event) => {
@@ -84,6 +93,7 @@ export function FilesInlineBranch({
           </SidebarMenuAction>
         ) : null}
       </div>
+      </ItemContextMenu>
 
       {file.type === 'folder' && open && children.length > 0 ? (
         // An open folder nests its children under the same guide line as an agent's threads (`SidebarMenuSub`).
@@ -98,6 +108,8 @@ export function FilesInlineBranch({
                 onToggle={onToggle}
                 onOpen={onOpen}
                 onMove={onMove}
+                menuFor={menuFor}
+                renderRename={renderRename}
               />
             </SidebarMenuSubItem>
           ))}
@@ -117,6 +129,10 @@ export interface FilesInlineTreeProps {
   onToggle: (fileId: string) => void
   onOpen: (file: FileTreeEntry) => void
   onMove: (fileId: string, parentId: string | null) => void
+  /** The right-click menu of a row. */
+  menuFor?: (fileId: string) => MenuGroups
+  /** What replaces a row's name while it is edited, or null. */
+  renderRename?: (file: FileTreeEntry) => ReactNode
 }
 
 export function FilesInlineTree({
@@ -129,6 +145,8 @@ export function FilesInlineTree({
   onToggle,
   onOpen,
   onMove,
+  menuFor,
+  renderRename,
 }: FilesInlineTreeProps) {
   const roots = rootFilesForTree(files)
   if (loading) return <>{loadingContent ?? <p className="px-2.5 py-2 text-xs text-(--muted-light)">Loading...</p>}</>
@@ -145,6 +163,8 @@ export function FilesInlineTree({
           onToggle={onToggle}
           onOpen={onOpen}
           onMove={onMove}
+          menuFor={menuFor}
+          renderRename={renderRename}
         />
       ))}
     </>

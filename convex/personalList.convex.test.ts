@@ -338,3 +338,25 @@ test('stale restore cannot resurrect a deleted conversation or create participan
   expect((await user.query(list, page)).page).toEqual([])
   expect(await t.run(ctx => ctx.db.query('conversationParticipants').collect())).toEqual([])
 })
+
+test('a pinned chat is at the top of the first page, once, until it is unpinned', async () => {
+  const { t, user, args, page } = await fixture()
+  await t.run(async ctx => {
+    for (const [title, lastModified] of [['Second', 2], ['Third', 3], ['Fourth', 4]] as const) {
+      await ctx.db.insert('conversations', { workspaceId: 'ws', userId: 'u', title, askModelIds: [], actModelId: 'model', lastMode: 'act', createdAt: 1, lastModified })
+    }
+  })
+  const setPinned = makeFunctionReference<'mutation'>('chat/personal:setPinned')
+  const titles = async () => {
+    const first = await user.query(list, page)
+    const rest = first.isDone ? { page: [] } : await user.query(list, { ...page, paginationOpts: { numItems: 10, cursor: first.continueCursor } })
+    return [...first.page, ...rest.page].map((row: { title: string }) => row.title)
+  }
+  await user.mutation(setPinned, { ...args, pinned: true })
+  const pinned = await titles()
+  expect(pinned[0]).toBe('Original')
+  expect(pinned.toSorted()).toEqual(['Fourth', 'Original', 'Second', 'Third'])
+  await user.mutation(setPinned, { ...args, pinned: false })
+  expect(await titles()).toEqual(['Fourth', 'Third', 'Second', 'Original'])
+  await expect(t.withIdentity({ subject: 'other' }).mutation(setPinned, { ...args, pinned: true })).rejects.toThrow()
+})

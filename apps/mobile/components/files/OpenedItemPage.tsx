@@ -6,7 +6,8 @@ import { useTheme } from '../../hooks/useTheme'
 import { cacheFileFromUrl, shareCachedFile } from '../../lib/cachedFile'
 import { openedItem } from '../../lib/openedItem'
 import { FilePageError } from './FilePageError'
-import { NativeFileView, PhotoView } from './FileViewers'
+import { NativeFileView } from './FileViewers'
+import { PhotoPager } from './PhotoPager'
 import { SheetView } from './SheetView'
 
 /** A photo or file from a message, filling its own page. */
@@ -27,7 +28,7 @@ export function OpenedItemPage({ item: key }: { item: string | undefined }) {
           onPress={() => void load().then(shareCachedFile).catch(() => Alert.alert('Could not get this file', 'Check your connection and try again.'))}
         />
       </Stack.Toolbar>
-      {picture ? <PhotoView source={source} name={item.name} theme={theme} /> : /\.(csv|tsv)$/i.test(item.name) ? <SheetView load={load} theme={theme} />
+      {picture ? <PhotoPager photos={[{ id: 'item', url: item.url, name: item.name }]} start="item" /> : /\.(csv|tsv)$/i.test(item.name) ? <SheetView name={item.name} load={load} theme={theme} />
         : <NativeFileView load={load} theme={theme} />}
     </>
   )

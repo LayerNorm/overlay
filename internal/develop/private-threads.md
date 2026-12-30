@@ -302,11 +302,13 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   saved. The store indexes newest first, in batches of at most 100 messages or 1 MB, with other threads running in
   between. A search waits up to 400 ms, then answers with `complete: false`, and indexing goes on. It only looks at
   messages newer than the first one not indexed yet, so `next` continues without skipping any. `privateThreadSearch` connects
-  it to the search dialog that other threads use (⌘F or Ctrl+F, or the thread menu), and `openMessage` in `usePrivateThreadWindow` opens a result.
+  it to the find bar that other threads use (⌘F or Ctrl+F, or the thread menu), and `openMessage` in `usePrivateThreadWindow` opens a result.
 - **Opening a message works as in rooms.** `openMessage` loads the page `around` it if needed, centres it and
   highlights it for 2 seconds. It returns false if the message isn't in the thread, and throws if the page can't
   load. Until the jump ends, pages don't load or unload and nothing else moves the reader. The newest messages stay, with the live
   reply or a waiting request. After a jump, the list follows the end again only once the reader scrolls there.
+- **Pinned, unread and archived are kept on this computer** (`useLocalThreadMarks`), as ids and times only. The sidebar's
+  menu can rename, move to the cloud and delete a thread only on the computer that has it.
 - **Deleting is complete.** The thread, its title and its summary leave their owner at once, and its search table is
   dropped. Its messages and activity then go in batches of 500, so other threads keep running, before `delete` returns. The
   host finishes a deletion cut off by quitting when it next starts.

@@ -50,8 +50,8 @@ export function RemoteThreadPanel({ workspaceId, copyId, remote, agent, blocked,
   useFocusComposerOnOpen(textareaRef, copyId)
   const [replyContext, setReplyContext] = useState<ReplyContext>(null)
   const { mentions, setMentions, handleMentionsChange, mentionCategories } = useChatMentions({ activeWorkspaceId: workspaceId })
-  const quote = useCallback((text: string) => {
-    const next = quoteReply(text)
+  const quote = useCallback((text: string, from?: { author?: string; messageId?: string }) => {
+    const next = quoteReply(text, from)
     if (!next) return
     setReplyContext(next)
     textareaRef.current?.focus()
@@ -89,7 +89,7 @@ export function RemoteThreadPanel({ workspaceId, copyId, remote, agent, blocked,
                     <PrivateRow message={message} ids={pieces.map(({ id }) => id)} keep={index >= rows.length - 2} highlighted={false}>
                       {message.role === 'user' ? <PrivateUserMessage message={message} /> : (
                         <PrivateAgentMessage message={message} agent={agent} streaming={running && latest} latest={latest && remote.ready}
-                          actions={{ ...READ_ONLY, onReply: () => quote(messageWords(message)) }}
+                          actions={{ ...READ_ONLY, onReply: (words?: string) => quote(words ?? messageWords(message), { author: agent.name, messageId: message.id }) }}
                           onApprove={(id, approved) => answer({ approvals: [{ id, approved }] })}
                           onAnswer={(toolCallId, text) => answer({ answers: [{ toolCallId, answer: text }] })} />
                       )}

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Alert, FlatList, ScrollView, View } from 'react-native'
+import { Alert, ScrollView, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { Stack, useRouter, type Href } from 'expo-router'
 import { useTheme } from '../../hooks/useTheme'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
@@ -14,7 +15,7 @@ import { newChatRoute } from '../../lib/newChatRoute'
 import { setTabUnread } from '../../lib/tabUnread'
 import { setPersonalChatRead } from '../../services/chatStorage'
 import { updateRoomParticipantState } from '../../services/collaborationService'
-import { archiveConversation, deleteConversation, renameConversation } from '../../services/conversationActionsService'
+import { archiveConversation, deleteConversation, renameConversation, unarchiveConversation } from '../../services/conversationActionsService'
 import { MemberAvatar } from '../identity/IdentityAvatar'
 import { TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar, type AgentAvatarIdentity } from '../shell/AgentAvatar'
@@ -24,7 +25,10 @@ import type { SidebarChat } from '../shell/SidebarView'
 import { SkeletonRows } from '../ui/Skeleton'
 import { SwipeRow, type SwipeAction } from '../ui/SwipeRow'
 import { ConversationRow, FaceCluster, ROW_AVATAR, SymbolAvatar } from './ConversationRow'
-import { MessageSheet, type SheetAction } from './MessageSheet'
+import { takeOff } from '../motion/Flight'
+import type { MenuGroups } from '../motion/HoldMenu'
+import { showToast } from '../motion/Toast'
+import { useListGlide } from '../../hooks/useListGlide'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 
 /** Chats tab: people, channels and your own chats in one list, the most recent first. The iPad sidebar shows the same list. */
@@ -37,10 +41,12 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   // Rows hidden right away after archive/delete, before the list subscription catches up.
   const [hidden, setHidden] = useState<string[]>([])
-  const [heldId, setHeldId] = useState<string | null>(null)
+  // Brought back with Undo, until the list has them again.
+  const [returning, setReturning] = useState<SidebarChat[]>([])
   // Workspace mode: people, channels and workspace chats. Personal mode: your personal chats.
   const { mode } = useMode()
-  const { rows, listed, loading, error, pinned, toggle } = useChatRows(activeWorkspaceId, mode, hidden)
+  const { rows, listed, loading, error, pinned, toggle } = useChatRows(activeWorkspaceId, mode, hidden, returning)
+  const glide = useListGlide(rows.length > 0)
   const { agents } = useAgentDirectory(activeWorkspaceId)
   const agentsById = useMemo(() => new Map((agents ?? []).map((agent) => [agent.principalId, agent])), [agents])
 
@@ -55,8 +61,9 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
   const waiting = rows.filter((row) => row.unread).length
   useEffect(() => setTabUnread('chats', waiting), [waiting])
 
-  const open = (chat: SidebarChat) => {
+  const open = async (chat: SidebarChat) => {
     hapticSelect()
+    if (!sidebar) await takeOff(chat.id, chat.kind !== 'personal')
     const href = (chat.kind === 'personal' ? `/chat/${chat.id}` : `/${chat.kind}/${chat.id}`) as Href
     if (sidebar) sidebar.show(href)
     else router.push(href)
@@ -69,9 +76,26 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
     Alert.alert(title, reason instanceof Error ? reason.message : 'Try again in a moment.')
   }
   const hide = (id: string) => setHidden((ids) => [...ids, id])
+  const settled = (id: string) => setReturning((chats) => chats.filter((chat) => chat.id !== id))
   const archive = (chat: SidebarChat) => {
     hide(chat.id)
-    void archiveConversation(chat.id).catch(fail('Could not archive the chat', chat.id))
+    settled(chat.id)
+    const archived = archiveConversation(chat.id)
+    showToast({
+      text: 'Archived', icon: 'archivebox',
+      undo: () => {
+        setHidden((ids) => ids.filter((id) => id !== chat.id))
+        setReturning((chats) => [...chats, chat])
+        void archived.then(() => unarchiveConversation(chat.id)).then(
+          () => setTimeout(() => settled(chat.id), 4_000),
+          (reason) => {
+            settled(chat.id)
+            fail('Could not bring the chat back')(reason)
+          },
+        )
+      },
+    })
+    void archived.catch(fail('Could not archive the chat', chat.id))
   }
   const rename = (chat: SidebarChat) =>
     Alert.prompt('Rename chat', undefined, [
@@ -98,11 +122,11 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
     })
   // Swipe left: Archive at the edge (a full swipe archives), then Delete for your own chats.
   const swipeActions = (chat: SidebarChat): SwipeAction[] => [
-    { label: 'Archive', icon: 'archivebox.fill', onPress: () => archive(chat) },
+    { label: 'Archive', icon: 'archivebox.fill', removes: true, onPress: () => archive(chat) },
     ...(chat.kind === 'personal' ? [{ label: 'Delete', icon: 'trash.fill', destructive: true, onPress: () => remove(chat) }] : []),
   ]
-  const held = rows.find((row) => row.id === heldId)?.chat
-  const heldActions = (chat: SidebarChat): SheetAction[][] => {
+  const swipePin = (chat: SidebarChat): SwipeAction => ({ label: pinned.has(chat.id) ? 'Unpin' : 'Pin', icon: pinned.has(chat.id) ? 'pin.slash.fill' : 'pin.fill', onPress: () => toggle(chat.id) })
+  const heldActions = (chat: SidebarChat): MenuGroups => {
     const own = chat.kind === 'personal'
     return [
       [
@@ -118,10 +142,9 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
         }]),
       ],
       [
-        // An alert can only open once this sheet has left.
-        ...(own ? [{ label: 'Rename', icon: 'pencil', onPress: () => { setTimeout(() => rename(chat), 350) } }] : []),
+        ...(own ? [{ label: 'Rename', icon: 'pencil', onPress: () => rename(chat) }] : []),
         { label: 'Archive', icon: 'archivebox', onPress: () => archive(chat) },
-        ...(own ? [{ label: 'Delete', icon: 'trash', destructive: true, onPress: () => { setTimeout(() => remove(chat), 350) } }] : []),
+        ...(own ? [{ label: 'Delete', icon: 'trash', destructive: true, onPress: () => remove(chat) }] : []),
       ],
     ]
   }
@@ -155,17 +178,22 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
           )}
         </ScrollView>
       ) : (
-        <FlatList
+        <Animated.FlatList
+          itemLayoutAnimation={glide}
           data={rows}
           keyExtractor={(row) => row.id}
           contentInsetAdjustmentBehavior={inset}
           style={{ backgroundColor: background }}
           contentContainerStyle={{ paddingBottom: sidebar ? SIDEBAR_BAR_SPACE : 32 }}
           initialNumToRender={12}
-          renderItem={({ item }) => (
-            <SwipeRow trailing={swipeActions(item.chat)} width={sidebar ? SIDEBAR_WIDTH : undefined}>
+          renderItem={({ item }) => {
+            const picture = <ChatAvatar chat={item.chat} preview={item.preview} agents={agentsById} dark={isDark} />
+            return <SwipeRow leading={[swipePin(item.chat)]} trailing={swipeActions(item.chat)} width={sidebar ? SIDEBAR_WIDTH : undefined}>
               <ConversationRow
-                avatar={<ChatAvatar chat={item.chat} preview={item.preview} agents={agentsById} dark={isDark} />}
+                id={item.id}
+                avatar={picture}
+                picture={picture}
+                peek={{ workspaceId: activeWorkspaceId, personal: item.chat.kind === 'personal' }}
                 title={item.title}
                 line={item.preview?.working ? 'Working' : item.preview ? previewLine(item.preview, item.chat.kind === 'channel') : ''}
                 at={item.at || undefined}
@@ -173,14 +201,13 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
                 unread={item.unread}
                 pinned={pinned.has(item.id)}
                 selected={sidebar?.openId === item.id}
-                onPress={() => open(item.chat)}
-                onHold={() => { hapticSelect(); setHeldId(item.id) }}
+                onPress={() => void open(item.chat)}
+                actions={() => heldActions(item.chat)}
               />
             </SwipeRow>
-          )}
+          }}
         />
       )}
-      <MessageSheet visible={Boolean(held)} title={held?.title || 'Chat'} onClose={() => setHeldId(null)} groups={held ? heldActions(held) : []} />
       <RoomConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
     </>
   )

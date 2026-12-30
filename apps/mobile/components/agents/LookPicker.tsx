@@ -1,14 +1,33 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated'
 import type { WorkspaceAgentCreatureShape } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
 import { CREATURE_COLORS, CREATURE_SHAPES } from '../../lib/agentCreature'
 import { hapticSelect } from '../../lib/haptics'
-import { AgentAvatar } from '../shell/AgentAvatar'
+import { spring } from '../../lib/motion'
+import { AgentAvatar, type AgentAvatarIdentity } from '../shell/AgentAvatar'
 
-const half = <Item,>(items: readonly Item[]) => [items.slice(0, Math.ceil(items.length / 2)), items.slice(Math.ceil(items.length / 2))]
+/** The creature being dressed: its eyes move, and it bounces into each new shape or color. */
+export function LiveCreature({ agent, size }: { agent: AgentAvatarIdentity; size: number }) {
+  const { theme, isDark } = useTheme()
+  const look = `${agent.avatarShape} ${agent.avatarColor}`
+  const last = useRef(look)
+  const scale = useSharedValue(1)
+  useEffect(() => {
+    if (last.current === look) return
+    last.current = look
+    scale.set(withSequence(withTiming(0.8, { duration: 0 }), withSpring(1, spring(0.34, 0.5))))
+  }, [look, scale])
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
+  return (
+    <Animated.View style={style}>
+      <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} working />
+    </Animated.View>
+  )
+}
 
-/** An agent's color and shape, picked by looking at them. */
+/** An agent's shape and color, picked by looking at them. */
 export function LookPicker({ shape, color, onShape, onColor }: {
   shape: string
   color: string
@@ -16,45 +35,41 @@ export function LookPicker({ shape, color, onShape, onColor }: {
   onColor: (color: string) => void
 }) {
   const { theme, isDark } = useTheme()
-  const ring = (selected: boolean) => ({ borderWidth: 2, borderColor: selected ? theme.foreground : 'transparent', alignItems: 'center', justifyContent: 'center' } as const)
   return (
-    <View style={{ paddingHorizontal: 12, paddingVertical: 14, gap: 12 }}>
-      <View style={{ gap: 4 }}>
-        {half(CREATURE_COLORS).map((row, index) => (
-          <View key={index} style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-            {row.map((option) => (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityLabel={`Color ${option}`}
-                accessibilityState={{ selected: option === color }}
-                onPress={() => { hapticSelect(); onColor(option) }}
-                style={{ width: 44, height: 44, borderRadius: 22, ...ring(option === color) }}
-              >
-                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: option, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }} />
-              </Pressable>
-            ))}
-          </View>
-        ))}
+    <View style={{ padding: 12, gap: 14 }}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Shape" style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {CREATURE_SHAPES.map((option) => {
+          const chosen = option === shape
+          return (
+            <Pressable
+              key={option}
+              accessibilityRole="radio"
+              accessibilityLabel={option}
+              accessibilityState={{ checked: chosen }}
+              onPress={() => { hapticSelect(); onShape(option) }}
+              style={{ width: '25%', height: 66, borderRadius: 18, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: chosen ? theme.border : 'transparent' }}
+            >
+              <AgentAvatar agent={{ name: option, avatarShape: option, avatarColor: chosen ? color : '#a1a1aa' }} dark={isDark} foreground={theme.foreground} size={42} />
+            </Pressable>
+          )
+        })}
       </View>
-      <View style={{ height: StyleSheet.hairlineWidth, marginHorizontal: 4, backgroundColor: theme.border }} />
-      <View style={{ gap: 4 }}>
-        {half(CREATURE_SHAPES).map((row, index) => (
-          <View key={index} style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-            {row.map((option) => (
-              <Pressable
-                key={option}
-                accessibilityRole="button"
-                accessibilityLabel={`${option} shape`}
-                accessibilityState={{ selected: option === shape }}
-                onPress={() => { hapticSelect(); onShape(option) }}
-                style={{ width: 48, height: 48, borderRadius: 24, ...ring(option === shape) }}
-              >
-                <AgentAvatar agent={{ name: option, avatarShape: option, avatarColor: color }} dark={isDark} foreground={theme.foreground} size={32} />
-              </Pressable>
-            ))}
-          </View>
-        ))}
+      <View accessibilityRole="radiogroup" accessibilityLabel="Color" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }}>
+        {CREATURE_COLORS.map((option) => {
+          const chosen = option === color
+          return (
+            <Pressable
+              key={option}
+              accessibilityRole="radio"
+              accessibilityLabel={`Color ${option}`}
+              accessibilityState={{ checked: chosen }}
+              onPress={() => { hapticSelect(); onColor(option) }}
+              style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: chosen ? theme.foreground : 'transparent', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: option, borderWidth: StyleSheet.hairlineWidth, borderColor: theme.border }} />
+            </Pressable>
+          )
+        })}
       </View>
     </View>
   )

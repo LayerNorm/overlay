@@ -28,6 +28,8 @@ import { searchThread } from '../lib/threadSearch'
 import { resolveChatActivity } from '@/shared/agents/thread-activity'
 
 const resourceArgs = { workspaceId: v.string(), conversationId: v.id('conversations') }
+/** Pinned conversations read for one person, agent threads and rooms included. */
+const MAX_PINNED = 200
 const chatScope = v.union(v.literal('personal'), v.literal('workspace'))
 type Access = Awaited<ReturnType<typeof requireNativePersonalChat>>
 
@@ -38,7 +40,7 @@ const summaryValidator = v.object({
   conversationType: v.literal('personal'), scope: chatScope,
   kind: v.union(v.literal('personal'), v.literal('workspace'), v.literal('automation')),
   archivedAt: v.optional(v.number()), lastReadAt: v.optional(v.number()),
-  markedUnreadAt: v.optional(v.number()), lastMessageId: v.optional(v.id('conversationMessages')),
+  markedUnreadAt: v.optional(v.number()), pinnedAt: v.optional(v.number()), lastMessageId: v.optional(v.id('conversationMessages')),
   lastMessageAt: v.optional(v.number()), unread: v.boolean(),
   activity: v.union(v.literal('idle'), v.literal('working'), v.literal('needs_input'), v.literal('ready'),
     v.literal('completed'), v.literal('failed'), v.literal('cancelled')),
@@ -71,11 +73,25 @@ async function summary(ctx: QueryCtx, access: Access) {
     archivedAt: participant?.archivedAt,
     lastReadAt: participant?.lastReadAt,
     markedUnreadAt: participant?.markedUnreadAt,
+    pinnedAt: participant?.pinnedAt,
     lastMessageId: latest?._id,
     lastMessageAt: latest?.createdAt,
     unread,
     activity: resolveChatActivity(run, unread),
   }
+}
+
+/** The viewer's pinned chats that aren't archived, last pinned first. */
+async function pinnedChats(ctx: QueryCtx, viewer: Awaited<ReturnType<typeof requireNativeWorkspace>>, scope: 'personal' | 'workspace' | undefined) {
+  const pins = await ctx.db.query('conversationParticipants')
+    .withIndex('by_workspaceId_principalId_pinnedAt', q => q
+      .eq('workspaceId', viewer.workspaceId).eq('principalId', viewer.principal.principalId).gt('pinnedAt', 0))
+    .order('desc').take(MAX_PINNED)
+  const rows = await Promise.all(pins.filter(pin => pin.archivedAt === undefined).map(async pin => {
+    const access = await nativePersonalChatScope(ctx, viewer, await ctx.db.get(pin.conversationId))
+    return access && access.kind !== 'automation' && (!scope || access.kind === scope) ? summary(ctx, access) : null
+  }))
+  return rows.filter(row => row !== null)
 }
 
 export const list = query({
@@ -91,9 +107,12 @@ export const list = query({
       const access = await nativePersonalChatScope(ctx, viewer, conversation)
       if (!access || access.kind === 'automation' || (args.scope && access.kind !== args.scope)
         || (access.participant?.archivedAt !== undefined) !== args.archived) return null
+      // Pinned chats all come at the top of the first page, however old they are.
+      if (!args.archived && access.participant?.pinnedAt !== undefined) return null
       return summary(ctx, access)
     }))
-    return { ...result, page: rows.filter(row => row !== null) }
+    const pinned = args.archived || args.paginationOpts.cursor !== null ? [] : await pinnedChats(ctx, viewer, args.scope)
+    return { ...result, page: [...pinned, ...rows.filter(row => row !== null)] }
   },
 })
 
@@ -457,6 +476,27 @@ export const setArchived = mutation({
     const now = Date.now()
     await ctx.db.patch(await participantId(ctx, access), { archivedAt: args.archived ? now : undefined, updatedAt: now })
     await recordConversationEvent(ctx, { ...args, userId: access.userId, type: args.archived ? 'conversation.archived' : 'conversation.restored' })
+    return null
+  },
+})
+
+export const setPinned = mutation({
+  args: { ...resourceArgs, pinned: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const access = await requireNativePersonalChat(ctx, args)
+    await requireNativeCapability(ctx, access.userId, 'conversations.read')
+    if ((access.participant?.pinnedAt !== undefined) === args.pinned) return null
+    if (args.pinned) {
+      const pins = await ctx.db.query('conversationParticipants')
+        .withIndex('by_workspaceId_principalId_pinnedAt', q => q
+          .eq('workspaceId', access.workspaceId).eq('principalId', access.principal.principalId).gt('pinnedAt', 0))
+        .take(MAX_PINNED)
+      if (pins.length === MAX_PINNED) throw new Error('PIN_LIMIT')
+    }
+    await admitWrite(ctx, access.userId)
+    const now = Date.now()
+    await ctx.db.patch(await participantId(ctx, access), { pinnedAt: args.pinned ? now : undefined, updatedAt: now })
     return null
   },
 })

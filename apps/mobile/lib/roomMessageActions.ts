@@ -1,4 +1,4 @@
-import type { SheetAction } from '../components/chat/MessageSheet'
+import type { MenuAction } from '../components/motion/HoldMenu'
 
 export type RoomAction = 'reply' | 'thread' | 'copy' | 'share' | 'pin' | 'save' | 'unread' | 'edit' | 'delete' | 'report' | 'retry'
 
@@ -12,8 +12,8 @@ export function roomMessageActions({ mine, failed = false, inThread, pinned, sav
   saved: boolean
   hasText: boolean
   run: (action: RoomAction) => void
-}): SheetAction[][] {
-  const row = (action: RoomAction, label: string, icon: string, destructive = false): SheetAction =>
+}): MenuAction[][] {
+  const row = (action: RoomAction, label: string, icon: string, destructive = false): MenuAction =>
     ({ label, icon, ...(destructive ? { destructive } : {}), onPress: () => run(action) })
   if (failed) return [[row('retry', 'Try again', 'arrow.clockwise'), ...(hasText ? [row('copy', 'Copy', 'doc.on.doc')] : [])]]
   return [

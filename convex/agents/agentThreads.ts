@@ -26,6 +26,8 @@ const threadView = v.object({
   origin: v.optional(v.object({ platform: v.literal('slack'), kind: v.union(v.literal('channel'), v.literal('dm')) })),
   startedBy: v.optional(v.union(v.null(), v.object({ principalId: v.string(), displayName: v.string(), photoUrl: v.optional(v.string()) }))),
   joined: v.optional(v.boolean()),
+  pinnedAt: v.optional(v.number()),
+  muted: v.optional(v.boolean()),
 })
 
 const agentAutomationView = v.object({
@@ -423,7 +425,10 @@ export async function listAgentThreads(ctx: Ctx, args: { workspaceId: string; ag
       .withIndex('by_conversationId_principalId', (q) => q.eq('conversationId', thread._id).eq('principalId', actor.principalId))
       .unique()
     const joined = participant?.status === 'active'
-    return { thread, joined, archivedAt: joined ? participant.archivedAt : undefined }
+    return {
+      thread, joined, archivedAt: joined ? participant.archivedAt : undefined,
+      pinnedAt: joined ? participant.pinnedAt : undefined, muted: joined && participant.notificationLevel === 'muted',
+    }
   }))
   // The main-thread marker is the oldest of the caller's own threads; implicit landing uses activity ordering.
   const mainThreadId = withArchive
@@ -438,7 +443,7 @@ export async function listAgentThreads(ctx: Ctx, args: { workspaceId: string; ag
       starters.set(startedBy, await principalIdentity(ctx, { principalId: startedBy, workspaceId: args.workspaceId }))
     }
   }
-  const views = withArchive.map(({ thread, joined, archivedAt }) => {
+  const views = withArchive.map(({ thread, joined, archivedAt, pinnedAt, muted }) => {
     const starter = thread.userId !== args.userId && thread.createdByPrincipalId ? starters.get(thread.createdByPrincipalId) : null
     return {
       conversationId: thread._id,
@@ -446,6 +451,8 @@ export async function listAgentThreads(ctx: Ctx, args: { workspaceId: string; ag
       lastModified: thread.lastModified,
       createdAt: thread.createdAt,
       archivedAt,
+      ...(pinnedAt ? { pinnedAt } : {}),
+      ...(muted ? { muted } : {}),
       ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
       isMain: thread._id === mainThreadId,
       ...(thread.origin ? { origin: { platform: thread.origin.platform, kind: thread.origin.kind } } : {}),
@@ -563,6 +570,17 @@ export async function setAgentThreadArchived(ctx: MutationCtx, args: { conversat
     updatedAt: Date.now(),
   })
   return null
+}
+
+/** Renames a thread for everyone who sees it; only the person who started it may. */
+export async function renameAgentThread(ctx: MutationCtx, args: { conversationId: Id<'conversations'>; agentId: string; userId: string; title: string }) {
+  const conversation = await ctx.db.get(args.conversationId)
+  if (!conversation || conversation.agentId !== args.agentId || conversation.isAutomation || conversation.deletedAt) throw new Error('THREAD_NOT_FOUND')
+  if (conversation.userId !== args.userId) throw new Error('THREAD_ACCESS_DENIED')
+  const title = args.title.trim().slice(0, 120)
+  if (!title) throw new Error('INVALID_TITLE')
+  // A new name is not activity, so the thread keeps its place in the list.
+  if (title !== conversation.title) await ctx.db.patch(conversation._id, { title, updatedAt: Date.now() })
 }
 
 export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId: Id<'conversations'>; agentId: string; userId: string }) {

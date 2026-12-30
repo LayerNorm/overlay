@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { WorkContext, WorkItem } from '@overlay/app-core'
-import { SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@overlay/ui/primitives'
+import { ItemContextMenu, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from '@overlay/ui/primitives'
 import { SidebarRowItemsSkeleton } from '@overlay/ui/feedback'
 import { useAuth } from '@/contexts/AuthContext'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
@@ -14,6 +14,8 @@ import { useWorkRoute } from '../lib/use-work-route'
 import { useLiveWork, useWorkSignedOut } from '../lib/use-live-work'
 import { useLiveAssignments } from '../lib/use-live-work'
 import { WORK_ASSIGNMENT_PARAM, WORK_TASK_PARAM } from '../lib/use-work-url-state'
+import { useTaskMenu } from './useTaskMenu'
+import { WorkDataProvider } from './WorkDataProvider'
 import { StatusIcon } from './work-ui'
 import { AssignmentGlyphIcon } from './WorkAssignments'
 
@@ -45,9 +47,15 @@ function sidebarAssignments(items: readonly AssignmentExecution[], filter: WorkF
   })
 }
 
+/** The tasks need `WorkDataProvider` for their menus; its live queries are the ones the section already reads. */
+export function WorkSidebarSection(props: { filter: string; onNavigate?: () => void }) {
+  return <WorkDataProvider><WorkSection {...props} /></WorkDataProvider>
+}
+
 /** One Work section in the sidebar (Needs you, Assigned to me, Everything) listing its open tasks and agent assignments. */
-export function WorkSidebarSection({ filter, onNavigate }: { filter: string; onNavigate?: () => void }) {
+function WorkSection({ filter, onNavigate }: { filter: string; onNavigate?: () => void }) {
   const data = useSidebarWork()
+  const taskMenu = useTaskMenu()
   const { user } = useAuth()
   const router = useRouter()
   const pathname = usePathname() ?? '/app/work'
@@ -101,7 +109,8 @@ export function WorkSidebarSection({ filter, onNavigate }: { filter: string; onN
       {items.map((item) => {
         const active = item.id === activeId
         return (
-          <SidebarMenuSubItem key={item.id}>
+          <ItemContextMenu key={item.id} label="Task" groups={() => taskMenu(item)}>
+          <SidebarMenuSubItem>
             <SidebarMenuSubButton
               isActive={active}
               aria-current={active ? 'page' : undefined}
@@ -112,6 +121,7 @@ export function WorkSidebarSection({ filter, onNavigate }: { filter: string; onN
               <span className="flex-1 truncate">{item.title}</span>
             </SidebarMenuSubButton>
           </SidebarMenuSubItem>
+          </ItemContextMenu>
         )
       })}
       {assignments.map((item) => {

@@ -7,7 +7,8 @@ import { AgentReply, type AgentActions, type AgentIdentity } from '../agents/Age
 import { MemberAvatar } from '../identity/IdentityAvatar'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
-import { AuthorName, Delivery, ReactionRow, ReplyCount, ReplyQuote, SystemLine, type ReactionChip } from './bubbles'
+import { AuthorName, Delivery, ReactionRow, ReplyCount, ReplyQuote, SystemLine, type Hold, type ReactionChip } from './bubbles'
+import { MessageRow } from './MessageRow'
 import { UserMessageBody } from './UserMessageBody'
 
 export type RoomAuthor = { name: string; photoUrl?: string; agent?: AgentIdentity }
@@ -22,7 +23,7 @@ const GUTTER = 38
  */
 export const RoomMessageItem = React.memo(function RoomMessageItem({
   message, mine, author, group = false, first = true, last = true, reactions = [], replyCount = 0, pinned = false,
-  userId, workspaceId, actions, foldWork, reducedMotion, onHold, onToggleReaction, onOpenThread, onRetry, onShowTurn, theme, dark,
+  userId, workspaceId, actions, foldWork, reducedMotion, holdFor, onReply, onToggleReaction, onOpenThread, onRetry, onShowTurn, theme, dark,
 }: {
   message: RoomMessageRecord
   mine: boolean
@@ -39,7 +40,9 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
   actions: AgentActions
   foldWork?: boolean
   reducedMotion?: boolean
-  onHold?: (message: RoomMessageRecord) => void
+  /** What holding a message offers. */
+  holdFor?: (message: RoomMessageRecord) => Hold
+  onReply?: (message: RoomMessageRecord) => void
   onToggleReaction?: (messageId: string, emoji: string) => void
   onOpenThread?: (messageId: string) => void
   onRetry?: (message: RoomMessageRecord) => void
@@ -55,6 +58,7 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
   const face = group && !mine && last && message.status !== 'generating'
   const note = [message.editedAt ? 'Edited' : '', pinned ? 'Pinned' : ''].filter(Boolean).join(' · ')
   return (
+    <MessageRow at={message.createdAt} sent={Boolean(message.delivery)} onReply={onReply && !message.delivery && message.status !== 'generating' ? () => onReply(message) : undefined}>
     <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
       {group && !mine ? (
         <View style={{ width: GUTTER }}>
@@ -80,7 +84,7 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
             foldWork={foldWork}
             reducedMotion={reducedMotion}
             workspaceId={workspaceId}
-            onHold={onHold}
+            holdFor={holdFor}
           />
         ) : (
           <UserMessageBody
@@ -89,7 +93,7 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
             workspaceId={workspaceId}
             background={mine ? own.background : theme.surfaceSubtle as string}
             color={mine ? own.text : theme.foreground as string}
-            onHold={onHold && message.delivery !== 'sending' ? () => onHold(message) : undefined}
+            hold={message.delivery !== 'sending' ? holdFor?.(message) : undefined}
             theme={theme}
             dark={dark}
           />
@@ -100,5 +104,6 @@ export const RoomMessageItem = React.memo(function RoomMessageItem({
         <ReplyCount count={replyCount} mine={mine} dark={dark} onPress={() => onOpenThread?.(message.id)} />
       </View>
     </View>
+    </MessageRow>
   )
 })

@@ -45,6 +45,7 @@ export { TabsList as TabsTriggerList } from './components/ui/tabs'
 
 export * from './components/ui/command'
 export * from './components/ui/dropdown-menu'
+export * from './components/ui/item-menu'
 
 
 // The option-child Select keeps its public name; canonical Root has an alias.
