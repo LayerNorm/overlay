@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Chats and notes saved as Word files, on the web and the iPhone, now have real tables, numbered lists, tick boxes, code blocks and links. Tables used to come out as rows of dashes and words around code could appear twice.
 - A task opened from search or a thread on the iPhone now has a Back button that returns there, and finished tasks no longer say "Blocked". In dark mode, main buttons and chosen filters are gray instead of bright white.
 - On the iPhone, Plan now opens billing directly when a workspace uses your own plan, and a provider's model count fits on one line.
 - Continuing an imported chat on the iPhone now shows the earlier messages above where you type, as on the web. They were hidden under the title.
