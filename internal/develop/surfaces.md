@@ -212,7 +212,8 @@ the hybrid. Signed desktop releases install without a restored cache.
 - **Mobile Files** shows recent files with previews, then folders, then every file. Hold for the menu; swipe to delete or
   move. A file delete is held in `components/files/pendingDelete.ts` until its toast goes, so Undo is real. Notes open in
   `components/notes/NotePage.tsx`; `noteText.ts` decides if a note is safe in the rich editor, and otherwise it is edited
-  as Markdown. Sheets are editable only when their text lives in Overlay, not for uploads. Every file,
+  as Markdown. It converts a note with its photos set aside, because reading them letter by letter froze the page for
+  seconds. A new note is created by its first save, so an empty one leaves nothing behind. Sheets are editable only when their text lives in Overlay, not for uploads. Every file,
   and every photo or file in a message, opens as its own full page (`fileView` in `lib/fileKinds.ts` picks how): photos
   swipe and zoom, PDFs use the local `modules/overlay-pdf` module (Apple's web viewer puts them on gray), CSV files use
   `SheetView`, and other documents use the system viewer. React Native can't make a Blob from bytes, so uploads send the
@@ -258,7 +259,8 @@ and session types live in `@overlay/app-core/onboarding` for both surfaces. Acce
 
 Work on iPhone has two filters, Needs you and Everything; its Needs you also covers open tasks
 assigned to you or that you review (web's separate "Assigned to me"). Owner request, 2026-12-18.
-Needs you starts with agents' questions, approvals, proposals and reviews, each answered in place. Account
+Needs you starts with agents' questions, approvals, proposals and reviews, each answered in place. A waiting agent shows in
+both Personal and Workspace, as on the web. An agent's suggested answers fill the message box and never send. Account
 holds the theme and haptics; text size has its own page (`/look`).
 
 ### Motion on iPhone

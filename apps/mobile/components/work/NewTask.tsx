@@ -139,7 +139,7 @@ function NewTaskForm({ workspaceId, scope, loaded, context, items, initialTitle,
           returnKeyType="done"
           submitBehavior="submit"
           maxLength={WORK_LIMITS.title}
-          value={title}
+          defaultValue={initialTitle}
           onChangeText={setTitle}
           onSubmitEditing={() => void create()}
           style={{ ...field, height: 52 }}
