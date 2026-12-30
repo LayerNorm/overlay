@@ -15,8 +15,9 @@ import { hapticSelect } from '../../lib/haptics'
 import type { RoomMessageRecord } from '../../lib/roomMessages'
 import { syncedMessages, syncedRoomMessage } from '../../lib/syncedThread'
 import { api, type Id } from '../../services/convexClient'
-import { Bubble, PlainText, ReplyText, SystemLine } from '../chat/bubbles'
+import { SystemLine } from '../chat/bubbles'
 import { UserMessageBody } from '../chat/UserMessageBody'
+import { ImportedMessageRow } from '../imported/ImportedMessageRow'
 import { T } from '../shell/primitives'
 import { AgentReply, type AgentActions, type AgentIdentity } from './AgentThreadViews'
 
@@ -154,12 +155,7 @@ function ImportedPart({ id, ...look }: Look & { id: string }) {
   return (
     <View style={{ gap: 12 }}>
       {results.map((message) => (
-        <View key={message.id} style={{ gap: 4, alignItems: message.role === 'user' ? 'flex-end' : 'flex-start' }}>
-          {message.files?.length ? <T style={{ color: theme.muted, fontSize: 13, paddingHorizontal: 15 }}>{message.files.join(', ')}</T> : null}
-          {!message.text ? null : message.role === 'user'
-            ? <Bubble mine background={mine.background}><PlainText text={message.text} color={mine.text} /></Bubble>
-            : <ReplyText text={message.text} theme={theme} dark={dark} />}
-        </View>
+        <ImportedMessageRow key={message.id} message={message} mine={mine} theme={theme} dark={dark} />
       ))}
       <More status={status} onLoad={() => loadMore(PAGE)} theme={theme} />
     </View>

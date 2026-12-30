@@ -7,20 +7,13 @@ import type { ExportFileSource } from '@overlay/desktop-bridge/imported-chats'
 import { IMPORTED_CHAT_SOURCE_NAMES } from '@overlay/desktop-bridge/imported-chats'
 import { api } from '../../../../convex/_generated/api'
 import { readChosenChats, scanExportFile } from '../lib/export-client'
-import { pieceSender } from '../lib/upload'
-import { plural } from '../lib/apps'
+import { pieceSender } from '@/shared/chat-import/upload'
+import { chatsToOffer, importErrorText, NOTHING_NEW, plural } from '@/shared/chat-import/apps'
 import type { PickableChat } from '../components/ChatPickerDialog'
 import { useImportOverview } from './useImports'
 
 type Slot = ExportFileSource | 'any'
 type Picking = { source: ExportFileSource; file: File; chats: PickableChat[]; groupedByDay: boolean }
-
-function saveErrorText(error: unknown): string {
-  const text = error instanceof Error ? `${error.message} ${String((error as { data?: unknown }).data ?? '')}` : String(error)
-  if (text.includes('storage_limit_exceeded')) return 'There isn’t enough storage left. Choose fewer chats, or free up some space.'
-  if (error instanceof Error && !/ConvexError|Server Error|\[CONVEX/.test(error.message) && error.message) return error.message
-  return 'Couldn’t import those chats. Try again.'
-}
 
 export const importedToast = (count: number) => toast(`${plural(count, 'chat')} imported. Find them in Chats, under Imported.`)
 
@@ -43,14 +36,9 @@ export function useExportImport(workspaceId: string | null | undefined) {
     setReading({ slot, share: 0 })
     try {
       const scan = await scanExportFile(file, share => setReading({ slot, share }))
-      const known = new Map((await convex.query(api.chat.importedChats.known, { workspaceId, source: scan.source }))
-        .map(chat => [chat.sourceId, chat]))
-      const fresh = scan.chats.filter(chat => {
-        const saved = known.get(chat.sourceId)
-        return !saved || chat.updatedAt > saved.updatedAt || (chat.updatedAt === saved.updatedAt && chat.messageCount !== saved.messageCount)
-      })
+      const fresh = chatsToOffer(scan.chats, await convex.query(api.chat.importedChats.known, { workspaceId, source: scan.source }))
       if (!fresh.length) {
-        toast('Those chats are already imported. Nothing was added twice.')
+        toast(NOTHING_NEW)
         return
       }
       setPicking({
@@ -79,7 +67,7 @@ export function useExportImport(workspaceId: string | null | undefined) {
       setPicking(null)
       importedToast(landed)
     } catch (error) {
-      const text = saveErrorText(error)
+      const text = importErrorText(error)
       toast.error(landed ? `${plural(landed, 'chat')} imported, then it stopped. ${text}` : text)
       // What was imported isn't offered again when the person adds the file once more.
       if (landed) setPicking(null)

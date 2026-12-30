@@ -23,6 +23,8 @@ export type ExportScan = {
 
 export const NOT_AN_EXPORT = 'That isn’t an export from ChatGPT, Claude or Gemini. Choose the .zip they sent you.'
 export const DAMAGED_EXPORT = 'This file is damaged or didn’t finish downloading. Download it again, then add it here.'
+/** Shown when the reader itself fails, which the person can't fix by choosing another file. */
+export const READ_FAILED = 'Couldn’t read this file. Try again.'
 export const EMPTY_EXPORT = 'There are no chats in this export.'
 
 /** Its message is written for the person. */

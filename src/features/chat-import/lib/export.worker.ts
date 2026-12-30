@@ -1,5 +1,5 @@
 import type { ImportedChat } from '@overlay/desktop-bridge/imported-chats'
-import { ExportReadError, readExportChats, scanExport, type ExportScan } from './read-export'
+import { ExportReadError, readExportChats, scanExport, type ExportScan } from '@/shared/chat-import/read-export'
 
 /** Reads an export file off the page's main thread, so a large one never freezes the app. */
 export type ExportWorkerRequest =

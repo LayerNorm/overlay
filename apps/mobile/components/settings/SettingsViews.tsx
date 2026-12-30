@@ -41,6 +41,7 @@ export const SETTINGS_PAGES = [
   ['models', 'Models', 'cpu'],
   ['billing', 'Billing', 'creditcard'],
   ['notifications', 'Notifications', 'bell'],
+  ['import', 'Bring in chats', 'square.and.arrow.down'],
   ['webhooks', 'Webhooks', 'arrow.triangle.branch'],
   ['voice', 'Voice and transcription', 'waveform'],
   ['account', 'You', 'person.crop.circle'],

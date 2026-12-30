@@ -13,7 +13,7 @@ import { useLocalThreadOwner } from '@/components/desktop/useLocalThreads'
 import { LoadMessages } from '@/features/chat/components/private-threads/PrivateThreadRows'
 import { NearbyRow, ROW_LABEL_CHARS } from '@/features/chat/components/timeline/NearbyRow'
 import { useLocalChatsBridge } from '../hooks/useImports'
-import { chatDay, plural } from '../lib/apps'
+import { chatDay, plural } from '@/shared/chat-import/apps'
 import { ImportedAppLogo } from './ImportedAppLogo'
 
 /** The messages of an imported chat, read-only: each reply carries the app it came from and its date. */

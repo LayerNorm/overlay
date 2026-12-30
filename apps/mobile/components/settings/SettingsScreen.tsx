@@ -33,6 +33,7 @@ import {
 } from '../../services/voiceService'
 import { ModelsPage } from '../connections/ProviderPages'
 import { ProfilePage } from './ProfilePage'
+import { ImportChatsScreen } from '../imported/ImportChatsScreen'
 import { MemoriesScreen } from '../memories/MemoriesScreen'
 import { SETTINGS_PAGES, SettingsView, type SettingsPage } from './SettingsViews'
 import { SETTINGS_EDITORS, SettingsEditorScreen, WebhooksList, type SettingsEditor } from './SettingsEditors'
@@ -46,6 +47,7 @@ export default function SettingsScreen() {
   const editor = SETTINGS_EDITORS.find((name) => name === section)
   if (editor) return <SettingsEditorScreen key={`${activeWorkspaceId}:${editor}`} editor={editor} />
   if (section === 'memories') return <MemoriesScreen />
+  if (section === 'import') return <ImportChatsScreen />
   if (section === 'account') return <ProfilePage key={activeWorkspaceId} />
   if (section === 'models') return <ModelsPage key={activeWorkspaceId} />
   return <SettingsScope key={activeWorkspaceId} />

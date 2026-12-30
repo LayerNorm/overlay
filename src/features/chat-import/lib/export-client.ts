@@ -1,10 +1,7 @@
 import type { ImportedChat } from '@overlay/desktop-bridge/imported-chats'
 import type { ExportWorkerReply, ExportWorkerRequest } from './export.worker'
-import { withPlainReplies } from './gemini-replies'
-import type { ExportScan } from './read-export'
-
-/** Shown when the reader itself fails, which the person can't fix by choosing another file. */
-export const READ_FAILED = 'Couldn’t read this file. Try again.'
+import { withPlainReplies } from '@/shared/chat-import/gemini-replies'
+import { READ_FAILED, type ExportScan } from '@/shared/chat-import/read-export'
 
 /** A reader that fails to load doesn't always raise an error, so it is given this long to say it is ready. */
 const START_MS = 30_000

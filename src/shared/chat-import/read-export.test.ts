@@ -153,7 +153,7 @@ test('items split across pieces of the file are still read whole', async () => {
 
 test('the worker loads and reads a file without a page', async () => {
   const built = await build({
-    entryPoints: [fileURLToPath(new URL('./export.worker.ts', import.meta.url))],
+    entryPoints: [fileURLToPath(new URL('../../features/chat-import/lib/export.worker.ts', import.meta.url))],
     bundle: true, write: false, platform: 'browser', format: 'iife', logLevel: 'silent',
   })
   // What a browser gives a worker: no `document` or `window`.

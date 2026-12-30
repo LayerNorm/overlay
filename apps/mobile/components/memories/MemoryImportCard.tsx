@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native'
 import { memoryImportStatus } from '../../../../src/shared/knowledge/memory-list'
 import { useTheme } from '../../hooks/useTheme'
 import type { MemoryImport } from '../../services/memoryService'
+import { ProgressLine } from '../ui/ProgressLine'
 import { T } from '../shell/primitives'
 
 function SmallButton({ label, onPress }: { label: string; onPress: () => void }) {
@@ -47,9 +48,7 @@ export function MemoryImportCard({ row, viewing, onView, onUndo, onDismiss, onUp
           <SmallButton label="Dismiss" onPress={onDismiss} />
         </View>
       ) : (
-        <View accessibilityRole="progressbar" accessibilityLabel="Adding your memories" accessibilityValue={{ min: 0, max: row.pieces, now: row.piecesDone }} style={{ height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: theme.border }}>
-          <View style={{ height: 4, borderRadius: 2, width: `${row.pieces ? Math.max(3, (row.piecesDone / row.pieces) * 100) : 3}%`, backgroundColor: theme.foreground }} />
-        </View>
+        <ProgressLine label="Adding your memories" done={row.piecesDone} total={row.pieces || 1} />
       )}
     </View>
   )

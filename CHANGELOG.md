@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- The iPhone app can bring in your chats from ChatGPT, Claude and Gemini. Choose their export file, pick the chats, then read, search and continue them; the file itself never leaves your phone.
 - On the iPhone, Apps now has mini-apps you can open, make from a template or your own HTML, and edit, plus ready-made skills, SKILL.md files, well-known MCP servers in one tap, and apps grouped by kind. You can also let everyone in a workspace use an app you connected.
 - Archived on the iPhone now holds everything you put away, including files, tasks, skills, servers, mini-apps and automations, and you can restore or delete several at once.
 - Memories on the iPhone can now be searched, filtered by topic or by whose they are, brought in from ChatGPT, Claude, Gemini or a file, and shared or deleted several at once, with Undo.

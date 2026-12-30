@@ -13,6 +13,7 @@ const SECTIONS = new Set([
   'voice',
   'account',
   'help',
+  'import',
 ])
 
 export async function activateLinkWorkspace(
@@ -40,6 +41,12 @@ export function incomingRoute(value: string): string {
     if (path === '/workspace' || path === '/settings/workspace') return '/workspace' + url.search
     const memory = path === '/settings' && url.searchParams.get('section') === 'memories' ? url.searchParams.get('memory') : null
     if (memory && /^[A-Za-z0-9_-]+$/.test(memory)) return `/files/memory/${memory}`
+    if (path === '/chat' && url.searchParams.get('view') === 'imported') {
+      const chat = url.searchParams.get('imported') ?? '', from = url.searchParams.get('from') ?? ''
+      // Coding chats have ids like `codex:<id>` and stay on the computer they came from.
+      if (/^[A-Za-z0-9_-]+$/.test(chat)) return `/imported/${chat}`
+      return /^[a-z-]+$/.test(from) ? `/imported?from=${from}` : '/imported'
+    }
     const miniApp = path === '/tools' && url.searchParams.get('view') === 'apps' ? url.searchParams.get('id') : null
     if (miniApp && /^[A-Za-z0-9_-]+$/.test(miniApp)) return `/mini-app/${miniApp}`
     if (path === '/extensions' || path === '/integrations' || path === '/tools') return '/tools' + url.search
