@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Moved the `ws` WebSocket library past a security advisory that let a sender use up a server's memory.
 - The docs now cover everything the iPhone app gained to match the web, from choosing a computer and folder to Slack and GitHub, and the to-do lists no longer name gaps that are closed.
 - Search on the iPhone now puts exact matches first. A skill or automation you typed the full name of used to sit below chats that shared only one word.
 - When a connection drops, the iPhone app now says so in plain words everywhere instead of "Network request failed", and no longer shows raw server errors.
