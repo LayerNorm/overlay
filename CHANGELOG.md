@@ -7,11 +7,13 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - The iPhone app moves like a native app: hold a message to react or act on it, swipe it to reply, and see what an agent is doing as it happens. Tapping an agent's name opens its threads, and lists slide into place with Undo instead of asking first. It needs the next iPhone build.
 - On iPhone, Work's Needs you lets you answer agents, approve and review in place, and tasks tick off with Undo. Search, Account, the agent page and New agent are simpler and faster to use. New tasks are due today unless you change it.
 - Files on iPhone shows previews of your files, opens them out of their picture and lets you undo a delete or move. New notes open at once, notes are written as rich text on one page, photos swipe and zoom on a black page, and spreadsheets kept in Overlay can be edited.
+- The repository's checks pass again after the right-click menus: their new files are in the lists of files that call the server, and two chat components are simpler.
 - Sending two messages quickly while a chat is replying no longer loses the first one. Both are sent together, in order.
+- Agents can take a picture of one Mac window and click inside it without moving your pointer or bringing it forward, so apps with no readable controls also work in the background. The Overlay cursor no longer leaves processes running after each private turn. It needs the next Overlay Desktop release.
 - Right-click a thread, agent, chat, channel, message, file or task for its actions, such as rename, pin, mute, copy link and archive. The ⋯ button in a thread shows the same list, and pinned threads and chats stay on top.
 - ⌘K now searches the text of your threads, chats, channels, files and tasks, not only titles, and shows the sentence that matched. ⌘F opens a small bar that finds words in the open thread and steps through every match, including messages that aren't loaded yet.
 - Queued messages and replies sit in one tidy row above the message box, where you can edit, reorder, send now or remove them.
-- In the desktop app's full screen, the space for the window buttons at the top is gone. It needs the next Overlay Desktop release.
+- In the desktop app's full screen, the space for the window buttons at the top is gone. It comes with Overlay Desktop 0.16.1.
 - The mobile checks know the shared helper that shortens assigned-task messages, so they pass again.
 - You can now ask an agent to check with another one: write "can you ask @Atlas…" in its thread, and it asks Atlas there, waits and finishes with the answer. A message that starts with @Atlas still goes straight to Atlas.
 - Files, connectors, skills, chats, agents and people keep their chip after you send a message, with the same card when you point at them. A task given to an agent shows its title instead of its ID and the agent's instructions.

@@ -361,9 +361,18 @@ export function privateComputerTools(options: {
         const action = computerUiVariants.parse(input) as ComputerUiAction
         const result = await driver('ui', action)
         if (typeof result.error === 'string') return result
-        return { success: true, action: action.action, text: computerUiText(action.action, result) }
+        return {
+          success: true, action: action.action, text: computerUiText(action.action, result),
+          ...(typeof result.imageBase64 === 'string' ? { imageBase64: result.imageBase64, mediaType: 'image/jpeg' } : {}),
+        }
       },
-      toModelOutput: ({ output }) => ({
+      toModelOutput: ({ output }) => typeof output?.imageBase64 === 'string' ? {
+        type: 'content',
+        value: [
+          { type: 'text', text: String(output.text) },
+          { type: 'file', data: { type: 'data', data: output.imageBase64 }, mediaType: 'image/jpeg' },
+        ],
+      } : ({
         type: 'text',
         value: typeof output?.text === 'string' ? output.text
           : typeof output?.message === 'string' ? output.message

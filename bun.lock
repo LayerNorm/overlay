@@ -260,7 +260,7 @@
     },
     "apps/desktop": {
       "name": "overlay-desktop",
-      "version": "0.16.0",
+      "version": "0.16.1",
       "dependencies": {
         "@overlay/desktop-bridge": "workspace:*",
         "@sentry/electron": "7.15.0",
@@ -399,7 +399,7 @@
         "@layernorm/overlay-agent-bridge-protocol": "0.16.0",
         "@modelcontextprotocol/sdk": "1.32.1",
         "@openrouter/ai-sdk-provider": "^3.0.0",
-        "agent-desktop": "1.3.1",
+        "agent-desktop": "1.4.1",
         "ai": "7.0.93",
         "tsx": "^4.8.1",
         "zod": "^4.6.7",
@@ -2905,7 +2905,7 @@
 
     "agent-base": ["agent-base@7.1.4", "", {}, "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="],
 
-    "agent-desktop": ["agent-desktop@1.3.1", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "agent-desktop": "bin/agent-desktop" } }, "sha512-5pBKkFkdB/VIAWRfqoA8lYp5/fenfxUHI15Pc4k8Nn2LmLxxo1PkAb0WLypknyOCczuIwuzFp/rZHGGawEV+hw=="],
+    "agent-desktop": ["agent-desktop@1.4.1", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "agent-desktop": "bin/agent-desktop" } }, "sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw=="],
 
     "aggregate-error": ["aggregate-error@4.0.1", "", { "dependencies": { "clean-stack": "^4.0.0", "indent-string": "^5.0.0" } }, "sha512-0poP0T7el6Vq3rstR8Mn4V/IQrpBLO6POkUSrN7RhyY+GF/InCFShQzsQ39T25gkHhLgSLByyAz+Kjb+c2L98w=="],
 

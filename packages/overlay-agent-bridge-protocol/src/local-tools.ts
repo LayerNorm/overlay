@@ -23,6 +23,8 @@ export const LOCAL_TOOL_FEATURES = [
   'exec', 'files', 'terminal', 'screenshot', 'input', 'browser', 'file_replace', 'terminal_input', 'exec_output', 'browser_debug',
   // `computer_ui`: apps and windows through the accessibility tree (the `ui` driver command).
   'desktop_ui',
+  // `computer_ui` pictures of one window, and clicks at a point in it.
+  'desktop_ui_window',
 ] as const
 export type LocalToolFeature = (typeof LOCAL_TOOL_FEATURES)[number]
 

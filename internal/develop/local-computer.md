@@ -64,7 +64,7 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   refuses larger files, so part of a file is never treated as all of it.
 - **Host features.** Edits need `file_replace`, typed input needs
   `terminal_input` and choosing how much output to return needs `exec_output`, browser
-  debugging needs `browser_debug` and `computer_ui` needs `desktop_ui`; the server checks before sending anything. The server
+  debugging needs `browser_debug`, `computer_ui` needs `desktop_ui` and its `screenshot` and `click_at` need `desktop_ui_window`; the server checks before sending anything. The server
   rejects all of a host's local tools if it reports an unknown feature. New
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.
@@ -117,9 +117,18 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   `confirm: true`, the host reads the control's name and holds it when it looks like sending or deleting. Overlay
   Desktop ships the Apple silicon binary and its helper beside the bundled host, signed and notarized with the app
   (`apps/desktop/native-artifacts.json`); an npm install finds them in the `agent-desktop` package. A host advertises
-  `desktop_ui` only on a Mac where it found the binary. agent-desktop can't see windows on another desktop (Space)
-  (vercel-labs/agent-desktop#382), so a missing window tells the agent to ask the person to bring it to this desktop.
+  `desktop_ui` only on a Mac where it found the binary. Since agent-desktop 1.4.1, snapshots and refs also
+  reach windows on another desktop (Space).
   Checked on a real Mac (2026-12-02): System Settings toggles and Finder snapshots work by name. Older hosts get `desktop_ui_unsupported` before anything is sent.
+- **Windows that only draw a picture** (`computer_ui` `screenshot` and `click_at`; feature `desktop_ui_window`). Games,
+  canvases and mirrored or remote screens have no controls to read. `screenshot` captures one window, even behind others.
+  `click_at` takes a point in that picture, and agent-desktop sends the click to the app without moving the pointer or
+  raising the window. The host remembers each window's latest picture and refuses a click if the window changed size. A
+  point on a control named like sending or deleting is held as usual; a pure picture has no names, so the agent must pass
+  `confirm: true` itself. macOS can do neither for a window on another desktop: the agent gets
+  `window_on_another_desktop` and asks the person once. A click is also refused where another window covers the point.
+- **One agent-desktop session per host.** Private turns share it (`SharedDesktopUi`), so refs survive an approval, which
+  continues in a new turn. A new host ends sessions a killed one left open; each keeps a cursor process running.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,
   can change its approved folders (`PATCH roots`); the host applies the change
   when it next renews its credential, within 15 minutes. `POST mirror-to-files`

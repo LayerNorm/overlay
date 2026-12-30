@@ -168,22 +168,42 @@ export async function macDesktopCapabilities(): Promise<Record<string, unknown>>
   }
 }
 
-export async function macScreenshot(): Promise<Record<string, unknown>> {
-  if (!(await macDesktopPermissions()).screenRecording) {
-    throw new LocalToolFailure('permission_required',
-      'Overlay needs the Screen Recording permission on this computer to take screenshots. Ask the user to allow Overlay in System Settings → Privacy & Security → Screen Recording.',
-      ['screen_recording'])
-  }
+export type MacImage = { width: number; height: number; imageBase64: string; mediaType: 'image/jpeg' }
+
+function screenRecordingRequired(): LocalToolFailure {
+  return new LocalToolFailure('permission_required',
+    'Overlay needs the Screen Recording permission on this computer to take screenshots. Ask the user to allow Overlay in System Settings → Privacy & Security → Screen Recording.',
+    ['screen_recording'])
+}
+
+export async function macScreenshot(): Promise<MacImage> {
+  if (!(await macDesktopPermissions()).screenRecording) throw screenRecordingRequired()
+  return await capture(['-m'], () => SCREENSHOT_MAX_WIDTH, 'The screenshot could not be captured.')
+}
+
+/** A picture of one window without its shadow, even when other windows cover it. The window must be on the current desktop. */
+export async function macWindowScreenshot(windowNumber: number): Promise<MacImage> {
+  if (!(await macDesktopPermissions()).screenRecording) throw screenRecordingRequired()
+  // Never enlarged, so a small window stays small.
+  const fit = ({ width, height }: { width: number; height: number }) =>
+    Math.max(1, Math.round(width * Math.min(1, SCREENSHOT_MAX_WIDTH / Math.max(width, height))))
+  return await capture(['-o', '-l', String(windowNumber)], fit, 'The window could not be captured. It may have closed or be on another desktop.')
+}
+
+async function capture(target: string[], widthFor: (size: { width: number; height: number }) => number, failed: string): Promise<MacImage> {
   const directory = await mkdtemp(join(tmpdir(), 'overlay-shot-'))
   try {
     const raw = join(directory, 'raw.jpg')
     const shot = join(directory, 'shot.jpg')
-    try { await run('/usr/sbin/screencapture', ['-x', '-m', '-t', 'jpg', raw], { timeout: 15_000 }) }
-    catch (_error) { throw new LocalToolFailure('desktop_driver_failed', 'The screenshot could not be captured.') }
+    let size: { width: number; height: number }
+    try {
+      await run('/usr/sbin/screencapture', ['-x', ...target, '-t', 'jpg', raw], { timeout: 15_000 })
+      size = jpegSize(await readFile(raw))
+    } catch (_error) { throw new LocalToolFailure('desktop_driver_failed', failed) }
     // Keep the delivered image small enough to send: shrink quality before giving up.
     let bytes: Buffer | undefined
     for (const quality of [70, 50, 35]) {
-      await run('/usr/bin/sips', ['--resampleWidth', String(SCREENSHOT_MAX_WIDTH), '-s', 'format', 'jpeg', '-s', 'formatOptions', String(quality), raw, '--out', shot], { timeout: 15_000 })
+      await run('/usr/bin/sips', ['--resampleWidth', String(widthFor(size)), '-s', 'format', 'jpeg', '-s', 'formatOptions', String(quality), raw, '--out', shot], { timeout: 15_000 })
       bytes = await readFile(shot)
       if (bytes.length <= SCREENSHOT_MAX_BYTES) break
     }

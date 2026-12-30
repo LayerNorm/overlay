@@ -1327,7 +1327,13 @@ export function buildOverlayToolSet(options: OverlayToolsOptions): ToolSet {
             () => executeComputerUi(options, { ...parsed, target: input.target }),
           )
         },
-        toModelOutput: ({ output }) => ({
+        toModelOutput: ({ output }) => 'image' in output && output.image instanceof Uint8Array ? {
+          type: 'content',
+          value: [
+            { type: 'text', text: String(output.text) },
+            { type: 'file', data: { type: 'data', data: output.image }, mediaType: 'image/jpeg' },
+          ],
+        } : ({
           type: 'text',
           value: 'text' in output && typeof output.text === 'string'
             ? output.text
