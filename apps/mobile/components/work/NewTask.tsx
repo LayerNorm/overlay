@@ -3,6 +3,7 @@ import { Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { Image } from 'expo-image'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import type { WorkContext, WorkItem } from '@overlay/app-core'
+import { formatWorkStartAt } from '../../../../src/shared/work/dates'
 import { WORK_LIMITS, WORK_PRIORITY_LABELS } from '../../../../src/shared/work/status'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useTheme } from '../../hooks/useTheme'
@@ -17,7 +18,7 @@ import { T } from '../shell/primitives'
 import { ChoiceSheet } from '../ui/ChoiceSheet'
 import { Group, GroupRow } from '../ui/Grouped'
 import { Chip, Chips, WorkAvatar, workError, workFilter } from './WorkParts'
-import { DateSheet, DependsSheet } from './WorkSheets'
+import { DateSheet, DependsSheet, ReviewerSheet, StartSheet } from './WorkSheets'
 
 /** `/work/new`, a sheet over Work. */
 export function NewTaskScreen() {
@@ -70,8 +71,10 @@ function NewTaskForm({ workspaceId, scope, loaded, context, items, initialTitle,
   const [backlog, setBacklog] = useState(false)
   const [priority, setPriority] = useState<1 | 2 | 3>(2)
   const [blockedBy, setBlockedBy] = useState<string[]>([])
+  const [reviewer, setReviewer] = useState<string | null>(null)
+  const [startAt, setStartAt] = useState<number | null>(null)
   const [more, setMore] = useState(false)
-  const [sheet, setSheet] = useState<'due' | 'start' | 'priority' | 'depends' | null>(null)
+  const [sheet, setSheet] = useState<'due' | 'start' | 'reviewer' | 'agent-start' | 'priority' | 'depends' | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const agent = people.find((person) => person.principalId === assignee && person.type === 'agent')
@@ -89,6 +92,9 @@ function NewTaskForm({ workspaceId, scope, loaded, context, items, initialTitle,
         priority,
         blockedBy,
         ...(assignee ? { assigneePrincipalId: assignee } : {}),
+        ...(reviewer ? { reviewerUserId: reviewer } : {}),
+        // Only an agent starts by itself.
+        ...(agent && startAt ? { startAt } : {}),
         ...(start ? { startDate: start } : {}),
         ...(due ? { dueDate: due } : {}),
       })
@@ -156,7 +162,7 @@ function NewTaskForm({ workspaceId, scope, loaded, context, items, initialTitle,
             })}
             <Chip label="Nobody yet" chosen={loaded && !assignee} onPress={() => setAssignee('')} />
           </Chips>
-          {agent ? <T style={{ color: theme.muted, fontSize: 14, lineHeight: 20, paddingHorizontal: 6, paddingTop: 8 }}>{blockedBy.length ? `${agent.displayName} starts when what it depends on is done.` : `${agent.displayName} starts right away.`}</T> : null}
+          {agent ? <T style={{ color: theme.muted, fontSize: 14, lineHeight: 20, paddingHorizontal: 6, paddingTop: 8 }}>{blockedBy.length ? `${agent.displayName} starts when what it depends on is done.` : startAt ? `${agent.displayName} starts ${formatWorkStartAt(startAt)}.` : `${agent.displayName} starts right away.`}</T> : null}
         </View>
         <View>
           <T accessibilityRole="header" style={{ ...label, paddingHorizontal: 6 }}>When</T>
@@ -198,6 +204,8 @@ function NewTaskForm({ workspaceId, scope, loaded, context, items, initialTitle,
                 <GroupRow symbol="flag" title="Priority" value={WORK_PRIORITY_LABELS[priority]} onPress={() => setSheet('priority')} />
                 <GroupRow symbol="calendar" title="Due" value={due ? dueLabel(due, today) : 'No date'} onPress={() => setSheet('due')} />
                 <GroupRow symbol="play" title="Starts" value={start ? dueLabel(start, today) : 'No date'} onPress={() => setSheet('start')} />
+                {agent ? <GroupRow symbol="clock" title="Agent starts" value={startAt ? formatWorkStartAt(startAt) : 'Right away'} onPress={() => setSheet('agent-start')} /> : null}
+                <GroupRow symbol="eye" title="Reviewer" value={people.find((person) => person.userId && person.userId === reviewer)?.displayName ?? 'No one'} onPress={() => setSheet('reviewer')} />
                 {choices.length ? <GroupRow symbol="link" title="Depends on" value={blockedBy.length ? `${blockedBy.length} ${blockedBy.length === 1 ? 'task' : 'tasks'}` : 'Nothing'} onPress={() => setSheet('depends')} /> : null}
                 <GroupRow symbol="tray" title="Keep in the backlog" on={backlog} onToggle={setBacklog} />
               </Group>
@@ -212,6 +220,8 @@ function NewTaskForm({ workspaceId, scope, loaded, context, items, initialTitle,
       </ChoiceSheet>
       <DateSheet visible={sheet === 'due'} title="Due" value={due} today={today} onChoose={setDue} onClose={() => setSheet(null)} />
       <DateSheet visible={sheet === 'start'} title="Starts" value={start} today={today} onChoose={setStart} onClose={() => setSheet(null)} />
+      <ReviewerSheet visible={sheet === 'reviewer'} people={people} value={reviewer} onChoose={setReviewer} onClose={() => setSheet(null)} />
+      <StartSheet visible={sheet === 'agent-start'} value={startAt} onChoose={setStartAt} onClose={() => setSheet(null)} />
       <DependsSheet visible={sheet === 'depends'} choices={choices} value={blockedBy} onDone={(ids) => { setBlockedBy(ids); setSheet(null) }} />
     </>
   )

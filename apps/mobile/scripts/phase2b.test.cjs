@@ -291,6 +291,7 @@ test('null mutation results and backend refusals never pretend to save', async (
 
 const work = load('lib/work.ts')
 const item = {
+  blockedBy: [],
   id: 'task',
   title: 'Task',
   description: null,

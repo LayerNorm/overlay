@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import type { WorkItem, WorkPerson, WorkStatus } from '@overlay/app-core'
+import { formatWorkStartAt } from '../../../../src/shared/work/dates'
 import { useTheme } from '../../hooks/useTheme'
 import { move } from '../../lib/motion'
 import { dueLabel, WORK_STATUS_LABELS, WORK_STATUSES } from '../../lib/work'
@@ -64,6 +65,26 @@ export function Struck({ done, children }: { done: boolean; children: React.Reac
   )
 }
 
+/** What holding a task offers. */
+export function taskMenu(item: WorkItem, actions: TaskActions): MenuGroups {
+  const done = item.status === 'done'
+  return [
+    [
+      ...(item.status !== 'proposed' ? [{ label: done ? 'Reopen' : 'Done', icon: done ? 'arrow.uturn.backward' : 'checkmark.circle', onPress: actions.onToggle }] : []),
+      ...(done ? [] : [{ label: 'Due tomorrow', icon: 'sun.max', onPress: actions.onTomorrow }]),
+      { label: 'Schedule', icon: 'calendar', onPress: actions.onSchedule },
+    ],
+    // Nothing moves into Proposed. Moving a proposal out of it approves it.
+    WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed' && status !== 'done')
+      .map((status) => ({ label: `Move to ${WORK_STATUS_LABELS[status]}`, icon: STATUS_SYMBOLS[status], onPress: () => actions.onStatus(status) })),
+    [
+      { label: 'Move to top', icon: 'arrow.up.to.line', onPress: () => actions.onEdge('top') },
+      { label: 'Move to bottom', icon: 'arrow.down.to.line', onPress: () => actions.onEdge('end') },
+      ...(actions.onArchive ? [{ label: 'Archive', icon: 'archivebox', destructive: true, onPress: actions.onArchive }] : []),
+    ],
+  ]
+}
+
 /** One task: a circle to finish it, what it is, when it is due, and who has it. */
 export function TaskRow({ item, before, person, today, editable, compact = false, actions }: {
   item: WorkItem
@@ -80,23 +101,10 @@ export function TaskRow({ item, before, person, today, editable, compact = false
   const done = item.status === 'done'
   // Only an agent proposes, and finishing an idea nobody approved makes no sense.
   const finishes = editable && item.status !== 'proposed'
-  const groups = (): MenuGroups => editable ? [
-    [
-      ...(finishes ? [{ label: done ? 'Reopen' : 'Done', icon: done ? 'arrow.uturn.backward' : 'checkmark.circle', onPress: actions.onToggle }] : []),
-      ...(done ? [] : [{ label: 'Due tomorrow', icon: 'sun.max', onPress: actions.onTomorrow }]),
-      { label: 'Schedule', icon: 'calendar', onPress: actions.onSchedule },
-    ],
-    // Nothing moves into Proposed. Moving a proposal out of it approves it.
-    WORK_STATUSES.filter((status) => status !== item.status && status !== 'proposed' && status !== 'done')
-      .map((status) => ({ label: `Move to ${WORK_STATUS_LABELS[status]}`, icon: STATUS_SYMBOLS[status], onPress: () => actions.onStatus(status) })),
-    [
-      { label: 'Move to top', icon: 'arrow.up.to.line', onPress: () => actions.onEdge('top') },
-      { label: 'Move to bottom', icon: 'arrow.down.to.line', onPress: () => actions.onEdge('end') },
-      ...(actions.onArchive ? [{ label: 'Archive', icon: 'archivebox', destructive: true, onPress: actions.onArchive }] : []),
-    ],
-  ] : []
+  const groups = (): MenuGroups => (editable ? taskMenu(item, actions) : [])
   const spoken = groups().flat()
-  const detail = item.blocked ? 'Blocked' : done ? 'Done' : item.dueDate ? dueLabel(item.dueDate, today) : ''
+  const [now] = useState(Date.now)
+  const detail = item.blocked ? 'Blocked' : item.startAt !== null && item.startAt > now && !done ? `Starts ${formatWorkStartAt(item.startAt)}` : done ? 'Done' : item.dueDate ? dueLabel(item.dueDate, today) : ''
   const check = <TaskCheck status={item.status} before={before} size={compact ? 18 : 24} />
   const checkStyle = { justifyContent: 'center' as const, paddingLeft: compact ? 12 : 18, paddingRight: 12 }
 
@@ -131,9 +139,9 @@ export function TaskRow({ item, before, person, today, editable, compact = false
       </Pressable>
     </View>
   )
-  if (!editable) return line
-  const held = <HoldMenu groups={groups} radius={compact ? 16 : 0} background={theme.background as string}>{line}</HoldMenu>
-  if (compact) return held
+  // On the board a hold drags the card, so the board shows the menu itself.
+  if (!editable || compact) return line
+  const held = <HoldMenu groups={groups} background={theme.background as string}>{line}</HoldMenu>
   const leading: SwipeAction[] = finishes ? [done
     ? { label: 'Reopen', icon: 'arrow.uturn.backward', onPress: actions.onToggle }
     : { label: 'Done', icon: 'checkmark', onPress: actions.onToggle }] : []

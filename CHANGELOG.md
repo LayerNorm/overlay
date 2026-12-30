@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Tasks on the iPhone now have a reviewer, a checklist, subtasks, related files and what they wait for, and you can drag them on the board and timeline. You can say why you turn an agent's idea down, and see its ideas in the thread where it had them.
 - On the iPhone you can make a channel with just your own agents, see who is online and what agents picked up in a channel, and turn a chat's notifications back on. Chats you pin are now pinned on the web too.
 - Hold an agent's thread on the iPhone to rename, pin, mute, mark or archive it. A new agent can have its own model, thinking, tools and any color, and messages waiting for its reply can be edited and reordered.
 - In your own chats on the iPhone you can add up to five photos, hold Send to line up messages while a reply runs, ask again for another version of a reply, branch a chat, and delete a question with its answer.

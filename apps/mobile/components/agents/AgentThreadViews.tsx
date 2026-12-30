@@ -68,6 +68,7 @@ import { AgentAvatar } from '../shell/AgentAvatar'
 import { agentBubbleColors } from '../../lib/agentBubbleColors'
 import { Button, IconButton, T } from '../shell/primitives'
 import { WorkMarkdown } from '../work/WorkMarkdown'
+import { ThreadProposals, type useThreadProposals } from '../work/ThreadProposals'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { agentModelName } from '../../lib/agentModelName'
 
@@ -91,6 +92,8 @@ export type ThreadRoom = {
   workspaceId: string
   reactions: Readonly<Record<string, readonly ReactionChip[]>>
   replyCounts: ReadonlyMap<string, number>
+  /** Tasks agents suggested, by the reply that did. */
+  proposals: ReturnType<typeof useThreadProposals>
   onReact: (messageId: string, emoji: string) => void
   onThread: (messageId: string) => void
   onShare: (text: string) => void
@@ -623,6 +626,7 @@ export function AgentThreadView({
                 holdFor={holdFor}
               />
             )}
+            {room?.proposals.get(message.id) ? <ThreadProposals items={room.proposals.get(message.id)!} /> : null}
             <ReactionRow reactions={room?.reactions[message.id] ?? []} mine={message.authorKind === 'human' && !other} theme={theme}
               onToggle={(emoji) => room?.onReact(message.id, emoji)} />
             <ReplyCount count={room?.replyCounts.get(message.id) ?? 0} mine={message.authorKind === 'human' && !other} dark={dark}

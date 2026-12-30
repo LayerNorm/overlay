@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Image } from 'expo-image'
 import Animated, { LayoutAnimationConfig } from 'react-native-reanimated'
+import type { AssignmentExecution } from '../../../../src/shared/work/assignment-execution'
+import { rankForDrop } from '../../../../src/shared/work/placement'
 import type { MoveWorkItemRequest, WorkContext, WorkItem, WorkStatus } from '@overlay/app-core'
 import { columnsByStatus } from '../../../../src/shared/work/query'
 import { useTheme } from '../../hooks/useTheme'
-import { hapticImpact, hapticNotify } from '../../lib/haptics'
+import { hapticImpact, hapticNotify, hapticSelect } from '../../lib/haptics'
+import { createStore } from '../../lib/store'
 import {
   addDays, dueOn, filterMobileWork, groupByStatus, placeBack, placeInStatus, splitNeedsYou, toWorkDate, WORK_STATUS_LABELS, type MobileWorkFilter,
 } from '../../lib/work'
@@ -16,7 +20,9 @@ import { NativeSegmented } from '../navigation/NativeSegmented'
 import type { AgentAvatarIdentity } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
 import { ApprovalAsk, ProposalCard, QuestionCard, ReviewCard, type Ask } from './NeedsYouCards'
-import { TaskRow, type TaskActions } from './TaskRow'
+import { AssignmentRow } from './Assignments'
+import { TaskRow, taskMenu, type TaskActions } from './TaskRow'
+import { WorkBoard } from './WorkBoard'
 import { useWorkClock } from './WorkParts'
 import { WorkTimeline } from './WorkTimeline'
 
@@ -33,7 +39,8 @@ const SETTLE_MS = 620
 export type WorkListActions = {
   onMove: (item: WorkItem, move: Omit<MoveWorkItemRequest, 'id'>) => Promise<boolean>
   onDates: (item: WorkItem, dates: Dates) => Promise<boolean>
-  onArchive: (item: WorkItem) => Promise<boolean>
+  /** With a reason when an agent's idea is turned down. */
+  onArchive: (item: WorkItem, reason?: string) => Promise<boolean>
   onRestore: (item: WorkItem) => Promise<boolean>
 }
 /** These throw, so the card they were answered on can say why. */
@@ -46,14 +53,20 @@ export type WorkAnswers = {
 
 type Entry =
   | { kind: 'label'; key: string; text: string }
+  | { kind: 'group'; key: string; text: string; count: number; open: boolean }
+  | { kind: 'run'; key: string; run: AssignmentExecution }
+  | { kind: 'more'; key: string }
   | { kind: 'note'; key: string }
   | { kind: 'ask'; key: string; ask: Ask }
   | { kind: 'proposal' | 'review' | 'task'; key: string; item: WorkItem }
 
+/** Groups shut in Everything. They stay shut while the app is open. */
+const shutGroups = createStore<ReadonlySet<string>>(new Set())
+
 const askKey = (ask: Ask) => `${ask.kind}:${ask.id}:${ask.token}`
 const groupLabel = (status: WorkStatus) => status === 'review' ? 'Ready for review' : WORK_STATUS_LABELS[status]
 
-export function WorkListView({ items, context, userId, asks, asksError, onRetryAsks, agentOf, layout, filter, onFilter, canEdit, canArchive, onOpen, onOpenThread, onCreate, onSchedule, actions, answers }: {
+export function WorkListView({ items, context, userId, asks, asksError, onRetryAsks, agentOf, layout, filter, onFilter, runs, moreRuns, onOpenRun, canEdit, canArchive, onOpen, onOpenThread, onCreate, onSchedule, actions, answers }: {
   items: WorkItem[]
   context: WorkContext
   userId: string
@@ -65,6 +78,11 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
   layout: WorkLayout
   filter: MobileWorkFilter
   onFilter: (filter: MobileWorkFilter) => void
+  /** Work agents handed to each other. It is only shown in the list. */
+  runs?: readonly AssignmentExecution[]
+  /** Set while there are older ones. */
+  moreRuns?: (() => void) | null
+  onOpenRun?: (id: string) => void
   canEdit: (item: WorkItem) => boolean
   canArchive: (item: WorkItem) => boolean
   onOpen: (id: string) => void
@@ -79,6 +97,7 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
   const viewer = { userId, principalId: context.principalId }
   const people = new Map(context.people.map((person) => [person.principalId, person]))
   const today = toWorkDate(new Date(useWorkClock()))
+  const shut = shutGroups.use()
 
   // A change shows at once. It is dropped when the server has answered: by then the live list already has it.
   const [changes, setChanges] = useState<Record<string, { change: Change; turn: number }>>({})
@@ -142,9 +161,25 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
       if (ok) showToast({ text: 'Moved to tomorrow', icon: 'calendar', undo: () => void setDates(item, { startDate: item.startDate, dueDate: item.dueDate }) })
     })
   }
-  const archive = (item: WorkItem) => {
-    void apply(item.id, { gone: true }, () => actions.onArchive(item), true).then((ok) => {
-      if (ok) showToast({ text: 'Archived', icon: 'archivebox', undo: () => void apply(item.id, { gone: false }, () => actions.onRestore(item)) })
+  const reschedule = (item: WorkItem, dates: Dates) => {
+    void setDates(item, dates).then((ok) => {
+      if (ok) showToast({ text: 'Dates changed', icon: 'calendar', undo: () => void setDates(item, { startDate: item.startDate, dueDate: item.dueDate }) })
+    })
+  }
+  const drop = (item: WorkItem, to: { status: WorkStatus; afterId: string | null; beforeId: string | null }) => {
+    const back = placeBack(shown, item)
+    const rank = rankForDrop(shown, { id: item.id, ...to })
+    void apply(item.id, { status: to.status, rank }, () => actions.onMove(item, to)).then((ok) => {
+      if (ok && to.status !== item.status) showToast({
+        text: `Moved to ${WORK_STATUS_LABELS[to.status]}`, icon: 'checkmark',
+        // An approved idea can't go back to being one.
+        undo: item.status === 'proposed' ? undefined : () => void apply(item.id, { status: item.status, rank: item.rank }, () => actions.onMove(item, back)),
+      })
+    })
+  }
+  const archive = (item: WorkItem, reason?: string) => {
+    void apply(item.id, { gone: true }, () => actions.onArchive(item, reason), true).then((ok) => {
+      if (ok) showToast({ text: reason === undefined ? 'Archived' : 'Dismissed', icon: 'archivebox', undo: () => void apply(item.id, { gone: false }, () => actions.onRestore(item)) })
     })
   }
   const approveReview = (item: WorkItem) => {
@@ -205,13 +240,39 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
       ...(own.length ? [{ kind: 'label' as const, key: 'yours', text: 'Yours' }] : []),
       ...own.map((item) => ({ kind: 'task' as const, key: item.id, item })),
     ]
-    : groupByStatus(placed).flatMap((group) => [
-      { kind: 'label' as const, key: group.status, text: groupLabel(group.status) },
-      ...group.items.map((item) => ({ kind: 'task' as const, key: item.id, item })),
-    ])
+    : [
+      ...groupByStatus(placed).flatMap((group) => {
+        const open = !shut.has(group.status)
+        return [
+          { kind: 'group' as const, key: group.status, text: groupLabel(group.status), count: group.items.length, open },
+          ...(open ? group.items.map((item) => ({ kind: 'task' as const, key: item.id, item })) : []),
+        ]
+      }),
+      ...(runs?.length ? [
+        { kind: 'group' as const, key: 'runs', text: 'Between agents', count: runs.length, open: !shut.has('runs') },
+        ...(shut.has('runs') ? [] : [
+          ...runs.map((run) => ({ kind: 'run' as const, key: `run:${run.assignmentId}`, run })),
+          ...(moreRuns ? [{ kind: 'more' as const, key: 'more-runs' }] : []),
+        ]),
+      ] : []),
+    ]
 
   const draw = (entry: Entry) => {
     if (entry.kind === 'label') return <Label>{entry.text}</Label>
+    if (entry.kind === 'group') return (
+      <GroupLabel text={entry.text} count={entry.count} open={entry.open} onToggle={() => {
+        const next = new Set(shut)
+        if (entry.open) next.add(entry.key)
+        else next.delete(entry.key)
+        shutGroups.set(next)
+      }} />
+    )
+    if (entry.kind === 'run') return <AssignmentRow item={entry.run} onOpen={() => onOpenRun?.(entry.run.assignmentId)} />
+    if (entry.kind === 'more') return (
+      <Pressable accessibilityRole="button" onPress={() => moreRuns?.()} style={({ pressed }) => ({ height: 48, justifyContent: 'center', paddingHorizontal: 18, opacity: pressed ? 0.6 : 1 })}>
+        <T style={{ color: theme.muted, fontSize: 15.5, fontFamily: 'GeistMedium' }}>Show more</T>
+      </Pressable>
+    )
     if (entry.kind === 'task') return row(entry.item)
     if (entry.kind === 'note') return (
       <Pressable accessibilityRole="button" onPress={onRetryAsks} style={{ paddingHorizontal: 18, paddingBottom: 14 }}>
@@ -235,7 +296,7 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
         assignee={people.get(item.assigneePrincipalId ?? '')}
         onOpen={() => onOpen(item.id)}
         onApprove={() => answers.onApproveProposal(item)}
-        onDismiss={canArchive(item) ? () => archive(item) : undefined}
+        onDismiss={canArchive(item) ? (reason) => archive(item, reason) : undefined}
       />
     )
     return (
@@ -252,7 +313,7 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
   // Fading is on the content, not the cell: the list itself moves the cells. In the long list rows only move, and one
   // that scrolls into view must not fade in.
   const cell = (entry: Entry) => (
-    <Animated.View key={entry.key} entering={entry.kind === 'task' || entry.kind === 'label' ? undefined : APPEAR} exiting={asking ? LEAVE : undefined}>
+    <Animated.View key={entry.key} entering={entry.kind === 'proposal' || entry.kind === 'review' || entry.kind === 'ask' || entry.kind === 'note' ? APPEAR : undefined} exiting={asking ? LEAVE : undefined}>
       {draw(entry)}
     </Animated.View>
   )
@@ -260,7 +321,7 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
   const limit = items.length >= 2000 ? <T style={{ padding: 18, color: theme.muted, fontSize: 13 }}>Showing the first 2,000 tasks.</T> : null
   const visible = asking ? filterMobileWork(placed, 'needs-you', viewer) : placed
 
-  const empty = layout !== 'Timeline' && !visible.length && !askEntries.length
+  const empty = layout !== 'Timeline' && !visible.length && !askEntries.length && (asking || layout !== 'List' || !runs?.length)
   const scroll = {
     contentInsetAdjustmentBehavior: 'automatic',
     automaticallyAdjustKeyboardInsets: true,
@@ -297,23 +358,32 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
             ListFooterComponent={limit}
           />
         </LayoutAnimationConfig>
+      ) : layout === 'Board' ? (
+        <WorkBoard
+          columns={columnsByStatus(visible)}
+          label={groupLabel}
+          row={(item) => row(item, true)}
+          canEdit={canEdit}
+          menu={(item) => { const now = current.get(item.id) ?? item; return taskMenu(now, taskActions(now)) }}
+          onDrop={drop}
+          glide={glide}
+          above={askEntries.map(cell)}
+          below={limit}
+          scroll={scroll}
+        />
       ) : (
-        <ScrollView {...scroll}>
-          {askEntries.map(cell)}
-          {layout === 'Board' ? (
-            <ScrollView horizontal contentContainerStyle={{ paddingHorizontal: 16, gap: 10, alignItems: 'flex-start' }}>
-              {columnsByStatus(visible).map((group) => (
-                <View key={group.status} style={{ width: 268, borderWidth: 1, borderColor: theme.border, borderRadius: 22, borderCurve: 'continuous', padding: 8, gap: 6 }}>
-                  <T accessibilityRole="header" style={{ paddingHorizontal: 8, paddingVertical: 6, fontSize: 14, fontFamily: 'GeistMedium', color: theme.muted }}>{`${groupLabel(group.status)} · ${group.items.length}`}</T>
-                  {group.items.map((item) => <Animated.View key={item.id} layout={glide} entering={APPEAR} exiting={LEAVE}>{row(item, true)}</Animated.View>)}
-                </View>
-              ))}
-            </ScrollView>
-          ) : (
-            <WorkTimeline items={visible.map((item) => current.get(item.id) ?? item)} today={today} theme={theme} onOpen={onOpen} canEdit={canEdit} onSchedule={onSchedule} />
-          )}
-          {limit}
-        </ScrollView>
+        <WorkTimeline
+          items={visible.map((item) => current.get(item.id) ?? item)}
+          people={people}
+          today={today}
+          onOpen={onOpen}
+          canEdit={canEdit}
+          onSchedule={onSchedule}
+          onDates={reschedule}
+          above={askEntries.map(cell)}
+          below={limit}
+          scroll={scroll}
+        />
       )}
     </View>
   )
@@ -322,4 +392,22 @@ export function WorkListView({ items, context, userId, asks, asksError, onRetryA
 function Label({ children }: { children: string }) {
   const { theme } = useTheme()
   return <T accessibilityRole="header" style={{ paddingHorizontal: 18, paddingTop: 12, paddingBottom: 7, fontSize: 14, fontFamily: 'GeistMedium', color: theme.muted }}>{children}</T>
+}
+
+/** A group's name, which shuts and opens it. */
+function GroupLabel({ text, count, open, onToggle }: { text: string; count: number; open: boolean; onToggle: () => void }) {
+  const { theme } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${text}, ${count}`}
+      accessibilityState={{ expanded: open }}
+      onPress={() => { hapticSelect(); onToggle() }}
+      style={({ pressed }) => ({ height: 44, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 18, paddingTop: 6, opacity: pressed ? 0.6 : 1 })}
+    >
+      <T style={{ fontSize: 14, fontFamily: 'GeistMedium', color: theme.muted }}>{text}</T>
+      <T style={{ fontSize: 14, color: theme.mutedLight, fontVariant: ['tabular-nums'] }}>{String(count)}</T>
+      <Image alt="" source={open ? 'sf:chevron.down' : 'sf:chevron.right'} style={{ width: 10, height: 10 }} contentFit="contain" tintColor={theme.mutedLight as string} />
+    </Pressable>
+  )
 }

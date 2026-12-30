@@ -296,7 +296,8 @@ open in a new tab there.
 | @mention agents into an agent thread | Yes | Yes | Yes |
 | Temporary agents and Keep as agent | Yes | Yes (Assignments) | Yes |
 | Tasks that continue in a thread or start on an email (shown on the task) | Yes | Yes | Yes |
-| Work (tasks) | Yes | Yes | Yes |
+| Work (tasks): list, board you can drag, timeline, reviewer, checklist, subtasks, related files, waiting on other tasks, work between agents | Yes | Yes | Yes. A task has no field for why it is blocked; the iPhone app saves the reason as a `Blocked: …` comment |
+| Tasks an agent suggested, shown under its reply | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |

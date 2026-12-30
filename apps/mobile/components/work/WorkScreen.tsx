@@ -13,10 +13,12 @@ import { answerAgentQuestion, decideAgentApproval } from '../../services/agentTh
 import { api } from '../../services/convexClient'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { commentWork, moveWork, restoreWork, updateWork } from '../../services/workService'
-import { canWorkOnItem } from '../../lib/work'
+import { commentWork, createWork, moveWork, restoreWork, updateWork } from '../../services/workService'
+import { blockedComment, canWorkOnItem, workRequest } from '../../lib/work'
+import { usePreviews } from '../../hooks/usePreviews'
 import { Button } from '../shell/primitives'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
+import { useAssignments } from './Assignments'
 import { WorkDetailView } from './WorkDetail'
 import { WorkListView, workLayouts, type WorkLayout } from './WorkList'
 import type { Ask } from './NeedsYouCards'
@@ -64,6 +66,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const asks = (needsYou.data ?? []).filter((item): item is Ask => item.kind !== 'review')
   const working = data.thread?.visible && data.thread.state === 'working' ? data.thread.conversationId : undefined
   const steps = useLiveSteps(workspaceId, working ? [working] : [])
+  const thread = data.thread?.visible && data.thread.conversationId ? data.thread.conversationId : undefined
+  const result = usePreviews(id ? workspaceId : null, thread ? [thread] : [])
+  const runs = useAssignments(id ? null : workspaceId, view)
   const directory = useAgentDirectory(id ? null : workspaceId)
   async function perform(action: () => Promise<unknown>): Promise<boolean> {
     if (lock.current) return false
@@ -115,6 +120,16 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
       if (!workspaceId || !id) throw new Error('This task is no longer available.')
       await commentWork(workspaceId, id, body)
     })
+  /** Turns an agent's idea down. The reason stays on the task, where the agent can read it. */
+  const dismiss = async (taskId: string, reason: string) => {
+    if (reason) await commentWork(workspaceId!, taskId, `Dismissed: ${reason}`)
+    await archiveScopedItem('work', taskId)
+  }
+  /** Sends finished work back, with what should change if anything was said. */
+  const sendBack = async (taskId: string, comment: string) => {
+    if (comment) await commentWork(workspaceId!, taskId, `Changes requested: ${comment}`)
+    await moveWork(workspaceId!, { id: taskId, status: 'progress' })
+  }
   const policy = data.policy?.policy
   const canEdit = (item: WorkItem) =>
     Boolean(
@@ -226,6 +241,28 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           item={data.item}
           items={data.items}
           context={data.context}
+          userId={user.id}
+          workspaceId={workspaceId}
+          result={thread ? result.get(thread)?.text : undefined}
+          onOpen={(taskId) => router.push({ pathname: '/work/[id]', params: { id: taskId } })}
+          onBlocked={(reason) => onComment(blockedComment(reason))}
+          onSubtask={(title) => perform(async () => {
+            if (!data.item) throw new Error('This task is no longer available.')
+            await createWork(workspaceId!, workRequest(title, { scope: data.item.scope, status: 'todo', priority: 2, parentId: data.item.id }))
+          })}
+          onDismiss={!canArchive(data.item) ? undefined : (reason) => {
+            const task = data.item!
+            void perform(() => dismiss(task.id, reason)).then((ok) => {
+              if (!ok) return
+              back()
+              showToast({ text: 'Dismissed', icon: 'archivebox', undo: () => void attempt(() => restoreWork(task.id), 'Could not bring the task back') })
+            })
+          }}
+          onChanges={(comment) => perform(() => sendBack(data.item!.id, comment)).then((ok) => {
+            if (ok) showToast({ text: 'Sent back', icon: 'checkmark' })
+            return ok
+          })}
+          onRestore={data.item.archivedAt === null || !canEditResource({ userId: data.item.createdBy, scope: data.item.scope }, { userId: user.id, role: data.context.role }) ? undefined : () => void perform(() => restoreWork(data.item!.id))}
           events={data.events}
           thread={data.thread}
           step={working ? steps.get(working) : undefined}
@@ -263,6 +300,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           context={data.context}
           userId={user.id}
           asks={asks}
+          runs={runs.items}
+          moreRuns={runs.more}
+          onOpenRun={(runId) => router.push({ pathname: '/work/run', params: { id: runId, scope: view } })}
           asksError={Boolean(needsYou.error)}
           onRetryAsks={needsYou.retry}
           agentOf={(ask) => directory.agents?.find((agent) => agent.id === ask.thread.agentId) ?? { name: ask.thread.agentId ? 'Agent' : 'Overlay', isDefault: !ask.thread.agentId }}
@@ -275,7 +315,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           actions={{
             onMove: (item, move) => attempt(() => moveWork(workspaceId!, { ...move, id: item.id }), 'Could not move the task'),
             onDates: (item, dates) => attempt(() => updateWork(workspaceId!, item.id, dates), 'Could not change the date'),
-            onArchive: (item) => attempt(() => archiveScopedItem('work', item.id), 'Could not archive the task'),
+            onArchive: (item, reason) => attempt(() => dismiss(item.id, reason ?? ''), 'Could not archive the task'),
             onRestore: (item) => attempt(() => restoreWork(item.id), 'Could not bring the task back'),
           }}
           answers={{
@@ -284,10 +324,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
             onDecide: ({ runId, token, requests, requestedAt, thread: { conversationId } }, approved) =>
               decideAgentApproval(workspaceId!, conversationId, user.id, { runId, token, requests, requestedAt, conversationId, userId: user.id }, approved),
             onApproveProposal: (item) => updateWork(workspaceId!, item.id, { status: 'todo', expectedUpdatedAt: item.updatedAt }),
-            onChanges: async (item, comment) => {
-              if (comment) await commentWork(workspaceId!, item.id, `Changes requested: ${comment}`)
-              await moveWork(workspaceId!, { id: item.id, status: 'progress' })
-            },
+            onChanges: (item, comment) => sendBack(item.id, comment),
           }}
         />
       )}

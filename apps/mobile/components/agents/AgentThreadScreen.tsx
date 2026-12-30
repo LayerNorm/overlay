@@ -70,6 +70,7 @@ import { showToast } from '../motion/Toast'
 import { AgentPillMenu } from '../navigation/AgentPillMenu'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { hapticSelect } from '../../lib/haptics'
+import { useThreadProposals } from '../work/ThreadProposals'
 
 /** The thread just made here, and whose it is: it is empty, so it opens as that instead of as a page loading. */
 let fresh: { id: string; agent: AgentRecord } | null = null
@@ -397,6 +398,7 @@ function ConnectedAgentThread({
   useEffect(() => { reactionsNow.current = reactions }, [reactions])
   const messageIds = useMemo(() => (loaded?.messages ?? []).map((message) => message.id), [loaded?.messages])
   const replyCounts = useReplyCounts(allowed ? workspaceId : null, conversationId, messageIds)
+  const proposals = useThreadProposals(allowed ? workspaceId : null, conversationId)
   const attachments = useAttachments(workspaceId)
   const openPlans = useOpenPlans()
   const addToDraft = useRef<((text: string) => void) | null>(null)
@@ -411,6 +413,7 @@ function ConnectedAgentThread({
     workspaceId,
     reactions,
     replyCounts,
+    proposals,
     onReact: (messageId, emoji) => {
       const on = !reactionsNow.current[messageId]?.find((item) => item.emoji === emoji)?.reactedByCurrentPrincipal
       const key = `${messageId}|${emoji}`
@@ -448,7 +451,7 @@ function ConnectedAgentThread({
       const found = loadedMessages.current.find((message) => message.turnId === turnId || message.id === turnId)
       if (found) setTarget({ id: found.id })
     },
-  }), [conversationId, reactions, replyCounts, router, workspaceId])
+  }), [conversationId, proposals, reactions, replyCounts, router, workspaceId])
   // Reading a thread clears its unread badge, here and on every other device.
   const keepUnread = useRef(false)
   const joined = Boolean(room?.participants.some((person) => person.principalId === room.currentPrincipalId && person.status === 'active'))

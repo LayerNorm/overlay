@@ -32,3 +32,19 @@ export function hrefForContext(ref: Pick<WorkContextRef, 'type' | 'id'>): string
 export function hrefForTask(id: string): string {
   return `/app/work?task=${encodeURIComponent(id)}`
 }
+
+type ContextSearch = {
+  files: ReadonlyArray<{ id: string; name: string; kind?: string }>
+  chats: ReadonlyArray<{ id: string; title: string }>
+}
+
+/** What a search of the workspace offers to put on a task. Notes are files of their own kind. */
+export function contextHits(found: ContextSearch | null | undefined): WorkContextRef[] {
+  if (!found) return []
+  return [
+    ...found.files.map((file): WorkContextRef => (file.kind === 'note'
+      ? { type: 'note', id: file.id, label: file.name || 'Untitled' }
+      : { type: 'file', id: file.id, label: file.name })),
+    ...found.chats.map((chat): WorkContextRef => ({ type: 'chat', id: chat.id, label: chat.title || 'Untitled chat' })),
+  ].slice(0, 12)
+}
