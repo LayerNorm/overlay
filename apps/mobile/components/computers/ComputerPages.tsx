@@ -8,7 +8,6 @@ import { grantRoots } from '../../../../src/shared/agents/your-computers'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMode } from '../../contexts/ModeContext'
 import { useAgentDirectory, type DirectoryAgent } from '../../hooks/useAgentDirectory'
-import { useAgentEyes } from '../../hooks/useAgentEyes'
 import { useCloudComputers, useYourComputers, type OwnComputer, type OwnComputerRow } from '../../hooks/useComputers'
 import { useNow } from '../../hooks/useNow'
 import { useTheme } from '../../hooks/useTheme'
@@ -203,7 +202,6 @@ export function ConnectComputerPage() {
   const { theme } = useTheme()
   const { user } = useAuth()
   const router = useRouter()
-  const eyes = useAgentEyes(true)
   const own = useYourComputers()
   const [before, setBefore] = useState<ReadonlySet<string> | null>(null)
   if (own.computers && !before) setBefore(new Set(own.computers.flatMap((group) => group.rows.map((row) => row.id))))
@@ -236,7 +234,7 @@ export function ConnectComputerPage() {
       </View>
       <PillButton label="Email me the download link" onPress={mail} />
       <View accessible style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-        <OverlayMark size={26} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
+        <OverlayMark size={26} color={theme.foreground} looking />
         <T style={{ color: theme.muted, fontSize: 15 }}>Waiting for your computer</T>
       </View>
     </SettingsPage>

@@ -596,6 +596,27 @@ function PromptHold({ onHold, children }: { onHold?: (at: { x: number; y: number
   >{children}</div>
 }
 
+/** A message sent this recently is still on its way into the conversation. */
+const JUST_SENT_MS = 1_500
+let lastRisen = { text: '', at: 0 }
+
+/** Your message rises into place as you send it, once, even when the saved copy then replaces the one drawn first. */
+function SentMessage({ text, at, copyDisabled, children }: { text: string; at?: number; copyDisabled: boolean; children: React.ReactNode }) {
+  const [rises] = useState(() => {
+    const now = Date.now()
+    if (at === undefined || now - at > JUST_SENT_MS || (lastRisen.text === text && now - lastRisen.at < JUST_SENT_MS * 2)) return false
+    lastRisen = { text, at: now }
+    return true
+  })
+  return <div className={rises ? 'chat-sent' : undefined} data-native-prompt-exchange="true" data-native-copy-disabled={copyDisabled ? 'true' : undefined}>{children}</div>
+}
+
+/** A reply that starts while you watch settles in; one that was already there is simply there. */
+function ArrivingReply({ live, children }: { live: boolean; children: React.ReactNode }) {
+  const [arrives] = useState(live)
+  return <div className={arrives ? 'chat-arriving' : undefined}>{children}</div>
+}
+
 type Scroller = ReturnType<typeof useMessageScroller>
 
 function MessageScrollerScrollBridge({ bind }: { bind: (scroller: Scroller | null) => void }) {
@@ -1395,7 +1416,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
     }
     const userPromptExchange = (<PromptHold onHold={supported('open-menu') ? (at) => openMenu(userTarget, at) : undefined}>
       {pictureRow('user')}
-      <div data-native-prompt-exchange="true" data-native-copy-disabled={supported('copy') ? undefined : 'true'}>
+      <SentMessage text={exchange.user.text} at={exchange.user.createdAt} copyDisabled={!supported('copy')}>
         <PlatformActionsProvider copyText={copyPrompt}>
           <ChatExchange
             userMsgId={exchange.user.id} userBodyText={exchange.user.text} userDocumentNames={[...exchange.user.documentNames]}
@@ -1410,7 +1431,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
             presentation={{ ...presentation, showActions: false, showModelLabel: false }}
           />
         </PlatformActionsProvider>
-      </div>
+      </SentMessage>
     </PromptHold>)
 
     return (<>
@@ -1453,6 +1474,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
               data-native-download-disabled={supported('download-text') ? undefined : 'true'}
               data-native-reply-disabled={supported('reply') ? undefined : 'true'}>
               <PlatformActionsProvider copyText={copyResponse} downloadText={platformDownload}>
+                <ArrivingReply key={response.id} live={['submitted', 'streaming'].includes(selectedStatus)}>
                 <ChatExchange key={response.id}
                   userMsgId={exchange.user.id} userBodyText="" userDocumentNames={[]} userIndexedAttachments={[]} userImages={[]}
                   exchIdx={exchange.index} responseModelId={response.modelId} assistantVisualBlocks={assistantBlocksForDraftCapability(response.blocks, supported('open-draft'))}
@@ -1469,6 +1491,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
                   generatedUiReadOnly sourceCitations={response.sourceCitations} userMentions={[]}
                   presentation={{ ...presentation, showActions: supported('reply') || supported('copy') || supported('open-source') || supported('open-citation') }}
                 />
+                </ArrivingReply>
               </PlatformActionsProvider>
             </div> : null}
             {nextQuestions?.length && onNextQuestion && exchange.id === snapshot.view.exchanges.at(-1)?.id && !snapshot.paging.gapAfterExchangeId ? <NextQuestions questions={nextQuestions} onPick={onNextQuestion} /> : null}

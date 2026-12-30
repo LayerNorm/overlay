@@ -6,6 +6,7 @@ import {
 import { ChevronDown } from 'lucide-react-native'
 import type { Theme } from '../../constants/theme'
 import { TopFade } from '../ui/TopFade'
+import { GlidingBox } from './GlidingBox'
 import {
   applyPageRequest, placeRows, requestNearReader, rowsToMount, UNMEASURED_ROW_HEIGHT,
   type TranscriptPageRequest, type TranscriptPaging,
@@ -64,6 +65,7 @@ type RowProps<Row> = {
   /** An empty box's height. */
   height: number | undefined
   gap: 'idle' | 'loading' | null
+  glide: boolean
   theme: Theme
   renderRow: (row: Row, index: number) => ReactNode
   onHeight: (rowKey: string, height: number) => void
@@ -73,10 +75,11 @@ type RowProps<Row> = {
 
 /** Scrolling changes which rows are visible, so only the ones that change render again. */
 const TranscriptRow = memo(function TranscriptRow<Row>({
-  rowKey, row, index, visible, highlighted, height, gap, theme, renderRow, onHeight, onUse, onLoadNewer,
+  rowKey, row, index, visible, highlighted, height, gap, glide, theme, renderRow, onHeight, onUse, onLoadNewer,
 }: RowProps<Row>) {
   return (
-    <View
+    <GlidingBox
+      glide={glide}
       collapsable={false}
       style={!visible ? { height } : highlighted ? { backgroundColor: theme.surfaceSubtle, borderRadius: 8 } : undefined}
       // A drag that scrolls the list is cancelled instead, so this is a tap or a long press.
@@ -85,7 +88,7 @@ const TranscriptRow = memo(function TranscriptRow<Row>({
     >
       {visible ? renderRow(row, index) : null}
       {visible && gap ? <Loader label="Load more messages" loading={gap === 'loading'} theme={theme} onPress={onLoadNewer} /> : null}
-    </View>
+    </GlidingBox>
   )
 }) as <Row>(props: RowProps<Row>) => React.ReactElement
 
@@ -146,9 +149,11 @@ export function TranscriptList<Row extends { id: string }>({
   /** The row last tapped stays mounted, so its focused field, selected text or open steps aren't lost off screen. */
   const [inUse, setInUse] = useState<string | null>(null)
   const [atEnd, setAtEnd] = useState(true)
+  /** Everything fits on the screen, so rows move instead of the scroll view. */
+  const [short, setShort] = useState(false)
   const [screenReader, setScreenReader] = useState(false)
   const [reduceMotion, setReduceMotion] = useState(false)
-  const [opacity] = useState(() => new Animated.Value(0))
+  const [opacity] = useState(() => new Animated.Value(rows.length ? 0 : 1))
   const revealed = useRef(false)
   const revealFrame = useRef<{ frame: number | null; count: number }>({ frame: null, count: 0 })
   const keys = useMemo(() => rows.map(row => ({ id: keyOf?.(row) ?? row.id, messageId: row.id })), [keyOf, rows])
@@ -194,7 +199,7 @@ export function TranscriptList<Row extends { id: string }>({
       if (frames.frame !== null) cancelAnimationFrame(frames.frame)
     }
   }, [reveal])
-  // Nothing to settle: an empty thread or a screen reader shows at once.
+  // Nothing to settle: an empty thread (drawn from the first frame) or a screen reader shows at once.
   useEffect(() => {
     if (!rows.length || screenReader) reveal()
   }, [reveal, rows.length, screenReader])
@@ -237,6 +242,7 @@ export function TranscriptList<Row extends { id: string }>({
       ? current : { mounted, boxes, tail })
     // Wait for real positions before moving pages.
     if (!measured.current) return
+    setShort(revealed.current && end > 0 && end <= height)
     const near = requestNearReader(next.map(({ messageId, top, bottom }) => ({ id: messageId, top, bottom })), screen, paging)
     const key = JSON.stringify(near)
     if (key === lastRequest.current) return
@@ -244,13 +250,19 @@ export function TranscriptList<Row extends { id: string }>({
     request(near)
   }, [keepMounted, keys, paging, request, setTop])
 
-  const scrollToEnd = useCallback(() => {
+  const scrollToEnd = useCallback((smooth = true) => {
     // Space after the last row is brief, and the content changes size again when it goes.
     if (!following.current || tailHeight.current) return
+    // New words push the rest up smoothly. A jump of more than a screen, or one still opening, happens at once.
+    const left = contentHeight.current - position.current.height - lastScroll.current.offset
+    if (smooth && revealed.current && !reduceMotion && left > 1 && left < position.current.height) {
+      scroll.current?.scrollToEnd({ animated: true })
+      return
+    }
     scroll.current?.scrollToEnd({ animated: false })
     // Scroll events are throttled, so the one for this may never come.
     lastScroll.current = { offset: Math.max(0, contentHeight.current - position.current.height), fromEnd: 0 }
-  }, [])
+  }, [reduceMotion])
   /** Returns whether to go there again next frame, as rows near the message are measured. */
   const goToMessage = useCallback((): boolean => {
     const going = goingTo.current
@@ -312,8 +324,8 @@ export function TranscriptList<Row extends { id: string }>({
   }, [updateSoon])
   const loadNewer = useCallback(() => request({ near: [], load: 'newer' }), [request])
 
-  const stayAtEnd = useCallback(() => {
-    scrollToEnd()
+  const stayAtEnd = useCallback((smooth: boolean) => {
+    scrollToEnd(smooth)
     updateSoon()
   }, [scrollToEnd, updateSoon])
   /** Waits a frame, so dropping what was being read doesn't move the end that this goes to. */
@@ -361,12 +373,13 @@ export function TranscriptList<Row extends { id: string }>({
           onScrollBeginDrag={() => { goingTo.current = null }}
           onLayout={(event) => {
             position.current.height = event.nativeEvent.layout.height
-            stayAtEnd()
+            // The keyboard is moving the page itself.
+            stayAtEnd(false)
           }}
           onContentSizeChange={(_width, height) => {
             measured.current = true
             contentHeight.current = height
-            stayAtEnd()
+            stayAtEnd(true)
             revealWhenSettled()
           }}
           onScroll={(event) => {
@@ -422,6 +435,7 @@ export function TranscriptList<Row extends { id: string }>({
                 visible={visible}
                 highlighted={row.id === highlighted}
                 height={visible ? undefined : shown.boxes.get(id) ?? UNMEASURED_ROW_HEIGHT}
+                glide={short && !reduceMotion}
                 gap={row.id !== paging.gapAfterId ? null : paging.loadingGap ? 'loading' : 'idle'}
                 theme={theme}
                 renderRow={renderRow}

@@ -12,12 +12,15 @@ export function Press({ style, to = 0.96, onPressIn, onPressOut, ...props }: Omi
   to?: number
 }) {
   const scale = useSharedValue(1)
-  const pressed = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
+  const touched = useSharedValue(false)
+  // Empty until it is touched. See `lib/motion.ts`.
+  const pressed = useAnimatedStyle(() => (touched.get() ? { transform: [{ scale: scale.get() }] } : {}))
   return (
     <AnimatedPressable
       accessibilityRole="button"
       {...props}
       onPressIn={(event) => {
+        touched.set(true)
         scale.set(move(to, 'shrink'))
         onPressIn?.(event)
       }}

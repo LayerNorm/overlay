@@ -10,63 +10,26 @@ import { getTheme } from '../constants/theme'
 import { T } from '../components/shell/primitives'
 import {
   ActivityFeed,
-  TextFile,
-  FilesBrowser,
-  NoteDocument,
   ResourcePage,
   ResourceState,
   SearchResults,
 } from '../components/knowledge/ResourceViews'
+import { TextFile } from '../components/files/TextFile'
 import { AutomationDetail, AutomationList } from '../components/automations/AutomationViews'
 
 const time = new Date(2026, 10, 11, 10, 32).getTime()
-const noteText =
-  'A focused plan for the mobile beta.\n\n### Before we invite anyone\n\nCheck the first conversation on a real phone. Keep the path from sign in to value short.\n\nTest sign in and workspace access\n\nReview push notification copy\n\nPrepare a short feedback form\n\n### Launch day\n\nInvite ten people. Be available. Watch where they hesitate.'
 const base = { createdAt: time, updatedAt: time, parentId: null }
-const files: KnowledgeFile[] = [
-  { ...base, _id: 'launch', type: 'folder', kind: 'folder', name: 'Launch' },
-  { ...base, _id: 'brand', type: 'folder', kind: 'folder', name: 'Brand' },
-  {
-    ...base,
-    _id: 'note',
-    type: 'note',
-    kind: 'note',
-    name: 'Launch checklist',
-    textContent: noteText,
-  },
-  {
-    ...base,
-    _id: 'brief',
-    type: 'file',
-    kind: 'upload',
-    name: 'Pricing research.pdf',
-    extension: 'pdf',
-    sizeBytes: 1468006,
-    textContent:
-      'LAYERNORM / RESEARCH\n\n## A simpler starting point\n\nPricing should make it easy to begin. The best plans connect a clear outcome with the capacity to use it.\n\n### What customers told us\n\n“I want to know what I can accomplish, not how many features are included.”\n\nOur recommendation is to keep the first plan focused and move the details into a comparison.\n\n1 / 6',
-  },
-  {
-    ...base,
-    _id: 'image',
-    type: 'file',
-    kind: 'upload',
-    name: 'Mobile preview.png',
-    extension: 'png',
-    sizeBytes: 862208,
-  },
-]
-files.push(
-  ...['launch', 'brand'].flatMap((parentId) =>
-    [1, 2, 3, 4].map((index) => ({
-      ...base,
-      _id: parentId + index,
-      parentId,
-      type: 'note',
-      kind: 'note',
-      name: `Working note ${index}`,
-    })),
-  ),
-)
+const document: KnowledgeFile = {
+  ...base,
+  _id: 'brief',
+  type: 'file',
+  kind: 'upload',
+  name: 'Pricing research.pdf',
+  extension: 'pdf',
+  sizeBytes: 1468006,
+  textContent:
+    'LAYERNORM / RESEARCH\n\n## A simpler starting point\n\nPricing should make it easy to begin. The best plans connect a clear outcome with the capacity to use it.\n\n### What customers told us\n\n“I want to know what I can accomplish, not how many features are included.”\n\nOur recommendation is to keep the first plan focused and move the details into a comparison.\n\n1 / 6',
+}
 const automation: AutomationSummary = {
   _id: 'daily',
   name: 'Morning briefing',
@@ -149,7 +112,6 @@ export function ResourceFixture({
 }) {
   const theme = getTheme(dark)
   const [screen, setScreen] = useState(initialScreen)
-  const [parentId, setParentId] = useState<string | null>(null)
   const [filter, setFilter] = useState<WorkspaceNotificationFilter>('all')
   const [items, setItems] = useState(activity)
   const [query, setQuery] = useState('launch')
@@ -173,28 +135,8 @@ export function ResourceFixture({
       onReadAll={() => setItems((rows) => rows.map((row) => ({ ...row, readAt: time })))}
       onBugReport={() => act('bug-report')}
     />
-  ) : screen === 'files-list' ? (
-    <FilesBrowser
-      theme={theme}
-      files={empty ? [] : files}
-      parentId={parentId}
-      onFolder={setParentId}
-      onOpen={(file) => setScreen(file.kind === 'note' ? 'note' : 'file-preview')}
-      onAdd={() => act('add-file')}
-    />
-  ) : screen === 'note' ? (
-    <NoteDocument
-      theme={theme}
-      file={files[2]}
-      now={time + 20000}
-      onOptions={() => act('note-options')}
-      onSave={async (value) => {
-        act('saved')
-        return { title: value.title, content: value.content, updatedAt: time + 1 }
-      }}
-    />
   ) : screen === 'file-preview' ? (
-    <TextFile theme={theme} file={files[3]} />
+    <TextFile theme={theme} file={document} />
   ) : screen === 'automations-list' ? (
     <AutomationList
       items={
@@ -280,7 +222,7 @@ export function ResourceFixture({
       }
       onOpen={(result) => {
         act(result.kind)
-        if (result.kind === 'file') setScreen('note')
+        if (result.kind === 'file') setScreen('file-preview')
       }}
       onPerson={(id) => act('mention:' + id)}
     />

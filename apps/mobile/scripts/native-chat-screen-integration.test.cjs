@@ -149,7 +149,6 @@ Module._load = function (request, parent, isMain) {
       '../../services/shellService': { openAgentThread: async () => null },
       '../../lib/mobileEntryState': { mobileEntryState: () => 'ready' },
       '../../hooks/useCreateWorkspace': { useCreateWorkspace: () => ({ creating: false, promptCreate: () => {} }) },
-      './AccountSheet': { AccountSheet: () => null },
       './PermanentSidebar': { PermanentSidebar: () => React.createElement('PermanentSidebar') },
       './EntryScreens': { BootScreen: () => null, OfflineBanner: () => null, WorkspaceGate: () => null },
       './primitives': { Button: () => null, T: () => null },

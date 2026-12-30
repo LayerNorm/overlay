@@ -85,6 +85,7 @@ import { loadTranscriptPicture } from '../../services/transcriptPictureLoader'
 import { NativePersonalChatTranscript, type NativeTranscriptScope, type NativeTranscriptScrollIntent, type TrustedReplyTarget } from './NativePersonalChatTranscript'
 import { toNativeChatTranscriptView, type NativeChatTranscriptRuntime } from '../../lib/toNativeChatTranscriptView'
 import { Composer, type ComposerReplyContext, type PendingDocument } from './Composer'
+import { MESSAGE_BAR_HEIGHT } from './messageBar'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
 import { ChatSettingsSheet } from './ChatSettingsSheet'
 import { draftLabel, hasContent, namesOf, peopleIn, type ChatDraft, type PendingPhoto } from './chatDraft'
@@ -2599,7 +2600,7 @@ function ChatScreenOwner({
 
   if (isLoading || startsNewChat) {
     return (
-      <View style={[styles.loadingScreen, { backgroundColor: theme.background, alignItems: 'stretch' }]}>
+      <View style={[styles.loadingScreen, { backgroundColor: theme.background, alignItems: 'stretch', paddingBottom: composerFooterInset + MESSAGE_BAR_HEIGHT }]}>
         <TranscriptSkeleton />
       </View>
     )
@@ -2618,7 +2619,7 @@ function ChatScreenOwner({
           enabled={Platform.OS !== 'android' || keyboardVisible}
           keyboardVerticalOffset={headerHeight}
         >
-          <ChatHeader theme={theme} busy={isSwitchingChat} title={!chatTitle || chatTitle === 'New Chat' ? 'New chat' : chatTitle} topInset={insets.top} onDrawer={handleOpenDrawer} onNew={() => void startFreshConversation()} menu={chatMenu}
+          <ChatHeader id={conversationId} theme={theme} busy={isSwitchingChat} title={!chatTitle || chatTitle === 'New Chat' ? 'New chat' : chatTitle} topInset={insets.top} onDrawer={handleOpenDrawer} onNew={() => void startFreshConversation()} menu={chatMenu}
             subtitle={isTemporary ? `Temporary · ${modelLabel}` : modelLabel} onPressTitle={() => { Keyboard.dismiss(); setSettingsOpenFor(activeChatId) }} />
 
           <View style={styles.threadSurface}>

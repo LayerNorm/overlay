@@ -1,6 +1,8 @@
 import React from 'react'
-import { FilesScreen } from '../../../components/knowledge/FilesScreen'
+import { FilesBrowserScreen } from '../../../components/knowledge/ResourceScreens'
+import { useWorkspace } from '../../../contexts/WorkspaceContext'
 
 export default function FilesTab(): React.ReactElement {
-  return <FilesScreen />
+  const { activeWorkspaceId } = useWorkspace()
+  return <FilesBrowserScreen key={activeWorkspaceId} />
 }

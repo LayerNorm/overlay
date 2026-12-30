@@ -17,7 +17,9 @@ import { T } from '../shell/primitives'
 import { FeatureGate } from '../ui/FeatureGate'
 import { Group, GroupRow } from '../ui/Grouped'
 import { FaceCluster, SymbolAvatar } from './ConversationRow'
-import { MessageSheet } from './MessageSheet'
+import { HoldMenu } from '../motion/HoldMenu'
+import { SwipeRow } from '../ui/SwipeRow'
+import { useContentWidth } from '../../hooks/useContentWidth'
 
 type Member = { principalId: string; displayName: string; photoUrl?: string; principalType: string }
 
@@ -27,7 +29,6 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
   const ready = useNativeDataReady()
   const { activeWorkspaceId: workspaceId } = useWorkspace()
   const [busy, setBusy] = useState(false)
-  const [held, setHeld] = useState<Member | null>(null)
   const room = useLiveResource(api.collaboration.rooms.state, ready && workspaceId ? { workspaceId, conversationId: conversationId as Id<'conversations'> } : null)
   const { agents } = useAgentDirectory(ready ? workspaceId : null)
   if (room.data === null || room.error) return <FeatureGate title="Conversation unavailable" description="You no longer have access to this conversation." />
@@ -88,7 +89,7 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
                 value={person.role === 'moderator' ? 'Moderator' : agentOf(person.principalId) ? 'Agent' : undefined}
                 onPress={person === me ? undefined : agentOf(person.principalId)
                   ? () => router.push({ pathname: '/agent/[id]', params: { id: agentOf(person.principalId)!.id } })
-                  : canManage ? () => setHeld(person) : undefined}
+                  : canManage ? () => confirm(`Remove ${person.displayName}?`, `They stop seeing ${name}.`, 'Remove', () => void run(() => removeRoomParticipant(conversationId, person.principalId), 'Could not remove them')) : undefined}
               />
             ))}
             {canManage ? (
@@ -120,19 +121,6 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
           </Group>
         ) : null}
       </ScrollView>
-      <MessageSheet
-        visible={Boolean(held)}
-        title={held?.displayName}
-        onClose={() => setHeld(null)}
-        groups={[[{
-          label: 'Remove from this chat', icon: 'person.badge.minus', destructive: true,
-          onPress: () => {
-            const person = held
-            // An alert can only open once this sheet has left.
-            if (person) setTimeout(() => confirm(`Remove ${person.displayName}?`, `They stop seeing ${name}.`, 'Remove', () => void run(() => removeRoomParticipant(conversationId, person.principalId), 'Could not remove them')), 350)
-          },
-        }]]}
-      />
     </>
   )
 }
@@ -169,7 +157,9 @@ function SharedFiles({ workspaceId, conversationId }: { workspaceId: string; con
 function ListedMessages({ workspaceId, conversationId, channel, kind, names }: { workspaceId: string; conversationId: string; channel: boolean; kind: 'pinned' | 'saved'; names: ReadonlyMap<string, string> }) {
   const { theme } = useTheme()
   const router = useRouter()
-  const [held, setHeld] = useState<string | null>(null)
+  const width = useContentWidth() - 32
+  const removal = kind === 'pinned' ? { label: 'Unpin', symbol: 'pin.slash' } : { label: 'Remove', symbol: 'bookmark.slash' }
+  const show = (id: string) => router.dismissTo({ pathname: channel ? '/channel/[id]' : '/dm/[id]', params: { id: conversationId, message: id } })
   const { pinnedMessages, savedMessages } = api.collaboration.rooms
   const messages = useLiveResource(kind === 'pinned' ? pinnedMessages : savedMessages, { workspaceId, conversationId: conversationId as Id<'conversations'> })
   const remove = (id: string) => void (kind === 'pinned' ? setRoomPinned : setMessageSaved)(conversationId, id, false)
@@ -179,20 +169,22 @@ function ListedMessages({ workspaceId, conversationId, channel, kind, names }: {
       {messages.data?.length ? (
         <Group inset={16}>
           {messages.data.map((message) => (
-            <GroupRow key={message.messageId} title={message.preview || 'Attachment'} detail={names.get(message.authorPrincipalId ?? '') ?? 'Member'} onPress={() => setHeld(message.messageId)} />
+            <SwipeRow key={message.messageId} width={width} background={theme.surfaceSubtle as string} trailing={[{ label: removal.label, icon: `${removal.symbol}.fill`, removes: true, onPress: () => remove(message.messageId) }]}>
+              <HoldMenu
+                background={theme.surfaceSubtle as string}
+                groups={() => [[
+                  { label: 'Show in chat', icon: 'bubble.left', onPress: () => show(message.messageId) },
+                  { label: removal.label, icon: removal.symbol, onPress: () => remove(message.messageId) },
+                ]]}
+              >
+                <GroupRow title={message.preview || 'Attachment'} detail={names.get(message.authorPrincipalId ?? '') ?? 'Member'} onPress={() => show(message.messageId)} />
+              </HoldMenu>
+            </SwipeRow>
           ))}
         </Group>
       ) : messages.loading ? <ActivityIndicator color={theme.muted as string} style={{ marginTop: 40 }} /> : (
         <CreatureEmpty title={kind === 'pinned' ? 'Nothing pinned' : 'Nothing saved'} detail={`Hold a message and choose ${kind === 'pinned' ? 'Pin' : 'Save'} to keep it here.`} shape="droplet" color="#7c3aed" />
       )}
-      <MessageSheet
-        visible={Boolean(held)}
-        onClose={() => setHeld(null)}
-        groups={[[
-          { label: 'Show in chat', icon: 'bubble.left', onPress: () => router.dismissTo({ pathname: channel ? '/channel/[id]' : '/dm/[id]', params: { id: conversationId, message: held! } }) },
-          { label: kind === 'pinned' ? 'Unpin' : 'Remove from saved', icon: kind === 'pinned' ? 'pin.slash' : 'bookmark.slash', onPress: () => remove(held!) },
-        ]]}
-      />
     </Page>
   )
 }

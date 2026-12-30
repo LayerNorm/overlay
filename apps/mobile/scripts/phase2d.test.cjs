@@ -32,16 +32,15 @@ function nodes(tree) { return !tree || typeof tree !== 'object' ? [] : [tree, ..
 function texts(tree) { return !tree || typeof tree !== 'object' ? String(tree ?? '') : tree.props.children.flat(Infinity).map(texts).join(' ') }
 
 test('chat sheets are opaque and tall without changing legacy glass sheets; empty content is safe', () => {
-  const animated = { Value: class {}, add: () => 0, View: 'AnimatedView' }
-  const rn = new Proxy({ ...native, Animated: animated, PanResponder: { create: () => ({ panHandlers: {} }) } }, { get: (target, key) => target[key] ?? key })
-  const { BottomSheet } = load('components/ui/AppChrome.tsx', { ...ui, react: { ...react, useEffect() {} }, 'react-native': rn, '../../contexts/DrawerContext': { useDrawer: () => ({}) }, './GlassSurface': { GlassSurface: 'GlassSurface' }, '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' } })
+  const rn = new Proxy({ ...native }, { get: (target, key) => target[key] ?? key })
+  const { BottomSheet } = load('components/ui/AppChrome.tsx', { ...ui, 'react-native': rn, './SheetModal': { SheetModal: 'SheetModal', SheetGrip: 'SheetGrip' }, '../../contexts/DrawerContext': { useDrawer: () => ({}) }, './GlassSurface': { GlassSurface: 'GlassSurface' }, '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' } })
   const props = { theme: { surface: '#fff', glassBg: 'rgba(255,255,255,0.5)' }, title: 'Model', visible: true, onClose() {}, children: null }
   const solid = nodes(BottomSheet({ ...props, solid: true, tall: true }))
   assert.equal(solid.filter(node => node.type === 'GlassSurface').length, 0)
-  assert.ok(solid.some(node => node.type === 'AnimatedView' && node.props.style.some(style => style?.backgroundColor === '#fff' && style.maxHeight === '92%')))
+  assert.ok(solid.some(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style.some(style => style?.backgroundColor === '#fff' && style.maxHeight === '92%')))
   const legacy = nodes(BottomSheet(props))
   assert.equal(legacy.filter(node => node.type === 'GlassSurface').length, 1)
-  assert.ok(legacy.some(node => node.type === 'AnimatedView' && node.props.style.some(style => style?.backgroundColor === props.theme.glassBg && style.maxHeight === '78%')))
+  assert.ok(legacy.some(node => node.type === 'View' && Array.isArray(node.props.style) && node.props.style.some(style => style?.backgroundColor === props.theme.glassBg && style.maxHeight === '78%')))
 })
 
 test('model ordering follows shared web quality rather than names or provider alphabet', () => {

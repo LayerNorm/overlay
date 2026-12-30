@@ -44,18 +44,21 @@ import {
 import { AnsweredQuestions } from '../chat/AnsweredQuestions'
 import { agentMessageProjection } from '../../lib/agentThread'
 import { AgentQuestionCard } from './AgentQuestionCard'
-import { AuthorName, Bubble, Delivery, LiveStatus, PlainText, ReactionRow, ReplyCount, ReplyQuote, ReplyText, SystemLine, TimeLine, WorkRow, WorkSteps, type ReactionChip } from '../chat/bubbles'
-import { ApprovalCard, FileCards, GeneratedCard, LinkedFile, MessageImage } from '../chat/cards'
+import { AuthorName, Bubble, Delivery, LiveStatus, PlainText, ReactionRow, ReplyCount, ReplyQuote, ReplyText, SystemLine, TimeLine, WorkRow, WorkSteps, type Hold, type ReactionChip } from '../chat/bubbles'
+import { ApprovalCard, FileCards, GeneratedCard, LinkedFile, MessageImage, WritingContext } from '../chat/cards'
+import { ConversationGestures, MessageRow } from '../chat/MessageRow'
+import type { MenuGroups } from '../motion/HoldMenu'
+import { Fold } from '../motion/Fold'
+import { liveLabel } from '../../lib/liveLabel'
 import { SavedCards } from '../chat/SavedCard'
 import { FOLDER_SAVES_PART, readFolderSaves } from '../../../../src/shared/agents/folder-saves'
-import { MessageSheet, type SheetAction } from '../chat/MessageSheet'
 import { UserMessageBody } from '../chat/UserMessageBody'
 import { errorText } from '../../lib/errorText'
 import { outgoingMessage, type Attachment, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { LOCAL_MESSAGE_ID, withLocalMessages } from '../../lib/roomMessages'
 import { messageText } from '../../lib/messageText'
-import type { Attachments } from '../../hooks/useAttachments'
-import type { Dictation } from '../../hooks/useDictation'
+import { useAttachments, type Attachments } from '../../hooks/useAttachments'
+import { useDictation, type Dictation } from '../../hooks/useDictation'
 import { chatTimeLabel, startsNewStretch } from '../../lib/replyBubbles'
 import { AgentMentionList, insertMention, mentionedAgents, trailingMention, type MentionableAgent } from './AgentMentions'
 import { AgentAvatar } from '../shell/AgentAvatar'
@@ -89,6 +92,7 @@ export type ThreadRoom = {
   onThread: (messageId: string) => void
   onShare: (text: string) => void
   onCopy: (text: string) => void
+  onSaveNote: (text: string) => void
   onMarkUnread: () => void
   onReport: (messageId: string) => void
   /** Goes to the message a reply answers. */
@@ -176,7 +180,7 @@ function AgentToolGroup({ items, theme }: { items: ToolGroupItem[]; theme: Theme
         <T style={{ fontSize: 14, color: theme.muted }}>{summary.label}</T>
         {open ? <ChevronDown size={14} color={theme.mutedLight} /> : <ChevronRight size={14} color={theme.mutedLight} />}
       </Pressable>
-      {open ? (
+      <Fold open={open}>
         <View style={{ paddingLeft: 10, marginLeft: 2, borderLeftWidth: 1, borderLeftColor: theme.border, gap: 1 }}>
           {items.map((item, index) =>
             item.kind === 'tool' ? (
@@ -188,7 +192,7 @@ function AgentToolGroup({ items, theme }: { items: ToolGroupItem[]; theme: Theme
             ) : null,
           )}
         </View>
-      ) : null}
+      </Fold>
     </View>
   )
 }
@@ -263,19 +267,19 @@ function AgentQuestion({
 }
 
 /** One piece of an agent reply, in the order the agent produced it. */
-const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, onHold }: {
+const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, hold }: {
   agent: AgentIdentity
   segment: AssistantVisualSegment
   theme: Theme
   dark: boolean
-  onHold?: () => void
+  hold?: Hold
 }) {
   if (segment.kind === 'text') {
-    return segment.block.text ? <ReplyText text={segment.block.text} theme={theme} dark={dark} onHold={onHold} /> : null
+    return segment.block.text ? <ReplyText text={segment.block.text} theme={theme} dark={dark} hold={hold} /> : null
   }
   if (segment.kind === 'file') {
     const { url, mediaType } = segment.block
-    return !mediaType || mediaType.startsWith('image/') ? <MessageImage url={url} onHold={onHold} theme={theme} /> : <LinkedFile url={url} mediaType={mediaType} onHold={onHold} theme={theme} dark={dark} />
+    return !mediaType || mediaType.startsWith('image/') ? <MessageImage url={url} hold={hold} theme={theme} /> : <LinkedFile url={url} mediaType={mediaType} hold={hold} theme={theme} dark={dark} />
   }
   if (segment.kind === 'generated-ui') return <GeneratedCard part={segment.block.part} theme={theme} dark={dark} />
   if (segment.kind === 'question') return <AnsweredQuestions items={segment.block.items} theme={theme} mine={agentBubbleColors(agent, dark)} />
@@ -289,18 +293,6 @@ const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, o
   }
   return null
 })
-
-/** What the agent is doing at this moment, in a few plain words. */
-function liveLabel(segments: readonly AssistantVisualSegment[]): string {
-  const last = segments.at(-1)
-  if (last?.kind === 'text') return 'Writing'
-  if (last?.kind !== 'tools') return 'Thinking'
-  const running = last.items.findLast((item) => item.kind === 'tool' && !TOOL_UI_DONE_STATES.has(item.state)
-    && item.state !== 'input-error' && item.state !== 'output-error')
-  if (running?.kind !== 'tool') return 'Thinking'
-  const description = describeToolCall(running.name, running.toolInput, running.toolOutput, 'running')
-  return description ? toolCallDescriptionText(description) : getDescriptiveToolLabel(running.name, running.toolInput, 'running')
-}
 
 const isWork = (segment: AssistantVisualSegment) => segment.kind === 'tools' || segment.kind === 'reasoning'
 
@@ -316,10 +308,11 @@ export const AgentReply = memo(function AgentReply({
   foldWork = true,
   author,
   workspaceId,
-  onHold,
+  holdFor,
 }: {
   workspaceId: string | null
-  onHold?: (message: RoomMessageRecord) => void
+  /** What holding a part of the reply offers. */
+  holdFor?: (message: RoomMessageRecord) => Hold
   message: RoomMessageRecord
   agent: AgentIdentity
   /** The agent that wrote this reply, when it is not the thread's own agent. */
@@ -354,7 +347,7 @@ export const AgentReply = memo(function AgentReply({
   const steps = segments.some(isWork)
   const created = useMemo(() => settled ? collectCreatedFileIds(projection.blocks) : [], [projection.blocks, settled])
   const saves = useMemo(() => readFolderSaves(message.parts?.find((part) => part.type === FOLDER_SAVES_PART)?.data), [message.parts])
-  const hold = useMemo(() => onHold && settled ? () => onHold(message) : undefined, [message, onHold, settled])
+  const hold = useMemo(() => settled ? holdFor?.(message) : undefined, [message, holdFor, settled])
   return (
     <View style={{ gap: 4 }}>
       {guest ? <AuthorName name={guest.name} theme={theme} /> : null}
@@ -370,14 +363,16 @@ export const AgentReply = memo(function AgentReply({
         />
       ) : null}
       {segments.map((segment, index) => {
-        if (hidden(segment, index)) return null
-        const piece = <AgentSegment segment={segment} agent={agent} theme={theme} dark={dark} onHold={hold} />
+        const shut = hidden(segment, index)
+        // Work folds open and shut. Words hidden with it have no fold of their own.
+        if (shut && !isWork(segment)) return null
+        const piece = <AgentSegment segment={segment} agent={agent} theme={theme} dark={dark} hold={hold} />
         const key = `${segment.kind}:${segment.originIndex}`
         return isWork(segment)
-          ? <WorkSteps key={key} theme={theme}>{piece}</WorkSteps>
+          ? <WorkSteps key={key} open={!shut} theme={theme}>{piece}</WorkSteps>
           : <React.Fragment key={key}>{piece}</React.Fragment>
       })}
-      {created.length ? <FileCards ids={created} workspaceId={workspaceId} onHold={hold} theme={theme} dark={dark} /> : null}
+      {created.length ? <FileCards ids={created} workspaceId={workspaceId} hold={hold} theme={theme} dark={dark} /> : null}
       {saves ? <SavedCards data={saves} theme={theme} dark={dark} /> : null}
       {working ? (
         <LiveStatus
@@ -502,7 +497,6 @@ export function AgentThreadView({
   /** Goes up with each message sent from here, which takes the reader to the newest messages. */
   const [sentCount, setSentCount] = useState(0)
   const [reply, setReply] = useState<ReplyTarget | null>(null)
-  const [held, setHeld] = useState<RoomMessageRecord | null>(null)
   const inputRef = useRef<TextInput | null>(null)
   /** Messages on their way, shown at once. Each goes when the saved one arrives. */
   const [sendingNow, setSendingNow] = useState<RoomMessageRecord[]>([])
@@ -560,8 +554,14 @@ export function AgentThreadView({
     })
     setTimeout(() => inputRef.current?.focus(), 320)
   }, [agent, colleagues, currentPrincipalId, people])
-  const hold = room ? setHeld : undefined
   const endId = lines.has(END_LINE) ? lastMessage?.id : undefined
+  const roomNow = useRef(room)
+  useEffect(() => { roomNow.current = room }, [room])
+  const hasRoom = Boolean(room)
+  const holdFor = useMemo(() => hasRoom ? (message: RoomMessageRecord): Hold => ({
+    groups: () => roomNow.current ? messageActions(message, roomNow.current, canSend ? openReply : undefined) : [],
+    onReact: (emoji) => roomNow.current?.onReact(message.id, emoji),
+  }) : undefined, [canSend, hasRoom, openReply])
   // Deleted messages keep an empty row, so a page of them still has a place.
   const renderRow = useCallback((message: RoomMessageRecord) => {
     if (message.deletedAt) return null
@@ -580,7 +580,7 @@ export function AgentThreadView({
         {message.authorKind === 'system' ? (
           <SystemLine text={message.content} theme={theme} />
         ) : (
-          <View>
+          <MessageRow at={message.createdAt} sent={Boolean(message.delivery)} onReply={room && canSend && !message.delivery && message.status !== 'generating' ? () => openReply(message) : undefined}>
             {message.replySnippet ? (
               <ReplyQuote text={message.replySnippet} mine={message.authorKind === 'human' && !other} theme={theme}
                 onPress={room && message.replyToTurnId ? () => room.onShowTurn(message.replyToTurnId!) : undefined} />
@@ -594,7 +594,7 @@ export function AgentThreadView({
                   workspaceId={room?.workspaceId ?? null}
                   background={other ? theme.surfaceSubtle as string : bubbleColor}
                   color={other ? theme.foreground as string : bubbleText}
-                  onHold={hold && !message.delivery ? () => hold(message) : undefined}
+                  hold={message.delivery ? undefined : holdFor?.(message)}
                   theme={theme}
                   dark={dark}
                 />
@@ -613,7 +613,7 @@ export function AgentThreadView({
                 reducedMotion={reducedMotion}
                 foldWork={foldWork}
                 workspaceId={room?.workspaceId ?? null}
-                onHold={hold}
+                holdFor={holdFor}
               />
             )}
             <ReactionRow reactions={room?.reactions[message.id] ?? []} mine={message.authorKind === 'human' && !other} theme={theme}
@@ -629,12 +629,12 @@ export function AgentThreadView({
                 />
               </View>
             ) : null}
-          </View>
+          </MessageRow>
         )}
         {after ? <SystemLine text={after} theme={theme} /> : null}
       </View>
     )
-  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, endId, foldWork, hold, layout, lines, people, reducedMotion, room, theme, userId])
+  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, endId, foldWork, holdFor, layout, lines, openReply, people, reducedMotion, room, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )
@@ -738,6 +738,13 @@ export function AgentThreadView({
     // `deliver` only reads the latest messages for the time it stamps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canSend, generating, onSend, queued, recheck])
+  const writing = useMemo(() => canSend ? {
+    text: draft,
+    write: (text: string) => {
+      setDraft(text)
+      nonce.current = null
+    },
+  } : null, [canSend, draft])
   async function stop() {
     if (!generating || lock.current) return
     lock.current = true
@@ -760,6 +767,8 @@ export function AgentThreadView({
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={headerHeight}
     >
+      <WritingContext value={writing}>
+      <ConversationGestures>
       <TranscriptList
         rows={messages}
         keyOf={messageKey}
@@ -790,6 +799,8 @@ export function AgentThreadView({
           </View>
         }
       />
+      </ConversationGestures>
+      </WritingContext>
       {notice && !(error || failure) ? (
         <T style={{ paddingHorizontal: 20, paddingVertical: 8, color: theme.muted, fontSize: 13, textAlign: 'center' }}>
           {notice}
@@ -852,20 +863,28 @@ export function AgentThreadView({
           inputRef={inputRef}
         />
       ) : null}
-      {room ? (
-        <MessageSheet
-          visible={Boolean(held)}
-          onClose={() => setHeld(null)}
-          onReact={held ? (emoji) => room.onReact(held.id, emoji) : undefined}
-          groups={held ? messageActions(held, room, canSend ? openReply : undefined) : []}
-        />
-      ) : null}
     </KeyboardAvoidingView>
   )
 }
 
+const NOTHING = async () => undefined
+const nothing = () => {}
+const NO_ACTIONS: AgentActions = { approval: NOTHING, answer: NOTHING }
+
+/** A new thread while it is being made: the empty thread it is about to be, in the same place, so nothing moves. */
+export function FreshAgentThread({ agent, theme, dark }: { agent: AgentIdentity; theme: Theme; dark: boolean }) {
+  // Neither is used: they are what draws the + and the microphone.
+  const attachments = useAttachments(null)
+  const dictation = useDictation({ workspaceId: null, onText: nothing, onPlans: nothing })
+  return (
+    <View pointerEvents="none" style={{ flex: 1 }}>
+      <AgentThreadView attachments={attachments} dictation={dictation} agent={agent} messages={[]} theme={theme} dark={dark} userId="" actions={NO_ACTIONS} onSend={NOTHING} onStop={NOTHING} />
+    </View>
+  )
+}
+
 /** The rows under a held message. */
-function messageActions(message: RoomMessageRecord, room: ThreadRoom, onReply?: (message: RoomMessageRecord) => void): SheetAction[][] {
+function messageActions(message: RoomMessageRecord, room: ThreadRoom, onReply?: (message: RoomMessageRecord) => void): MenuGroups {
   const text = messageText(message)
   return [
     [
@@ -874,6 +893,7 @@ function messageActions(message: RoomMessageRecord, room: ThreadRoom, onReply?: 
       ...(text ? [
         { label: 'Copy', icon: 'doc.on.doc', onPress: () => room.onCopy(text) },
         { label: 'Share', icon: 'square.and.arrow.up', onPress: () => room.onShare(text) },
+        ...(message.authorKind === 'human' ? [] : [{ label: 'Save as a note', icon: 'note.text.badge.plus', onPress: () => room.onSaveNote(text) }]),
       ] : []),
     ],
     [

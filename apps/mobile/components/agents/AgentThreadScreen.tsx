@@ -34,7 +34,7 @@ import {
   type ThreadBundle,
   type ThreadCompatibility,
 } from '../../services/agentThreadService'
-import { AgentThreadView, END_LINE, type AgentActions, type ThreadRoom } from './AgentThreadViews'
+import { AgentThreadView, END_LINE, FreshAgentThread, type AgentActions, type ThreadRoom } from './AgentThreadViews'
 import { EarlierThread } from './EarlierThread'
 import { NeedsModelBar } from './AgentSetupPages'
 import { MovedToComputerBar } from './MovedToComputerBar'
@@ -56,30 +56,47 @@ import type { TranscriptTarget } from '../chat/TranscriptList'
 import { addRoomParticipant, removeRoomParticipant, reportRoomMessage, setRoomReaction, subscribeRoomState, updateRoomParticipantState, type NativeRoomState } from '../../services/collaborationService'
 import { agentScope } from '@overlay/workspace-contracts/agent-scope'
 import type { MentionableAgent } from './AgentMentions'
+import { createNote } from '../../services/noteStorage'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { T } from '../shell/primitives'
-import { ConversationHeader, TabToolbar } from '../navigation/nativeHeader'
+import { ConversationHeader, OpeningHeader, TabToolbar } from '../navigation/nativeHeader'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import type { SidebarList } from '../shell/sidebarList'
 import { AgentComputerScreen } from './AgentComputerPreview'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { CardSkeleton, TranscriptSkeleton } from '../ui/Skeleton'
+import { keepTitle } from '../motion/Flight'
+import { showToast } from '../motion/Toast'
+import { AgentPillMenu } from '../navigation/AgentPillMenu'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { hapticSelect } from '../../lib/haptics'
+
+/** The thread just made here, and whose it is: it is empty, so it opens as that instead of as a page loading. */
+let fresh: { id: string; agent: AgentRecord } | null = null
 
 /**
  * While a conversation loads, show nothing for a beat (most open instantly),
  * then the conversation's shape, never a spinner or a line of status text.
  */
-function AgentLoading({ kind = 'transcript' }: { kind?: 'transcript' | 'directory' }) {
-  const { theme } = useTheme()
+function AgentLoading({ kind = 'transcript', id }: { kind?: 'transcript' | 'directory'; id?: string }) {
+  const { theme, isDark } = useTheme()
+  const insets = useSafeAreaInsets()
+  const [made] = useState(() => (fresh && fresh.id === id ? fresh.agent : null))
   const [show, setShow] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setShow(true), 250)
     return () => clearTimeout(timer)
   }, [])
+  if (made)
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.background, paddingBottom: insets.bottom }}>
+        {id ? <OpeningHeader id={id} /> : null}
+        <FreshAgentThread agent={made} theme={theme} dark={isDark} />
+      </View>
+    )
   return (
     <View style={{ flex: 1, backgroundColor: theme.background }}>
+      {id ? <OpeningHeader id={id} /> : null}
       {show ? (
         kind === 'directory' ? (
           <View style={{ paddingHorizontal: 20, paddingTop: 120 }}>
@@ -199,7 +216,7 @@ function ResolveAgentRoute({
       />
     )
   if (!workspaceId || compatibility === undefined)
-    return <AgentLoading />
+    return <AgentLoading id={conversationId} />
   if (!compatibility)
     return (
       <AgentGone
@@ -233,11 +250,12 @@ function ConnectedAgentThread({
   const { uiSettings } = useAppSession()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  // A new thread is being made, and this page is about to become it.
+  const [starting, setStarting] = useState(false)
   const [attempt, retry] = useState(0)
   const [agent, setAgent] = useState<AgentRecord | null>()
   const [bundle, setBundle] = useState<ThreadBundle | undefined>()
   const [activity, setActivity] = useState<ThreadActivity | undefined>()
-  const [threadsOpen, setThreadsOpen] = useState(false)
   const [compatibility, setCompatibility] = useState<
     ThreadCompatibility | undefined
   >()
@@ -402,21 +420,29 @@ function ConnectedAgentThread({
         .finally(() => setReacting(({ [key]: _done, ...rest }) => rest))
     },
     onThread: (messageId) => router.push({ pathname: '/thread/[id]', params: { id: messageId, conversation: conversationId, type: 'dm' } }),
-    onCopy: (text) => void Clipboard.setStringAsync(text),
-    // The hold sheet is a modal of its own: iOS shows the share sheet only once that one has left.
-    onShare: (text) => { setTimeout(() => void Share.share({ message: text }).catch(() => undefined), 350) },
+    onCopy: (text) => {
+      void Clipboard.setStringAsync(text)
+      showToast({ text: 'Copied', icon: 'doc.on.doc' })
+    },
+    onSaveNote: (text) => {
+      const title = text.split('\n').find((line) => line.trim())?.replace(/^[#>*\-\s]+|[*_`]/g, '').trim().slice(0, 60) || 'Untitled'
+      void createNote({ title, content: text })
+        .then(() => showToast({ text: 'Saved to Files', icon: 'checkmark' }))
+        .catch(() => Alert.alert('Could not save the note', 'Try again in a moment.'))
+    },
+    onShare: (text) => void Share.share({ message: text }).catch(() => undefined),
     onMarkUnread: () => {
       keepUnread.current = true
       void updateRoomParticipantState(conversationId, { markUnread: true }).catch(() => undefined)
       router.back()
     },
     onReport: (messageId) => {
-      setTimeout(() => Alert.alert('Report this reply?', 'Workspace admins will review it.', [
+      Alert.alert('Report this reply?', 'Workspace admins will review it.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Report', style: 'destructive', onPress: () => void reportRoomMessage(conversationId, { messageId, reason: 'inappropriate' })
           .then(() => Alert.alert('Reported', 'Thanks for telling us.'))
           .catch(() => Alert.alert('Could not send the report', 'Try again in a moment.')) },
-      ]), 350)
+      ])
     },
     onShowTurn: (turnId) => {
       const found = loadedMessages.current.find((message) => message.turnId === turnId || message.id === turnId)
@@ -494,6 +520,7 @@ function ConnectedAgentThread({
     }),
     [workspaceId, conversationId, user?.id],
   )
+  useEffect(() => { if (loaded && fresh?.id === conversationId) fresh = null }, [conversationId, loaded])
   const opening =
     agent === undefined ||
     bundle === undefined ||
@@ -510,7 +537,7 @@ function ConnectedAgentThread({
         }}
       />
     )
-  if (opening) return <AgentLoading />
+  if (opening) return <AgentLoading id={conversationId} />
   // The directory hides archived and private agents, so a missing agent most
   // often means it was archived from its editor or profile.
   if (!agent)
@@ -591,6 +618,26 @@ function ConnectedAgentThread({
   const joinNotice = shared && room && !me
     ? `${starterName ? `${starterName} started this thread.` : 'Someone in the workspace started this thread.'} Reply to join it.`
     : undefined
+  const picture = <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={30} />
+  /** This same page shows the other thread, so going back still leads to the list. */
+  const switchTo = (id: string, title?: string) => {
+    keepTitle(id, { title: agent.name, subtitle: title && title !== agent.name ? title : undefined, picture })
+    router.setParams({ id, search: undefined })
+  }
+  const startThread = () => {
+    // The empty thread is there at once, and can be written in when it has been made.
+    setStarting(true)
+    void openAgentThread(workspaceId, agentId, true).then((made) => {
+      if (made && getRequestWorkspaceId() === workspaceId) {
+        fresh = { id: made.conversationId, agent }
+        switchTo(made.conversationId, 'New thread')
+      }
+      else setStarting(false)
+    }).catch(() => {
+      setStarting(false)
+      Alert.alert('Could not start a thread', 'Try again in a moment.')
+    })
+  }
   const openPage = () => router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId } })
   const openComputer = () => {
     if (computer?.status === 'ready') setScreenOpen(true)
@@ -600,57 +647,67 @@ function ConnectedAgentThread({
     <View style={{ flex: 1, backgroundColor: theme.background, paddingBottom: insets.bottom }}>
       <ConversationHeader
         title={agent.name}
-        subtitle={thread?.title && thread.title !== agent.name ? thread.title : undefined}
-        avatar={<AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={30} />}
-        onPressTitle={openPage}
+        subtitle={starting ? 'New thread' : thread?.title && thread.title !== agent.name ? thread.title : undefined}
+        avatar={picture}
+        id={conversationId}
+        menu={(close) => (
+          <AgentPillMenu
+            agent={agent} threads={bundle?.threads ?? []} activity={activity} currentId={conversationId}
+            onAgent={() => close(openPage)}
+            onOpen={(id) => close(() => { if (id !== conversationId) switchTo(id, bundle?.threads.find((item) => item.conversationId === id)?.title) })}
+            onNew={() => close(startThread)}
+          />
+        )}
       >
         {computer ? (
           <Stack.Toolbar.Button icon="desktopcomputer" accessibilityLabel={`${agent.name}’s computer`} onPress={openComputer} />
         ) : null}
       </ConversationHeader>
-      <AgentThreadView
-        agent={agent}
-        messages={loaded?.messages ?? []}
-        paging={loaded?.paging}
-        pageActions={pageActions}
-        target={target}
-        theme={theme}
-        dark={isDark}
-        userId={user.id}
-        actions={actions}
-        canSend={canSend}
-        error={
-          error ||
-          (compatibility.compatibility.readOnly
-            ? compatibility.compatibility.message
-            : undefined)
-        }
-        colleagues={colleagues}
-        mentionable={mentionable}
-        people={people}
-        currentPrincipalId={room?.currentPrincipalId}
-        notice={joinNotice}
-        room={threadRoom}
-        attachments={attachments}
-        dictation={dictation}
-        draftRef={addToDraft}
-        onSend={async (message, nonce, mentioned) => {
-          // Agents @mentioned from "Add to this thread" join it first, so they answer here.
-          await Promise.all(mentioned.filter((item) => !item.inThread)
-            .map((item) => addRoomParticipant(conversationId, item.principalId)))
-          await sendAgentMessage(workspaceId, conversationId, message, nonce, mentioned.map((item) => item.principalId))
-        }}
-        onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
-        foldWork={uiSettings.collapseAgentWork !== false}
-        lines={lines}
-        earlier={earlierPart ? (
-          <EarlierThread workspaceId={workspaceId} agent={agent} userId={user.id} theme={theme} dark={isDark} last={earlierPart}
-            after={moves?.earlier ? movedToCloudText(moves.earlier.folderName) : undefined} />
-        ) : undefined}
-        place={(replying) => <ThreadPlaceChip place={place} agentName={agent.name} workspaceId={workspaceId} busy={replying} />}
-        footer={movedAway ? <MovedToComputerBar workspaceId={workspaceId} moved={movedAway} />
-          : needsModel ? <NeedsModelBar agent={agent} onChoose={() => router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId, section: 'model' } })} /> : undefined}
-      />
+      {starting ? <FreshAgentThread agent={agent} theme={theme} dark={isDark} /> : (
+        <AgentThreadView
+          agent={agent}
+          messages={loaded?.messages ?? []}
+          paging={loaded?.paging}
+          pageActions={pageActions}
+          target={target}
+          theme={theme}
+          dark={isDark}
+          userId={user.id}
+          actions={actions}
+          canSend={canSend}
+          error={
+            error ||
+            (compatibility.compatibility.readOnly
+              ? compatibility.compatibility.message
+              : undefined)
+          }
+          colleagues={colleagues}
+          mentionable={mentionable}
+          people={people}
+          currentPrincipalId={room?.currentPrincipalId}
+          notice={joinNotice}
+          room={threadRoom}
+          attachments={attachments}
+          dictation={dictation}
+          draftRef={addToDraft}
+          onSend={async (message, nonce, mentioned) => {
+            // Agents @mentioned from "Add to this thread" join it first, so they answer here.
+            await Promise.all(mentioned.filter((item) => !item.inThread)
+              .map((item) => addRoomParticipant(conversationId, item.principalId)))
+            await sendAgentMessage(workspaceId, conversationId, message, nonce, mentioned.map((item) => item.principalId))
+          }}
+          onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
+          foldWork={uiSettings.collapseAgentWork !== false}
+          lines={lines}
+          earlier={earlierPart ? (
+            <EarlierThread workspaceId={workspaceId} agent={agent} userId={user.id} theme={theme} dark={isDark} last={earlierPart}
+              after={moves?.earlier ? movedToCloudText(moves.earlier.folderName) : undefined} />
+          ) : undefined}
+          place={(replying) => <ThreadPlaceChip place={place} agentName={agent.name} workspaceId={workspaceId} busy={replying} />}
+          footer={movedAway ? <MovedToComputerBar workspaceId={workspaceId} moved={movedAway} />
+            : needsModel ? <NeedsModelBar agent={agent} onChoose={() => router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId, section: 'model' } })} /> : undefined}
+        />
+      )}
       <ThreadSearchSheet
         open={searching}
         onClose={() => setSearching(false)}
@@ -747,8 +804,7 @@ function ConnectedAgentDirectory({
         theme={theme}
         dark={isDark}
         sidebar={sidebar}
-        // The held row's sheet has to leave before another one can open.
-        onThreads={(agent) => { setTimeout(() => setThreadsAgent(agent), 350) }}
+        onThreads={setThreadsAgent}
         onProfile={(agent) => router.push({ pathname: '/agent/[id]', params: { id: agent.id } })}
         onOpen={(agent, conversationId) => {
           if (conversationId) show(conversationId)

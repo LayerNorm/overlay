@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking } from 'react-native'
+import { useSharedValue } from 'react-native-reanimated'
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio'
 import { transcribeAudio } from '../services/transcribeService'
 
 /** A recording longer than this stops and is written out, so a forgotten microphone never stays on. */
 const MAX_SECONDS = 300
+
+const RECORDING = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true }
+/** Quieter than this is silence, in decibels. */
+const SILENCE_DB = -48
 
 /**
  * Speaking instead of typing: tap the microphone, talk, then tap the check mark and the words appear in the field.
@@ -15,7 +20,9 @@ export function useDictation({ workspaceId, onText, onPlans }: {
   onText: (text: string) => void
   onPlans: () => void
 }) {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY)
+  const recorder = useAudioRecorder(RECORDING)
+  /** How loud the voice is right now, from 0 to 1, for drawing it. */
+  const level = useSharedValue(0)
   const [state, setState] = useState<'idle' | 'starting' | 'listening' | 'writing'>('idle')
   const [seconds, setSeconds] = useState(0)
   const phase = useRef(state)
@@ -87,9 +94,17 @@ export function useDictation({ workspaceId, onText, onPlans }: {
       setSeconds(passed)
       if (passed >= MAX_SECONDS) void finish()
     }, 250)
-    return () => clearInterval(timer)
-  }, [finish, state])
-  return { state, seconds, start, cancel, finish }
+    const meter = setInterval(() => {
+      const loudness = recorder.getStatus().metering ?? SILENCE_DB
+      level.set(Math.max(0, Math.min(1, 1 - loudness / SILENCE_DB)))
+    }, 60)
+    return () => {
+      clearInterval(timer)
+      clearInterval(meter)
+      level.set(0)
+    }
+  }, [finish, level, recorder, state])
+  return { state, seconds, level, start, cancel, finish }
 }
 
 export type Dictation = ReturnType<typeof useDictation>

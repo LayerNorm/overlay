@@ -423,11 +423,72 @@ test('assignee picker respects web creator-agent and personal human restrictions
   )
 })
 
-test('work date and dependency helpers behind the native task forms', () => {
+test('work date and dependency helpers behind the task pickers', () => {
   const date = work.fromWorkDate('2026-03-08')
   assert.equal(work.toWorkDate(date), '2026-03-08')
   assert.equal(date.getHours(), 12)
   assert.deepEqual([...work.toggleDependency(['a', 'b'], 'a')], ['b'])
   assert.deepEqual([...work.toggleDependency(['a'], 'b')], ['a', 'b'])
   assert.equal(work.toggleDependency(Array.from({ length: 50 }, (_, index) => String(index)), 'new'), null)
+})
+
+test('what needs you splits into answers and your own tasks, without losing or repeating any', () => {
+  const viewer = { userId: 'viewer', principalId: 'principal' }
+  const items = [
+    { ...item, id: 'review', status: 'review', createdBy: 'viewer' },
+    { ...item, id: 'idea', status: 'proposed', createdBy: 'viewer' },
+    { ...item, id: 'theirs', status: 'review', createdBy: 'someone', reviewerUserId: 'other', assigneePrincipalId: 'principal' },
+    { ...item, id: 'mine', status: 'todo', assigneePrincipalId: 'principal' },
+    { ...item, id: 'done', status: 'done', assigneePrincipalId: 'principal' },
+  ]
+  const split = work.splitNeedsYou(items, viewer)
+  const ids = (list) => Array.from(list, (value) => value.id)
+  assert.deepEqual([ids(split.proposals), ids(split.reviews), ids(split.yours).sort()], [['idea'], ['review'], ['mine', 'theirs']])
+  assert.equal(split.proposals.length + split.reviews.length + split.yours.length, work.filterMobileWork(items, 'needs-you', viewer).length)
+})
+
+test('finishing a task goes to the end of Done, and Undo puts it back between its old neighbours', () => {
+  const items = [
+    { ...item, id: 'a', status: 'todo', rank: 'B' },
+    { ...item, id: 'b', status: 'todo', rank: 'C' },
+    { ...item, id: 'c', status: 'todo', rank: 'D' },
+    { ...item, id: 'z', status: 'done', rank: 'M' },
+  ]
+  const end = work.placeInStatus(items, items[1], 'done', 'end')
+  assert.deepEqual(clean(end.move), { status: 'done', afterId: 'z', beforeId: null })
+  assert.ok(end.rank > 'M')
+  assert.deepEqual(clean(work.placeInStatus(items, items[2], 'todo', 'top').move), { status: 'todo', afterId: null, beforeId: 'a' })
+  assert.deepEqual(clean(work.placeBack(items, items[1])), { status: 'todo', afterId: 'a', beforeId: 'c' })
+  assert.deepEqual(clean(work.placeBack(items, items[3])), { status: 'done', afterId: null, beforeId: null })
+})
+
+test('quick days never repeat a day, and a new due day never leaves a later start', () => {
+  const labels = (today) => Array.from(work.quickDates(today), (day) => [day.label, day.date])
+  // Monday, Thursday, Friday, Sunday.
+  assert.deepEqual(labels('2026-12-28'), [['Today', '2026-12-28'], ['Tomorrow', '2026-12-29'], ['Friday', '2027-01-01'], ['Next week', '2027-01-04']])
+  assert.deepEqual(labels('2026-12-31'), [['Today', '2026-12-31'], ['Tomorrow', '2027-01-01'], ['Next week', '2027-01-04']])
+  assert.deepEqual(labels('2027-01-01'), [['Today', '2027-01-01'], ['Tomorrow', '2027-01-02'], ['Next week', '2027-01-04']])
+  assert.deepEqual(labels('2027-01-03'), [['Today', '2027-01-03'], ['Tomorrow', '2027-01-04']])
+  assert.deepEqual(clean(work.dueOn({ startDate: '2027-01-09' }, '2027-01-04')), { dueDate: '2027-01-04', startDate: '2027-01-04' })
+  assert.deepEqual(clean(work.dueOn({ startDate: '2027-01-02' }, '2027-01-04')), { dueDate: '2027-01-04', startDate: '2027-01-02' })
+  assert.deepEqual(clean(work.dueOn({ startDate: '2027-01-02' }, null)), { dueDate: null, startDate: '2027-01-02' })
+  assert.deepEqual(['2027-01-01', '2027-01-02', '2027-01-05', '2027-01-08', '2026-12-31'].map((day) => work.dueLabel(day, '2027-01-01')), ['Today', 'Tomorrow', 'Tuesday', 'Jan 8', 'Yesterday'])
+})
+
+test('an archived task comes back through the scope route, and a refusal is not swallowed', async () => {
+  const s = service()
+  await s.module.restoreWork('task')
+  assert.deepEqual(s.calls, [['http', '/api/v1/scope', { method: 'POST', json: { resource: 'work', id: 'task', action: 'restore' } }]])
+  s.fail(new Error('refused'))
+  await assert.rejects(s.module.restoreWork('task'), /refused/)
+})
+
+test('search marks what was typed, word by word when the words are apart, and treats symbols as text', () => {
+  const { markedParts } = load('components/search/markedParts.ts')
+  const marked = (text, query) => Array.from(markedParts(text, query), (part) => (part.marked ? `[${part.text}]` : part.text)).join('')
+  assert.equal(marked('Launch plan', 'LAUNCH p'), '[Launch p]lan')
+  assert.equal(marked('Plan the launch', 'launch plan'), '[Plan] the [launch]')
+  assert.equal(marked('Budget (final).pdf', '(final)'), 'Budget [(final)].pdf')
+  assert.equal(marked('Launch plan', 'zebra'), 'Launch plan')
+  assert.equal(marked('Launch plan', '  '), 'Launch plan')
 })

@@ -82,17 +82,12 @@ function views(h) {
       { get: (target, key) => (key in target ? target[key] : key) },
     ),
     'lucide-react-native': native,
-    'react-native-enriched-markdown': { EnrichedMarkdownText: 'Markdown' },
     '../shell/primitives': { T: 'T', Button: 'Button', IconButton: 'IconButton' },
     '../shell/AgentAvatar': { AgentAvatar: 'Avatar' },
     '../../lib/activity': load('lib/activity.ts', {}),
-    '../../lib/fileKinds': load('lib/fileKinds.ts', {}),
-    '../../lib/markdownBlocks': { markdownBlockStyles: () => ({}), markdownSource: (markdown) => ({ markdown }) },
     '../ui/AppChrome': { BottomSheet: 'Sheet' },
     '../ui/Skeleton': { SkeletonRows: 'SkeletonRows' },
-    '../../services/noteContentFormat': { normalizeHtmlForMobileMarkdown: (value) => value },
     '../navigation/NativeSegmented': { NativeSegmented: 'NativeSegmented' },
-    './FileActions': { FileContextMenu: 'FileContextMenu' },
     '../creatures/CreatureEmpty': { CreatureEmpty: 'CreatureEmpty' },
     'expo-router': { Stack: { Toolbar: Object.assign(() => null, { Button: 'ToolbarButton' }) } },
   })
@@ -382,30 +377,19 @@ test('every kind of file has a full-page view, and a PDF shows the original inst
   assert.equal(fileView({ name: 'Plan', kind: 'note', content: 'Hi' }), 'text')
 })
 
-test('files filter/folder actions, unsupported preview, automation empty/history/live and search groups', () => {
+test('an empty text file says so, automation empty/history/live and search groups', () => {
   const h = hooks(),
-    ui = views(h),
-    calls = [],
-    files = [
-      { _id: 'f', type: 'folder', name: 'Launch', parentId: null },
-      { _id: 'n', kind: 'note', name: 'Plan', parentId: null, updatedAt: 0 },
-    ]
-  const tree = h.render(ui.FilesBrowser, {
-    theme: {},
-    files,
-    parentId: null,
-    onFolder: (id) => calls.push(id),
-    onOpen() {},
-    onAdd() {},
+    ui = views(h)
+  const { TextFile } = load('components/files/TextFile.tsx', {
+    react: h.react,
+    '../../lib/fileKinds': load('lib/fileKinds.ts', {}),
+    '../knowledge/DocumentMarkdown': { DocumentMarkdown: 'DocumentMarkdown' },
+    '../knowledge/ResourceViews': ui,
+    '../shell/primitives': { T: 'T' },
   })
-  nodes(tree)
-    .find((node) => node.props.accessibilityLabel === 'Launch')
-    .props.onPress()
-  assert.deepEqual(calls, ['f'])
-  assert.equal(ui.fileMatches(files[1], ' PLAN '), true)
   assert.ok(
     nodes(
-      ui.TextFile({
+      TextFile({
         theme: {},
         file: {
           name: 'Binary',
@@ -443,47 +427,6 @@ test('files filter/folder actions, unsupported preview, automation empty/history
       }),
     ).some((node) => node.props.empty === 'No results'),
   )
-})
-
-test('notes autosave after typing pauses, include the revision, keep the draft on failure and do not retry a conflict in a loop', async () => {
-  const h = hooks(),
-    ui = views(h),
-    sent = [],
-    props = {
-      theme: {},
-      file: { name: 'Plan', textContent: 'Original', updatedAt: 10 },
-      onOptions() {},
-      onSave: async (value) => {
-        sent.push(value)
-        throw new Error('Conflict; reopen before saving.')
-      },
-    }
-  // NoteDocument registers three effects per render: autosave, draft ref, flush on leave.
-  const autosave = () => h.effects[h.effects.length - 3]()
-  const pause = () => new Promise((resolve) => setTimeout(resolve, ui.NOTE_AUTOSAVE_MS + 50))
-  let tree = h.render(ui.NoteDocument, props)
-  nodes(tree)
-    .find((node) => node.props.accessibilityLabel === 'Edit note content')
-    .props.onPress()
-  tree = h.render(ui.NoteDocument, props)
-  nodes(tree)
-    .find((node) => node.props.accessibilityLabel === 'Note content')
-    .props.onChangeText('Keep this draft')
-  h.render(ui.NoteDocument, props)
-  autosave()
-  await pause()
-  tree = h.render(ui.NoteDocument, props)
-  assert.equal(sent.length, 1)
-  assert.equal(sent[0].expectedUpdatedAt, 10)
-  assert.equal(sent[0].content, 'Keep this draft')
-  assert.equal(
-    nodes(tree).find((node) => node.props.accessibilityLabel === 'Note content').props.value,
-    'Keep this draft',
-  )
-  assert.ok(nodes(tree).some((node) => node.props.error?.includes('Conflict')))
-  autosave()
-  await pause()
-  assert.equal(sent.length, 1, 'a failed draft waits for a new edit')
 })
 
 test('production paths have no run polling/SSE; fixture modules are not imported by application routes', () => {

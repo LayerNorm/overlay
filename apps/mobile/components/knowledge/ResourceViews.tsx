@@ -1,46 +1,31 @@
 import { NativeSegmented } from '../navigation/NativeSegmented'
-import React, { useEffect, useRef, useState } from 'react'
-import { FileContextMenu, type FileActions } from './FileActions'
+import React, { useState } from 'react'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { Stack } from 'expo-router'
-import { ActivityIndicator, AppState, Image, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
-import { useContentWidth } from '../../hooks/useContentWidth'
+import { Pressable, ScrollView, TextInput, View } from 'react-native'
 import {
   AtSign,
-  AudioLines,
   Bell,
   Bug,
-  Check,
   ChevronRight,
-  File,
   FileText,
-  Film,
-  Folder,
   Hash,
-  Image as Picture,
   ListChecks,
-  Plus,
   Search,
-  Table2,
   Workflow,
   X,
   type LucideIcon,
 } from 'lucide-react-native'
-import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
-import type { AutomationRunSummary, AutomationSummary, KnowledgeFile } from '@overlay/app-core'
 import type {
   WorkspaceNotification,
   WorkspaceNotificationFilter,
 } from '@overlay/workspace-contracts'
 import type { Theme } from '../../constants/theme'
-import { fileTypeLabel } from '../../lib/fileKinds'
-import { markdownBlockStyles, markdownSource } from '../../lib/markdownBlocks'
 import { T, Button, IconButton } from '../shell/primitives'
 import type { WorkspaceSearchResult } from '../../services/searchService'
 import { BottomSheet } from '../ui/AppChrome'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { activityPreview, filterNotifications } from '../../lib/activity'
-import { normalizeHtmlForMobileMarkdown } from '../../services/noteContentFormat'
 import { SkeletonRows } from '../ui/Skeleton'
 
 export const ACTIVITY_FILTERS: WorkspaceNotificationFilter[] = [
@@ -58,26 +43,13 @@ export const RUN_TERMINAL = new Set([
   'skipped',
   'dead_letter',
 ])
-export function fileMatches(file: KnowledgeFile, query: string) {
-  return file.name.toLowerCase().includes(query.trim().toLowerCase())
-}
 export function readableStep(name: string) {
   return (name.split('//').filter(Boolean).at(-1) ?? name)
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replaceAll('_', ' ')
 }
-/** One plain picture per kind of file, so a photo and a spreadsheet look different in a list. */
-const FILE_ICONS: Record<string, LucideIcon> = {
-  Note: FileText, Document: FileText, Text: FileText, PDF: FileText,
-  Spreadsheet: Table2, Photo: Picture, Video: Film, Audio: AudioLines,
-}
 export function resourceDate(time: number) {
   return new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-}
-export function fileSubtitle(file: KnowledgeFile) {
-  return file.kind === 'note'
-    ? `Note · Edited ${resourceDate(file.updatedAt)}`
-    : `${fileTypeLabel(file)}${file.sizeBytes ? ' · ' + (file.sizeBytes >= 1048576 ? (file.sizeBytes / 1048576).toFixed(1) + ' MB' : Math.ceil(file.sizeBytes / 1024) + ' KB') : ''}`
 }
 
 /**
@@ -464,396 +436,6 @@ export function ActivityFeed({
           onPress={onBugReport}
         />
       </View>
-    </>
-  )
-}
-
-export function FilesBrowser({
-  theme,
-  files,
-  parentId,
-  onFolder,
-  onOpen,
-  onAdd,
-  query: nativeQuery,
-  uploading,
-  actions,
-}: {
-  theme: Theme
-  files: KnowledgeFile[]
-  parentId: string | null
-  onFolder: (id: string | null) => void
-  onOpen: (file: KnowledgeFile) => void
-  onAdd?: () => void
-  /** When set, rows and folder cards get a native long-press menu. */
-  actions?: FileActions
-  /** Name of a file being uploaded here. */
-  uploading?: string
-  /** Search text from the native navigation-bar search field. */
-  query?: string
-}) {
-  const [inlineQuery, setQuery] = useState('')
-  const width = useContentWidth()
-  const counts = new Map<string, number>()
-  for (const file of files) {
-    if (file.parentId) counts.set(file.parentId, (counts.get(file.parentId) ?? 0) + 1)
-  }
-  const withMenu = (file: KnowledgeFile, rowWidth: number, open: () => void, node: React.ReactElement) =>
-    actions ? (
-      <FileContextMenu key={file._id} file={file} files={files} actions={actions} width={rowWidth} onOpen={open}>
-        {node}
-      </FileContextMenu>
-    ) : node
-  const query = nativeQuery ?? inlineQuery
-  const visible = files.filter((file) =>
-    query.trim() ? fileMatches(file, query) : file.parentId === parentId,
-  )
-  const folders = visible.filter((file) => file.type === 'folder' || file.kind === 'folder')
-  const recent = visible
-    .filter((file) => file.type !== 'folder' && file.kind !== 'folder')
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-  return (
-    <>
-      {onAdd ? (
-        <>
-          <ResourceHeading
-            theme={theme}
-            title={parentId ? files.find((file) => file._id === parentId)?.name || 'Folder' : 'Files'}
-            action={<IconButton theme={theme} icon={Plus} label="Add file" onPress={onAdd} />}
-          />
-          <ResourceInput theme={theme} value={query} onChange={setQuery} placeholder="Search files" />
-        </>
-      ) : null}
-      {parentId && onAdd ? (
-        <Button
-          theme={theme}
-          onPress={() => onFolder(files.find((file) => file._id === parentId)?.parentId ?? null)}
-        >
-          Back to parent
-        </Button>
-      ) : null}
-      {[
-        { label: 'Folders', rows: folders, folder: true },
-        { label: query.trim() ? 'Results' : parentId ? 'Files' : 'Recent', rows: recent, folder: false },
-      ].map(({ label, rows, folder }) => rows.length || (uploading && !folder) ? (
-        <View key={label}>
-          <T style={{ color: theme.foreground, fontWeight: '700', fontSize: 21, marginTop: 16, marginBottom: 6 }}>
-            {label}
-          </T>
-          {uploading && !folder ? (
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`Uploading ${uploading}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <View style={{ width: 30 }}><ActivityIndicator color={theme.muted} /></View>
-              <View style={{ flex: 1, gap: 3, minHeight: 60, paddingVertical: 10 }}>
-                <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 17 }}>{uploading}</T>
-                <T style={{ color: theme.muted, fontSize: 13 }}>Uploading…</T>
-              </View>
-            </View>
-          ) : null}
-          {rows.map((file, index) => {
-            const count = counts.get(file._id) ?? 0
-            const Icon = folder ? Folder : FILE_ICONS[fileTypeLabel(file)] ?? File
-            const open = () => {
-              if (!folder) return onOpen(file)
-              setQuery('')
-              onFolder(file._id)
-            }
-            return withMenu(file, width - 40, open,
-              <Pressable
-                key={file._id}
-                accessibilityRole="button"
-                accessibilityLabel={file.name}
-                onPress={open}
-                style={({ pressed }) => ({
-                  flexDirection: 'row', alignItems: 'center', gap: 14,
-                  backgroundColor: pressed ? theme.surfaceMuted : theme.background,
-                })}
-              >
-                <Icon size={30} strokeWidth={1.5} color={folder ? '#3287ea' : theme.muted} fill={folder ? '#3287ea' : 'none'} />
-                <View style={{
-                  flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10,
-                  minHeight: 60, paddingVertical: 10,
-                  borderBottomWidth: index === rows.length - 1 ? 0 : StyleSheet.hairlineWidth,
-                  borderBottomColor: theme.border,
-                }}>
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <T numberOfLines={1} style={{ color: theme.foreground, fontSize: 17 }}>
-                      {file.name}
-                    </T>
-                    <T numberOfLines={1} style={{ color: theme.muted, fontSize: 13 }}>
-                      {folder ? `${count} ${count === 1 ? 'item' : 'items'}` : fileSubtitle(file)}
-                    </T>
-                  </View>
-                  <ChevronRight size={16} color={theme.mutedLight} />
-                </View>
-              </Pressable>,
-            )
-          })}
-        </View>
-      ) : null)}
-      {!visible.length && !uploading ? (
-        query.trim() ? (
-          <ResourceState theme={theme} empty="No matching files" />
-        ) : (
-          <CreatureEmpty
-            title={parentId ? 'This folder is empty' : 'No files yet'}
-            detail={parentId ? 'Add a note, a folder or a file with +, or move files here.' : 'Files you upload and files your agents make show up here.'}
-            shape="cloud"
-            color="#2563eb"
-          />
-        )
-      ) : null}
-    </>
-  )
-}
-
-const PLAIN_TEXT = /\.(txt|log|json|xml|ya?ml|csv|tsv|[cm]?[jt]sx?|py|rb|go|rs|swift|java|kt|c|cpp|h|cs|php|sh|sql|css|toml|ini)$/i
-
-/** A text file at reading size, filling its page. Code and data keep their own line breaks. */
-export function TextFile({ theme, file }: { theme: Theme; file: KnowledgeFile }) {
-  const text = file.textContent ?? file.content ?? ''
-  return (
-    <>
-      <T style={{ color: theme.muted, fontSize: 13, marginTop: 4, marginBottom: 18 }}>{fileSubtitle(file)}</T>
-      {!text.trim() ? (
-        <ResourceState theme={theme} empty="This file is empty." />
-      ) : PLAIN_TEXT.test(file.name) ? (
-        <T selectable style={{ color: theme.foreground, ...(/\.txt$/i.test(file.name) ? { fontSize: 16, lineHeight: 24 } : { fontFamily: 'Menlo', fontSize: 14, lineHeight: 21 }) }}>{text}</T>
-      ) : (
-        <DocumentMarkdown theme={theme} text={text} />
-      )}
-    </>
-  )
-}
-
-export function DocumentMarkdown({
-  theme,
-  text,
-}: {
-  theme: Theme
-  text: string
-}) {
-  return (
-    <EnrichedMarkdownText
-      {...markdownSource(text)}
-      markdownStyle={{
-        ...markdownBlockStyles(theme),
-        paragraph: {
-          fontFamily: 'Geist',
-          fontSize: 16,
-          lineHeight: 24,
-          color: theme.foreground,
-          marginBottom: 16,
-        },
-        h1: { fontFamily: 'GeistMedium', fontSize: 25, color: theme.foreground, marginBottom: 16 },
-        h2: {
-          fontFamily: 'GeistMedium',
-          fontSize: 20,
-          color: theme.foreground,
-          marginTop: 18,
-          marginBottom: 14,
-        },
-        h3: {
-          fontFamily: 'GeistMedium',
-          fontSize: 17,
-          color: theme.foreground,
-          marginTop: 18,
-          marginBottom: 10,
-        },
-        strong: { color: theme.foreground },
-        taskList: {
-          checkedColor: theme.foreground,
-          borderColor: theme.border,
-          checkmarkColor: theme.surface,
-          checkedTextColor: theme.muted,
-          checkedStrikethrough: true,
-        },
-        list: { color: theme.foreground, fontSize: 16, lineHeight: 24 },
-        link: { color: theme.foreground },
-      }}
-    />
-  )
-}
-
-/** How long typing must pause before a note saves itself. */
-export const NOTE_AUTOSAVE_MS = 800
-
-type NoteDraft = { title: string; content: string }
-type NoteSave = (value: NoteDraft & { expectedUpdatedAt: number }) => Promise<{ title: string; content: string; updatedAt: number }>
-
-export function NoteDocument({
-  theme,
-  file,
-  onSave,
-  now,
-}: {
-  theme: Theme
-  file: KnowledgeFile
-  now?: number
-  onSave: NoteSave
-  /** Unused: note options live in the navigation-bar menu. */
-  onOptions?: () => void
-}) {
-  const incoming = {
-    title: file.name,
-    content: normalizeHtmlForMobileMarkdown(file.textContent ?? file.content ?? ''),
-    updatedAt: file.updatedAt,
-  }
-  const [base, setBase] = useState(incoming)
-  const [clock, setClock] = useState(Date.now)
-  const [title, setTitle] = useState(incoming.title)
-  const [content, setContent] = useState(incoming.content)
-  const [editing, setEditing] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // The draft that last failed to save. Autosave waits for a new edit rather
-  // than retrying a conflict in a loop.
-  const [failed, setFailed] = useState<string | null>(null)
-  const dirty = title !== base.title || content !== base.content
-  if (!dirty && !saving && incoming.updatedAt > base.updatedAt) {
-    setBase(incoming)
-    setTitle(incoming.title)
-    setContent(incoming.content)
-  }
-  const draftKey = `${title}\u0000${content}`
-
-  async function save() {
-    if (saving || !dirty) return
-    const sent = { title, content }
-    setSaving(true)
-    setError(null)
-    try {
-      const saved = await onSave({
-        title: sent.title.trim() || 'Untitled',
-        content: sent.content,
-        expectedUpdatedAt: base.updatedAt,
-      })
-      // The base is what was sent, not the server's round trip of it, so a
-      // formatting difference never looks like an unsaved edit. Text typed
-      // while the save was in flight stays and saves next.
-      setBase({ ...sent, updatedAt: saved.updatedAt })
-      setFailed(null)
-      setClock(Date.now())
-    } catch (cause) {
-      setFailed(`${sent.title}\u0000${sent.content}`)
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not save this note. Your draft is still here.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  // Save a pause after typing stops.
-  useEffect(() => {
-    if (!dirty || saving || failed === draftKey) return
-    const timer = setTimeout(() => void save(), NOTE_AUTOSAVE_MS)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftKey, dirty, saving, failed])
-
-  // Leaving the note or the app saves what is there right away. Kept in a ref
-  // so the unmount and background handlers see the latest draft.
-  const pending = useRef<{ draft: NoteDraft; expectedUpdatedAt: number } | null>(null)
-  const saveRef = useRef(onSave)
-  useEffect(() => {
-    saveRef.current = onSave
-    pending.current = dirty && !saving && failed !== draftKey ? { draft: { title, content }, expectedUpdatedAt: base.updatedAt } : null
-  })
-  useEffect(() => {
-    const flush = () => {
-      const next = pending.current
-      if (!next) return
-      pending.current = null
-      void saveRef.current({
-        title: next.draft.title.trim() || 'Untitled',
-        content: next.draft.content,
-        expectedUpdatedAt: next.expectedUpdatedAt,
-      }).catch(() => undefined)
-    }
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') flush()
-    })
-    return () => {
-      subscription.remove()
-      flush()
-    }
-  }, [])
-
-  return (
-    <>
-      {editing ? (
-        <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button
-            icon="checkmark"
-            variant="prominent"
-            tintColor={theme.foreground as string}
-            accessibilityLabel="Done"
-            onPress={() => {
-              void save()
-              setEditing(false)
-            }}
-          />
-        </Stack.Toolbar>
-      ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 24 }}>
-        <T style={{ color: theme.muted, fontSize: 12, flex: 1 }}>
-          {error
-            ? 'Not saved'
-            : saving || dirty
-              ? 'Saving…'
-              : Math.abs((now ?? clock) - base.updatedAt) < 60000
-                ? 'Saved just now'
-                : `Saved ${resourceDate(base.updatedAt)}`}
-          {editing ? '' : ' · Tap to edit'}
-        </T>
-      </View>
-      {editing ? (
-        <>
-          <TextInput
-            accessibilityLabel="Note title"
-            selectionColor={theme.foreground as string}
-            value={title}
-            onChangeText={setTitle}
-            maxLength={100}
-            style={{
-              fontFamily: 'GeistMedium',
-              fontSize: 25,
-              color: theme.foreground,
-              marginBottom: 20,
-            }}
-          />
-          <TextInput
-            accessibilityLabel="Note content"
-            selectionColor={theme.foreground as string}
-            autoFocus
-            placeholder="Start writing…"
-            placeholderTextColor={theme.muted as string}
-            multiline
-            textAlignVertical="top"
-            value={content}
-            onChangeText={setContent}
-            style={{
-              minHeight: 300,
-              fontFamily: 'Geist',
-              fontSize: 14,
-              lineHeight: 25,
-              color: theme.foreground,
-            }}
-          />
-        </>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit note content"
-          onPress={() => setEditing(true)}
-        >
-          <ResourceHeading theme={theme} title={title} />
-          <DocumentMarkdown theme={theme} text={content || 'Start writing…'} />
-        </Pressable>
-      )}
-      {error ? <ResourceState theme={theme} error={error} /> : null}
     </>
   )
 }

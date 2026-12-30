@@ -111,3 +111,8 @@ export async function commentWork(workspaceId: string, workItemId: string, body:
   if (!body.trim()) throw new Error('Write a comment first.')
   return mutateConvex(api.work.browse.addComment, { workspaceId, workItemId, body: body.trim() })
 }
+
+/** Brings an archived task back into the lists. */
+export async function restoreWork(id: string): Promise<void> {
+  await appJson('/api/v1/scope', { method: 'POST', json: { resource: 'work', id, action: 'restore' } })
+}

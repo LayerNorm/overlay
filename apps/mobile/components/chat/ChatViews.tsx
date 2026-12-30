@@ -1,6 +1,5 @@
 import React from 'react'
 import { Keyboard, Pressable, ScrollView, View } from 'react-native'
-import { useAgentEyes } from '../../hooks/useAgentEyes'
 import { Stack } from 'expo-router'
 import { X } from 'lucide-react-native'
 import { ConversationHeader } from '../navigation/nativeHeader'
@@ -16,9 +15,9 @@ export function ChatSheet({ modelPicker = false, ...props }: Omit<React.Componen
 }
 
 /** Native navigation bar for a conversation; actions sit in the trailing toolbar. */
-export function ChatHeader({ title, subtitle, onPressTitle, onNew, onOptions, menu }: { theme: Theme; title: string; subtitle?: string; onPressTitle?: () => void; busy?: boolean; topInset?: number; onDrawer?: () => void; onNew?: () => void; onOptions?: () => void; onBack?: () => void; /** Native toolbar menu items shown under the "…" button (replaces `onOptions`). */ menu?: React.ReactNode }) {
+export function ChatHeader({ id, title, subtitle, onPressTitle, onNew, onOptions, menu }: { id?: string; theme: Theme; title: string; subtitle?: string; onPressTitle?: () => void; busy?: boolean; topInset?: number; onDrawer?: () => void; onNew?: () => void; onOptions?: () => void; onBack?: () => void; /** Native toolbar menu items shown under the "…" button (replaces `onOptions`). */ menu?: React.ReactNode }) {
   return (
-    <ConversationHeader title={title} subtitle={subtitle} onPressTitle={onPressTitle}>
+    <ConversationHeader id={id} title={title} subtitle={subtitle} onPressTitle={onPressTitle}>
       {onNew && !menu ? <Stack.Toolbar.Button icon="square.and.pencil" accessibilityLabel="New chat" onPress={onNew} /> : null}
       {menu ? (
         <Stack.Toolbar.Menu icon="ellipsis" accessibilityLabel="More options">
@@ -34,7 +33,6 @@ const STARTERS = ['Plan my week', 'Write an email for me', 'Find something out']
 
 /** New personal chat: the Overlay mark glancing around, a prompt, and first messages above the composer. */
 export function EmptyPersonalChat({ theme, onSuggest }: { theme: Theme; onSuggest: (text: string) => void }) {
-  const eyes = useAgentEyes(true)
   const starters = useChatStarters()
   return (
     <ScrollView
@@ -47,7 +45,7 @@ export function EmptyPersonalChat({ theme, onSuggest }: { theme: Theme; onSugges
       showsVerticalScrollIndicator={false}
     >
       <Pressable accessible={false} onPress={Keyboard.dismiss} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 30 }}>
-        <OverlayMark size={88} color={theme.foreground} eyeX={eyes.x} eyeY={eyes.y} />
+        <OverlayMark size={88} color={theme.foreground} looking />
         <T style={{ marginTop: 10, fontSize: 24, lineHeight: 30, letterSpacing: -0.5, color: theme.foreground, fontFamily: 'GeistSemibold' }}>What’s on your mind?</T>
         <T style={{ color: theme.muted, fontSize: 16, lineHeight: 23, textAlign: 'center' }}>Ask anything, or pick one of these.</T>
       </Pressable>

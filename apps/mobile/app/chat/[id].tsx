@@ -1,6 +1,8 @@
 import React from 'react'
 import { DeferredScreen } from '../../components/navigation/DeferredScreen'
 import { useLocalSearchParams } from 'expo-router'
+import { FlightPage } from '../../components/motion/Flight'
+import { OpeningHeader } from '../../components/navigation/nativeHeader'
 import { ChatScreen } from '../../components/chat/ChatScreen'
 
 export default function ChatConversationRoute(): React.ReactElement {
@@ -8,8 +10,10 @@ export default function ChatConversationRoute(): React.ReactElement {
     id: string
   }>()
 
-  return <DeferredScreen><ChatScreen
-      conversationId={id}
-      routeKind="detail"
-    /></DeferredScreen>
+  return (
+    <>
+      <FlightPage id={id} />
+      <DeferredScreen opening={<OpeningHeader id={id} />}><ChatScreen conversationId={id} routeKind="detail" /></DeferredScreen>
+    </>
+  )
 }

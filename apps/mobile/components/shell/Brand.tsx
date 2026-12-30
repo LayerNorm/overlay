@@ -1,5 +1,6 @@
 import React from 'react'
 import Svg, { G, Path } from 'react-native-svg'
+import { LookingAround } from './AgentEyes'
 
 type Props = { size?: number; color: string }
 
@@ -27,23 +28,23 @@ export function BrandWordmark({ size = 40, color }: Props) {
   )
 }
 
-export function OverlayMark({ size = 24, color, eyeX = 0, eyeY = 0 }: Props & { eyeX?: number; eyeY?: number }) {
+const MARK_BODY = 'M473.0 50Q561.0 50 636.5 80.5Q712.0 111 768.5 165.5Q825.0 220 857.0 293.0Q889.0 366 889.0 451Q889.0 532 857.0 603.0Q825.0 674 768.0 727.0Q711.0 780 635.5 810.0Q560.0 840 473.0 840Q386.0 840 310.5 810.0Q235.0 780 178.0 727.0Q121.0 674 89.0 603.0Q57.0 532 57.0 451Q57.0 366 89.0 293.0Q121.0 220 177.5 165.5Q234.0 111 309.5 80.5Q385.0 50 473.0 50ZM473.0 785Q561.0 785 625.0 744.5Q689.0 704 724.0 629.5Q759.0 555 759.0 454Q759.0 347 724.0 268.5Q689.0 190 625.0 147.5Q561.0 105 473.0 105Q385.0 105 321.0 147.5Q257.0 190 222.0 268.5Q187.0 347 187.0 454Q187.0 555 222.0 629.5Q257.0 704 321.0 744.5Q385.0 785 473.0 785Z'
+const MARK_EYES = 'M347.0 -447.0A46.0 46.0 0 0 1 439.0 -447.0L439.0 -363.0A46.0 46.0 0 0 1 347.0 -363.0ZM507.0 -447.0A46.0 46.0 0 0 1 599.0 -447.0L599.0 -363.0A46.0 46.0 0 0 1 507.0 -363.0Z'
+
+function MarkLayer({ size, color, children }: { size: number; color: string; children: React.ReactNode }) {
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="4.199999999999989 -43.549999999999955 937.5999999999999 937.5999999999999"
-      fill={color}
-    >
-      <G transform="translate(473.0 840) scale(1.05) translate(-473.0 -840)">
-        <Path d="M473.0 50Q561.0 50 636.5 80.5Q712.0 111 768.5 165.5Q825.0 220 857.0 293.0Q889.0 366 889.0 451Q889.0 532 857.0 603.0Q825.0 674 768.0 727.0Q711.0 780 635.5 810.0Q560.0 840 473.0 840Q386.0 840 310.5 810.0Q235.0 780 178.0 727.0Q121.0 674 89.0 603.0Q57.0 532 57.0 451Q57.0 366 89.0 293.0Q121.0 220 177.5 165.5Q234.0 111 309.5 80.5Q385.0 50 473.0 50ZM473.0 785Q561.0 785 625.0 744.5Q689.0 704 724.0 629.5Q759.0 555 759.0 454Q759.0 347 724.0 268.5Q689.0 190 625.0 147.5Q561.0 105 473.0 105Q385.0 105 321.0 147.5Q257.0 190 222.0 268.5Q187.0 347 187.0 454Q187.0 555 222.0 629.5Q257.0 704 321.0 744.5Q385.0 785 473.0 785Z" />
-        <G className="brand-eyes" transform={`translate(${eyeX * 9} ${eyeY * 9})`}>
-          <Path
-            transform="translate(0 830)"
-            d="M347.0 -447.0A46.0 46.0 0 0 1 439.0 -447.0L439.0 -363.0A46.0 46.0 0 0 1 347.0 -363.0ZM507.0 -447.0A46.0 46.0 0 0 1 599.0 -447.0L599.0 -363.0A46.0 46.0 0 0 1 507.0 -363.0Z"
-          />
-        </G>
-      </G>
+    <Svg width={size} height={size} viewBox="4.199999999999989 -43.549999999999955 937.5999999999999 937.5999999999999" fill={color}>
+      <G transform="translate(473.0 840) scale(1.05) translate(-473.0 -840)">{children}</G>
     </Svg>
+  )
+}
+
+export function OverlayMark({ size = 24, color, looking = false, reducedMotion }: Props & { /** The eyes look around, as while it works. */ looking?: boolean; reducedMotion?: boolean }) {
+  const eyes = <Path transform="translate(0 830)" d={MARK_EYES} />
+  if (!looking) return <MarkLayer size={size} color={color}><Path d={MARK_BODY} />{eyes}</MarkLayer>
+  return (
+    <LookingAround size={size} reducedMotion={reducedMotion} eyes={<MarkLayer size={size} color={color}>{eyes}</MarkLayer>}>
+      <MarkLayer size={size} color={color}><Path d={MARK_BODY} /></MarkLayer>
+    </LookingAround>
   )
 }

@@ -21,7 +21,7 @@ export function ImportedMessageRow({ message, mine, source, theme, dark }: { mes
       {actions.length ? (
         <View>
           <WorkRow label={plural(actions.length, 'step')} expanded={open} onToggle={() => setOpen(!open)} theme={theme} />
-          {open ? <WorkSteps theme={theme}>{actions.map((action, index) => <T key={index} style={{ color: theme.muted, fontSize: 14, lineHeight: 20 }}>{action}</T>)}</WorkSteps> : null}
+          {open ? <WorkSteps open theme={theme}>{actions.map((action, index) => <T key={index} style={{ color: theme.muted, fontSize: 14, lineHeight: 20 }}>{action}</T>)}</WorkSteps> : null}
         </View>
       ) : null}
     </View>
