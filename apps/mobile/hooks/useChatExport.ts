@@ -15,6 +15,7 @@ const MAKING_MS = 60_000
 /** Copies a whole chat or note, or saves it as a file through the share sheet. `job` is what the hidden web view should make. */
 export function useChatExport(title: string, read: () => ExportContent | Promise<ExportContent>, thing: 'chat' | 'note' = 'chat') {
   const [busy, setBusy] = useState<'copy' | ExportFormat | null>(null)
+  const [copied, setCopied] = useState(false)
   const [job, setJob] = useState<DocumentJob | null>(null)
   const runs = useRef(0)
   const waiting = useRef<{ run: number; finish: (data: string | null) => void } | null>(null)
@@ -37,6 +38,7 @@ export function useChatExport(title: string, read: () => ExportContent | Promise
   const attempt = async (what: 'copy' | ExportFormat, failed: string, action: () => Promise<unknown>) => {
     if (busy) return
     setBusy(what)
+    setCopied(false)
     try {
       await action()
     } catch (reason) {
@@ -49,6 +51,7 @@ export function useChatExport(title: string, read: () => ExportContent | Promise
   const copy = () => attempt('copy', `Could not copy the ${thing}`, async () => {
     await Clipboard.setStringAsync(exportMarkdown(await read()))
     hapticNotify()
+    setCopied(true)
   })
 
   const save = (format: ExportFormat) => attempt(format, `Could not save the ${thing}`, async () => {
@@ -67,5 +70,5 @@ export function useChatExport(title: string, read: () => ExportContent | Promise
     await shareCachedFile(file.uri)
   })
 
-  return { busy, job, onDone, onFail, copy, save }
+  return { busy, copied, job, onDone, onFail, copy, save }
 }

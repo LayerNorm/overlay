@@ -9,7 +9,7 @@ import { MAX_PAGE_MESSAGES, transcriptPageMessages } from '../../../src/shared/c
 import type { ExportMessage } from '../../../src/shared/export/text'
 import { queryAllPages, subscribeAllPages } from './convexPagination'
 import { watchMessageWindow, type MessageWindowActions, type MessageWindowHandle, type MessageWindowView } from './messageWindow'
-import { mapNativePersonalMessageRows, type NativePersonalMessageRow } from '../lib/toNativeChatMessage'
+import { mapNativePersonalMessageRows, wholeChatMessages, type NativePersonalMessageRow } from '../lib/toNativeChatMessage'
 import { NO_TRANSCRIPT_PAGING, transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
 import { getCurrentMode } from './modeState'
 import {
@@ -188,7 +188,7 @@ export async function loadChat(id: string, workspaceId?: string): Promise<Chat |
 export async function readWholeChat(id: string, workspaceId?: string): Promise<ExportMessage[]> {
   const args = personalArgs(id, workspaceId)
   const rows = await readWholeThread(range => queryConvex(api.chat.personal.messagePage, { ...args, ...range, limit: MAX_PAGE_MESSAGES }))
-  return mapNativePersonalMessageRows(rows).map(({ role, content }) => ({ role, content }))
+  return wholeChatMessages(rows)
 }
 
 export type PersonalChatSubscription = MessageWindowActions & {

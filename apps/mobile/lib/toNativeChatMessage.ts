@@ -205,3 +205,9 @@ export function mapNativePersonalMessageRows(
       : message
   })
 }
+
+/** A whole chat for a copy or a file: every message, oldest first, from rows that are oldest first. */
+export function wholeChatMessages(rows: readonly NativePersonalMessageRow[]): Array<Pick<Message, 'role' | 'content'>> {
+  // A page's rows are newest first, so that is what the mapping reads.
+  return mapNativePersonalMessageRows([...rows].reverse()).map(({ role, content }) => ({ role, content }))
+}

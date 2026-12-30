@@ -58,7 +58,7 @@ function ChatSettings({ chatId, workspaceId, title, messages, modelLabel, model,
   const saved = chatId && workspaceId ? { workspaceId, conversationId: chatId as Id<'conversations'> } : null
   const [saving, setSaving] = useState(false)
   const read = useCallback(async () => chatId ? readWholeChat(chatId, workspaceId ?? undefined) : messages, [chatId, messages, workspaceId])
-  const { busy, job, onDone, onFail, copy, save } = useChatExport(title, read)
+  const { busy, copied, job, onDone, onFail, copy, save } = useChatExport(title, read)
   const tools = chatToolOptionsForCapabilities(capabilities)
   const empty = !chatId && !messages.length
   return (
@@ -77,7 +77,7 @@ function ChatSettings({ chatId, workspaceId, title, messages, modelLabel, model,
       {saved ? <PublicLink {...saved} /> : null}
       {empty ? null : (
         <Group>
-          <GroupRow symbol="doc.on.doc" title={busy === 'copy' ? 'Copying…' : 'Copy the whole chat'} chevron={false} disabled={busy !== null} onPress={() => void copy()} />
+          <GroupRow symbol={copied ? 'checkmark' : 'doc.on.doc'} title={busy === 'copy' ? 'Copying…' : copied ? 'Chat copied' : 'Copy the whole chat'} chevron={false} disabled={busy !== null} onPress={() => void copy()} />
           <GroupRow symbol="square.and.arrow.down" title={busy && busy !== 'copy' ? 'Making the file…' : 'Save as'} disabled={busy !== null} onPress={() => setSaving(true)} />
           {saved ? <CopyRow symbol="link" title="Copy link to this chat" copied="Link copied"
             text={`${AUTH_BASE_URL}${buildWorkspaceHref(saved.workspaceId, `/app/chat?view=personal&id=${saved.conversationId}`)}`} /> : null}
