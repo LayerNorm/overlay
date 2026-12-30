@@ -8,6 +8,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useFonts } from 'expo-font'
 import { DrawerProvider, useIsSidebarPermanent } from '../contexts/DrawerContext'
 import { AppShell } from '../components/shell/AppShell'
+import { MotionLayers } from '../components/motion/MotionLayers'
 import { SessionGate } from '../components/shell/SessionGate'
 import { ThemeProvider, useTheme } from '../hooks/useTheme'
 import { AuthProvider, useAuth } from '../contexts/AuthContext'
@@ -83,6 +84,7 @@ function RootLayoutNav(): React.ReactElement {
     // appearance, including an in-app Light/Dark choice that differs from the system.
     <NavigationThemeProvider value={isDark ? { ...DarkTheme, colors: { ...DarkTheme.colors, background: theme.background as string } } : { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: theme.background as string } }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <MotionLayers>
       <Stack
         screenLayout={SessionScreenLayout}
         screenOptions={{
@@ -309,6 +311,7 @@ function RootLayoutNav(): React.ReactElement {
           }}
         />
       </Stack>
+      </MotionLayers>
     </NavigationThemeProvider>
   )
 }
