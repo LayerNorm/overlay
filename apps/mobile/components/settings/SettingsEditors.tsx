@@ -14,7 +14,6 @@ import {
   Host,
   LabeledContent,
   Picker,
-  SecureField,
   Spacer,
   Text,
   TextField,
@@ -44,7 +43,6 @@ import { updateUiSettings } from '../../services/settingsService'
 import { createMemory, deleteMemory, updateMemory } from '../../services/knowledgeService'
 import {
   cancelWorkspaceInvitation,
-  inviteToWorkspace,
   resendWorkspaceInvitation,
 } from '../../services/workspaceManagementService'
 import {
@@ -70,6 +68,7 @@ import {
   type SubscriptionAvailability,
   type SubscriptionProgress,
 } from '../../services/settingsNativeService'
+import { InvitePage } from '../workspace/InvitePage'
 import { ModelPicker } from '../chat/ModelPicker'
 import { ActionRow, NavRow, secondary, sentence } from './SettingsViews'
 import { AccountDeletionConfirmation } from './SettingsPrompts'
@@ -174,7 +173,7 @@ export function SettingsEditorScreen({ editor }: { editor: SettingsEditor }) {
     case 'memory':
       return <MemoryEditor />
     case 'invite':
-      return <InviteEditor />
+      return <InvitePage />
     case 'member':
       return <MemberEditor />
     case 'delete-account':
@@ -262,41 +261,6 @@ function MemoryEditor() {
 
 // ---------------------------------------------------------------------------
 // People
-
-function InviteEditor() {
-  const router = useRouter()
-  const { activeWorkspaceId: workspaceId, activeWorkspace } = useWorkspace()
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'member' | 'admin'>('member')
-  const { busy, error, setError, run } = useAction()
-  const send = () => {
-    const address = email.trim()
-    if (!workspaceId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-      setError('Enter a valid email address.')
-      return
-    }
-    void run(() => inviteToWorkspace(workspaceId, address, role), 'Could not send the invitation.').then((ok) => ok && router.back())
-  }
-  return (
-    <EditorPage title="Invite people" save={{ label: 'Send invitation', icon: 'paperplane', disabled: busy || !email.trim(), onPress: send }}>
-      <Section footer={<Text>{`They'll get an email to join ${activeWorkspace?.name ?? 'this workspace'}.`}</Text>}>
-        <TextField
-          placeholder="name@company.com"
-          autoFocus
-          onValueChange={setEmail}
-          modifiers={[keyboardType('email-address'), textInputAutocapitalization('never'), autocorrectionDisabled(true)]}
-        />
-      </Section>
-      <Section title="Role" footer={<Text>{role === 'admin' ? 'Admins can invite people and manage the workspace.' : 'Members can chat, run agents and use shared files.'}</Text>}>
-        <Picker selection={role} onSelectionChange={(value: 'member' | 'admin') => setRole(value)} modifiers={[pickerStyle('segmented')]}>
-          <Text modifiers={[tag('member')]}>Member</Text>
-          <Text modifiers={[tag('admin')]}>Admin</Text>
-        </Picker>
-      </Section>
-      <ErrorSection error={error} />
-    </EditorPage>
-  )
-}
 
 function MemberEditor() {
   const id = useParam('id')

@@ -699,6 +699,19 @@ export default defineSchema({
     .index('by_account_day_user_resource_model', ['billingAccountId', 'day', 'userId', 'resource', 'modelId'])
     .index('by_userId', ['userId']),
 
+  // What each agent and automation was charged per UTC day and person. Charges from a plain chat have no row.
+  usageSourceDays: defineTable({
+    billingAccountId: v.string(),
+    /** UTC midnight, ms. */
+    day: v.number(),
+    userId: v.string(),
+    /** `agent:<id>` or `automation:<id>`. */
+    source: v.string(),
+    cents: v.number(),
+  })
+    .index('by_account_day_user_source', ['billingAccountId', 'day', 'userId', 'source'])
+    .index('by_userId', ['userId']),
+
   administrativePrincipals: defineTable({
     userId: v.string(),
     role: v.union(

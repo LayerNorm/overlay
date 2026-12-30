@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import type { WorkspaceSummary } from '@overlay/workspace-contracts'
+import type { AccountWorkspaceInvitation, WorkspaceSummary } from '@overlay/workspace-contracts'
 import { mobileOverlayAppClient } from './overlayClient'
 import * as Crypto from 'expo-crypto'
 import type { WorkspaceCreateResponse } from '@overlay/workspace-contracts'
@@ -52,8 +52,8 @@ export async function fetchWorkspaces(): Promise<{
   }
 }
 
-export function subscribeWorkspaces(onValue: (value: { workspaces: WorkspaceSummary[]; activeWorkspaceId: string }) => void) {
-  return subscribeConvex(api.collaboration.directory.workspaces, {}, value => onValue({ workspaces: value?.workspaces ?? [], activeWorkspaceId: value?.activeWorkspaceId ?? '' }))
+export function subscribeWorkspaces(onValue: (value: { workspaces: WorkspaceSummary[]; activeWorkspaceId: string; invitations: AccountWorkspaceInvitation[] }) => void) {
+  return subscribeConvex(api.collaboration.directory.workspaces, {}, value => onValue({ workspaces: value?.workspaces ?? [], activeWorkspaceId: value?.activeWorkspaceId ?? '', invitations: value?.invitations ?? [] }))
 }
 
 /**

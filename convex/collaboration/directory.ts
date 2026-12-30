@@ -2,7 +2,7 @@ import { v } from 'convex/values'
 import { canManageWorkspace, DEFAULT_WORKSPACE_POLICY } from '@overlay/workspace-contracts'
 import type { Doc } from '../_generated/dataModel'
 import type { QueryCtx } from '../_generated/server'
-import { query } from '../_generated/server'
+import { mutation, query } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
 import { nativeViewer, requireNativeWorkspace } from '../lib/nativeViewer'
 import { resolveWorkspaceHandleFor, sharingPolicyValue, workspaceValue } from './workspaces'
@@ -40,10 +40,14 @@ async function workspaceSummary(ctx: Pick<QueryCtx, 'db'>, userId: string, works
   }
 }
 
+async function accountEmail(ctx: Pick<QueryCtx, 'db'>, userId: string) {
+  const account = await ctx.db.query('subscriptions').withIndex('by_userId', q => q.eq('userId', userId)).first()
+  return account?.email?.trim().toLowerCase()
+}
+
 /** Pending, unexpired invitations addressed to the account's email, for workspaces that still exist. */
 async function receivedInvitations(ctx: Pick<QueryCtx, 'db'>, userId: string, now: number) {
-  const account = await ctx.db.query('subscriptions').withIndex('by_userId', q => q.eq('userId', userId)).first()
-  const email = account?.email?.trim().toLowerCase()
+  const email = await accountEmail(ctx, userId)
   if (!email) return []
   const invitations = await ctx.db.query('workspaceInvitations')
     .withIndex('by_email_status', q => q.eq('email', email).eq('status', 'pending').gt('expiresAt', now))
@@ -90,6 +94,22 @@ export const workspaces = query({
       activeWorkspaceId: preferred?.id ?? list[0]?.id ?? '',
       invitations: await receivedInvitations(ctx, viewer.userId, Date.now()),
     }
+  },
+})
+
+/** Turns down an invitation addressed to the account's email. One that was already answered or withdrawn is left as it is. */
+export const declineInvitation = mutation({
+  args: { invitationId: v.string() },
+  handler: async (ctx, { invitationId }) => {
+    const viewer = await nativeViewer(ctx)
+    if (!viewer) throw new Error('UNAUTHENTICATED')
+    const email = await accountEmail(ctx, viewer.userId)
+    const invitation = await ctx.db.query('workspaceInvitations').withIndex('by_invitationId', q => q.eq('invitationId', invitationId)).unique()
+    if (!email || !invitation || invitation.email !== email) throw new Error('WORKSPACE_INVITATION_NOT_FOUND')
+    if (invitation.status !== 'pending') return null
+    const now = Date.now()
+    await ctx.db.patch(invitation._id, { status: 'cancelled', cancelledAt: now, updatedAt: now })
+    return null
   },
 })
 

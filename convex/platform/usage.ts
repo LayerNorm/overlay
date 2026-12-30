@@ -9,6 +9,7 @@ import { paidWorkspaceAccountFor } from '../billing/workspacePayer'
 import { workspaceBudgetLow } from '../../src/shared/billing/execution-access'
 import { canceledPlanCreditPatch, ensureEmptyBalance, ensurePersonalBillingAccount } from '../billing/accountModel'
 import { previewProviderBudgetSpent, recordPreviewProviderSpend } from '../lib/previewProviderBudget'
+import { harnessRunSource } from '../billing/usageSources'
 import { insertUsageOperation } from '../billing/usageTotals'
 
 function countsAsMessage(event: {
@@ -291,6 +292,8 @@ export const recordBatch = mutation({
     workspaceId: v.optional(v.string()),
     /** Charges this program's admin spend limit instead of the member's. */
     programmaticSubjectId: v.optional(v.string()),
+    /** The turn this was charged for: its agent or automation is what the usage list names. */
+    harnessRunId: v.optional(v.string()),
     operationId: v.optional(v.string()),
     events: v.array(
       v.object({
@@ -315,7 +318,7 @@ export const recordBatch = mutation({
       })
     )
   },
-  handler: async (ctx, { serverSecret, userId, workspaceId, programmaticSubjectId, operationId: rawOperationId, events }) => {
+  handler: async (ctx, { serverSecret, userId, workspaceId, programmaticSubjectId, harnessRunId, operationId: rawOperationId, events }) => {
     requireServerSecret(serverSecret)
     const operationId = rawOperationId?.trim()
     if (operationId) {
@@ -329,10 +332,11 @@ export const recordBatch = mutation({
       }
     }
     // Plans belong to workspaces: in a workspace with a paid plan the workspace pays, never the person.
+    const source = programmaticSubjectId?.trim() || (harnessRunId ? await harnessRunSource(ctx, harnessRunId) : undefined)
     const paidWorkspace = await paidWorkspaceAccountFor(ctx, userId, workspaceId)
     if (paidWorkspace) {
       const { budgetLow } = await chargeWorkspaceDirect(ctx, {
-        billingAccountId: paidWorkspace.billingAccountId, userId, programmaticSubjectId: programmaticSubjectId?.trim() || undefined, operationId, events,
+        billingAccountId: paidWorkspace.billingAccountId, userId, programmaticSubjectId: programmaticSubjectId?.trim() || undefined, source, operationId, events,
       })
       return { success: true, eventsProcessed: events.length, recorded: events.length, idempotent: false, budgetLow }
     }
@@ -347,7 +351,7 @@ export const recordBatch = mutation({
         recorded: events.length,
         ...(cents > 0 ? { cents, kind: events[0].type, ...(events[0].modelId ? { modelId: events[0].modelId } : {}), ...usageQuantities(events) } : {}),
         createdAt: Date.now(),
-      })
+      }, source)
     }
     return { ...result, recorded: events.length, idempotent: false }
   }
@@ -366,6 +370,7 @@ async function chargeWorkspaceDirect(ctx: MutationCtx, args: {
   billingAccountId: string
   userId: string
   programmaticSubjectId?: string
+  source?: string
   operationId: string | undefined
   events: Array<{ type: UsageEvent['type']; modelId?: string; cost: number; inputTokens?: number; outputTokens?: number; durationSeconds?: number }>
 }) {
@@ -391,7 +396,7 @@ async function chargeWorkspaceDirect(ctx: MutationCtx, args: {
       ? { cents: chargeMicros / 10_000, kind: args.events[0].type, ...(args.events[0].modelId ? { modelId: args.events[0].modelId } : {}), ...usageQuantities(args.events) }
       : {}),
     createdAt: Date.now(),
-  })
+  }, args.source)
   return { budgetLow: await workspaceBudgetLowAfterCharge(ctx, balance._id) }
 }
 

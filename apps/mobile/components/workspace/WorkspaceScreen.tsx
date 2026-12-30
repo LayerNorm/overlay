@@ -1,7 +1,7 @@
 /**
  * Workspace management — native counterpart of web `WorkspaceSettingsPanel`.
  *
- * `/workspace` is a SwiftUI `Form` home; each section is its own pushed page
+ * Each section is its own pushed page
  * (`/workspace?section=people`), like Settings. Member, invitation and team
  * rows are native menus; destructive steps confirm with a native dialog.
  * People, agents, teams and billing read live Convex views, so lists
@@ -11,8 +11,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Alert } from 'react-native'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { File, Paths } from 'expo-file-system'
-import * as Sharing from 'expo-sharing'
 import {
   Button,
   ContentUnavailableView,
@@ -46,11 +44,9 @@ import {
 import type {
   WorkspaceManagementItem,
   WorkspaceMembershipRole,
-  WorkspaceOperationalMetrics,
-  WorkspaceSharingPolicy,
 } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
-import { MemberAvatar, WorkspaceLogo } from '../identity/IdentityAvatar'
+import { MemberAvatar } from '../identity/IdentityAvatar'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { useAgentDirectory, type DirectoryAgent } from '../../hooks/useAgentDirectory'
 import { useLiveResource } from '../../hooks/useLiveResource'
@@ -61,24 +57,21 @@ import { useSwitchTint } from '../../lib/nativeControls'
 import { api } from '../../services/convexClient'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import {
-  archiveWorkspace,
   archiveWorkspaceTeam,
   cancelWorkspaceInvitation,
   createWorkspaceTeam,
-  exportWorkspaceAudit,
-  loadOperationalMetrics,
   loadSharedWithMe,
-  loadSharingPolicy,
   removeWorkspaceMember,
   resendWorkspaceInvitation,
-  setMemberSpendCap,
   setTeamMembership,
-  updateSharingPolicy,
   updateWorkspaceMember,
   type WorkspaceSharedResource,
 } from '../../services/workspaceManagementService'
 import { FeatureGate } from '../ui/FeatureGate'
 import { RoomConfirmDialog, type RoomConfirmation } from '../chat/RoomSheets'
+import { RulesPage } from './RulesPage'
+import { UsagePage } from './UsagePage'
+import { WorkspaceHome } from './WorkspaceHome'
 import { useOpenPlans } from '../billing/AppStorePlans'
 import { agentModelName } from '../../lib/agentModelName'
 
@@ -88,28 +81,12 @@ const rowShape = contentShape(shapes.rectangle())
 type SymbolName = NonNullable<React.ComponentProps<typeof Symbol>['systemName']>
 type LiveView = 'people' | 'teams' | 'chats-agents'
 
-type SectionKey = 'people' | 'agents' | 'teams' | 'sharing' | 'billing' | 'shared' | 'team'
+type SectionKey = 'people' | 'agents' | 'teams' | 'sharing' | 'usage' | 'billing' | 'shared' | 'team'
 
-const SECTIONS: Array<{ key: Exclude<SectionKey, 'team'>; title: string; icon: SymbolName; view?: LiveView }> = [
-  { key: 'people', title: 'People', icon: 'person.2', view: 'people' },
-  { key: 'agents', title: 'Agents', icon: 'sparkles', view: 'chats-agents' },
-  { key: 'teams', title: 'Teams', icon: 'person.3', view: 'teams' },
-  { key: 'sharing', title: 'Sharing and policies', icon: 'lock.shield' },
-  { key: 'billing', title: 'Billing', icon: 'creditcard' },
-  { key: 'shared', title: 'Shared with me', icon: 'tray' },
-]
-
-const POLICY_TOGGLES: Array<{
-  key: 'publicLinksEnabled' | 'memberCanCreateChannels' | 'memberCanCreateAgents' | 'memberCanInvite' | 'legalHold'
-  label: string
-  description: string
-}> = [
-  { key: 'publicLinksEnabled', label: 'Public links', description: 'Anyone with the link can open shared chats and files. Sharing with people, agents, teams and rooms is unaffected.' },
-  { key: 'memberCanCreateChannels', label: 'Members can create channels', description: 'When off, only owners and admins create channels.' },
-  { key: 'memberCanCreateAgents', label: 'Members can create agents', description: 'When off, only owners and admins add named agents.' },
-  { key: 'memberCanInvite', label: 'Members can invite people', description: 'When on, members may send workspace invitations.' },
-  { key: 'legalHold', label: 'Legal hold', description: 'While on, retention never deletes channel history.' },
-]
+const PEOPLE_PAGES = {
+  people: { title: 'People', view: 'people' },
+  agents: { title: 'Agents', view: 'chats-agents' },
+} as const
 
 const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/[_-]/g, ' ')
 
@@ -155,7 +132,7 @@ function Page({
   toolbar?: React.ReactNode
   children: React.ReactNode
 }) {
-  const { theme, isDark } = useTheme()
+  const { isDark } = useTheme()
   return (
     <>
       <Stack.Screen options={{ title, headerLargeTitle: false }} />
@@ -255,121 +232,6 @@ function itemTrailing(item: WorkspaceManagementItem) {
 }
 
 // ---------------------------------------------------------------------------
-// Home
-
-function WorkspaceHome() {
-  const router = useRouter()
-  const { activeWorkspace, activeWorkspaceId, refresh } = useWorkspace()
-  const people = useManagementView('people')
-  const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
-  const isOrganization = activeWorkspace?.kind === 'organization'
-  const role = people.data?.currentRole ?? activeWorkspace?.role
-  const memberCount = people.data?.items.filter((item) => item.kind === 'member').length
-  const open = (section: SectionKey) => router.push({ pathname: '/workspace', params: { section } })
-  // The plan sits on the workspace's front page, with an upgrade right there, so it isn't three screens deep.
-  const ready = useNativeDataReady()
-  const billing = useLiveResource(
-    api.billing.browse.workspaceSummary,
-    ready && isOrganization && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null,
-  )
-  const openPlans = useOpenPlans()
-  const subscription = billing.data?.subscription
-  const livePlan = subscription?.planKind === 'paid' && subscription.status !== 'canceled'
-  const planName = livePlan ? (subscription?.planTier === 'teams' ? 'Teams' : 'Personal') : 'No plan'
-  const manager = role === 'owner' || role === 'admin'
-
-  const confirmArchive = () =>
-    setConfirmation({
-      title: `Archive ${activeWorkspace?.name ?? 'this workspace'}?`,
-      message: 'Members lose access, and its plan or free trial ends now. Paid time isn’t refunded unless the law requires it. Its audit history is kept.',
-      label: 'Archive workspace',
-      destructive: true,
-      run: () => {
-        if (!activeWorkspaceId) return
-        void archiveWorkspace(activeWorkspaceId)
-          .then(() => refresh())
-          .then(() => router.back())
-          .catch((cause) => failure('Could not archive the workspace', cause))
-      },
-    })
-
-  return (
-    <Page title={activeWorkspace?.name ?? 'Workspace'} confirmation={confirmation} onCloseConfirmation={() => setConfirmation(null)}>
-      {activeWorkspace ? (
-        <Section>
-          <HStack spacing={14}>
-            <HostedView>
-              <WorkspaceLogo workspace={activeWorkspace} size={48} />
-            </HostedView>
-            <VStack alignment="leading" spacing={2}>
-              <Text modifiers={[font({ family: 'Geist-SemiBold', size: 17 }), lineLimit(1)]}>{activeWorkspace.name}</Text>
-              <Text modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), lineLimit(1)]}>
-                {isOrganization ? 'Team workspace' : 'Personal workspace'}
-              </Text>
-            </VStack>
-            <Spacer />
-          </HStack>
-        </Section>
-      ) : null}
-      {/* Every row is there from the first frame (values fill in), so nothing moves under a finger while it loads. */}
-      <Section>
-        <LabeledContent label="Your role">
-          <Text>{role ? sentence(role) : ' '}</Text>
-        </LabeledContent>
-        <LabeledContent label="Members">
-          <Text>{memberCount !== undefined ? String(memberCount) : ' '}</Text>
-        </LabeledContent>
-        {isOrganization ? (
-          manager ? (
-            <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
-              <RowLabel title="Plan" trailing={<HStack spacing={8}><Text modifiers={[secondary]}>{billing.data !== undefined ? planName : ' '}</Text><RowArrow /></HStack>} />
-            </Button>
-          ) : (
-            <LabeledContent label="Plan">
-              <Text>{billing.data !== undefined ? planName : ' '}</Text>
-            </LabeledContent>
-          )
-        ) : null}
-      </Section>
-      <Section>
-        {SECTIONS.slice(0, 4).map((section) => (
-          <Button key={section.key} onPress={() => open(section.key)} modifiers={rowButton}>
-            <RowLabel icon={section.icon} title={section.title} trailing={<RowArrow />} />
-          </Button>
-        ))}
-      </Section>
-      <Section>
-        {SECTIONS.slice(4).map((section) => (
-          <Button key={section.key} onPress={() => open(section.key)} modifiers={rowButton}>
-            <RowLabel icon={section.icon} title={section.title} trailing={<RowArrow />} />
-          </Button>
-        ))}
-      </Section>
-      {/* A new team workspace's first steps, until it has a plan and other people. Below the menu, so it never pushes rows down when it appears. */}
-      {isOrganization && manager && billing.data !== undefined && (!livePlan || (memberCount ?? 0) <= 1) ? (
-        <Section title="Get started">
-          {!livePlan ? (
-            <Button onPress={() => openPlans(activeWorkspaceId, activeWorkspace?.name)} modifiers={rowButton}>
-              <RowLabel icon="creditcard" title="Choose a plan" trailing={<RowArrow />} />
-            </Button>
-          ) : null}
-          {(memberCount ?? 0) <= 1 ? (
-            <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'invite' } })} modifiers={rowButton}>
-              <RowLabel icon="person.badge.plus" title="Invite people" trailing={<RowArrow />} />
-            </Button>
-          ) : null}
-        </Section>
-      ) : null}
-      {isOrganization && role === 'owner' ? (
-        <Section footer={<Text>Archived workspaces stop accepting new work.</Text>}>
-          <Button role="destructive" label="Archive workspace" onPress={confirmArchive} />
-        </Section>
-      ) : null}
-    </Page>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // People and agents
 
 function MemberMenu({
@@ -398,10 +260,12 @@ function MemberMenu({
       >
         <Text modifiers={[tag('member')]}>Member</Text>
         <Text modifiers={[tag('admin')]}>Admin</Text>
+        {/* Only an owner makes another owner. Whoever is one now can be changed here too. */}
+        {canTransfer ? <Text modifiers={[tag('owner')]}>Owner</Text> : null}
       </Picker>
-      {canTransfer ? (
+      {canTransfer && item.role !== 'owner' ? (
         <Button
-          label="Make owner"
+          label="Transfer ownership"
           systemImage="key"
           onPress={() =>
             onConfirm({
@@ -471,7 +335,7 @@ function MembersPage({ section }: { section: 'people' | 'agents' }) {
   const { theme, isDark } = useTheme()
   const { chatModels } = useAppSession()
   const { activeWorkspace, activeWorkspaceId } = useWorkspace()
-  const meta = SECTIONS.find((candidate) => candidate.key === section)!
+  const meta = PEOPLE_PAGES[section]
   const result = useManagementView(meta.view)
   // The management view carries each agent's avatar; its model and maker come from the agent directory.
   const directory = useAgentDirectory(section === 'agents' ? activeWorkspaceId : null)
@@ -538,7 +402,7 @@ function MembersPage({ section }: { section: 'people' | 'agents' }) {
     )
     if (item.kind === 'invitation' && data?.canManage && item.invitationId)
       return <InvitationMenu key={item.id} item={item} label={label} onConfirm={setConfirmation} />
-    if (item.kind === 'member' && item.principalType === 'human' && data?.canManage && !self && item.principalId && item.role !== 'owner')
+    if (item.kind === 'member' && item.principalType === 'human' && data?.canManage && !self && item.principalId && (item.role !== 'owner' || canTransfer))
       return <MemberMenu key={item.id} item={item} label={label} canTransfer={canTransfer} onConfirm={setConfirmation} />
     return <React.Fragment key={item.id}>{label}</React.Fragment>
   }
@@ -691,124 +555,6 @@ function TeamPage({ teamId }: { teamId: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Sharing and policies
-
-function SharingPage() {
-  const switchTint = useSwitchTint()
-  const { activeWorkspaceId } = useWorkspace()
-  const [policy, setPolicy] = useState<{ policy: WorkspaceSharingPolicy; canManage: boolean } | null>(null)
-  const [metrics, setMetrics] = useState<WorkspaceOperationalMetrics | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [exporting, setExporting] = useState(false)
-
-  useEffect(() => {
-    if (!activeWorkspaceId) return
-    let active = true
-    loadSharingPolicy(activeWorkspaceId)
-      .then(async (result) => {
-        if (!active) return
-        setPolicy(result)
-        if (result.canManage) {
-          const signals = await loadOperationalMetrics(activeWorkspaceId).catch(() => null)
-          if (active) setMetrics(signals)
-        }
-      })
-      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load the policies.') })
-    return () => { active = false }
-  }, [activeWorkspaceId])
-
-  const change = (key: (typeof POLICY_TOGGLES)[number]['key'], value: boolean) => {
-    const scope = activeWorkspaceId
-    if (!policy?.canManage || !scope) return
-    const previous = policy
-    setPolicy({ ...policy, policy: { ...policy.policy, [key]: value } })
-    updateSharingPolicy(scope, { [key]: value })
-      .then((result) => { if (getRequestWorkspaceId() === scope) setPolicy(result) })
-      .catch((cause) => {
-        if (getRequestWorkspaceId() !== scope) return
-        setPolicy(previous)
-        failure('Could not update the policy', cause)
-      })
-  }
-
-  const exportAudit = async () => {
-    if (!activeWorkspaceId || exporting) return
-    setExporting(true)
-    try {
-      const body = await exportWorkspaceAudit(activeWorkspaceId)
-      const file = new File(Paths.cache, `workspace-audit-${Date.now()}.ndjson`)
-      file.write(body)
-      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'application/x-ndjson' })
-    } catch (cause) {
-      failure('Could not export audit history', cause)
-    } finally {
-      setExporting(false)
-    }
-  }
-
-  const value = policy?.policy
-  return (
-    <Page title="Sharing and policies">
-      {error ? (
-        <Section>
-          <Text modifiers={[secondary]}>{error}</Text>
-        </Section>
-      ) : null}
-      {!policy && !error ? (
-        <Section footer={<Text>Loading…</Text>}>
-          {null}
-        </Section>
-      ) : null}
-      {value
-        ? POLICY_TOGGLES.map((toggle) => (
-            <Section key={toggle.key} footer={<Text>{toggle.description}</Text>}>
-              <Toggle
-                label={toggle.label}
-                isOn={Boolean(value[toggle.key])}
-                onIsOnChange={(on) => change(toggle.key, on)}
-                modifiers={[...switchTint, disabled(!policy?.canManage)]}
-              />
-            </Section>
-          ))
-        : null}
-      {value ? (
-        <Section title="Rollout and retention" footer={!policy?.canManage ? <Text>Only owners and admins can change these settings.</Text> : undefined}>
-          <LabeledContent label="Rollout">
-            <Text>{value.rolloutStage === 'dogfood' ? 'Internal' : value.rolloutStage === 'invited' ? 'Selected workspaces' : 'General'}</Text>
-          </LabeledContent>
-          <LabeledContent label="Channel history">
-            <Text>{value.channelRetentionDays ? `${value.channelRetentionDays} days` : 'Kept forever'}</Text>
-          </LabeledContent>
-        </Section>
-      ) : null}
-      {metrics ? (
-        <Section title="Health">
-          {(
-            [
-              ['Events waiting', metrics.outboxPendingEvents],
-              ['Failed deliveries', metrics.failedDeliveries],
-              ['Agent runs queued', metrics.agentRunsQueued],
-              ['Agent runs failed', metrics.agentRunsFailed],
-              ['Access denials', metrics.authorizationDenials],
-              ['Invitation failures', metrics.invitationFailures],
-            ] as const
-          ).map(([label, count]) => (
-            <LabeledContent key={label} label={label}>
-              <Text>{String(count)}</Text>
-            </LabeledContent>
-          ))}
-        </Section>
-      ) : null}
-      {policy?.canManage ? (
-        <Section footer={<Text>A newline-delimited JSON file of workspace activity.</Text>}>
-          <Button label={exporting ? 'Exporting…' : 'Export audit history'} systemImage="square.and.arrow.up" onPress={() => void exportAudit()} />
-        </Section>
-      ) : null}
-    </Page>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Billing
 
 function BillingPage() {
@@ -823,7 +569,7 @@ function BillingPage() {
   const openPlans = useOpenPlans()
   if (!isOrganization) {
     return (
-      <Page title="Billing">
+      <Page title="Plan">
         <Section footer={<Text>Personal workspaces use your own plan.</Text>}>
           <Button onPress={() => router.push({ pathname: '/settings', params: { section: 'billing' } })} modifiers={rowButton}>
             <RowLabel icon="creditcard" title="Your plan and credits" trailing={<RowArrow />} />
@@ -843,7 +589,7 @@ function BillingPage() {
     </Button>
   ) : null
   return (
-    <Page title="Billing">
+    <Page title="Plan">
       {data === undefined ? (
         <Section footer={<Text>Loading…</Text>}>{null}</Section>
       ) : !data || !data.initialized ? (
@@ -870,7 +616,6 @@ function BillingPage() {
               <Text modifiers={[secondary, font({ family: 'Geist-Regular', size: 13 })]}>{`${Math.round(data.credits.allowancePercentUsed)}% of allowance used`}</Text>
             </VStack>
           </Section>
-          {data.canManage && activeWorkspaceId ? <SpendPerPerson workspaceId={activeWorkspaceId} /> : null}
           <Section
             title="Plan"
             footer={<Text>{appStore
@@ -890,88 +635,6 @@ function BillingPage() {
         </>
       )}
     </Page>
-  )
-}
-
-const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`
-
-/** Parses "$1,250.50" style input; null when it is not a cap of $0 or more. */
-function parseDollars(value: string | undefined): number | null {
-  const amount = Number((value ?? '').replace(/[$,]/g, '').trim())
-  return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : null
-}
-
-/**
- * Workspace → Billing → Spend per person (owners and admins): what each person
- * spent this billing period, their own automations and agents included, and an
- * optional cap that renews every period.
- */
-function SpendPerPerson({ workspaceId }: { workspaceId: string }) {
-  const ready = useNativeDataReady()
-  const run = useScopedAction()
-  const spend = useLiveResource(api.billing.memberSpend.members, ready ? { workspaceId } : null)
-  const data = spend.data
-  if (!data) return null
-  const setCap = (person: { userId: string; name: string; capCents: number | null }) =>
-    Alert.prompt(
-      `Spending cap for ${person.name}`,
-      'Dollars per billing period. Everything they start counts, their automations and agents included.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Save',
-          onPress: (value?: string) => {
-            const cents = parseDollars(value)
-            if (cents === null) {
-              Alert.alert('Enter a cap of $0 or more.')
-              return
-            }
-            run('Could not set the cap', (scope) => setMemberSpendCap(scope, person.userId, cents))
-          },
-        },
-      ],
-      'plain-text',
-      person.capCents === null ? '' : String(person.capCents / 100),
-      'decimal-pad',
-    )
-  return (
-    <Section
-      title="Spend per person"
-      footer={
-        <Text>
-          {!data.hasBillingAccount
-            ? 'Set up billing for this workspace before setting caps.'
-            : data.truncated
-              ? 'This period has more charges than can be counted here, so some totals are low.'
-              : 'This billing period. Tap a person to set or remove their cap.'}
-        </Text>
-      }
-    >
-      {data.people.map((person) => {
-        const label = (
-          <RowLabel
-            icon="person"
-            title={person.name}
-            subtitle={person.capCents === null ? 'No cap' : `Cap ${dollars(person.capCents)} · ${dollars(person.capUsedCents)} used`}
-            trailing={<Text modifiers={[secondary]}>{dollars(person.spentCents)}</Text>}
-          />
-        )
-        if (!data.hasBillingAccount) return <React.Fragment key={person.userId}>{label}</React.Fragment>
-        return (
-          <Menu key={person.userId} label={label}>
-            <Button label={person.capCents === null ? 'Set a cap' : 'Change cap'} systemImage="gauge.with.dots.needle.33percent" onPress={() => setCap(person)} />
-            {person.capCents !== null ? (
-              <Button
-                label="Remove cap"
-                systemImage="xmark"
-                role="destructive"
-                onPress={() => run('Could not remove the cap', (scope) => setMemberSpendCap(scope, person.userId, null))}
-              />
-            ) : null}
-          </Menu>
-        )
-      })}
-    </Section>
   )
 }
 
@@ -1046,7 +709,9 @@ export function WorkspaceScreen(): React.ReactElement {
     case 'team':
       return id ? <TeamPage teamId={id} /> : <TeamsPage />
     case 'sharing':
-      return <SharingPage />
+      return <RulesPage />
+    case 'usage':
+      return <UsagePage />
     case 'billing':
       return <BillingPage />
     case 'shared':

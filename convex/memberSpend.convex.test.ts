@@ -79,3 +79,66 @@ describe('per-person spending caps', () => {
     expect(used).toEqual({ reachedLater: false, row: { usedMicros: 1 * MICROS, periodStart: 200, periodEnd: 300 } })
   })
 })
+
+describe('what each agent and automation spent', () => {
+  const list = makeFunctionReference<'query'>('billing/usageSources:list')
+  const recordBatch = m('platform/usage:recordBatch')
+
+  async function seedSources() {
+    const convex = await seed()
+    const ids = await convex.run(async (ctx) => {
+      await ctx.db.insert('billingAccountBalances', { billingAccountId: 'ba-ws', mode: 'budgeted', includedMicros: 1_000 * MICROS, institutionalGrantMicros: 0,
+        allowanceUsedMicros: 0, topUpBalanceMicros: 0, topUpPurchasedMicros: 0, reservedMicros: 0, usedMicros: 0, version: 0, createdAt: 1, updatedAt: 1 } as never)
+      const agent = (agentId: string, name: string, fields: Record<string, unknown> = {}) => ctx.db.insert('workspaceAgentDefinitions', {
+        agentId, workspaceId, principalId: `p-${agentId}`, name, instructions: '', harness: 'overlay', modelId: 'm', allowedToolIds: [], invocationPolicy: 'mention',
+        createdByPrincipalId: 'p-alice', createdAt: 1, updatedAt: 1, ...fields,
+      } as never)
+      await agent('nova', 'Nova')
+      await agent('secret', 'Alice’s helper', { visibility: 'creator' })
+      const automation = (name: string, scope: 'personal' | 'workspace') => ctx.db.insert('automations', { userId: 'alice', workspaceId, name, scope, createdAt: 1, updatedAt: 1 } as never)
+      const shared = await automation('Friday receipts', 'workspace')
+      const personal = await automation('Alice’s diary', 'personal')
+      const conversationId = await ctx.db.insert('conversations', { userId: 'alice', workspaceId, title: 'c', lastMode: 'act', askModelIds: ['m'], actModelId: 'm', createdAt: 1, updatedAt: 1, lastModified: 1 } as never)
+      const messageId = await ctx.db.insert('conversationMessages', { conversationId, userId: 'alice', turnId: 't', role: 'user', mode: 'act', content: '', contentType: 'text', createdAt: 1 } as never)
+      const run = async (runId: string, turnId: string, fields: Record<string, unknown>) => {
+        const delivery = await ctx.db.insert('conversationAgentRuns', { conversationId, turnId, userId: 'alice', userMessageId: messageId, assistantMessageId: messageId,
+          mode: 'room', runner: 'workflow', status: 'running', createdAt: 1, updatedAt: 1, ...fields } as never)
+        await ctx.db.insert('harnessRuns', { runId, actorUserId: 'alice', rootRunId: runId, deliveryAgentRunId: delivery, activeDescendantCount: 0, sourceJson: '{}', admissionJson: '{}', metadataJson: '{}', createdAt: 1, updatedAt: 1 })
+      }
+      const automationRun = await ctx.db.insert('automationRuns', { automationId: shared, userId: 'alice', status: 'running', scheduledFor: 1, createdAt: 1 } as never)
+      await run('run-nova', 'turn', { agentId: 'nova' })
+      await run('run-receipts', `automation-run:${automationRun}`, {})
+      await run('run-chat', 'turn-2', {})
+      await ctx.db.insert('harnessRuns', { runId: 'child', actorUserId: 'alice', rootRunId: 'run-nova', parentRunId: 'run-nova', activeDescendantCount: 0, sourceJson: '{}', admissionJson: '{}', metadataJson: '{}', createdAt: 1, updatedAt: 1 })
+      return { shared: String(shared), personal: String(personal) }
+    })
+    let n = 0
+    const charge = (cents: number, fields: Record<string, unknown>) => convex.mutation(recordBatch, {
+      serverSecret: secret, userId: 'alice', workspaceId, operationId: `charge-${n++}`, events: [{ type: 'agent', cost: cents, timestamp: 1 }], ...fields,
+    })
+    return { convex, ids, charge, as: (subject: string) => convex.withIdentity({ subject }) }
+  }
+
+  test('a turn, its sub-agents and its tools count for the agent or automation that ran it', async () => {
+    const { ids, charge, as } = await seedSources()
+    await charge(5, { harnessRunId: 'run-nova' })
+    await charge(2, { harnessRunId: 'child' })
+    await charge(1, { programmaticSubjectId: 'agent:nova' })
+    await charge(4, { harnessRunId: 'run-receipts' })
+    await charge(9, { harnessRunId: 'run-chat' })
+    await charge(9, {})
+    const result = await as('owner').query(list, { workspaceId })
+    expect(result.sources.map((s: { kind: string; id: string; name: string; cents: number }) => [s.kind, s.id, s.name, s.cents])).toEqual([
+      ['agent', 'nova', 'Nova', 8], ['automation', ids.shared, 'Friday receipts', 4],
+    ])
+  })
+
+  test('someone else’s personal agent and automation are counted without their names, and members see nothing', async () => {
+    const { ids, charge, as } = await seedSources()
+    await charge(3, { programmaticSubjectId: 'agent:secret' })
+    await charge(2, { programmaticSubjectId: `automation:${ids.personal}` })
+    const names = async (who: string) => (await as(who).query(list, { workspaceId }))?.sources.map((s: { name: string }) => s.name)
+    expect(await names('owner')).toEqual(['Someone’s personal agent', 'Someone’s personal automation'])
+    expect(await names('alice')).toBeUndefined()
+  })
+})

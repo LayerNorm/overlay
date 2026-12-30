@@ -27,8 +27,9 @@ import type {
   WorkspaceSharingPolicy,
 } from '@overlay/workspace-contracts'
 import { appJson, appRequest } from './appApi'
+import { AUTH_BASE_URL } from './appConfig'
 import { mobileOverlayAppClient } from './overlayClient'
-import { api, queryConvex } from './convexClient'
+import { api, mutateConvex, queryConvex } from './convexClient'
 
 /** Mirrors `WorkspaceSharedResource` in @overlay/api-client (not re-exported
  *  by the package index). */
@@ -108,6 +109,16 @@ export async function removeWorkspaceMember(
   await mobileOverlayAppClient.workspaces.removeMember(workspaceId, principalId)
 }
 
+/** Invites the address and returns the link that lets it in. */
+export async function workspaceInviteLink(workspaceId: string, email: string, role: Exclude<WorkspaceMembershipRole, 'owner'>): Promise<string> {
+  const { invitePath } = await inviteToWorkspace(workspaceId, email, role)
+  return new URL(invitePath, AUTH_BASE_URL).toString()
+}
+
+export async function declineWorkspaceInvitation(invitationId: string): Promise<void> {
+  await mutateConvex(api.collaboration.directory.declineInvitation, { invitationId })
+}
+
 export async function acceptWorkspaceInvitation(
   invitationId: string,
 ): Promise<WorkspaceInvitationAcceptResponse> {
@@ -149,6 +160,17 @@ export async function setTeamMembership(
 // ---------------------------------------------------------------------------
 // Lifecycle
 // ---------------------------------------------------------------------------
+
+export async function renameWorkspace(workspaceId: string, name: string): Promise<void> {
+  await appJson(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/lifecycle`, { method: 'PATCH', workspaceId, json: { name } })
+}
+
+export const workspaceIconPath = (workspaceId: string) => `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/icon`
+
+/** One of the ready-made icons, or `null` for the workspace's initials. */
+export async function setWorkspaceIcon(workspaceId: string, preset: string | null): Promise<void> {
+  await appJson(workspaceIconPath(workspaceId), { method: 'PATCH', workspaceId, json: { preset } })
+}
 
 export async function archiveWorkspace(workspaceId: string): Promise<void> {
   await mobileOverlayAppClient.workspaces.archive(workspaceId)

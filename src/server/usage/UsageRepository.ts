@@ -37,5 +37,7 @@ export interface UsageRepository {
     workspaceId?: string
     /** Charges this program's admin spend limit instead of the member's. */
     programmaticSubjectId?: string
+    /** The turn this was charged for, so usage can name its agent or automation. */
+    harnessRunId?: string
   }): Promise<{ recorded: number; budgetLow: boolean }>
 }
