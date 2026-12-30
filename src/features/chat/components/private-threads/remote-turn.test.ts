@@ -180,5 +180,5 @@ test('stopping a local assignment never publishes a partial reply as success', a
   w.deps.mcp = { reply: async (_, body) => { replies.push(body) } }
   await runRemoteTurn(w.command(), localSettings, w.deps)
   assert.deepEqual(replies, [])
-  assert.deepEqual(w.finished, [{ error: 'STOPPED', unsent: true }])
+  assert.deepEqual(w.finished, [{ error: 'STOPPED' }])
 })

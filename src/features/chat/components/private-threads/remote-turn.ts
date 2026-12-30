@@ -118,6 +118,30 @@ function assignmentText(replies: UIMessage[]) {
   return parts.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n').trim()
 }
 
+async function openCommandThread(command: RemoteCommand, { bridge, owner, mcp }: RemoteTurnDeps) {
+  const { localThreadId: threadId, agentId, input } = command
+  if (mcp && input.kind !== 'message') return 'THREAD_CHANGED'
+  if (mcp && command.create) await bridge.call('localThreads.create', { owner, threadId, agentId, folder: null })
+  const page = await bridge.call('localThreads.get', { owner, threadId, page: {} }).catch(() => null)
+  if (!page) return 'THREAD_NOT_FOUND'
+  if (mcp && (page.thread.agentId !== agentId || page.thread.folder)) return 'THREAD_CHANGED'
+  if (page.running) return 'THREAD_BUSY'
+  return page
+}
+
+async function finishCommand(command: RemoteCommand, deps: RemoteTurnDeps, thread: LocalThread,
+  replies: UIMessage[], { error, stopped }: { error?: string; stopped: boolean }) {
+  if (!deps.mcp) return complete(deps, command, thread, error)
+  const { reply } = deps.mcp
+  const text = assignmentText(replies)
+  if (!error && !stopped && text) {
+    await retry(() => reply(command.id, text))
+    return
+  }
+  const reason = stopped ? 'STOPPED' : error ? 'TURN_FAILED' : 'CHECK_DESKTOP'
+  await retry(() => deps.finish(command.id, { error: reason }))
+}
+
 /** `settings` is a sentence or code when this computer can't run the thread's agent. */
 export async function runRemoteTurn(command: RemoteCommand, settings: PrivateTurnSettings | string, deps: RemoteTurnDeps): Promise<void> {
   const { bridge, owner } = deps
@@ -137,15 +161,8 @@ export async function runRemoteTurn(command: RemoteCommand, settings: PrivateTur
   const end = turnEnd(bridge, threadId, turnId)
   let turn: PrivateTurnStream | null = null
   try {
-    if (deps.mcp && command.create) {
-      await bridge.call('localThreads.create', { owner, threadId, agentId: command.agentId, folder: null })
-    }
-    const page = await bridge.call('localThreads.get', { owner, threadId, page: {} }).catch(() => null)
-    if (deps.mcp && page && (page.thread.agentId !== command.agentId || page.thread.folder || input.kind !== 'message')) {
-      return void await refuse('THREAD_CHANGED')
-    }
-    if (!page) return void await refuse('THREAD_NOT_FOUND')
-    if (page.running) return void await refuse('THREAD_BUSY')
+    const page = await openCommandThread(command, deps)
+    if (typeof page === 'string') return void await refuse(page)
     turn = new PrivateTurnStream(bridge, threadId, turnId)
     let stream = turn.next()
     try {
@@ -173,16 +190,7 @@ export async function runRemoteTurn(command: RemoteCommand, settings: PrivateTur
     }
     const { error, stopped } = await end.ended
     publish?.close()
-    if (deps.mcp) {
-      if (stopped) return void await refuse('STOPPED')
-      if (error) return void await refuse('TURN_FAILED')
-      const text = assignmentText(replies)
-      if (!text) return void await refuse('CHECK_DESKTOP')
-      const { reply } = deps.mcp
-      await retry(() => reply(command.id, text))
-    } else {
-      await complete(deps, command, page.thread, error)
-    }
+    await finishCommand(command, deps, page.thread, replies, { error, stopped })
   } catch (error) {
     if (!deps.mcp) throw error
     await refuse('CHECK_DESKTOP')
