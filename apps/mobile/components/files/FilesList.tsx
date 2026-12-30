@@ -126,7 +126,7 @@ export function FilesList({ files, folderId, query, kind, onKind, layout, onLayo
           <Animated.View layout={glide} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: EDGE }}>
             {folders.map((folder) => {
               const count = counts.get(folder._id) ?? 0
-              const said = !complete && !count ? 'Folder' : `${count}${complete ? '' : '+'} ${count === 1 ? 'file' : 'files'}`
+              const said = !complete && !count ? 'Folder' : `${count}${complete ? '' : '+'} ${count === 1 && complete ? 'file' : 'files'}`
               const chosenHere = pick(folder)
               return (
                 <Animated.View key={folder._id} layout={glide} style={{ width: card }}>
