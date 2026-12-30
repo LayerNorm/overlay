@@ -334,15 +334,13 @@ test('native Settings adapters use generated native reads, propagate empty/error
       },
     },
   })
-  assert.deepEqual(clean(await native.readMemories()), [])
   await native.readMembers(workspace)
   await native.readBilling(workspace)
   await native.readProviders()
   await native.readNativeSettings()
   assert.deepEqual(
-    calls.slice(0, 5).map((call) => call[0]),
+    calls.slice(0, 4).map((call) => call[0]),
     [
-      'knowledge.memoryBrowse.list',
       'collaboration.management.view',
       'billing.browse.workspaceSummary',
       'providers.browse.connections',
@@ -350,7 +348,7 @@ test('native Settings adapters use generated native reads, propagate empty/error
     ],
   )
   error = new Error('Native access disabled')
-  await assert.rejects(native.readMemories(), (value) => value === error)
+  await assert.rejects(native.readProviders(), (value) => value === error)
   error = null
   result = null
   assert.equal(await native.readBilling(workspace), null)

@@ -71,14 +71,14 @@ export function useTabRootOptions(title: string): NativeStackNavigationOptions {
  * Trailing header items for a tab's root screen: Search first, then the
  * screen's own buttons and menus, and the account button last.
  */
-export function TabToolbar({ children }: { children?: React.ReactNode }) {
+export function TabToolbar({ children, searchFor }: { children?: React.ReactNode; /** What Search shows first when it opens from here. */ searchFor?: 'work' }) {
   const router = useRouter()
   const identity = useAccountIdentity()
   // The iPad sidebar already holds Search and the account button.
   if (useIsSidebarPermanent()) return children ? <Stack.Toolbar placement="right">{children}</Stack.Toolbar> : null
   return (
     <Stack.Toolbar placement="right">
-      <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={() => router.push('/search')} />
+      <Stack.Toolbar.Button icon="magnifyingglass" accessibilityLabel="Search" onPress={() => router.push(searchFor ? { pathname: '/search', params: { kind: searchFor } } : '/search')} />
       {children}
       {/* The account button is the person's own photo (initials without one), as on web. */}
       <Stack.Toolbar.View hidesSharedBackground>

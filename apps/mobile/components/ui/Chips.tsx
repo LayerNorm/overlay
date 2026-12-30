@@ -13,7 +13,7 @@ export function Chips<V extends string>({ options, value, onChange, gutter = 16 
 }) {
   const { theme } = useTheme()
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -gutter, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -gutter, flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ paddingHorizontal: gutter, gap: 8 }}>
       {options.map(option => {
         const selected = option.value === value
         return (

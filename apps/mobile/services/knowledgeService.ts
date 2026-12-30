@@ -1,7 +1,6 @@
 import { appJson, appList, appRequest, getRequestWorkspaceId } from './appApi'
-import type { KnowledgeFile, MemoryRow, OutputSummary } from '@overlay/app-core'
+import type { KnowledgeFile, OutputSummary } from '@overlay/app-core'
 import { getFile, listFiles, moveFile, renameFile } from './filesService'
-import { readMemories } from './settingsNativeService'
 import { createIdempotencyKey } from '@overlay/api-client'
 import { getCurrentMode } from './modeState'
 
@@ -26,43 +25,6 @@ export async function searchKnowledge(
     headers: { 'Idempotency-Key': idempotencyKey },
     json: { query: trimmed, sourceKind },
   })
-}
-
-// ── Memories ──
-export async function listMemories(): Promise<MemoryRow[]> {
-  const rows = await readMemories()
-  if (!rows) throw new Error('Memories are unavailable in this workspace.')
-  return rows
-}
-
-export async function createMemory(
-  content: string,
-): Promise<void> {
-  await appJson('/api/v1/memory', { workspaceId: getRequestWorkspaceId(),
-    method: 'POST',
-    json: {
-      content,
-      source: 'manual',
-    },
-  })
-}
-
-export async function updateMemory(memoryId: string, content: string): Promise<void> {
-  await appJson('/api/v1/memory', { workspaceId: getRequestWorkspaceId(),
-    method: 'PATCH',
-    json: { memoryId, content },
-  })
-}
-
-export async function deleteMemory(memoryId: string): Promise<void> {
-  await appJson('/api/v1/memory', { workspaceId: getRequestWorkspaceId(),
-    method: 'DELETE',
-    json: { memoryId },
-  })
-}
-
-export async function bulkDeleteMemories(memoryIds: string[]): Promise<void> {
-  await Promise.all(memoryIds.map((id) => deleteMemory(id)))
 }
 
 // ── Files ──

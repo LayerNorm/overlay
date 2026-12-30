@@ -351,7 +351,7 @@ function ownedPromotionMatchesChat(promotion: OwnedDraftPromotion, chat: Chat | 
 }
 
 let lastOpenedWriteQueue: Promise<void> = Promise.resolve()
-export function ChatScreen(props: { conversationId?: string; newChatIntent?: string; routeKind: 'tab' | 'detail' }): React.ReactElement {
+export function ChatScreen(props: { conversationId?: string; newChatIntent?: string; routeKind: 'tab' | 'detail'; openTurnId?: string }): React.ReactElement {
   const { activeWorkspaceId } = useWorkspace()
   const { user } = useAuth()
   return <ChatScreenOwner key={`${user?.id ?? 'signed-out'}:${activeWorkspaceId ?? 'no-workspace'}`} {...props} />
@@ -361,10 +361,13 @@ function ChatScreenOwner({
   conversationId,
   newChatIntent,
   routeKind,
+  openTurnId,
 }: {
   conversationId?: string
   newChatIntent?: string
   routeKind: 'tab' | 'detail'
+  /** Opens the chat at this turn, for a search result. */
+  openTurnId?: string
 }): React.ReactElement {
   const router = useRouter()
   const navigation = useNavigation<{ setParams: (params: { id?: string; newChatIntent?: string | undefined }) => void }>()
@@ -1317,6 +1320,13 @@ function ChatScreenOwner({
     hasAutoScrolledRef.current = true
     requestTranscriptEnd('initial-end')
   }, [activeChatId, isLoading, messages.length, requestTranscriptEnd, transcriptAuthorityActive])
+  const openedTurnRef = useRef<string | null>(null)
+  const canOpenTurn = !isLoading && !showingCachedCopy && transcriptAuthorityActive && routeMatchesCurrentChat && messages.length > 0
+  useEffect(() => {
+    if (!openTurnId || !canOpenTurn || openedTurnRef.current === openTurnId) return
+    openedTurnRef.current = openTurnId
+    openSearchResult(openTurnId)
+  }, [canOpenTurn, openSearchResult, openTurnId])
 
   const startFreshConversation = useCallback(async () => {
     if (routeKind === 'detail' && conversationId !== 'new') {

@@ -493,3 +493,10 @@ test('search marks what was typed, word by word when the words are apart, and tr
   assert.equal(marked('Launch plan', 'zebra'), 'Launch plan')
   assert.equal(marked('Launch plan', '  '), 'Launch plan')
 })
+
+test('a message found twice shows once, newest first, and keeps that you wrote it', () => {
+  const { mergeMessages } = load('hooks/useTextSearch.ts', { react: {}, '../../../src/shared/chat/search-text': {}, '../services/convexClient': {} })
+  const row = (messageId, createdAt, you) => ({ messageId, createdAt, you })
+  const merged = mergeMessages([row('a', 1, false), row('b', 3, true)], [row('a', 1, true), row('b', 3, false), row('c', 2, false)])
+  assert.deepEqual(Array.from(merged, ({ messageId, you }) => [messageId, you]).flat(), ['b', true, 'c', false, 'a', true])
+})

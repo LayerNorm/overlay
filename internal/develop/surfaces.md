@@ -294,6 +294,7 @@ open in a new tab there.
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
 | Personal channels (one person and their agents) | Yes | Yes | Yes |
+| Search everywhere: names, and the words inside messages, threads and files, opening at the match; by kind and by Workspace, Personal or both (`convex/search/text.ts`) | Yes | Yes (`useTextSearch.ts`) | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | @mention agents into an agent thread | Yes | Yes | Yes |
 | Temporary agents and Keep as agent | Yes | Yes (Assignments) | Yes |

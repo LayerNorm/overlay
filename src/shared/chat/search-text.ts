@@ -16,3 +16,11 @@ export function searchSpots(text: string, query: string): Array<[number, number]
   const words = searchWords(phrase)
   return words.length ? spots(`(?<![\\p{L}\\p{N}])(?:${words.sort((a, b) => b.length - a.length).map(escaped).join('|')})`) : []
 }
+
+/** One line of a passage, without markdown marks, starting a few words before the match. `before` is how far into the line a match may be. */
+export function snippetText(text: string, query: string, before = 40): string {
+  const flat = text.replace(/\]\([^)]*\)/g, ']').replace(/[*_`#>|[\]]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const first = searchSpots(flat, query)[0]?.[0] ?? 0
+  if (first < before) return flat
+  return `…${flat.slice(flat.lastIndexOf(' ', first - before / 2) + 1)}`
+}

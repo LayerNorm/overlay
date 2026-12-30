@@ -25,13 +25,13 @@ import { useMentionSearch } from '@/hooks/use-mention-search'
 import { usePanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { findRequest } from '@/shared/chat/find-request'
-import { searchSpots } from '@/shared/chat/search-text'
+import { searchSpots, snippetText } from '@/shared/chat/search-text'
 import type { MentionCategory, MentionType } from '@/shared/knowledge/mention-types'
 import { hrefForTask } from '@/shared/work/context-links'
 import { WORK_STATUS_LABELS } from '@/shared/work/status'
 import { api } from '../../../convex/_generated/api'
 import {
-  answers, bestPassage, mergeResults, rankResults, SEARCH_KINDS, shortAge, snippetText, type SearchKind, type SearchResult,
+  answers, bestPassage, mergeResults, rankResults, SEARCH_KINDS, shortAge, type SearchKind, type SearchResult,
 } from './global-search'
 import { agentThreadHref } from './sidebar-nav'
 import { useTextSearch } from './useTextSearch'

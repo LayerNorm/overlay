@@ -53,6 +53,8 @@ export async function openConversationDestination(
   conversationId: string,
   threadRootMessageId?: string,
   isCurrent: () => boolean = () => true,
+  /** Where it opens: a message, or a turn of one of your own chats. */
+  messageId?: string,
 ): Promise<void> {
   try {
     const args = {
@@ -65,8 +67,7 @@ export async function openConversationDestination(
     if (!isCurrent()) return
     const type = room?.conversationType ?? 'personal'
     // Thread notifications deep-link into the thread view when the root id is
-    // present; message permalinks land on the room (scroll-to-message is a
-    // documented gap in todos.md).
+    // present.
     if (threadRootMessageId && type !== 'personal') {
       router.push({
         pathname: '/thread/[id]',
@@ -78,12 +79,13 @@ export async function openConversationDestination(
       })
       return
     }
+    const params = { id: conversationId, ...(messageId ? { message: messageId } : {}) }
     if (type === 'channel') {
-      router.push({ pathname: '/channel/[id]', params: { id: conversationId } })
+      router.push({ pathname: '/channel/[id]', params })
     } else if (type === 'dm') {
-      router.push({ pathname: '/dm/[id]', params: { id: conversationId } })
+      router.push({ pathname: '/dm/[id]', params })
     } else {
-      router.push({ pathname: '/chat/[id]', params: { id: conversationId } })
+      router.push({ pathname: '/chat/[id]', params })
     }
   } catch {
     if (isCurrent()) Alert.alert('Could not open the conversation', 'It may have been deleted.')

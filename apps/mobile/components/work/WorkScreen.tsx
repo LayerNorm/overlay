@@ -180,7 +180,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
       {id ? (
         <Stack.Screen options={{ title: '', headerLargeTitle: false }} />
       ) : (
-        <TabToolbar>
+        <TabToolbar searchFor="work">
           <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" accessibilityLabel="View options">
             <Stack.Toolbar.Menu inline title="Layout">
               {workLayouts.map((entry) => (

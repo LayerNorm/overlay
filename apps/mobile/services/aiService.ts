@@ -117,7 +117,6 @@ type UiMessageChunk =
   | { type: 'finish'; messageMetadata?: unknown }
   | { type: 'error'; errorText: string }
 
-export const DEFAULT_CHAT_MODEL_ID = 'claude-sonnet-4-6'
 
 export async function getAvailableModels(): Promise<ChatModel[]> {
   return sortChatModels((await getAppBootstrap()).chatModels)

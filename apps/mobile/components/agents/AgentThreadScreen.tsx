@@ -273,7 +273,7 @@ function ConnectedAgentThread({
   const [screenOpen, setScreenOpen] = useState(false)
   const [searching, setSearching] = useState(false)
   // "Search in thread" is on the agent's page, which comes back here with a new `search` each time.
-  const { search: searchRequest } = useLocalSearchParams<{ search?: string }>()
+  const { search: searchRequest, message: wantedMessage } = useLocalSearchParams<{ search?: string; message?: string }>()
   const [searchSeen, setSearchSeen] = useState(searchRequest)
   if (searchRequest !== searchSeen) {
     setSearchSeen(searchRequest)
@@ -396,6 +396,27 @@ function ConnectedAgentThread({
   }, [reacting, room?.reactions])
   const reactionsNow = useRef(reactions)
   useEffect(() => { reactionsNow.current = reactions }, [reactions])
+  const openMessage = useCallback(async (messageId: string) => {
+    const opened = window.current
+    try {
+      const place = await opened?.openMessage(messageId)
+      if (window.current !== opened || place === undefined) return
+      if (!place) Alert.alert('Message unavailable', 'It may have been deleted.')
+      else if (!place.threadRootMessageId) setTarget({ id: messageId })
+      else router.push({ pathname: '/thread/[id]', params: { id: place.threadRootMessageId, conversation: conversationId, type: 'dm', message: messageId } })
+    } catch {
+      if (window.current === opened) Alert.alert('Could not open the message', 'Try again in a moment.')
+    }
+  }, [conversationId, router])
+  // A search result or a link can open the thread at one message.
+  const openedMessage = useRef<string | null>(null)
+  const isLoaded = Boolean(loaded)
+  useEffect(() => {
+    if (!wantedMessage || !isLoaded || openedMessage.current === wantedMessage) return
+    openedMessage.current = wantedMessage
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Opens the message once; state changes only after the server answers.
+    void openMessage(wantedMessage)
+  }, [isLoaded, openMessage, wantedMessage])
   const messageIds = useMemo(() => (loaded?.messages ?? []).map((message) => message.id), [loaded?.messages])
   const replyCounts = useReplyCounts(allowed ? workspaceId : null, conversationId, messageIds)
   const proposals = useThreadProposals(allowed ? workspaceId : null, conversationId)
@@ -572,28 +593,6 @@ function ConnectedAgentThread({
         : (room?.participants
             .find((person) => person.principalId === match.authorPrincipalId)
             ?.displayName?.trim() ?? 'Member'))
-  async function openMessage(messageId: string) {
-    const opened = window.current
-    try {
-      const place = await opened?.openMessage(messageId)
-      if (window.current !== opened || place === undefined) return
-      if (!place) Alert.alert('Message unavailable', 'It may have been deleted.')
-      else if (!place.threadRootMessageId) setTarget({ id: messageId })
-      else
-        router.push({
-          pathname: '/thread/[id]',
-          params: {
-            id: place.threadRootMessageId,
-            conversation: conversationId,
-            type: 'dm',
-            message: messageId,
-          },
-        })
-    } catch {
-      if (window.current === opened)
-        Alert.alert('Could not open the message', 'Try again in a moment.')
-    }
-  }
   async function command(run: () => Promise<unknown>, leave = false) {
     if (busy) return
     setBusy(true)

@@ -34,7 +34,12 @@ function webConversation(path: string, params: URLSearchParams): string | null {
   const view = params.get('view') ?? ''
   const kind = path === '/agents' ? params.get('id') ? 'dm' : 'agent' : view === 'dms' ? 'dm' : /channels$/.test(view) ? 'channel' : 'chat'
   const workspaceId = params.get('workspaceId')
-  return `/${kind}/${id}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`
+  const message = params.get('message')
+  const place = [
+    ...(workspaceId ? [`workspaceId=${encodeURIComponent(workspaceId)}`] : []),
+    ...(kind !== 'agent' && message && /^[A-Za-z0-9_-]+$/.test(message) ? [`message=${message}`] : []),
+  ]
+  return `/${kind}/${id}${place.length ? `?${place.join('&')}` : ''}`
 }
 
 /** On the web a file or note is named in the query of its page: /files?file=…, /notes?id=… */
