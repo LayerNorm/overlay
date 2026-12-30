@@ -19,8 +19,8 @@ export function ChangesBar({ work, bottom }: { work: NoteChanges; bottom: number
   const review = work.step === 'review'
   const action = (label: string, run: () => void, strong = false) => (
     <Pressable accessibilityRole="button" onPress={() => { hapticSelect(); run() }}
-      style={({ pressed }) => ({ height: 40, borderRadius: 20, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: strong ? theme.foreground : theme.border, opacity: pressed ? 0.8 : 1 })}>
-      <T maxFontSizeMultiplier={1.3} style={{ color: strong ? theme.background : theme.foreground, fontSize: 15.5, fontFamily: 'GeistMedium' }}>{label}</T>
+      style={({ pressed }) => ({ height: 40, borderRadius: 20, paddingHorizontal: 18, justifyContent: 'center', backgroundColor: strong ? theme.mainButton : theme.border, opacity: pressed ? 0.8 : 1 })}>
+      <T maxFontSizeMultiplier={1.3} style={{ color: strong ? theme.mainButtonText : theme.foreground, fontSize: 15.5, fontFamily: 'GeistMedium' }}>{label}</T>
     </Pressable>
   )
   return (

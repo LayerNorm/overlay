@@ -88,7 +88,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
     saving.current = mine
     return mine
   }
-  const back = () => router.dismissTo('/(tabs)/work')
+  const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/work') }
   const openPlans = useOpenPlans()
   const newTask = () => {
     // Shared workspace tasks are part of the Teams plan: say so and offer the plans instead of hiding the button.

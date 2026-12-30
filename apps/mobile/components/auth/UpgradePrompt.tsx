@@ -47,9 +47,9 @@ export function UpgradePrompt({
 
           <Pressable
             onPress={onSeePlans ?? onClose}
-            style={({ pressed }) => [styles.cta, { backgroundColor: theme.text, opacity: pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [styles.cta, { backgroundColor: theme.mainButton, opacity: pressed ? 0.85 : 1 }]}
           >
-            <Text style={[styles.ctaText, { color: theme.background }]}>{onSeePlans ? 'See plans' : 'Got it'}</Text>
+            <Text style={[styles.ctaText, { color: theme.mainButtonText }]}>{onSeePlans ? 'See plans' : 'Got it'}</Text>
           </Pressable>
         </Pressable>
       </Pressable>

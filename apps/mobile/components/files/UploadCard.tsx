@@ -27,8 +27,8 @@ export function UploadCard({ upload: { label, items } }: { upload: Upload }) {
           <T style={{ color: theme.muted, fontSize: 14, lineHeight: 19 }}>{failed[0]!.reason}</T>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {([['Try again', retryUpload], ['Dismiss', dismissUpload]] as const).map(([name, onPress]) => (
-              <Pressable key={name} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 36, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 18, backgroundColor: name === 'Try again' ? theme.foreground : theme.border, opacity: pressed ? 0.6 : 1 })}>
-                <T style={{ color: name === 'Try again' ? theme.background : theme.foreground, fontFamily: 'GeistMedium', fontSize: 15 }}>{name}</T>
+              <Pressable key={name} accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ height: 36, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 18, backgroundColor: name === 'Try again' ? theme.mainButton : theme.border, opacity: pressed ? 0.6 : 1 })}>
+                <T style={{ color: name === 'Try again' ? theme.mainButtonText : theme.foreground, fontFamily: 'GeistMedium', fontSize: 15 }}>{name}</T>
               </Pressable>
             ))}
           </View>

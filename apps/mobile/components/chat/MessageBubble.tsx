@@ -428,8 +428,8 @@ function DraftCard({
       ) : null}
       <View style={styles.draftActions}>
         {onOpen ? (
-          <TouchableOpacity onPress={onOpen} style={[styles.draftPrimary, { backgroundColor: theme.foreground }]}>
-            <Text style={[styles.draftPrimaryText, { color: theme.background }]}>Review draft</Text>
+          <TouchableOpacity onPress={onOpen} style={[styles.draftPrimary, { backgroundColor: theme.mainButton }]}>
+            <Text style={[styles.draftPrimaryText, { color: theme.mainButtonText }]}>Review draft</Text>
           </TouchableOpacity>
         ) : null}
         {isAutomation && onQuickSend ? (

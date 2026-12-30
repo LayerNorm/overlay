@@ -179,6 +179,7 @@ function RootLayoutNav(): React.ReactElement {
           ['automation-model', 'Model'],
           ['memory-add', 'Add a memory'],
           ['memory/[id]', 'Memory'],
+          ['work/[id]', ''],
           ['import-chats', 'Bring in chats'],
           ['imported/index', 'Imported chats'],
           ['imported/[id]', ''],

@@ -104,7 +104,7 @@ export function TaskRow({ item, before, person, today, editable, compact = false
   const groups = (): MenuGroups => (editable ? taskMenu(item, actions) : [])
   const spoken = groups().flat()
   const [now] = useState(Date.now)
-  const detail = item.blocked ? 'Blocked' : item.startAt !== null && item.startAt > now && !done ? `Starts ${formatWorkStartAt(item.startAt)}` : done ? 'Done' : item.dueDate ? dueLabel(item.dueDate, today) : ''
+  const detail = item.blocked && !done ? 'Blocked' : item.startAt !== null && item.startAt > now && !done ? `Starts ${formatWorkStartAt(item.startAt)}` : done ? 'Done' : item.dueDate ? dueLabel(item.dueDate, today) : ''
   const check = <TaskCheck status={item.status} before={before} size={compact ? 18 : 24} />
   const checkStyle = { justifyContent: 'center' as const, paddingLeft: compact ? 12 : 18, paddingRight: 12 }
 

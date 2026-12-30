@@ -195,10 +195,10 @@ export function ChatActionsSheet({
             onPress={() => void handleRename()}
             style={[
               styles.primaryButton,
-              { backgroundColor: theme.foreground, opacity: busy || !renameValue.trim() ? 0.5 : 1 },
+              { backgroundColor: theme.mainButton, opacity: busy || !renameValue.trim() ? 0.5 : 1 },
             ]}
           >
-            <Text style={[styles.primaryButtonText, { color: theme.background }]}>
+            <Text style={[styles.primaryButtonText, { color: theme.mainButtonText }]}>
               {busy ? 'Saving…' : 'Save'}
             </Text>
           </TouchableOpacity>
@@ -237,11 +237,11 @@ export function ChatActionsSheet({
                 </TouchableOpacity>
                 <TouchableOpacity
                   activeOpacity={0.82}
-                  style={[styles.shareActionButton, { backgroundColor: theme.foreground }]}
+                  style={[styles.shareActionButton, { backgroundColor: theme.mainButton }]}
                   onPress={() => void handleShareLink()}
                 >
-                  <Feather name="share" size={14} color={theme.background} />
-                  <Text style={[styles.shareActionText, { color: theme.background }]}>Share</Text>
+                  <Feather name="share" size={14} color={theme.mainButtonText} />
+                  <Text style={[styles.shareActionText, { color: theme.mainButtonText }]}>Share</Text>
                 </TouchableOpacity>
               </View>
             </View>

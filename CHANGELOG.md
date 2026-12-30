@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- A task opened from search or a thread on the iPhone now has a Back button that returns there, and finished tasks no longer say "Blocked". In dark mode, main buttons and chosen filters are gray instead of bright white.
 - On the iPhone, Plan now opens billing directly when a workspace uses your own plan, and a provider's model count fits on one line.
 - Continuing an imported chat on the iPhone now shows the earlier messages above where you type, as on the web. They were hidden under the title.
 - Tapping a text field in a mini-app on the iPhone no longer zooms in and pushes buttons off the screen, and the mini-app editor's name field is no longer hidden under its title.

@@ -15,6 +15,9 @@ export interface Theme extends AppColorTheme {
   textSecondary: string
   textDisabled: string
   buttonBg: string
+  /** The one strong button or choice on a page: black in light mode, gray in dark mode, never full white. */
+  mainButton: string
+  mainButtonText: string
   buttonHover: string
   toggleBg: string
   toggleBgActive: string
@@ -39,6 +42,8 @@ function createTheme(preference: 'light' | 'dark', presetId?: ThemePresetId): Th
     textSecondary: semantic.muted,
     textDisabled: semantic.mutedLight,
     buttonBg: semantic.buttonPrimaryBg,
+    mainButton: preference === 'dark' ? '#4b4b54' : semantic.foreground,
+    mainButtonText: preference === 'dark' ? semantic.foreground : semantic.background,
     buttonHover: semantic.chatBadgeUpgradeHover,
     toggleBg: semantic.surfaceSubtle,
     toggleBgActive: semantic.buttonPrimaryBg,
