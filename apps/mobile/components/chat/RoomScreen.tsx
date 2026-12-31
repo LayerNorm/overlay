@@ -374,7 +374,7 @@ function RoomScreenOwner({
   }, [setItems])
   /** What each message on its way holds, so trying again sends exactly the same thing. */
   const outgoing = useRef(new Map<string, OutgoingMessage>())
-  /** Sends a message. False when the workspace's plan or balance refused it: nothing was saved, so it leaves the thread. */
+  /** Sends a message. False when the workspace's plan or balance refused it, so nothing was saved. */
   const deliver = useCallback(async (record: RoomMessageRecord): Promise<boolean> => {
     const nonce = record.clientNonce!
     const message = outgoing.current.get(nonce)
@@ -398,8 +398,7 @@ function RoomScreenOwner({
       mark(undefined)
     } catch (reason) {
       if (billingRefusalCode(reason)) {
-        outgoing.current.delete(nonce)
-        setState((current) => ({ ...current, messages: current.messages.filter((item) => item.clientNonce !== nonce) }))
+        mark('failed')
         Alert.alert('Message not sent', reason instanceof Error ? reason.message : undefined)
         return false
       }
@@ -448,11 +447,13 @@ function RoomScreenOwner({
     const draft = { items: attachments.items, reply }
     resetComposer()
     if (await deliver(record)) return
-    // Put it all back, unless something new was written meanwhile.
+    // Refused: it leaves the thread and goes back in the box, unless something new was written meanwhile.
+    outgoing.current.delete(clientNonce)
+    setState((current) => ({ ...current, messages: current.messages.filter((item) => item.clientNonce !== clientNonce) }))
     setInput((current) => current || input)
     setItems((current) => current.length ? current : draft.items)
     setReply((current) => current ?? draft.reply)
-  }, [attachments.items, conversationId, deliver, editingMessageId, input, reply, resetComposer, state.currentPrincipalId, state.messages, threadRootMessageId])
+  }, [attachments.items, conversationId, deliver, editingMessageId, input, reply, resetComposer, setItems, state.currentPrincipalId, state.messages, threadRootMessageId])
 
   // ── Message actions ────────────────────────────────────────────────────────
 

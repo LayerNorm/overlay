@@ -1220,6 +1220,8 @@ export function useSendMessage({
     clientNonce: string,
     error: unknown,
     ownsThreadRename: boolean,
+    /** A message tried again has no box to go back to, so it stays in the thread as not sent. */
+    retrying: boolean,
   ) {
     if (ownsThreadRename && threadRenameRequestedRef.current === conversationId) {
       threadRenameRequestedRef.current = null
@@ -1231,7 +1233,7 @@ export function useSendMessage({
         ? { action: { label: recovery.label, onClick: () => openSettings(recovery.href) } }
         : undefined)
     }
-    if (billingCode || isNativeThreadSafetyError(error)) {
+    if ((billingCode && !retrying) || isNativeThreadSafetyError(error)) {
       setMessages((current) => current
         .filter((message) => !message.id.startsWith(`${PENDING_AGENT_REPLY_PREFIX}${clientNonce}`))
         .filter((message) => message.clientNonce !== clientNonce))
@@ -1378,7 +1380,7 @@ export function useSendMessage({
       void saved
       return { accepted: true }
     } catch (error) {
-      markRoomSendFailure(clientNonce, error, ownsThreadRename)
+      markRoomSendFailure(clientNonce, error, ownsThreadRename, options?.existing?.delivery === 'failed')
       return {
         accepted: false, safetyRejected: isNativeThreadSafetyError(error), billingRejected: billingRefusalCode(error) !== null, error,
       }
@@ -2336,7 +2338,7 @@ export type RoomMessageContext = {
 }
 
 export type SendMessage = (content: string, options?: {
-  existing?: Pick<OptimisticMessage, 'clientNonce' | 'turnId' | 'createdAt' | 'parts' | 'includedItems'>
+  existing?: Pick<OptimisticMessage, 'clientNonce' | 'turnId' | 'createdAt' | 'parts' | 'includedItems' | 'delivery'>
   threadRootMessageId?: string
   requireCurrentThread?: boolean
   /** Called with the optimistic bubble, after admission and before the save response. */
