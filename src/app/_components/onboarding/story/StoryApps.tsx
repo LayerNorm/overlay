@@ -65,7 +65,7 @@ function MoreApps({ workspaceId, scope, hidden, has, connecting, disabled, extra
   const shown = query.trim() ? apps : apps.filter((app) => !hidden.some((tile) => tile.key === app.key))
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button variant="ghost" disabled={disabled} className={`${styles.app} h-auto whitespace-normal`} style={{ animationDelay: '300ms' }}>
+      <Button variant="ghost" disabled={disabled} className={`${styles.app} h-auto whitespace-normal text-foreground`} style={{ animationDelay: '300ms' }}>
         <span className={`${styles.appIcon} ${styles.appPlus}`}><Plus size={16} /></span>
         <b>More apps</b>
         <span className={styles.appNote}>{extra.length ? <><Check size={14} className="shrink-0" /><span className="truncate">{listNames(extra)}</span></> : 'Search all apps'}</span>
