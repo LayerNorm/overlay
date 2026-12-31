@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Holding an agent on the iPhone now offers "Archive thread" instead of "Archive", because it puts away the latest thread and keeps the agent.
 - The workflow guide now says what to do when a production build runs out of memory after a dependency change: redeploy the same commit without the build cache.
 - Usage now records which agent or automation each model charge came from, so the breakdown by agent and automation fills in from today.
 - Moved the `ws` WebSocket library past a security advisory that let a sender use up a server's memory.
