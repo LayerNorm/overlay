@@ -189,7 +189,7 @@ export function registerGatewayCatalogModels(models: readonly GatewayCatalogMode
       chatModel.supportsVision = chatModel.supportsVision || curated.supportsVision
       chatModel.supportsReasoning = chatModel.supportsReasoning || curated.supportsReasoning
       chatModel.speedTier = curated.speedTier
-      chatModel.reasoningLevels = curated.reasoningLevels
+      chatModel.reasoningLevels = curated.reasoningLevels ?? chatModel.reasoningLevels
       chatModel.supportsSearch = chatModel.supportsSearch || curated.supportsSearch
       if (chatModel.cost === 1 && curated.cost !== 1) chatModel.cost = curated.cost
       if (!chatModel.description && curated.description) chatModel.description = curated.description

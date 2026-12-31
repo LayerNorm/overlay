@@ -42,6 +42,11 @@ function pricePerMillion(value: unknown): number | undefined {
   return String(value).trim() && Number.isFinite(parsed) && parsed >= 0 ? parsed * 1_000_000 : undefined
 }
 
+function effortValues(options: unknown): string[] {
+  const effort = Array.isArray(options) ? options.find((option) => option?.type === 'effort') : undefined
+  return Array.isArray(effort?.values) ? effort.values.filter((value: unknown): value is string => typeof value === 'string') : []
+}
+
 function normalizeModels(values: unknown[]): GatewayCatalogModel[] {
   return values.flatMap((value): GatewayCatalogModel[] => {
     if (!value || typeof value !== 'object') return []
@@ -59,6 +64,7 @@ function normalizeModels(values: unknown[]): GatewayCatalogModel[] {
       : {}
     const inputPricePerMillion = pricePerMillion(pricing.input)
     const outputPricePerMillion = pricePerMillion(pricing.output)
+    const efforts = effortValues(row.reasoning_options)
     return [{
       id: GATEWAY_TO_APP_MODEL_ID[row.id] ?? row.id,
       gatewayId: row.id,
@@ -69,6 +75,7 @@ function normalizeModels(values: unknown[]): GatewayCatalogModel[] {
       ...(typeof row.context_window === 'number' ? { contextWindow: row.context_window } : {}),
       ...(typeof row.max_tokens === 'number' ? { maxTokens: row.max_tokens } : {}),
       tags: Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+      ...(efforts.length ? { efforts } : {}),
       pricing,
       ...(inputPricePerMillion !== undefined ? { inputPricePerMillion } : {}),
       ...(outputPricePerMillion !== undefined ? { outputPricePerMillion } : {}),

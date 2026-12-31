@@ -49,10 +49,10 @@ function familyOf(model: Rated): Family | null {
   const text = `${model.id.split('/').at(-1)} ${model.name}`.toLowerCase()
   return (Object.keys(FAMILIES) as Family[]).find((family) => FAMILIES[family].test(text)) ?? null
 }
-/** The version in a model's name: "Claude Opus 5.5" and "Claude Opus 4 6" both read as numbers. */
+/** The version in a model's name: "Claude Opus 5.5" and "Claude Opus 4 6" both read as numbers, and "Grok 4.20" is older than 4.7. */
 function versionOf(name: string): number {
   const [, major, minor] = /(\d{1,2})(?!\d)(?:[. ](\d{1,2})(?![\dBb]))?/.exec(name) ?? []
-  return major ? Number(major) + (minor ? Number(minor) / 100 : 0) : 0
+  return major ? Number(`${major}.${minor ?? 0}`) : 0
 }
 /** The newest model of each line, in the order given. */
 function newestByFamily<T extends Rated>(models: readonly T[]): Map<Family, T> {

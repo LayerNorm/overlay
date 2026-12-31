@@ -10,6 +10,7 @@ import { workspaceMemberLabel } from '@/shared/workspaces/solo-workspace'
 import { WorkspaceAvatar } from '@/components/identity/WorkspaceAvatar'
 import { WorkspaceSwitcherView, type ShellWorkspace } from '@overlay/shell-react'
 import { acceptInvitation } from '../lib/accept-invitation'
+import { setNavigationOpen } from '@/components/layout/sidebar/tour-navigation'
 import { openWorkspaceSetup } from '@/shared/workspaces/open-workspace-setup'
 import type { WorkspaceSummary } from '@/shared/workspaces/types'
 
@@ -84,6 +85,8 @@ export function WorkspaceSwitcher({
   function create() {
     setOpen(false)
     onNavigate?.()
+    // On a phone this menu sits in the drawer, which would cover the conversation.
+    setNavigationOpen(false)
     openWorkspaceSetup()
   }
 
@@ -93,6 +96,7 @@ export function WorkspaceSwitcher({
     setJoining(invitationId)
     try {
       const joined = await acceptInvitation(invitationId)
+      setNavigationOpen(false)
       setOpen(false)
       onNavigate?.()
       await refresh()

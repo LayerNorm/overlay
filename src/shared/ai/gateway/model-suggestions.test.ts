@@ -56,3 +56,8 @@ test('the kind of work is read from what an agent is told to do', () => {
   assert.equal(workKindOf('Tracks spending and builds reports.'), 'numbers')
   assert.equal(workKindOf('Runs the team.'), 'general')
 })
+
+test('Grok 4.20 came before Grok 4.7', () => {
+  const grok = (name: string) => ({ ...AVAILABLE_MODELS[0]!, id: `spacexai/${name.toLowerCase().replace(' ', '-')}`, name, provider: 'spacexai' })
+  assert.equal(modelGroups([grok('Grok 4.20'), grok('Grok 4.7')], 'general')[0]!.short.at(0)?.name, 'Grok 4.7')
+})

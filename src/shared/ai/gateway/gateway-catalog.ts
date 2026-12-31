@@ -1,4 +1,4 @@
-import type { ChatModel, ImageModel, VideoModel, VideoSubMode } from '@/shared/ai/gateway/model-types'
+import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubMode } from '@/shared/ai/gateway/model-types'
 
 export interface GatewayCatalogModel {
   id: string
@@ -10,6 +10,8 @@ export interface GatewayCatalogModel {
   contextWindow?: number
   maxTokens?: number
   tags: string[]
+  /** The effort names the gateway accepts for this model, lowest first. */
+  efforts?: string[]
   usageMarkupBps?: number
   pricing: Record<string, unknown>
   inputPricePerMillion?: number
@@ -26,6 +28,17 @@ export function gatewayCatalogModelCanChat(model: Pick<GatewayCatalogModel, 'typ
     && (model.tags.length === 0 || model.tags.includes('tool-use'))
 }
 
+const EFFORT_LABELS = { none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Max' } as const
+
+/** A model's own effort levels. "xhigh" is the most we can ask for, so a published "max" is offered as that one. */
+function gatewayReasoningLevels(efforts: readonly string[] = []): ModelReasoningOption[] | undefined {
+  const known = new Set(efforts.map((effort) => effort === 'max' ? 'xhigh' : effort))
+  const levels = (Object.keys(EFFORT_LABELS) as Array<keyof typeof EFFORT_LABELS>).filter((value) => known.has(value))
+  return levels.length > 1
+    ? [{ value: 'provider-default', label: 'Default' }, ...levels.map((value) => ({ value, label: EFFORT_LABELS[value] }))]
+    : undefined
+}
+
 export function gatewayCatalogModelToChatModel(model: GatewayCatalogModel): ChatModel {
   const blendedPrice = ((model.inputPricePerMillion ?? 0) + (model.outputPricePerMillion ?? 0)) / 2
   const cost: ChatModel['cost'] =
@@ -40,6 +53,7 @@ export function gatewayCatalogModelToChatModel(model: GatewayCatalogModel): Chat
     speedTier: 2,
     supportsVision: model.tags.includes('vision'),
     supportsReasoning: model.tags.includes('reasoning'),
+    reasoningLevels: gatewayReasoningLevels(model.efforts),
     supportsSearch: model.tags.includes('web-search'),
     supportsZeroDataRetention: false,
     pricePer1mTokens: gatewayCatalogModelHasSupportedPricing(model) ? blendedPrice : undefined,

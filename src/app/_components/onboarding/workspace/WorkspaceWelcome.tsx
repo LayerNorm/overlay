@@ -100,7 +100,7 @@ export function WorkspaceWelcome({ workspace, invitedBy, account, onEnd }: {
     const present = live.current.principals?.items ?? []
     const people = present.filter((item) => item.principalType !== 'agent')
     const agents = present.filter((item) => item.principalType === 'agent')
-    if (people.length) await say(<Present rest={people.length - FACES}>{people.slice(0, FACES).map((person) => <span key={person.principalId}><SidebarAccountAvatar name={person.name} photoUrl={person.photoUrl} />{nameToUse(person.name) || person.name}</span>)}</Present>)
+    if (people.length) await say(<Present rest={people.length - FACES}>{people.slice(0, FACES).map((person) => <span key={person.principalId}><SidebarAccountAvatar name={person.name} photoUrl={person.photoUrl} className="size-6 border border-(--border) text-xs [&>span]:bg-(--background)" />{nameToUse(person.name) || person.name}</span>)}</Present>)
     await say(<>And these are your AI coworkers. Ask me for anything, and I’ll bring in the right one.
       <Present rest={agents.filter((agent) => !agent.isDefault).length - FACES + 1}>
         <span><OverlayMark size={24} label="" />Overlay</span>

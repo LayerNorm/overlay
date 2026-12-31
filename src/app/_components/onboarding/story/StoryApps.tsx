@@ -72,7 +72,7 @@ function MoreApps({ workspaceId, scope, hidden, has, connecting, disabled, extra
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" aria-label="More apps" className="flex max-h-[min(400px,var(--radix-popover-content-available-height))] w-[min(340px,calc(100vw-24px))] flex-col p-2">
-      <Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search apps" aria-label="Search apps" autoComplete="off" />
+      <Input autoFocus className="shrink-0" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search apps" aria-label="Search apps" autoComplete="off" />
       <ul className="mt-1.5 min-h-0 flex-1 overflow-y-auto" aria-busy={loading}>
         {shown.map((app) => <li key={app.key} className="flex items-center gap-3 rounded-lg px-2 py-1.5">
           <span className="size-8 shrink-0 overflow-hidden rounded-[9px] border border-(--border)"><AppLogo slug={app.key} logoUrl={app.logoUrl} size={18} /></span>
