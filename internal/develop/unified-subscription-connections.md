@@ -250,6 +250,15 @@ JSON for `generateText`. Cancellation, response/event size limits, and safe
 typed errors are enforced at the boundary. There is no timeout after an
 upstream inference stream has connected.
 
+The OpenAI SDK that builds these requests drops the `reasoning` settings of any model
+name it doesn't know, which silently lost the chosen effort and the thinking of every
+Claude subscription. `claude-reasoning.ts` therefore marks a Claude model as a reasoning
+model and asks for a readable summary, but only when the connection's stored catalog lists
+levels for it: the bridge turns a level for an unlisted model into a fixed thinking budget,
+which current Claude models reject. `none` is never sent, because most of them can't turn
+thinking off. Grok, Kimi, Meta and Devin names are dropped by the SDK the same way and are
+not covered yet.
+
 A `response.incomplete` that stopped at the output cap (`max_output_tokens`, which
 the Claude translator sends for `max_tokens`) or for a refusal (`content_filter`)
 is a normal ending with usable output, so it passes through like

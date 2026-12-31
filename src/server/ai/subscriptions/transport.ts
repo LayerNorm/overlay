@@ -3,6 +3,7 @@ import 'server-only'
 import { createOpenAI } from '@ai-sdk/openai'
 import { wrapLanguageModel } from 'ai'
 import type { LanguageModel } from '@/server/ai/provider-types'
+import { claudeReasoningOptions } from './claude-reasoning'
 import { SubscriptionBridgeClient, SubscriptionBridgeError } from './bridge-client'
 import { createSubscriptionService, type SubscriptionService } from './service'
 import { subscriptionUnavailableError } from './service-helpers'
@@ -348,6 +349,8 @@ export function createSubscriptionLanguageModel(args: {
   connectionId: string
   providerId: string
   modelId: string
+  /** Levels the bridge's catalog lists for this model. */
+  reasoningLevels?: readonly string[]
   workspaceId?: string
   dispatchService?: DispatchService
   bridge?: Pick<SubscriptionBridgeClient, 'infer'>
@@ -453,7 +456,10 @@ export function createSubscriptionLanguageModel(args: {
           prompt: withoutUnsupportedSubscriptionFiles(params.prompt),
           providerOptions: {
             ...params.providerOptions,
-            openai: { ...openaiOptions, ...(constrain ? { allowedTools: { toolNames, mode } } : {}), store: false },
+            openai: {
+              ...claudeReasoningOptions(args.providerId, args.reasoningLevels, params.reasoning),
+              ...openaiOptions, ...(constrain ? { allowedTools: { toolNames, mode } } : {}), store: false,
+            },
           },
         }
       },
