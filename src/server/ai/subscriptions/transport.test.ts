@@ -199,6 +199,34 @@ test('a Claude subscription gets the chosen reasoning level and a request for re
   assert.deepEqual((await claudeRequest(undefined, ['low', 'medium', 'high'])).reasoning, { summary: 'detailed' })
 })
 
+test('thinking from a Claude subscription reaches the caller before the answer', async () => {
+  const modelId = 'claude-opus-5-5'
+  // The event order the bridge sends for a Claude thinking block followed by text.
+  const events = [
+    { type: 'response.created', response: { id: 'resp-1', created_at: 1, model: modelId } },
+    { type: 'response.output_item.added', output_index: 0, item: { type: 'reasoning', id: 'rs-1', encrypted_content: '', summary: [] } },
+    { type: 'response.reasoning_summary_part.added', item_id: 'rs-1', output_index: 0, summary_index: 0 },
+    { type: 'response.reasoning_summary_text.delta', item_id: 'rs-1', output_index: 0, summary_index: 0, delta: 'Checking the goat.' },
+    { type: 'response.reasoning_summary_part.done', item_id: 'rs-1', output_index: 0, summary_index: 0 },
+    { type: 'response.output_item.done', output_index: 0, item: { type: 'reasoning', id: 'rs-1', encrypted_content: 'signature', summary: [{ type: 'summary_text', text: 'Checking the goat.' }] } },
+    { type: 'response.output_item.added', output_index: 1, item: { type: 'message', id: 'msg-1' } },
+    { type: 'response.output_text.delta', item_id: 'msg-1', output_index: 1, content_index: 0, delta: 'Take the goat first.' },
+    { type: 'response.output_item.done', output_index: 1, item: { type: 'message', id: 'msg-1' } },
+    { type: 'response.completed', response: { ...responseBody, model: modelId } },
+  ]
+  const model = modelWithFetch(async () => new Response(
+    events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  ), modelId, 'claude', 'claude', ['low', 'medium', 'high'])
+  const seen: string[] = []
+  for await (const part of streamText({ model, prompt: 'think', maxRetries: 0, reasoning: 'medium' }).fullStream) {
+    if (part.type === 'reasoning-delta' || part.type === 'text-delta') seen.push(`${part.type}: ${part.text}`)
+  }
+  assert.deepEqual(seen.filter(entry => !entry.endsWith(': ')), [
+    'reasoning-delta: Checking the goat.', 'text-delta: Take the goat first.',
+  ])
+})
+
 test('a Claude subscription gets no reasoning settings it would reject', async () => {
   assert.equal((await claudeRequest('none', ['low', 'medium', 'high'])).reasoning, undefined)
   assert.equal((await claudeRequest('medium')).reasoning, undefined)
