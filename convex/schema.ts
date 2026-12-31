@@ -3456,6 +3456,8 @@ export default defineSchema({
     nextSegmentIndex: v.number(),
     visibleCharacters: v.number(),
     truncated: v.boolean(),
+    /** The model's thinking before this call wrote any text. Shown live only: it goes with this row. */
+    thinking: v.optional(v.string()),
     active: v.boolean(),
     updatedAt: v.number(),
   })

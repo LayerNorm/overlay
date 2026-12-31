@@ -202,8 +202,21 @@ asked by another agent) still answers in its own conversation, so
 in use; do not remove it until named children can write the unified stream.
 
 The versioned path publishes filtered response text from the executor's secure
-model boundary. It does not publish reasoning, child/summary/verification output
-or raw tool payloads. Convex active output is provisional and distinct from
+model boundary. It does not publish child/summary/verification output or raw tool
+payloads.
+
+Thinking that comes before a call's first text is shown live, because otherwise the
+reply looks stuck. `PublicThinkingPublisher` replaces the row's `thinking` field about
+every 300ms through its own mutation (`publishThinking`), so a failed write never costs
+the reply any text. It keeps at most 6,000 characters, newest last, stops once the
+answer starts, and leaves with the row when the step settles: thinking is never written
+to the transcript. A row with thinking and no text has sequence -1.
+`withVisibleThinking` (bridge package, so desktop private threads use it too) asks
+Claude and Gemini for readable thinking, which they otherwise leave out. It never turns
+thinking on or changes how much a model thinks. Claude Opus 5.6 and Sonnet 5.6 send each
+summary only when that stretch of thinking ends, so they still pause first.
+
+Convex active output is provisional and distinct from
 settled transcript checkpoints. Active rows are limited to one stream per root;
 each segment is at most 8 KiB UTF-8 and visible text is capped at 160,000
 UTF-16 code units without splitting a surrogate pair. Truncation is explicit.

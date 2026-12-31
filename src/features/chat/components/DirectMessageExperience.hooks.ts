@@ -1,6 +1,9 @@
 'use client'
 import { askedAgents, placeRepliesAfterQuestions, type AskedAgent } from './collaboration/asked-in-thread'
 import { quoteReply } from './chat/quote-reply'
+import { billingRefusalCode } from '@/shared/chat/billing-refusal'
+import { billingRecoveryAction } from './collaboration/billing-recovery'
+import { openSettings } from '@/shared/app/settings-location'
 import type { ReplyContext } from './ChatComposerTypes'
 import type { AgentThreadAudience } from './collaboration/SharedAgentThread'
 import { humanThreadMessage } from '@/shared/agents/thread-message'
@@ -121,6 +124,8 @@ export type OptimisticMessage = RoomMessageRecord
 export type RoomSendResult = {
   accepted: boolean
   safetyRejected?: boolean
+  /** The workspace's plan or balance refused it, so nothing was saved. */
+  billingRejected?: boolean
   notSubmitted?: boolean
   scopeChanged?: boolean
   error?: unknown
@@ -1219,7 +1224,14 @@ export function useSendMessage({
     if (ownsThreadRename && threadRenameRequestedRef.current === conversationId) {
       threadRenameRequestedRef.current = null
     }
-    if (isNativeThreadSafetyError(error)) {
+    const billingCode = billingRefusalCode(error)
+    if (billingCode) {
+      const recovery = billingRecoveryAction(billingCode)
+      toast.error(error instanceof Error ? error.message : 'Could not send this message.', recovery
+        ? { action: { label: recovery.label, onClick: () => openSettings(recovery.href) } }
+        : undefined)
+    }
+    if (billingCode || isNativeThreadSafetyError(error)) {
       setMessages((current) => current
         .filter((message) => !message.id.startsWith(`${PENDING_AGENT_REPLY_PREFIX}${clientNonce}`))
         .filter((message) => message.clientNonce !== clientNonce))
@@ -1367,7 +1379,9 @@ export function useSendMessage({
       return { accepted: true }
     } catch (error) {
       markRoomSendFailure(clientNonce, error, ownsThreadRename)
-      return { accepted: false, safetyRejected: isNativeThreadSafetyError(error), error }
+      return {
+        accepted: false, safetyRejected: isNativeThreadSafetyError(error), billingRejected: billingRefusalCode(error) !== null, error,
+      }
     } finally {
       inFlightSendsRef.current.delete(sendKey)
       setAgentResponding(null)
@@ -1412,7 +1426,7 @@ export function useSendMessage({
         const result = await sendMessage(pending.content)
         if (
           !result.accepted
-          && (result.notSubmitted || result.safetyRejected || result.scopeChanged || isNativeThreadSafetyError(result.error))
+          && (result.notSubmitted || result.safetyRejected || result.billingRejected || result.scopeChanged || isNativeThreadSafetyError(result.error))
         ) {
           restorePendingCollaborationMessage(pending)
           pendingCollaborationMessageSentRef.current = null

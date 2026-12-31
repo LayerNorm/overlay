@@ -61,7 +61,8 @@ async function loadAccessibleConversation(args: {
   conversationId: string
   workspaceId: string
   collaboration: ConversationCollaborationRepository
-  messageId: string
+  /** Unset while deciding whether a message can be sent, before it is saved. */
+  messageId?: string
 }): Promise<NonNullable<
   Awaited<ReturnType<ConversationCollaborationRepository['getAccessibleConversation']>>
 >> {
@@ -167,6 +168,33 @@ export async function loadRoomTurnContext(args: {
   }
 }
 
+/** An agent a message asks for a reply, known before the message is saved. */
+export type AddressedAgent = Omit<WorkspaceAgentInvocation, 'invocationNonce' | 'turnId' | 'availability'>
+
+export type AddressedAgentsArgs = {
+  actorUserId: string
+  conversationId: string
+  mentionedPrincipalIds?: string[]
+  /** The message's text, when a person wrote it: how it opens decides who it is for (`addressedPrincipalIds`). */
+  personText?: string
+  threadRootMessageId?: string
+  workspaceId: string
+}
+
+export function agentInvocationFor(agent: AddressedAgent, messageId: string): WorkspaceAgentInvocation {
+  return {
+    ...agent,
+    invocationNonce: `agent:${messageId}:${agent.agentId}`,
+    turnId: agentReplyTurnId(messageId, agent.agentId),
+  }
+}
+
+export async function resolveWorkspaceAgentInvocations(
+  args: AddressedAgentsArgs & { messageId: string },
+): Promise<WorkspaceAgentInvocation[]> {
+  return (await resolveAddressedAgents(args)).map((agent) => agentInvocationFor(agent, args.messageId))
+}
+
 /**
  * Which agents owe a reply to a human message, in the order they should run.
  *
@@ -175,23 +203,13 @@ export async function loadRoomTurnContext(args: {
  * Agents that already replied to this message are omitted, so a duplicate
  * trigger resolves to nothing rather than answering twice.
  */
-export async function resolveWorkspaceAgentInvocations(args: {
-  actorUserId: string
-  conversationId: string
-  messageId: string
-  mentionedPrincipalIds?: string[]
-  /** The message's text, when a person wrote it: how it opens decides who it is for (`addressedPrincipalIds`). */
-  personText?: string
-  threadRootMessageId?: string
-  workspaceId: string
-}): Promise<WorkspaceAgentInvocation[]> {
+export async function resolveAddressedAgents(args: AddressedAgentsArgs): Promise<AddressedAgent[]> {
   const server = getOverlayServerContext()
   const collaboration = server.appData.repositories.conversationCollaboration
   const conversation = await loadAccessibleConversation({
     actorUserId: args.actorUserId,
     collaboration,
     conversationId: args.conversationId,
-    messageId: args.messageId,
     workspaceId: args.workspaceId,
   })
   const conversationType = conversation.conversationType ?? 'personal'
@@ -287,10 +305,8 @@ export async function resolveWorkspaceAgentInvocations(args: {
     agentName: agent.name,
     agentPrincipalId: agent.principalId,
     instructions: agent.instructions,
-    invocationNonce: `agent:${args.messageId}:${agent.id}`,
     modelId: nativeAgentModelId(agent.modelId),
     ...(agent.effort ? { effort: agent.effort } : {}),
-    turnId: agentReplyTurnId(args.messageId, agent.id),
     harness: agent.harness,
   }))
 }

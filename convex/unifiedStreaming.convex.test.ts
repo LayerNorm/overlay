@@ -349,6 +349,24 @@ test('append mutations enforce UTF-8 segments, UTF-16 cap, retries, gaps, and ca
   expect(skipped.active).not.toBeNull()
 })
 
+test('live thinking opens the stream, is replaced by each write, and never takes a text sequence', async () => {
+  const convex = convexTest(schema, modules)
+  const stream = await seedWritableStream(convex, 'personal:thinking')
+  const think = mutation('publishThinking')
+  const { sequence, text, ...writer } = appendArgs(stream, 0, 'x')
+  expect([sequence, text]).toEqual([0, 'x'])
+  await convex.mutation(think, { ...writer, thinking: 'First' })
+  await convex.mutation(think, { ...writer, thinking: 'First, then' })
+  const read = () => convex.run(ctx => readActivePublicStreams(ctx, stream.conversationId, [stream.assistantMessageId]))
+  expect(await read()).toMatchObject([{ thinking: 'First, then', text: '', sequence: -1 }])
+  await expect(convex.mutation(mutation('appendPublicStream'), appendArgs(stream, 1, 'gap'))).rejects.toThrow('HARNESS_PUBLIC_STREAM_SEQUENCE_GAP')
+  await convex.mutation(mutation('appendPublicStream'), appendArgs(stream, 0, 'Answer'))
+  expect(await read()).toMatchObject([{ thinking: 'First, then', text: 'Answer', sequence: 0 }])
+  await expect(convex.mutation(think, { ...writer, thinking: 'x'.repeat(6_001) })).rejects.toThrow('Invalid live thinking.')
+  await expect(convex.mutation(think, { ...writer, receiptId: 'model:9', thinking: 'x' })).rejects.toThrow('HARNESS_PUBLIC_STREAM_EXECUTION_NOT_OWNED')
+  await expect(convex.mutation(think, { ...writer, actorUserId: 'other', thinking: 'x' })).rejects.toThrow('HARNESS_PUBLIC_STREAM_ACCESS_DENIED')
+})
+
 test('append mutations reject changed owners, revoked conversations, and wrong delivery bindings', async () => {
   const append = mutation('appendPublicStream')
   const ownerChanged = convexTest(schema, modules)

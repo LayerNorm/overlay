@@ -56,6 +56,7 @@ import {
   subscribeRoomMessages,
 } from '../../services/collaborationService'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
+import { billingRefusalCode } from '../../../../src/shared/chat/billing-refusal'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { answerAgentQuestion, decideAgentApproval } from '../../services/agentThreadService'
 import { useAgentDirectory } from '../../hooks/useAgentDirectory'
@@ -373,10 +374,11 @@ function RoomScreenOwner({
   }, [setItems])
   /** What each message on its way holds, so trying again sends exactly the same thing. */
   const outgoing = useRef(new Map<string, OutgoingMessage>())
-  const deliver = useCallback(async (record: RoomMessageRecord) => {
+  /** Sends a message. False when the workspace's plan or balance refused it: nothing was saved, so it leaves the thread. */
+  const deliver = useCallback(async (record: RoomMessageRecord): Promise<boolean> => {
     const nonce = record.clientNonce!
     const message = outgoing.current.get(nonce)
-    if (!message) return
+    if (!message) return true
     const mark = (delivery: RoomMessageRecord['delivery']) => setState((current) => ({
       ...current,
       messages: current.messages.map((item) => item.clientNonce === nonce ? { ...item, delivery } : item),
@@ -394,9 +396,16 @@ function RoomScreenOwner({
       })
       outgoing.current.delete(nonce)
       mark(undefined)
-    } catch {
+    } catch (reason) {
+      if (billingRefusalCode(reason)) {
+        outgoing.current.delete(nonce)
+        setState((current) => ({ ...current, messages: current.messages.filter((item) => item.clientNonce !== nonce) }))
+        Alert.alert('Message not sent', reason instanceof Error ? reason.message : undefined)
+        return false
+      }
       mark('failed')
     }
+    return true
   }, [activeParticipants, conversationId, threadRootMessageId])
 
   const handleSend = useCallback(async () => {
@@ -436,8 +445,13 @@ function RoomScreenOwner({
     outgoing.current.set(clientNonce, message)
     setState((current) => ({ ...current, messages: [...current.messages, record] }))
     setSentCount((count) => count + 1)
+    const draft = { items: attachments.items, reply }
     resetComposer()
-    await deliver(record)
+    if (await deliver(record)) return
+    // Put it all back, unless something new was written meanwhile.
+    setInput((current) => current || input)
+    setItems((current) => current.length ? current : draft.items)
+    setReply((current) => current ?? draft.reply)
   }, [attachments.items, conversationId, deliver, editingMessageId, input, reply, resetComposer, state.currentPrincipalId, state.messages, threadRootMessageId])
 
   // ── Message actions ────────────────────────────────────────────────────────

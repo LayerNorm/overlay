@@ -130,11 +130,12 @@ export async function readActivePublicStreams(
     const stream = await readableActiveStream(ctx, conversationId, assistantMessageId)
     if (!stream) continue
     const { text, truncated } = await readStreamContent(ctx, stream)
-    if (!text && !truncated) continue
+    if (!text && !truncated && !stream.thinking) continue
     output.push({
       assistantMessageId, runId: stream.runId, executionGeneration: stream.executionGeneration,
       receiptId: stream.receiptId, invocation: stream.invocation, sequence: stream.nextSequence - 1, text,
       truncatedMarker: truncated ? TRUNCATION_MARKER : undefined,
+      ...(stream.thinking ? { thinking: stream.thinking } : {}),
       ...(await continuesSettledOutput(ctx, stream) ? { continuesPrevious: true as const } : {}),
     })
   }
@@ -196,13 +197,14 @@ export async function readActivePublicStreamUpdates(
       .order('asc').take(100))
       .filter(segment => segment.workflowRunId === stream.workflowRunId
         && segment.executionGeneration === stream.executionGeneration)
-    if (!sameStream && !stream.truncated && !segments.some(segment => segment.text)) continue
+    if (!sameStream && !stream.truncated && !stream.thinking && !segments.some(segment => segment.text)) continue
     output.push({
       assistantMessageId, runId: stream.runId, executionGeneration: stream.executionGeneration,
       receiptId: stream.receiptId, invocation: stream.invocation, sequence,
       fromSegmentIndex,
       segments: segments.map(segment => ({ index: segment.segmentIndex, text: segment.text })),
       truncatedMarker: stream.truncated ? TRUNCATION_MARKER : undefined,
+      ...(stream.thinking ? { thinking: stream.thinking } : {}),
       ...(await continuesSettledOutput(ctx, stream) ? { continuesPrevious: true as const } : {}),
     })
   }

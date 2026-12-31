@@ -1,4 +1,5 @@
 import type { LanguageModelV4CallOptions } from '@ai-sdk/provider'
+import { withVisibleThinking } from '@layernorm/overlay-agent-bridge-protocol'
 import { withFollowUpInstructions } from '@layernorm/overlay-agent-bridge-protocol/reply-suggestions'
 import { withMediaInstructions } from '@/server/ai/media-tool-call'
 import { applyHarnessPromptCache } from './prompt-cache'
@@ -45,6 +46,9 @@ export function prepareHarnessProviderCall(
   const explicitCache = reference.purpose === 'response' && (provider === 'openai.responses'
     || (provider === 'gateway' && process.env.OVERLAY_HARNESS_OPENAI_EXPLICIT_CACHE === '1'))
   const response = responseOptions(reference, withStableTools)
-  const providerCall = applyHarnessPromptCache(reference.modelId, withMediaInstructions(response), explicitCache)
+  const cached = applyHarnessPromptCache(reference.modelId, withMediaInstructions(response), explicitCache)
+  // Only a reply that is shown live has anywhere to show thinking.
+  const shown = reference.purpose === 'response' && reference.publicStreamVersion === 1 && !reference.completionCheckActive
+  const providerCall = shown ? withVisibleThinking(reference.modelId, cached) : cached
   return { withStableTools, response, providerCall }
 }
