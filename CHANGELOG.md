@@ -4,9 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
-- Creating a workspace now starts a short chat with Overlay that names it, connects its AI and apps, adds its first agents and gives the first task, with a "Set up" checklist for whatever you skip. People who join by invitation get a short welcome of their own, and the workspace menu lists invitations to join.
-- An agent's Model page suggests a few models for the work it does, your connected AI first and Overlay's models after, with the effort on the chosen model's own row. New agents ask what they will mostly do and suggest models to match.
-- Workspaces without a plan show their owners an upgrade arrow at the bottom of the sidebar. Setup shows six apps with current logos, and a plus for every other one.
+- Holding an agent on the iPhone now offers "Archive thread" instead of "Archive", because it puts away the latest thread and keeps the agent.
 - The workflow guide now says what to do when a production build runs out of memory after a dependency change: redeploy the same commit without the build cache.
 - Usage now records which agent or automation each model charge came from, so the breakdown by agent and automation fills in from today.
 - Moved the `ws` WebSocket library past a security advisory that let a sender use up a server's memory.
@@ -14,6 +12,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 - Search on the iPhone now puts exact matches first. A skill or automation you typed the full name of used to sit below chats that shared only one word.
 - When a connection drops, the iPhone app now says so in plain words everywhere instead of "Network request failed", and no longer shows raw server errors.
 - The iPhone's list of apps now waits until it knows which ones you have connected. It used to say "Connect" on every app for a few seconds and then reorder, so a tap could open the wrong one.
+- Creating a workspace now starts a short chat with Overlay that names it, connects its AI and apps, adds its first agents and gives the first task, with a "Set up" checklist for whatever you skip. People who join by invitation get a short welcome of their own, and the workspace menu lists invitations to join.
+- An agent's Model page suggests a few models for the work it does, your connected AI first and Overlay's models after, with the effort on the chosen model's own row. New agents ask what they will mostly do and suggest models to match.
+- Workspaces without a plan show their owners an upgrade arrow at the bottom of the sidebar. Setup shows six apps with current logos, and a plus for every other one.
 - Making or editing a mini-app from your own HTML on the iPhone shows its fields again; the sheet was opening empty. Quotes typed quickly stay plain instead of turning curly and breaking the page, and an open mini-app's title is readable in dark mode.
 - Work on the iPhone remembers whether you last chose the list, board or timeline. A short board also stays in place instead of scrolling out of view, and swiping below its cards moves it sideways.
 - Photos added to notes and chats on the iPhone no longer have a thin pale line along one edge. Shrinking a photo could leave a fraction of a pixel unfilled.
