@@ -34,6 +34,21 @@ export async function requireTeamsPlan(ctx: Pick<QueryCtx, 'db'>, workspaceId: s
   if (!(await workspaceHasWorkspaceScope(ctx, workspaceId))) throw new Error(TEAMS_PLAN_REQUIRED)
 }
 
+/**
+ * Whether this person may connect the workspace's own AI and apps: on Teams, or while they are still setting up the
+ * workspace they created, which asks for its plan last. Only connections use this; invitations, channels, agents and
+ * moves always need Teams. What was connected stays if they choose a smaller plan, as when a Teams plan ends.
+ */
+export async function mayConnectForWorkspace(ctx: Pick<QueryCtx, 'db'>, args: { workspaceId: string; userId: string }): Promise<boolean> {
+  if (await workspaceHasWorkspaceScope(ctx, args.workspaceId)) return true
+  const principal = await ctx.db.query('workspacePrincipals')
+    .withIndex('by_workspaceId_userId', (q) => q.eq('workspaceId', args.workspaceId).eq('userId', args.userId)).unique()
+  if (!principal || principal.archivedAt) return false
+  const membership = await ctx.db.query('workspaceMemberships')
+    .withIndex('by_workspaceId_principalId', (q) => q.eq('workspaceId', args.workspaceId).eq('principalId', principal.principalId)).unique()
+  return membership?.status === 'active' && membership.role === 'owner' && membership.setupPending === true
+}
+
 /** The workspace's plan tier, live, for any active member. Null without access. */
 export const forWorkspace = query({
   args: { workspaceId: v.string() },

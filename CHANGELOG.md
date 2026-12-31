@@ -4,6 +4,9 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Creating a workspace now starts a short chat with Overlay that names it, connects its AI and apps, adds its first agents and gives the first task, with a "Set up" checklist for whatever you skip. People who join by invitation get a short welcome of their own, and the workspace menu lists invitations to join.
+- An agent's Model page suggests a few models for the work it does, your connected AI first and Overlay's models after, with the effort on the chosen model's own row. New agents ask what they will mostly do and suggest models to match.
+- Workspaces without a plan show their owners an upgrade arrow at the bottom of the sidebar. Setup shows six apps with current logos, and a plus for every other one.
 - The iPhone app moves like a native app: hold a message to react or act on it, swipe it to reply, and see what an agent is doing as it happens. Tapping an agent's name opens its threads, and lists slide into place with Undo instead of asking first. It needs the next iPhone build.
 - On iPhone, Work's Needs you lets you answer agents, approve and review in place, and tasks tick off with Undo. Search, Account, the agent page and New agent are simpler and faster to use. New tasks are due today unless you change it.
 - Files on iPhone shows previews of your files, opens them out of their picture and lets you undo a delete or move. New notes open at once, notes are written as rich text on one page, photos swipe and zoom on a black page, and spreadsheets kept in Overlay can be edited.

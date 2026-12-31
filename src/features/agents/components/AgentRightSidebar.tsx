@@ -162,7 +162,7 @@ export function AgentRightSidebar({
       )
       case 'file': return <AgentLibraryPreview fileId={page.fileId} onBack={back} onClose={onClose} />
       case 'link': return <LinkPreviewTab key={page.url} url={page.url} title={page.title} onClose={back} checkEmbeddable={checkLinkEmbeddable} />
-      default: return <AgentSettingsPage kind={page.kind} editor={editor} onBlurSave={flushSave} />
+      default: return <AgentSettingsPage kind={page.kind} editor={editor} onOpen={(kind) => open({ kind })} onBlurSave={flushSave} />
     }
   }
 

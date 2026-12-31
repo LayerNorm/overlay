@@ -158,7 +158,11 @@ export type WorkspaceSummary = {
   memberCount?: number
   /** Active members who are people (not agents). One means the workspace is just that person. */
   humanMemberCount?: number
+  /** Set until this person finishes or skips setting up, or being welcomed to, the workspace. */
+  setup?: WorkspaceSetup
 }
+
+export type WorkspaceSetup = { kind: 'create' } | { kind: 'join'; invitedBy?: string }
 
 export type AccountWorkspaceInvitation = {
   id: string
@@ -166,6 +170,8 @@ export type AccountWorkspaceInvitation = {
   workspaceName: string
   role: Exclude<WorkspaceMembershipRole, 'owner'>
   expiresAt: number
+  /** Who sent it. */
+  invitedBy?: string
 }
 
 export type WorkspaceListResponse = {

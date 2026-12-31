@@ -18,6 +18,7 @@ import { useAgentCheckIn } from './AgentCheckInSetting'
 import type { useAgentEditorController } from './AgentEditorPage'
 import { resolveOverlayPermissionModeSelection } from './AgentEditorForm'
 import { AgentSettingsHero } from './AgentSettingsHero'
+import { chosenEffort } from './AgentModelPages'
 import { enabledToolCount } from './AgentSettingsPages'
 import { SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 import { LineCounts, planState } from './ThreadPanel.parts'
@@ -96,6 +97,7 @@ function EditableSettings({ editor, onOpen }: { editor: Editor; onOpen: OpenPage
   const setMode = (mode: 'ask' | 'auto') => { form.setPermissionMode(mode); form.markDirty() }
   const auto = form.permissionMode === 'auto'
   const name = form.name.trim() || agent?.name || 'this agent'
+  const effort = chosenEffort(modelField.selectableTextModels.find((model) => model.id === form.modelId), form.reasoning)
   return (
     <>
       <SettingsGroup>
@@ -103,7 +105,7 @@ function EditableSettings({ editor, onOpen }: { editor: Editor; onOpen: OpenPage
           <SettingsRow icon={Cpu} label="Model" chevron onClick={() => openAgentModelChoice(agent.id)}
             value={<><span aria-hidden className="size-[7px] rounded-full bg-amber-500" />Choose a model</>} />
         ) : (
-          <SettingsRow icon={Cpu} label="Model" value={<span className="truncate">{modelField.modelPickerLabel}</span>} chevron onClick={() => onOpen('model')} />
+          <SettingsRow icon={Cpu} label="Model" value={<span className="truncate">{modelField.modelPickerLabel}{effort ? `, ${effort}` : ''}</span>} chevron onClick={() => onOpen('model')} />
         )}
         <SettingsRow icon={ScrollText} label="Instructions" chevron onClick={() => onOpen('instructions')}
           value={<span className="truncate">{form.instructions.trim().split('\n')[0] || 'None'}</span>} />

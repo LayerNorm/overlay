@@ -15,6 +15,7 @@ import { byokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import { useAppSettings } from '@/components/providers/AppSettingsProvider'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { usePanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useGatewayModelCatalog } from '@/components/providers/useGatewayModelCatalog'
 import { ProviderConnectionRow } from './ProviderConnectionRow'
 import { ProviderDialog } from './ProviderDialog'
@@ -36,10 +37,12 @@ export function ProviderConnectionsSetting() {
   } = useByokModels()
   // Providers follow the mode: Personal lists your own connections; Workspace lists the ones the workspace holds,
   // which every member can use (those a teammate added are read-only here). Overlay's built-in models show in both.
+  // Without Teams there is no Workspace mode, so what was connected while setting the workspace up is listed here too.
   const scope = usePanelScope()
+  const hasWorkspaceMode = useWorkspaceScopeAvailable()
   const connections = allConnections.filter((connection) => connection.isDefault || (scope === 'workspace'
     ? connection.scope === 'workspace'
-    : connection.scope !== 'workspace' && connection.canManage !== false))
+    : (connection.scope !== 'workspace' || !hasWorkspaceMode) && connection.canManage !== false))
   const { models: gatewayModels, isLoading: gatewayLoading, refresh: refreshGateway } = useGatewayModelCatalog()
   const { settings, isSaving, updateSettings } = useAppSettings()
   const [openedDialog, setDialog] = useState<DialogState>(null)

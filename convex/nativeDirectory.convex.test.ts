@@ -113,3 +113,21 @@ test('workspaces are listed by when the person last opened them, then personal f
   })
   expect(await ids()).toEqual(['alice-personal', 'acme'])
 })
+
+test('a workspace waits for its setup or a welcome until that person finishes it', async () => {
+  const { t, as } = await fixture()
+  const setups = async (who: string) => Object.fromEntries(((await as(who).query(fn.workspaces, {})) as { workspaces: Array<{ id: string; setup?: unknown }> }).workspaces.map(w => [w.id, w.setup]))
+  expect(await setups('alice')).toEqual({ acme: undefined, 'alice-personal': undefined })
+  await t.run(async ctx => {
+    for (const row of await ctx.db.query('workspaceMemberships').collect()) {
+      if (row.membershipId === 'm-acme-alice') await ctx.db.patch(row._id, { setupPending: true, invitedByPrincipalId: 'acme-bob' })
+      if (row.membershipId === 'm-acme-bob') await ctx.db.patch(row._id, { setupPending: true })
+    }
+  })
+  expect((await setups('alice')).acme).toEqual({ kind: 'join', invitedBy: 'bob' })
+  expect((await setups('bob')).acme).toEqual({ kind: 'create' })
+  await as('alice').mutation(makeFunctionReference<'mutation'>('collaboration/directory:finishSetup'), { workspaceId: 'acme' })
+  expect((await setups('alice')).acme).toBeUndefined()
+  expect((await setups('bob')).acme).toEqual({ kind: 'create' })
+  await expect(as('carol').mutation(makeFunctionReference<'mutation'>('collaboration/directory:finishSetup'), { workspaceId: 'acme' })).rejects.toThrow()
+})

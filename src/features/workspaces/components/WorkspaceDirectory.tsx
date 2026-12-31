@@ -4,11 +4,10 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Loader2, Plus } from 'lucide-react'
 import { Button, Input } from '@overlay/ui/primitives'
-import type { WorkspaceInvitationAcceptResponse } from '@overlay/workspace-contracts'
 import { BrandLockup } from '@/components/brand/BrandLockup'
 import { useAuth } from '@/contexts/AuthContext'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
-import { fetchWithSessionRecovery } from '@/shared/auth/session-fetch'
+import { acceptInvitation } from '../lib/accept-invitation'
 import { buildWorkspaceHref } from '@/shared/workspaces/routing'
 import { workspaceMemberLabel } from '@/shared/workspaces/solo-workspace'
 import { WorkspaceAvatar } from '@/components/identity/WorkspaceAvatar'
@@ -64,15 +63,9 @@ export function WorkspaceDirectory({ onOpen }: { onOpen(): void }) {
 
   function accept(invitationId: string) {
     void perform(invitationId, async () => {
-      const response = await fetchWithSessionRecovery(`/api/v1/workspace-invitations/${encodeURIComponent(invitationId)}/accept`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'idempotency-key': `accept-invitation:${invitationId}` },
-      })
-      const body = await response.json() as Partial<WorkspaceInvitationAcceptResponse> & { error?: string }
-      if (!response.ok || !body.workspace?.id) throw new Error(body.error ?? 'Could not accept this invitation.')
+      const workspaceId = await acceptInvitation(invitationId)
       await refresh()
-      router.push(buildWorkspaceHref(body.workspace.id, '/app/agents'))
+      router.push(buildWorkspaceHref(workspaceId, '/app/agents'))
       onOpen()
     })
   }
@@ -122,7 +115,7 @@ export function WorkspaceDirectory({ onOpen }: { onOpen(): void }) {
                 {invitations.map((invitation) => (
                   <div key={invitation.id} className="flex items-center gap-3 py-3">
                     <WorkspaceAvatar workspace={{ name: invitation.workspaceName }} size="lg" />
-                    <span className="min-w-0 flex-1 truncate text-sm">{invitation.workspaceName}</span>
+                    <span className="min-w-0 flex-1 text-sm"><span className="block truncate">{invitation.workspaceName}</span>{invitation.invitedBy ? <span className="block truncate text-xs text-muted-foreground">{invitation.invitedBy} invited you</span> : null}</span>
                     <Button variant="outline" size="sm" disabled={Boolean(busy)} onClick={() => accept(invitation.id)}>{busy === invitation.id ? <Loader2 className="size-4 animate-spin" /> : null}Join</Button>
                   </div>
                 ))}

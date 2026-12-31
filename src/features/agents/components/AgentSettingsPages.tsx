@@ -1,26 +1,24 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import {
-  AppWindow, Blocks, Bot, Brain, CodeXml, Compass, Database, FileText, Globe, ImagePlay, Laptop, Link2, ListChecks, Loader2, Lock, Monitor, Search, Sparkles,
-  Star, Trash2, Users, Workflow, Wrench, type LucideIcon,
+  AppWindow, Blocks, Bot, Brain, CodeXml, Compass, Database, FileText, Globe, ImagePlay, Laptop, Link2, ListChecks, Loader2, Lock, Monitor, Sparkles,
+  Trash2, Users, Workflow, Wrench, type LucideIcon,
 } from 'lucide-react'
-import { getEffectiveReasoningForModel } from '@overlay/chat-core'
-import { filterModels, groupModelsByProvider, ModelProviderLogo, useFavoriteModelIds } from '@overlay/chat-react'
-import { unstyledInput, unstyledTextarea } from '@overlay/ui/control-reset'
+import { unstyledTextarea } from '@overlay/ui/control-reset'
 import { useAutosizeTextarea } from '@overlay/ui/hooks'
-import { Button, Input, Textarea, toast } from '@overlay/ui/primitives'
+import { Button, Textarea, toast } from '@overlay/ui/primitives'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { useMemories } from '@/hooks/use-memories'
 import { AGENT_TOOL_GROUPS } from '@/shared/agents/tool-groups'
-import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import type { AgentSettingsPageKind } from '../lib/thread-panel-pages'
 import { AgentAvatarOptions } from './AgentAvatarPicker'
 import { AgentCheckInSetting, useAgentCheckIn } from './AgentCheckInSetting'
 import { AgentComputerSection, MoveToWorkspaceDialog } from './AgentEditorForm'
 import type { useAgentEditorController } from './AgentEditorPage'
+import { AllModelsPage, ModelPage } from './AgentModelPages'
 import { SettingsChoice, SettingsEmpty, SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 
 type Editor = ReturnType<typeof useAgentEditorController>
@@ -28,6 +26,7 @@ type Editor = ReturnType<typeof useAgentEditorController>
 export const SETTINGS_PAGE_TITLES: Record<AgentSettingsPageKind, string> = {
   appearance: 'Appearance',
   model: 'Model',
+  'all-models': 'All models',
   instructions: 'Instructions',
   tools: 'Tools',
   memories: 'Memories',
@@ -62,7 +61,7 @@ export const enabledToolCount = ({ computersAvailable, form }: Pick<Editor, 'com
   visibleToolGroups(computersAvailable).filter((group) => form.enabledToolGroups.has(group.id)).length
 )
 
-export function AgentSettingsPage({ kind, editor, onBlurSave }: { kind: AgentSettingsPageKind; editor: Editor; onBlurSave(): void }) {
+export function AgentSettingsPage({ kind, editor, onOpen, onBlurSave }: { kind: AgentSettingsPageKind; editor: Editor; onOpen(kind: AgentSettingsPageKind): void; onBlurSave(): void }) {
   const { agent, form } = editor
   if (!agent || agent.canEdit === false) return null
   const agentName = form.name.trim() || agent.name
@@ -74,7 +73,8 @@ export function AgentSettingsPage({ kind, editor, onBlurSave }: { kind: AgentSet
           onColorChange={(color) => { form.setAvatarColor(color); form.markDirty() }} />
       </div>
     )
-    case 'model': return <ModelPage editor={editor} />
+    case 'model': return <ModelPage editor={editor} onOpen={onOpen} />
+    case 'all-models': return <AllModelsPage editor={editor} />
     case 'instructions': return <InstructionsPage editor={editor} agentName={agentName} onBlurSave={onBlurSave} />
     case 'tools': return (
       <SettingsGroup>
@@ -91,80 +91,6 @@ export function AgentSettingsPage({ kind, editor, onBlurSave }: { kind: AgentSet
     case 'check-in': return <CheckInPage agentId={agent.id} agentName={agentName} />
     case 'access': return <AccessPage editor={editor} agent={agent} />
   }
-}
-
-/** A plain search field on the settings' own surface. */
-function ModelSearch({ value, onChange }: { value: string; onChange(value: string): void }) {
-  return (
-    <label className="flex h-10 shrink-0 items-center gap-2.5 rounded-full bg-(--settings-group) px-4 text-(--muted)">
-      <Search size={15} strokeWidth={1.75} aria-hidden className="shrink-0" />
-      <Input type="search" value={value} onChange={(event) => onChange(event.target.value)} placeholder="Search models" aria-label="Search models"
-        className={unstyledInput('min-w-0 flex-1 bg-transparent text-sm text-(--foreground) outline-none placeholder:text-(--muted)')} />
-    </label>
-  )
-}
-
-function ModelPage({ editor }: { editor: Editor }) {
-  const { form, modelField } = editor
-  const models = modelField.selectableTextModels
-  const { favoriteIds, toggleFavorite } = useFavoriteModelIds(modelField.favoriteScope)
-  const [query, setQuery] = useState('')
-  const sections = useMemo(() => query.trim()
-    ? [{ id: 'results', label: 'Results', models: filterModels(models, query), subscription: undefined }]
-    : groupModelsByProvider(models, { favoriteIds, recommendedIds: MODEL_RECOMMENDATIONS.text }).filter((section) => section.models.length),
-  [favoriteIds, models, query])
-  const current = models.find((model) => model.id === form.modelId)
-  const levels = current?.reasoningLevels?.filter((level) => level.value !== 'provider-default') ?? []
-  const effort = current ? getEffectiveReasoningForModel(current, form.reasoning) ?? 'provider-default' : 'provider-default'
-
-  return (
-    <>
-      <SettingsGroup>
-        <SettingsRow leading={<ModelProviderLogo model={current ?? { provider: 'other' }} size={16} />} label={modelField.modelPickerLabel}
-          hint={current?.connectionName} />
-      </SettingsGroup>
-      {levels.length ? (
-        <SettingsGroup title="Effort" note="Higher effort takes longer and costs more.">
-          {[{ value: 'provider-default' as const, label: 'Default' }, ...levels].map((level) => (
-            <SettingsChoice key={level.value} label={level.label} selected={effort === level.value}
-              onClick={() => form.setReasoning(level.value === 'provider-default' ? undefined : level.value)} />
-          ))}
-        </SettingsGroup>
-      ) : null}
-      <ModelSearch value={query} onChange={setQuery} />
-      {sections.map((section) => {
-        const recovery = section.models.find((model) => model.subscription?.unavailable && model.subscription.recoveryHref)
-        return (
-          <SettingsGroup key={section.id} title={section.label}
-            meta={section.subscription ? <span className="shrink-0 text-xs">{section.subscription.scopeLabel}</span> : null}
-            note={section.models.length === 0 ? 'No models match.' : recovery ? (
-              <>
-                {recovery.connectionName} needs to be reconnected. No alternate model will be used.{' '}
-                <a href={recovery.subscription!.recoveryHref} className="text-(--foreground) underline underline-offset-2">Reconnect</a>
-              </>
-            ) : null}>
-            {section.models.length ? section.models.map((model) => {
-              const favorite = favoriteIds.includes(model.id)
-              return (
-                <SettingsChoice key={model.id} leading={<ModelProviderLogo model={model} size={16} />} label={model.name}
-                  hint={section.subscription ? undefined : model.connectionName}
-                  selected={model.id === form.modelId} disabled={model.subscription?.unavailable}
-                  onClick={() => { form.setModelId(model.id); form.markDirty() }}
-                  trailing={(
-                    <Button variant="ghost" size="icon-xs" type="button" aria-pressed={favorite} onClick={() => toggleFavorite(model.id)}
-                      aria-label={favorite ? `Remove ${model.name} from favorites` : `Add ${model.name} to favorites`}
-                      className={favorite ? 'text-(--foreground)' : 'text-(--muted-light)'}>
-                      <Star strokeWidth={1.75} fill={favorite ? 'currentColor' : 'none'} />
-                    </Button>
-                  )} />
-              )
-            }) : null}
-          </SettingsGroup>
-        )
-      })}
-      {modelField.textModelsLoading ? <p role="status" className="px-4 text-[13px] text-(--muted)">Loading models…</p> : null}
-    </>
-  )
 }
 
 function InstructionsPage({ editor, agentName, onBlurSave }: { editor: Editor; agentName: string; onBlurSave(): void }) {

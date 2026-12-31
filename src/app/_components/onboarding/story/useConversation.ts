@@ -1,31 +1,28 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { STOP, type Answers, type Control } from './story-content'
+import { STOP } from './story-content'
 
-export type Item = { id: number } & (
-  | { kind: 'overlay' | 'user'; body: ReactNode }
-  | { kind: 'typing' }
-  | { kind: 'control'; control: Control }
-)
-type NewItem = { kind: 'overlay' | 'user'; body: ReactNode } | { kind: 'typing' } | { kind: 'control'; control: Control }
-type Pending = { control: Control; resolve(value: unknown): void; reject(reason: unknown): void }
+type NewItem<Control> = { kind: 'overlay' | 'user'; body: ReactNode } | { kind: 'typing' } | { kind: 'control'; control: Control }
+export type Item<Control = string> = NewItem<Control> & { id: number }
+type Pending<Control> = { control: Control; resolve(value: unknown): void; reject(reason: unknown): void }
 
 /** These stay on screen after the answer, until it is saved: a failure must not lose what was typed. */
-const KEPT: ReadonlySet<Control> = new Set(['memories', 'task'])
+const KEPT: ReadonlySet<unknown> = new Set(['memories', 'task', 'agents'])
 
 /**
  * The texting itself: Overlay types and speaks, the person answers, and the page scrolls along. A script awaits these
- * one after another; `restart` stops the script that is playing (its next wait rejects with STOP) and clears the page.
+ * one after another; `Answers` names each control and what it answers with. `restart` stops the script that is playing (its next wait rejects with STOP) and clears the page.
  */
-export function useConversation() {
-  const [items, setItems] = useState<Item[]>([])
+export function useConversation<Answers extends object>() {
+  type Control = keyof Answers & string
+  const [items, setItems] = useState<Item<Control>[]>([])
   const [leaving, setLeaving] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   const reduce = useRef(false)
   const run = useRef(0)
   const nextId = useRef(0)
-  const pending = useRef<Pending | null>(null)
+  const pending = useRef<Pending<Control> | null>(null)
 
   /** Waits. With reduced motion, a wait that is only for `motion` is cut short; time to read never is. */
   const sleep = useCallback((ms: number, motion = false) => {
@@ -41,7 +38,7 @@ export function useConversation() {
     const top = said && node.querySelector('[data-control]') ? Math.min(end, Math.max(0, said.offsetTop - 70)) : end
     node.scrollTo({ top, behavior: reduce.current ? 'auto' : 'smooth' })
   }), [])
-  const put = useCallback((item: NewItem) => {
+  const put = useCallback((item: NewItem<Control>) => {
     const id = ++nextId.current
     setItems((list) => [...list, { ...item, id }])
     follow()

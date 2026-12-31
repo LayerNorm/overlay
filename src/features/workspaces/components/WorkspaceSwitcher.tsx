@@ -5,12 +5,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from '@overlay/ui/primitives'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { usePanelScope } from '@/hooks/use-panel-scope'
-import { useWorkspaceHref } from '@/hooks/use-workspace-href'
-import { buildWorkspaceHandleHref, buildWorkspaceSwitchHref } from '@/shared/workspaces/routing'
+import { buildWorkspaceHref, buildWorkspaceSwitchHref } from '@/shared/workspaces/routing'
 import { workspaceMemberLabel } from '@/shared/workspaces/solo-workspace'
 import { WorkspaceAvatar } from '@/components/identity/WorkspaceAvatar'
 import { WorkspaceSwitcherView, type ShellWorkspace } from '@overlay/shell-react'
-import { CreateWorkspaceDialog } from './CreateWorkspaceDialog'
+import { acceptInvitation } from '../lib/accept-invitation'
+import { openWorkspaceSetup } from '@/shared/workspaces/open-workspace-setup'
 import type { WorkspaceSummary } from '@/shared/workspaces/types'
 
 function toShellWorkspace(workspace: WorkspaceSummary): ShellWorkspace {
@@ -39,7 +39,6 @@ export function WorkspaceSwitcher({
   const router = useRouter()
   const searchParams = useSearchParams()
   const currentScope = usePanelScope()
-  const buildWorkspaceHref = useWorkspaceHref()
   const {
     status,
     workspaces,
@@ -48,13 +47,11 @@ export function WorkspaceSwitcher({
     switchingWorkspaceId,
     error,
     refresh,
-    createWorkspace,
-    switchWorkspace,
+    invitations = [],
     rememberActiveWorkspace,
   } = useWorkspace()
   const [open, setOpen] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [createBusy, setCreateBusy] = useState(false)
+  const [joining, setJoining] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const shellWorkspaces = useMemo(() => workspaces.map(toShellWorkspace), [workspaces])
@@ -84,36 +81,27 @@ export function WorkspaceSwitcher({
     rememberActiveWorkspace(workspaceId)
   }
 
-  async function createAndSelect(name: string) {
-    setCreateBusy(true)
+  function create() {
+    setOpen(false)
+    onNavigate?.()
+    openWorkspaceSetup()
+  }
+
+  /** Accepting opens the workspace, where a short welcome is waiting. */
+  async function join(invitationId: string) {
+    if (joining) return
+    setJoining(invitationId)
     try {
-      const workspace = await createWorkspace({ name })
-      await switchWorkspace(workspace.id)
-      setCreateOpen(false)
+      const joined = await acceptInvitation(invitationId)
       setOpen(false)
       onNavigate?.()
-      const params = new URLSearchParams({ section: 'workspace' })
-      const settings = `/app/settings?${params.toString()}`
-      router.push(
-        workspace.routingHandle
-          ? buildWorkspaceHandleHref(workspace.routingHandle, settings)
-          : buildWorkspaceHref(workspace.id, settings),
-      )
-    } catch (createError) {
-      toast.error(createError instanceof Error ? createError.message : 'Could not create the workspace.')
+      await refresh()
+      router.push(buildWorkspaceHref(joined, '/app/agents'))
+    } catch (joinError) {
+      toast.error(joinError instanceof Error ? joinError.message : 'Could not accept this invitation.')
     } finally {
-      setCreateBusy(false)
+      setJoining(null)
     }
-  }
-
-  function openCreateDialog() {
-    setOpen(false)
-    setCreateOpen(true)
-  }
-
-  function handleCreateOpenChange(nextOpen: boolean) {
-    if (createBusy) return
-    setCreateOpen(nextOpen)
   }
 
   return (
@@ -125,19 +113,6 @@ export function WorkspaceSwitcher({
       placement={placement}
       accountHeader={accountHeader}
       accountMenu={accountMenu}
-      createDialog={createOpen ? (
-        <CreateWorkspaceDialog
-          open
-          busy={createBusy}
-          error={null}
-          onOpenChange={handleCreateOpenChange}
-          onCreate={createAndSelect}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            rootRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
-          }}
-        />
-      ) : null}
       userLabel={userLabel}
       userAvatar={userAvatar}
       renderAvatar={(workspace, size) => <WorkspaceAvatar workspace={workspace} size={size} />}
@@ -150,7 +125,10 @@ export function WorkspaceSwitcher({
       actionError={null}
       refresh={() => void refresh()}
       onSelectWorkspace={selectWorkspace}
-      onCreateRequest={openCreateDialog}
+      onCreateRequest={create}
+      invitations={invitations}
+      joiningInvitationId={joining}
+      onJoin={(id) => void join(id)}
       onOpenChange={setOpen}
     />
   )

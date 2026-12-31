@@ -6,7 +6,7 @@ import {
   type QueryCtx,
 } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
-import { requireTeamsPlan } from '../billing/planTier'
+import { mayConnectForWorkspace, TEAMS_PLAN_REQUIRED } from '../billing/planTier'
 import {
   assertActiveWorkspaceMember,
   canUseProviderConnection,
@@ -201,8 +201,8 @@ export const createByServer = mutation({
         userId: args.userId,
         workspaceId: args.workspaceId,
       })
-      // Workspace connections are Teams-only (or billing off).
-      await requireTeamsPlan(ctx, args.workspaceId)
+      // Workspace connections are Teams-only (or billing off), except while its owner is setting it up.
+      if (!(await mayConnectForWorkspace(ctx, { workspaceId: args.workspaceId, userId: args.userId }))) throw new Error(TEAMS_PLAN_REQUIRED)
     } else if (args.workspaceId !== undefined) {
       throw new Error('Personal connections cannot have a workspace')
     }

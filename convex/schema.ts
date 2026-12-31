@@ -2621,6 +2621,8 @@ export default defineSchema({
     invitedByPrincipalId: v.optional(v.string()),
     joinedAt: v.number(),
     updatedAt: v.number(),
+    // Set when this person created or joined the workspace, until they finish or skip its setup.
+    setupPending: v.optional(v.boolean()),
   })
     .index('by_membershipId', ['membershipId'])
     .index('by_workspaceId', ['workspaceId'])

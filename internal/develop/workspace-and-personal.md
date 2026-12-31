@@ -56,6 +56,12 @@ live `billing/planTier:forWorkspace`) makes `usePanelScopeState` and the sidebar
 switch; the remembered mode is kept for when the workspace moves to Teams. Workspace → People shows Invite people turned
 off with "Inviting people needs the Teams plan." and, for owners and admins, Go to Billing.
 
+**Connecting while setting up.** The one exception: `mayConnectForWorkspace` lets the owner who created a workspace connect
+its AI and apps while `workspaceMemberships.setupPending` is set, because setup asks for them before it asks for a plan.
+`collaboration/directory:finishSetup` clears the marker and closes the exception. Nothing else opens: invitations, channels,
+workspace agents, skills and moves still need Teams. What was connected stays usable on Free and Personal; those have no
+Workspace mode, so Settings → Providers and Extensions list it in Personal, where it can be disconnected.
+
 **Automations and their agent.** Moving an automation re-checks its agent in a `beforeMove` hook; `withAgent: true` moves
 the creator's private agent in the same mutation (`automation_agent_personal` / `_not_yours` / `_chief` otherwise).
 

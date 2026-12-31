@@ -1,7 +1,7 @@
 import { THREAD_PANEL_KINDS, type ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
 
 /** The agent's own settings that open as a page. */
-export type AgentSettingsPageKind = 'appearance' | 'model' | 'instructions' | 'tools' | 'memories' | 'check-in' | 'access'
+export type AgentSettingsPageKind = 'appearance' | 'model' | 'all-models' | 'instructions' | 'tools' | 'memories' | 'check-in' | 'access'
 
 /** A page in an agent thread's right panel. */
 export type ThreadPanelPage =

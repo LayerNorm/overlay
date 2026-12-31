@@ -18,7 +18,12 @@ type WorkspaceListProps = {
   onRetry(): void
   onSelectWorkspace(workspaceId: string): void
   onCreateRequest(): void
+  /** Workspaces this person has been invited to and has not joined. */
+  invitations?: readonly ShellInvitation[]
+  joiningInvitationId?: string | null
+  onJoin?(invitationId: string): void
 }
+export type ShellInvitation = { id: string; workspaceName: string; invitedBy?: string }
 
 /** The menu is for switching, so it opens on the few workspaces used last and shows more when asked. */
 const SHOWN_AT_FIRST = 4
@@ -34,6 +39,9 @@ export function WorkspaceList({
   onRetry,
   onSelectWorkspace,
   onCreateRequest,
+  invitations = [],
+  joiningInvitationId,
+  onJoin,
 }: WorkspaceListProps) {
   const { Link } = useShellAdapter()
   const [limit, setLimit] = useState(SHOWN_AT_FIRST)
@@ -108,6 +116,18 @@ export function WorkspaceList({
           Show more
         </MenuItem>
       ) : null}
+
+      {invitations.map((invitation) => (
+        <MenuItem key={invitation.id} className="rounded-lg py-1.5" disabled={Boolean(joiningInvitationId)} onClick={() => onJoin?.(invitation.id)}
+          aria-label={`Join ${invitation.workspaceName}`}>
+          <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-md bg-(--surface-subtle) text-[11px] font-semibold text-(--foreground)">{invitation.workspaceName.slice(0, 1).toUpperCase()}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium text-(--foreground)">{invitation.workspaceName}</span>
+            {invitation.invitedBy ? <span className="block truncate text-[11px] text-(--muted)">{invitation.invitedBy} invited you</span> : null}
+          </span>
+          {joiningInvitationId === invitation.id ? <Loader2 size={13} className="animate-spin motion-reduce:animate-none" /> : <span className="text-xs font-medium text-(--foreground)">Join</span>}
+        </MenuItem>
+      ))}
 
       <MenuItem className="rounded-lg" onClick={onCreateRequest}>
         <Plus size={14} />
@@ -318,7 +338,6 @@ export type WorkspaceSwitcherViewProps = {
   placement: 'header' | 'footer'
   accountHeader?: ReactNode
   accountMenu?: ReactNode
-  createDialog?: ReactNode
   userAvatar?: ReactNode
   userLabel?: string
   renderAvatar(workspace: ShellWorkspace, size: 'sm' | 'md' | 'lg'): ReactNode
@@ -332,6 +351,9 @@ export type WorkspaceSwitcherViewProps = {
   refresh(): void
   onSelectWorkspace(workspaceId: string): void
   onCreateRequest(): void
+  invitations?: readonly ShellInvitation[]
+  joiningInvitationId?: string | null
+  onJoin?(invitationId: string): void
   onOpenChange(open: boolean): void
 }
 
@@ -343,7 +365,6 @@ export function WorkspaceSwitcherView({
   placement,
   accountHeader,
   accountMenu,
-  createDialog,
   userAvatar,
   userLabel,
   renderAvatar,
@@ -357,6 +378,9 @@ export function WorkspaceSwitcherView({
   refresh,
   onSelectWorkspace,
   onCreateRequest,
+  invitations,
+  joiningInvitationId,
+  onJoin,
   onOpenChange,
 }: WorkspaceSwitcherViewProps) {
   const isFooter = placement === 'footer'
@@ -396,10 +420,12 @@ export function WorkspaceSwitcherView({
             onRetry={refresh}
             onSelectWorkspace={onSelectWorkspace}
             onCreateRequest={onCreateRequest}
+            invitations={invitations}
+            joiningInvitationId={joiningInvitationId}
+            onJoin={onJoin}
           />
         </div>
       </Popover>
-      {createDialog}
     </>
   )
 }

@@ -2,7 +2,7 @@
 
 ## First-run setup
 
-New accounts connect a provider in the onboarding story (`StoryProviders`), which uses the same availability endpoint and connection dialogs as Settings, with personal scope. Wait for availability before showing provider rows so OpenCode does not appear to be the sole option during loading. OpenCode uses an API key and remains available for personal use when subscription sign-in is offline.
+New accounts connect a provider in the onboarding story (`StoryProviders`), which uses the same availability endpoint and connection dialogs as Settings, with personal scope. Workspace setup uses it with workspace scope and lists only that workspace's connections: a plan connected elsewhere is never offered as if it worked here. Wait for availability before showing provider rows so OpenCode does not appear to be the sole option during loading. OpenCode uses an API key and remains available for personal use when subscription sign-in is offline.
 
 Claude and Devin finish on a localhost address that never loads, and the person copies it back. `CallbackAddressGuide` draws that page with the address from the sign-in link's own `redirect_uri`, and checks the pasted address before sending it. Nothing is polled for these two, so don't say the dialog updates by itself.
 

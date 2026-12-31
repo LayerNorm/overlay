@@ -9,6 +9,7 @@ import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { useLocalModelKeys } from '@/components/desktop/useLocalThreads'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { ConnectProviderDialog } from '@/features/settings/components/ConnectProviderDialog'
+import { OPENCODE_SUBSCRIPTION_ID } from '@/features/settings/components/OpenCodeSubscriptionPanel'
 import { useProviderOptions } from '@/features/settings/components/use-provider-options'
 import { subscriptionLogo } from '@/features/settings/components/subscription-connection-client'
 import { PILL, StoryActions, StoryDone, StoryRow } from './StoryList'
@@ -18,27 +19,36 @@ import styles from './story.module.css'
 
 export const storyError = (value: unknown, fallback: string) => (value instanceof Error ? value.message : fallback)
 
-export function StoryProviders({ workspaceId, workspaceName, onAnswer }: {
+export function StoryProviders({ workspaceId, workspaceName, scope = 'personal', recommend, onAnswer }: {
   workspaceId: string
   workspaceName: string
+  /** Who can use it: only this person, or everyone in the workspace. A workspace has its own; nothing carries over. */
+  scope?: 'personal' | 'workspace'
+  /** The plan to list first, with why. */
+  recommend?: { provider: string; label: string }
   /** The names of what is connected; empty when skipped. */
   onAnswer(names: string[]): void
 }) {
-  const desktop = useDesktopBridge()
+  const bridge = useDesktopBridge()
+  const desktop = scope === 'personal' ? bridge : null
   const { connections, refresh, error: connectionsError } = useByokModels()
   const [more, setMore] = useState(false)
   const [local, setLocal] = useState(false)
   const [localNames, setLocalNames] = useState<string[]>([])
   const [selected, setSelected] = useState<string | null>(null)
-  const connected = connections.filter((item) => item.status === 'active' && !item.isDefault)
-  const { options: offered, checking, unavailable, retry } = useProviderOptions(workspaceId, connected)
+  const connected = connections.filter((item) => item.status === 'active' && !item.isDefault && (scope === 'personal' || item.scope === 'workspace'))
+  const { options, checking, unavailable, retry } = useProviderOptions(workspaceId, connected)
+  // An OpenCode key only ever works for the person who added it.
+  const usable = scope === 'workspace' ? options.filter((provider) => provider.id !== OPENCODE_SUBSCRIPTION_ID) : options
+  const recommended = (id: string) => id === recommend?.provider
+  const offered = recommend ? [...usable].sort((a, b) => Number(recommended(b.id)) - Number(recommended(a.id))) : usable
   const names = [...connected.map((item) => item.displayName), ...localNames]
   const shown = more ? offered : offered.slice(0, 3)
   return <div className={styles.panel}>
     {connected.length || checking || offered.length ? <div className={styles.list}>
       {connected.map((item) => <StoryRow key={item._id} title={item.displayName} icon={<ProviderLogo provider={subscriptionLogo(item.providerId)} size={20} />} end={<StoryDone>Connected</StoryDone>} />)}
       {checking ? <StoryRow title="Checking which plans you can connect" icon={<Loader2 size={18} className="animate-spin motion-reduce:animate-none" />} /> : null}
-      {checking ? null : shown.map((provider) => <StoryRow key={provider.id} title={provider.label} detail={provider.description}
+      {checking ? null : shown.map((provider) => <StoryRow key={provider.id} title={recommended(provider.id) ? <>{provider.label}<span className={styles.tag}>{recommend!.label}</span></> : provider.label} detail={provider.description}
         icon={<ProviderLogo provider={subscriptionLogo(provider.id)} size={20} />}
         end={<Button variant="secondary" size="sm" className={PILL} aria-label={`Connect ${provider.label}`} onClick={() => setSelected(provider.id)}>Connect</Button>} />)}
       {!checking && offered.length > 3 ? <Button variant="ghost" className="h-11 w-full rounded-none text-[13px] font-normal" aria-expanded={more} onClick={() => setMore(!more)}>
@@ -58,7 +68,7 @@ export function StoryProviders({ workspaceId, workspaceName, onAnswer }: {
       {names.length ? <Button variant="primary" size="sm" className={PILL} onClick={() => onAnswer(names)}>Continue</Button>
         : <Button variant="ghost" size="sm" className={PILL} onClick={() => onAnswer([])}>Skip for now</Button>}
     </StoryActions>
-    {selected ? <ConnectProviderDialog scope="personal" setup={{ provider: selected, workspaceId, workspaceName }} onClose={() => setSelected(null)} onConnected={refresh} /> : null}
+    {selected ? <ConnectProviderDialog scope={scope} setup={{ provider: selected, workspaceId, workspaceName }} onClose={() => setSelected(null)} onConnected={refresh} /> : null}
   </div>
 }
 

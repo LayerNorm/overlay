@@ -1,43 +1,25 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Button, Checkbox, Input } from '@overlay/ui/primitives'
 import { LEGAL_DOCUMENTS } from '@/shared/legal/legal-documents'
-import { ONBOARDING_TOOL_LABELS } from '@/shared/onboarding/session'
-import { AppLogo } from '../onboarding-logos'
-import type { useOnboardingConnections } from '../OnboardingTools'
 import { EMAIL, PLANS, type Plan } from './story-content'
-import { PILL, StoryActions, StoryDone, StoryRow } from './StoryList'
+import { PILL, StoryActions } from './StoryList'
 import styles from './story.module.css'
 
-/** The onboarding story's two larger answers: connecting apps, and choosing a plan. */
-
-export function StoryApps({ connections, onAnswer }: { connections: ReturnType<typeof useOnboardingConnections>; onAnswer(): void }) {
-  const any = connections.connectedApps.length > 0
-  return <div className={styles.panel}>
-    <div className={styles.list}>
-      {connections.visibleApps.map(({ slug, detail }) => <StoryRow key={slug} icon={<AppLogo slug={slug} />} title={ONBOARDING_TOOL_LABELS[slug]} detail={detail}
-        end={connections.apps instanceof Set && connections.apps.has(slug) ? <StoryDone>Connected</StoryDone>
-          : <Button variant="secondary" size="sm" className={PILL} aria-label={`Connect ${ONBOARDING_TOOL_LABELS[slug]}`} disabled={connections.apps === null || Boolean(connections.connecting)} onClick={() => void connections.connect(slug)}>
-            {connections.connecting === slug ? <><Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />Connecting</> : 'Connect'}
-          </Button>} />)}
-    </div>
-    {connections.error ? <p role="alert" className="text-right text-xs text-destructive">{connections.error}</p> : null}
-    <StoryActions>
-      <Button variant={any ? 'primary' : 'ghost'} size="sm" className={PILL} disabled={Boolean(connections.connecting)} onClick={onAnswer}>{any ? 'Continue' : 'Skip for now'}</Button>
-    </StoryActions>
-  </div>
-}
+/** The onboarding story's plan answer. */
 
 type PlansProps = {
   plan: Plan
   onPlan(plan: Plan): void
   busy: boolean
+  /** What to know before choosing. */
+  note?: string
   onContinue(emails: string[]): void
 }
 
-export function StoryPlans({ plan, onPlan, busy, onContinue }: PlansProps) {
+export function StoryPlans({ plan, onPlan, busy, note = 'You can change plans anytime in Settings.', onContinue }: PlansProps) {
   const [invites, onInvites] = useState('')
   const [accepted, onAccepted] = useState(false)
   const emails = invites.split(/[\s,;]+/).filter(Boolean)
@@ -60,6 +42,6 @@ export function StoryPlans({ plan, onPlan, busy, onContinue }: PlansProps) {
     <StoryActions>
       <Button variant="primary" size="sm" className={PILL} disabled={busy || (plan !== 'free' && !accepted) || Boolean(badEmail)} onClick={() => onContinue(emails)}>{label}<ArrowRight className="size-3.5" /></Button>
     </StoryActions>
-    <p className="text-right text-xs text-muted-foreground">You can change plans anytime in Settings.</p>
+    <p className="text-right text-xs text-muted-foreground">{note}</p>
   </div>
 }

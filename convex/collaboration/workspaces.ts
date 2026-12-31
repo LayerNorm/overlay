@@ -328,6 +328,7 @@ export const createOrganizationByServer = mutation({
       status: 'active',
       joinedAt: now,
       updatedAt: now,
+      setupPending: true,
         }),
         ctx.db.insert('conversations', {
       userId: args.creatorUserId,
@@ -1109,6 +1110,8 @@ export const acceptInvitationByServer = mutation({
       await ctx.db.patch(membership._id, {
         role: invitation.role,
         status: 'active',
+        invitedByPrincipalId: invitation.invitedByPrincipalId,
+        setupPending: true,
         updatedAt: now,
       })
       membership = {
@@ -1128,6 +1131,7 @@ export const acceptInvitationByServer = mutation({
         invitedByPrincipalId: invitation.invitedByPrincipalId,
         joinedAt: now,
         updatedAt: now,
+        setupPending: true,
       })
     }
     const publicChannels = await ctx.db

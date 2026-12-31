@@ -137,3 +137,40 @@ describe('the plan Overlay\'s server reads for apps connected over MCP', () => {
     await expect(tier(await seed({ plan: 'teams' }), 'wrong')).rejects.toThrow()
   })
 })
+
+describe('an owner setting a workspace up may connect its AI and apps before choosing a plan', () => {
+  const auth = { serverSecret: secret, workspaceId }
+  const provider = (convex: Convex, userId: string) => convex.mutation(m('providers/connections:createByServer'), {
+    ...auth, userId, scope: 'workspace', providerId: 'openrouter', authKind: 'api_key', endpoint: 'https://openrouter.ai/api/v1', displayName: 'OpenRouter',
+    vaultKeyName: `key-${userId}`, enabledModelIds: [], isDefault: false, isDeletable: true,
+  })
+  const connector = (convex: Convex, userId: string, providerKey = 'gmail') => convex.mutation(m('integrations/workspaceConnectors:insert'), {
+    ...auth, userId, scope: 'workspace', providerKey, connectedAccountId: `acct-${providerKey}`,
+  })
+  const mark = (convex: Convex, membershipId: string) => convex.run(async (ctx) => {
+    const row = (await ctx.db.query('workspaceMemberships').collect()).find((item) => item.membershipId === membershipId)
+    await ctx.db.patch(row!._id, { setupPending: true })
+  })
+  const as = (convex: Convex, userId: string) => convex.withIdentity({ subject: userId, tokenIdentifier: `test|${userId}` })
+
+  test('while setup is open, and not after it ends', async () => {
+    const convex = await seed({ plan: 'none' })
+    await expect(provider(convex, 'owner')).rejects.toThrow('TEAMS_PLAN_REQUIRED')
+    await expect(connector(convex, 'owner')).rejects.toThrow('teams_plan_required')
+    await mark(convex, 'm-owner')
+    await expect(provider(convex, 'owner')).resolves.toBeTruthy()
+    await expect(connector(convex, 'owner')).resolves.toBeTruthy()
+    await as(convex, 'owner').mutation(m('collaboration/directory:finishSetup'), { workspaceId })
+    await expect(connector(convex, 'owner', 'slack')).rejects.toThrow('teams_plan_required')
+  })
+
+  test('never for a member, and never for what else needs Teams', async () => {
+    const convex = await seed({ plan: 'none' })
+    await mark(convex, 'm-owner')
+    await mark(convex, 'm-alice')
+    await expect(provider(convex, 'alice')).rejects.toThrow('TEAMS_PLAN_REQUIRED')
+    await expect(connector(convex, 'alice')).rejects.toThrow('RESOURCE_SCOPE_FORBIDDEN')
+    await expect(invite(convex, 'inv-1', 'bob@example.test')).rejects.toThrow('TEAMS_PLAN_REQUIRED')
+    await expect(convex.mutation(m('integrations/skills:create'), { ...auth, userId: 'owner', name: 'Brief', description: 'd', instructions: 'i', scope: 'workspace' })).rejects.toThrow('teams_plan_required')
+  })
+})
