@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Usage now records which agent or automation each model charge came from, so the breakdown by agent and automation fills in from today.
 - Moved the `ws` WebSocket library past a security advisory that let a sender use up a server's memory.
 - The docs now cover everything the iPhone app gained to match the web, from choosing a computer and folder to Slack and GitHub, and the to-do lists no longer name gaps that are closed.
 - Search on the iPhone now puts exact matches first. A skill or automation you typed the full name of used to sit below chats that shared only one word.

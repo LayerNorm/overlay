@@ -39,7 +39,7 @@ export async function recordHarnessModelBilling(
     // pricing); nothing was reserved before the call and nothing corrects it later.
     await server.chatUsagePolicy.recordFinishedUsage({
       userId: reference.actorUserId, workspaceId: state.policy.workspaceId,
-      operationId, modelId: receipt.modelId,
+      operationId, harnessRunId: reference.runId, modelId: receipt.modelId,
       countAsRequest: false, requireRecorded: true,
       inputTokens: receipt.inputTokens, outputTokens: receipt.outputTokens,
       cachedInputTokens: receipt.cacheReadTokens, cacheWriteTokens: receipt.cacheWriteTokens,
