@@ -33,12 +33,16 @@ const LIST_FOR: Record<string, SidebarTab> = {
   files: 'files',
 }
 
+/** The pages inside the Work tab; anything else under `/work/` is a task, which opens over the tabs. */
+const WORK_PAGES = new Set(['new', 'schedule', 'run', 'organization'])
+
 /**
  * What the iPad sidebar does with a page: which list belongs beside it, and whether the page is a tab itself or was
  * opened over the tabs. A direct message can be with a person or an agent, a file opens from anywhere, and settings
  * belong to no list, so those leave the sidebar on the list it already shows.
  */
 export function sidebarSection(pathname: string): { list: SidebarTab | null; inTabs: boolean } {
-  const first = pathname.split('/')[1] ?? ''
-  return { list: LIST_FOR[first] ?? null, inTabs: TABS.some((name) => name === first) }
+  const [, first = '', page] = pathname.split('/')
+  const task = first === 'work' && page !== undefined && !WORK_PAGES.has(page)
+  return { list: LIST_FOR[first] ?? null, inTabs: !task && TABS.some((name) => name === first) }
 }

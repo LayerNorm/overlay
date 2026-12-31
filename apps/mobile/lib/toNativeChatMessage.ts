@@ -4,6 +4,7 @@ import {
   normalizeTranscriptAssistantParts,
   type ChatOutput,
 } from '@overlay/chat-core'
+import { completedReply } from '../../../src/shared/chat/reply-suggestions'
 import type { FunctionReturnType } from 'convex/server'
 import type { api } from '../services/convexApi'
 import type { ChatMentionItem, Message, ProviderResponse } from '../services/chatTypes'
@@ -142,6 +143,7 @@ function mapNativePersonalMessage(message: NativePersonalMessage): Message {
     replyToTurnId: message.replyToTurnId,
     replySnippet: message.replySnippet,
     routedModelId: message.routedModelId,
+    nextQuestions: completedReply({ ...message, id: message._id })?.suggestions,
   }
 }
 
@@ -202,4 +204,10 @@ export function mapNativePersonalMessageRows(
       ? { ...message, outputs: [...outputs.values()] }
       : message
   })
+}
+
+/** A whole chat for a copy or a file: every message, oldest first, from rows that are oldest first. */
+export function wholeChatMessages(rows: readonly NativePersonalMessageRow[]): Array<Pick<Message, 'role' | 'content'>> {
+  // A page's rows are newest first, so that is what the mapping reads.
+  return mapNativePersonalMessageRows([...rows].reverse()).map(({ role, content }) => ({ role, content }))
 }

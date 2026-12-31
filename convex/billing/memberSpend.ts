@@ -5,11 +5,9 @@ import { requireServerSecret } from '../lib/auth'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { spendLimitRow } from '../lib/spendLimitCharges'
 import { workspaceBillingAccountFor } from './accounts'
-import { accountPlanFor } from './accountSubscriptions'
+import { currentBillingPeriod } from './billingPeriod'
 import { spendByUserFor } from './usageTotals'
 import { spendLimitUsedNow } from '@/shared/billing/spend-limit-period'
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 type Member = { userId: string; principalId: string; name: string; role: string }
 
@@ -28,21 +26,6 @@ async function activeHumanMembers(ctx: Pick<QueryCtx, 'db'>, workspaceId: string
 }
 
 /**
- * The billing period caps and spend are counted in: the paid plan's current period, or (without one) 30-day periods
- * from the plan's last start, or from now. Always contains `now`.
- */
-async function currentPeriod(ctx: Pick<QueryCtx, 'db'>, billingAccountId: string, now: number) {
-  const plan = await accountPlanFor(ctx, { billingAccountId })
-  if (plan?.currentPeriodStart !== undefined && plan.currentPeriodEnd !== undefined
-    && plan.currentPeriodStart <= now && now < plan.currentPeriodEnd) {
-    return { periodStart: plan.currentPeriodStart, periodEnd: plan.currentPeriodEnd }
-  }
-  let periodStart = plan?.currentPeriodStart !== undefined && plan.currentPeriodStart <= now ? plan.currentPeriodStart : now
-  while (periodStart + 30 * DAY_MS <= now) periodStart += 30 * DAY_MS
-  return { periodStart, periodEnd: periodStart + 30 * DAY_MS }
-}
-
-/**
  * Workspace → Billing → Spend per person, live, for owners and admins: what each member has spent this billing period
  * and their cap, if any. Null for anyone else.
  */
@@ -57,7 +40,7 @@ export const members = query({
       return { hasBillingAccount: false, truncated: false, people: people.map((person) => ({ ...person, spentCents: 0, capCents: null, capUsedCents: 0 })) }
     }
     const now = Date.now()
-    const period = await currentPeriod(ctx, account.billingAccountId, now)
+    const period = await currentBillingPeriod(ctx, account.billingAccountId, now)
     // Everything each person triggered this period, their automations and agents included.
     const { spent, truncated } = await spendByUserFor(ctx, { billingAccountId: account.billingAccountId, periodStart: period.periodStart })
     const rows = await Promise.all(people.map(async (person) => {
@@ -110,7 +93,7 @@ export const setMemberCapByServer = mutation({
       await ctx.db.patch(existing._id, { limitMicros, updatedAt: now, version: existing.version + 1 })
       return { capCents: args.capCents }
     }
-    const period = await currentPeriod(ctx, account.billingAccountId, now)
+    const period = await currentBillingPeriod(ctx, account.billingAccountId, now)
     const { spent } = await spendByUserFor(ctx, { billingAccountId: account.billingAccountId, periodStart: period.periodStart })
     await ctx.db.insert('billingAccountSpendLimits', {
       billingAccountId: account.billingAccountId,

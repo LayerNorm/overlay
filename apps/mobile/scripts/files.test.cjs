@@ -39,19 +39,21 @@ function appState() {
   }
 }
 
-/** Opens a draft the way a page does, with saves that finish when the test says so. */
-function openDraft(incoming) {
+/** Opens a draft the way a page does, with saves that finish when the test says so. `wrap` builds another hook on it. */
+function openDraft(incoming, wrap = (hooks) => hooks.useTextDraft) {
   const app = appState()
   const toasts = []
-  const { useTextDraft, AUTOSAVE_MS } = load('components/files/useTextDraft.ts', {
+  const hooks = load('components/files/useTextDraft.ts', {
     react: React, 'react-native': app,
     '../../lib/errorText': { errorText: (cause) => cause.message }, '../motion/Toast': { showToast: (toast) => toasts.push(toast.text) },
   })
+  const { AUTOSAVE_MS } = hooks
+  const useDraft = wrap(hooks)
   const saves = []
   const onSave = (value) => new Promise((resolve, reject) => saves.push({ value, resolve, reject }))
   let draft
   const Page = (props) => {
-    draft = useTextDraft(props.incoming, onSave)
+    draft = useDraft(props.incoming, onSave)
     return null
   }
   let page
@@ -84,6 +86,28 @@ test('a draft saves after typing pauses, against the version it was read at, and
   assert.equal(page.draft.busy, false)
   await page.leave()
   assert.equal(page.saves.length, 2, 'nothing left to save on the way out')
+})
+
+test('keys typed into a cell before the screen draws again are all saved', async () => {
+  const page = openDraft({ title: 'Prices.csv', saved: 'Item,Price\nDesk,$240.00\n', updatedAt: 10 }, (hooks) =>
+    load('components/files/useSheetDraft.ts', { react: React, '../../lib/csv': load('lib/csv.ts'), './useTextDraft': hooks }).useSheetDraft)
+  await page.edit((sheet) => {
+    for (const value of ['', '$', '$2', '$25', '$255']) sheet.onCell(1, 1, value)
+  })
+  await page.pause()
+  assert.equal(page.saves[0].value.content, 'Item,Price\nDesk,$255\n')
+  await page.edit((sheet) => {
+    sheet.onCell(1, 1, '$26')
+    sheet.onCell(1, 0, 'Table')
+  })
+  await act(async () => page.saves[0].resolve({ updatedAt: 20 }))
+  await page.pause()
+  assert.equal(page.saves[1].value.content, 'Item,Price\nTable,$26\n')
+  await act(async () => page.saves[1].resolve({ updatedAt: 30 }))
+  await page.arrive({ title: 'Prices.csv', saved: 'Item,Price\nLamp,$9\n', updatedAt: 40 })
+  await page.edit((sheet) => sheet.onCell(1, 1, '$8'))
+  await page.pause()
+  assert.equal(page.saves[2].value.content, 'Item,Price\nLamp,$8\n', 'typing goes on from the version that arrived')
 })
 
 test('a failed save keeps the draft, says so and does not try again in a loop', async () => {
@@ -209,7 +233,7 @@ const settled = () => new Promise((resolve) => setImmediate(resolve))
 
 test('a deleted file leaves at once, is only deleted when the toast has gone, and Undo keeps it', async () => {
   const files = openDeletes()
-  files.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
+  files.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
   assert.ok(files.useDeletedFiles().has('a'))
   assert.equal(files.calls.length, 0)
   files.toasts[0].undo()
@@ -218,20 +242,20 @@ test('a deleted file leaves at once, is only deleted when the toast has gone, an
   files.app.say('background')
   assert.equal(files.calls.length, 0)
 
-  files.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
+  files.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
   files.elapse()
   assert.deepEqual(files.calls, [{ url: '/api/v1/files', workspaceId: 'w1', method: 'DELETE', json: { fileId: 'a' } }])
   assert.ok(files.useDeletedFiles().has('a'))
   files.toasts.at(-1).undo()
   await settled()
   assert.equal(files.calls.length, 1)
-  assert.match(files.toasts.at(-1).text, /already deleted/)
+  assert.match(files.toasts.at(-1).text, /already deleted/i)
 })
 
 test('leaving the app or deleting another file finishes the first delete once, and a failure brings the file back', async () => {
   const files = openDeletes()
-  files.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
-  files.deleteWithUndo({ _id: 'b', name: 'B' }, 'w1')
+  files.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
+  files.deleteWithUndo([{ _id: 'b', name: 'B' }], 'w1')
   assert.deepEqual(files.calls.map((call) => call.json.fileId), ['a'])
   files.app.say('inactive')
   assert.equal(files.calls.length, 1, 'a glance at the app switcher is not leaving')
@@ -240,7 +264,7 @@ test('leaving the app or deleting another file finishes the first delete once, a
   assert.deepEqual(files.calls.map((call) => call.json.fileId), ['a', 'b'])
 
   const failing = openDeletes({ fails: true })
-  failing.deleteWithUndo({ _id: 'a', name: 'A' }, 'w1')
+  failing.deleteWithUndo([{ _id: 'a', name: 'A' }], 'w1')
   failing.elapse()
   await settled()
   assert.ok(!failing.useDeletedFiles().has('a'))
@@ -251,8 +275,9 @@ test('a sheet saves against its version and never takes a later change by someon
   const sent = []
   let stored = { updatedAt: 20, textContent: 'a,2' }
   const { saveFileText } = load('lib/fileText.ts', {
+    '@overlay/app-core/file-viewer': {},
     '../services/appApi': { getRequestWorkspaceId: () => 'w1', appJson: async (url, options) => sent.push(options) },
-    '../services/filesService': { getFile: async () => stored },
+    '../services/filesService': { getFileAfter: async (_id, version) => { assert.equal(version, 10); return stored } },
     '../services/knowledgeService': { getKnowledgeFileContent: async () => 'large' },
   })
   assert.deepEqual(await saveFileText('f', 'a,2', 10), { updatedAt: 20 })

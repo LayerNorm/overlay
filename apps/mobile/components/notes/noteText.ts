@@ -1,3 +1,4 @@
+import katex from 'katex'
 import { editorHtmlToNoteMarkdown, noteMarkdownToEditorHtml, parseNoteMarkdown, serializeNoteMarkdown } from '@overlay/app-core/note-markdown'
 
 type Tree = ReturnType<typeof parseNoteMarkdown>
@@ -107,17 +108,91 @@ export function editorKept(html: string, note: EditorNote): boolean {
   }
 }
 
+/** A block the phone edits on a sheet of its own. */
+export type NoteBlock =
+  | { kind: 'table'; rows: string[][] }
+  | { kind: 'math'; text: string }
+  | { kind: 'code'; text: string; language: string }
+
+const firstBlock = (markdown: string) => parseNoteMarkdown(markdown).children[0] as (AnyNode & { lang?: string | null }) | undefined
+const cellText = (cell: AnyNode) => serializeNoteMarkdown({ type: 'root', children: [{ type: 'paragraph', children: cell.children ?? [] }] } as unknown as Tree).trim()
+
+/** What a kept block holds, or null for one that can only be moved or taken out, like a line or a video. */
+export function readBlock(markdown: string): NoteBlock | null {
+  const block = firstBlock(markdown)
+  if (block?.type === 'table') return { kind: 'table', rows: (block.children ?? []).map((row) => (row.children ?? []).map(cellText)) }
+  if (block?.type === 'math') return { kind: 'math', text: block.value ?? '' }
+  if (block?.type === 'code') return { kind: 'code', text: block.value ?? '', language: block.lang ?? '' }
+  return null
+}
+
+/** The way each column of a table lines up, which the sheet doesn't show and must not lose. */
+const alignment = (markdown: string | undefined): Array<string | null> => (markdown ? (firstBlock(markdown) as { align?: Array<string | null> } | undefined)?.align ?? [] : [])
+
+/** A block as Markdown. `before` is what it was, for what can't be seen on the sheet. */
+export function writeBlock(block: NoteBlock, before?: string): string {
+  if (block.kind === 'math') return `$$\n${block.text.trim()}\n$$`
+  if (block.kind === 'code') {
+    // The fence has to be longer than any inside the code.
+    const longest = Math.max(2, ...[...block.text.matchAll(/`+/g)].map((run) => run[0].length))
+    const fence = '`'.repeat(longest + 1)
+    return `${fence}${block.language.trim().split(/\s/)[0] ?? ''}\n${block.text}\n${fence}`
+  }
+  const columns = Math.max(1, ...block.rows.map((row) => row.length))
+  const line = (cells: readonly string[]) => `| ${Array.from({ length: columns }, (_, at) => (cells[at] ?? '').replace(/\s*\n\s*/g, ' ').replace(/(?<!\\)\|/g, '\\|')).join(' | ')} |`
+  const align = alignment(before)
+  const rule = Array.from({ length: columns }, (_, at) => ({ left: ':---', right: '---:', center: ':---:' })[align[at] ?? ''] ?? '---')
+  return [line(block.rows[0] ?? []), line(rule), ...block.rows.slice(1).map(line)].join('\n')
+}
+
+/**
+ * Gives an open note one more kept block and returns its picture. The list only ever grows, and it is the same list for
+ * everyone who holds the note, so a save on its way and an undo in the editor both still find the block they mean.
+ */
+export function keepBlock(note: EditorNote, markdown: string, colors: BlockColors): { src: string; alt: string } {
+  const block = firstBlock(markdown)
+  if (!block) throw new Error('Nothing to add.')
+  const text = serializeNoteMarkdown({ type: 'root', children: [block as Tree['children'][number]] }).trim()
+  note.blocks.push(text)
+  return { src: drawBlock(block, text, colors), alt: `${note.token}-${note.blocks.length - 1}` }
+}
+
+/** The kept block a picture in the editor stands for. */
+export function keptBlock(note: EditorNote, alt: string): string | undefined {
+  return alt.startsWith(`${note.token}-`) ? note.blocks[Number(alt.slice(note.token.length + 1))] : undefined
+}
+
 const WIDTH = 354
 const xml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const cut = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 1)}…` : text)
 const words = (node: AnyNode): string => node.value ?? node.alt ?? (node.children ?? []).map(words).join('')
+
+/** An equation as the page will draw it, or null when it can't be read as one. */
+function drawEquation(tex: string, colors: BlockColors): { height: number; inside: string } | null {
+  let math: string | undefined
+  try {
+    math = /<math[\s\S]*<\/math>/.exec(katex.renderToString(tex, { output: 'mathml', displayMode: true }))?.[0].replace(/<annotation[\s\S]*?<\/annotation>/g, '')
+  } catch {
+    return null
+  }
+  if (!math) return null
+  // A picture has to know its own size, which only the page could measure. Too tall leaves a little air.
+  const height = 26 + tex.split(/\\\\/).reduce((sum, row) => sum + 26 + (/\\(?:[dt]?frac|binom|sum|int|prod|lim)/.test(row) ? 28 : 0), 0)
+  const signs = Math.max(...tex.split(/\\\\/).map((row) => row.replace(/\\(?:begin|end)\{[^}]*\}/g, '').replace(/\\[a-zA-Z]+/g, 'x').replace(/[{}^_&\s]/g, '').length))
+  const size = Math.max(9, Math.min(19, Math.floor((WIDTH - 16) / (signs * 0.62))))
+  return { height, inside: `<foreignObject width="${WIDTH}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;align-items:center;justify-content:center;width:${WIDTH}px;height:${height}px;font-size:${size}px;color:${colors.foreground}">${math}</div></foreignObject>` }
+}
 
 /** A picture of a block, as wide as the page. */
 function drawBlock(block: AnyNode, text: string, colors: BlockColors): string {
   const label = (x: number, y: number, value: string, more = '') => `<text x="${x}" y="${y}" fill="${colors.foreground}" ${more}>${xml(value)}</text>`
   let height = 25
   let inside: string
-  if (block.type === 'thematicBreak') {
+  const equation = block.type === 'math' ? drawEquation(block.value ?? '', colors) : null
+  if (equation) {
+    height = equation.height
+    inside = equation.inside
+  } else if (block.type === 'thematicBreak') {
     inside = `<rect y="12" width="${WIDTH}" height="1" fill="${colors.border}"/>`
   } else if (block.type === 'table') {
     const rows = (block.children ?? []).map((row) => (row.children ?? []).map(words))
@@ -128,7 +203,7 @@ function drawBlock(block: AnyNode, text: string, colors: BlockColors): string {
     inside = `<rect width="${WIDTH}" height="${Math.min(line, height)}" fill="${colors.surface}"/>` + rows.map((row, at) =>
       row.map((value, column) => label(column * cell + 10, at * line + 24, cut(value, Math.max(2, Math.floor((cell - 16) / 7.2))), at ? '' : 'font-weight="600"')).join('')
       + (at ? `<rect y="${at * line}" width="${WIDTH}" height="1" fill="${colors.border}"/>` : '')).join('')
-      + `<rect x=".5" y=".5" width="${WIDTH - 1}" height="${height - 1}" rx="10" fill="none" stroke="${colors.border}"/>`
+      + `<rect x=".5" y=".5" width="${WIDTH - 1}" height="${height - 1}" rx="13.5" fill="none" stroke="${colors.border}"/>`
   } else {
     const lines = (block.type === 'html' && /<iframe/i.test(text) ? 'Video' : block.value ?? text).replace(/\t/g, '  ').split('\n')
     height = lines.length * 20 + 24

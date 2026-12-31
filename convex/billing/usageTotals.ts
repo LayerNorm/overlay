@@ -3,6 +3,7 @@ import { internal } from '../_generated/api'
 import type { Doc } from '../_generated/dataModel'
 import { internalMutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import { requireServerSecret } from '../lib/auth'
+import { addToSourceDay } from './usageSources'
 import { totalUsage, usageResourceFor, type UsageRow } from '../../src/shared/billing/usage-resources'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -26,9 +27,11 @@ type UsageOperationFields = Omit<Doc<'usageOperations'>, '_id' | '_creationTime'
 
 /**
  * Records a usage operation and, when it charged something to an account, adds it to that account's daily totals.
- * Every writer of `usageOperations` goes through here so the totals never miss a charge.
+ * Every writer of `usageOperations` goes through here so the totals never miss a charge. `source` is the agent or
+ * automation that made it (`agent:<id>`, `automation:<id>`), when there is one.
  */
-export async function insertUsageOperation(ctx: Pick<MutationCtx, 'db'>, row: UsageOperationFields) {
+export async function insertUsageOperation(ctx: Pick<MutationCtx, 'db'>, row: UsageOperationFields, source?: string) {
+  await addToSourceDay(ctx, row, source)
   const counted = await addToDailyTotals(ctx, row)
   return await ctx.db.insert('usageOperations', { ...row, ...(counted ? { inDailyTotals: true } : {}) })
 }

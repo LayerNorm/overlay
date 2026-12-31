@@ -7,6 +7,7 @@ import {
   type FunctionReturnType,
 } from 'convex/server'
 import { subscribeConvex } from '../services/convexClient'
+import { errorText } from '../lib/errorText'
 
 export function useLiveResource<Q extends FunctionReference<'query'>>(
   query: Q,
@@ -28,7 +29,7 @@ export function useLiveResource<Q extends FunctionReference<'query'>>(
       if (active)
         setState({
           key,
-          error: cause instanceof Error ? cause.message : 'Unable to load this resource.',
+          error: errorText(cause, 'Unable to load this resource.'),
         })
     }
     try {

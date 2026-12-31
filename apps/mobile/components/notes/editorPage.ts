@@ -3,9 +3,9 @@
 export type EditorColors = { background: string; foreground: string; muted: string; faint: string; border: string; surface: string; link: string; check: string }
 
 /** Which buttons above the keyboard are on. */
-export type EditorState = { focused: boolean; bold: boolean; italic: boolean; heading: number; bullets: boolean; numbers: boolean; checks: boolean; undo: boolean }
+export type EditorState = { focused: boolean; bold: boolean; italic: boolean; heading: number; bullets: boolean; numbers: boolean; checks: boolean; highlight: boolean; quote: boolean; undo: boolean }
 
-export type EditorCommand = 'bold' | 'italic' | 'body' | 'title' | 'heading' | 'bullets' | 'numbers' | 'checks' | 'undo' | 'hide' | 'write'
+export type EditorCommand = 'bold' | 'italic' | 'body' | 'title' | 'heading' | 'bullets' | 'numbers' | 'checks' | 'highlight' | 'quote' | 'undo' | 'hide' | 'write'
 
 export type EditorEvent =
   | { type: 'note-ready'; payload: string }
@@ -15,12 +15,14 @@ export type EditorEvent =
   | { type: 'note-state'; payload: EditorState }
   | { type: 'note-link'; payload: string }
   | { type: 'note-check' }
+  /** The name of a block the editor only shows a picture of, which was tapped. */
+  | { type: 'note-block'; payload: string }
 
 const TICK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12.4l3.4 3.4L17 9'/%3E%3C/svg%3E"
 
 export function editorCss(colors: EditorColors, dark: boolean, fonts = ''): string {
   return `${fonts}
-  :root { color-scheme: ${dark ? 'dark' : 'light'}; }
+  :root { color-scheme: ${dark ? 'dark' : 'light'}; --new: ${dark ? '#1c2b21' : '#dee8e0'}; }
   html, body { background: ${colors.background}; -webkit-text-size-adjust: 100%; }
   body, #note-title { font-family: Geist, -apple-system, sans-serif; color: ${colors.foreground}; caret-color: ${colors.foreground}; -webkit-font-smoothing: antialiased; }
   #root > div:nth-of-type(1) { position: static; height: auto; overflow: visible; }
@@ -40,7 +42,8 @@ export function editorCss(colors: EditorColors, dark: boolean, fonts = ''): stri
   #root .ProseMirror a { color: ${colors.link}; text-decoration: none; }
   #root .ProseMirror code { background: ${colors.surface}; color: inherit; border-radius: 6px; padding: 1px 5px; font: 15px Menlo, monospace; }
   #root .ProseMirror blockquote { margin: 0 0 12px; border-left: 3px solid ${colors.border}; padding-left: 14px; color: ${colors.muted}; }
-  #root .ProseMirror mark { color: ${dark ? '#18181b' : 'inherit'}; border-radius: 3px; }
+  #root .ProseMirror mark { color: ${dark ? '#18181b' : 'inherit'}; border-radius: 4px; padding: 1px 2px; }
+  #root .ProseMirror mark:not([data-color]) { color: inherit; background: ${dark ? '#6b5a12' : '#fdeea1'}; }
   #root .ProseMirror img { display: block; max-width: 100%; height: auto; margin: 6px 0 16px; border-radius: 14px; }
   #root .ProseMirror img.ProseMirror-selectednode { outline: 2px solid ${colors.link}; outline-offset: 2px; }
   #root .ProseMirror .is-editor-empty:first-child::before { color: ${colors.faint}; }
@@ -118,7 +121,8 @@ const PAGE = String.raw`(title, placeholder) => {
   const tell = () => {
     const state = {
       focused: ed.isFocused, bold: ed.isActive('bold'), italic: ed.isActive('italic'), heading: ed.getAttributes('heading').level || 0,
-      bullets: ed.isActive('bulletList'), numbers: ed.isActive('orderedList'), checks: ed.isActive('taskList'), undo: ed.can().undo(),
+      bullets: ed.isActive('bulletList'), numbers: ed.isActive('orderedList'), checks: ed.isActive('taskList'),
+      highlight: ed.isActive('highlight'), quote: ed.isActive('blockquote'), undo: ed.can().undo(),
     }
     const now = JSON.stringify(state)
     if (now === told) return
@@ -142,6 +146,12 @@ const PAGE = String.raw`(title, placeholder) => {
       if (node?.type.name !== 'taskItem') return
       ed.view.dispatch(ed.state.tr.setNodeMarkup(at, undefined, { ...node.attrs, checked: !node.attrs.checked }))
       post('note-check')
+      return
+    }
+    const block = target.closest('img[alt^="kept"]')
+    if (block && ed.isEditable) {
+      event.preventDefault()
+      post('note-block', block.alt)
       return
     }
     const link = target.closest('a[href]')
@@ -171,10 +181,54 @@ const PAGE = String.raw`(title, placeholder) => {
     else if (name === 'bullets') chain.toggleBulletList()
     else if (name === 'numbers') chain.toggleOrderedList()
     else if (name === 'checks') chain.toggleTaskList()
+    else if (name === 'highlight') chain.toggleHighlight()
+    else if (name === 'quote') chain.toggleBlockquote()
     else chain.undo()
     chain.run()
   }
   root.notePhoto = (src) => ed.chain().focus().insertContent([{ type: 'image', attrs: { src } }, { type: 'paragraph' }]).scrollIntoView().run()
+  const put = (src, alt) => [{ type: 'image', attrs: { src, alt } }, { type: 'paragraph' }]
+  root.noteInsert = (src, alt) => ed.chain().focus().insertContent(put(src, alt)).scrollIntoView().run()
+  /** Shows a changed block in place of the old one, or takes it out when there is nothing to show. */
+  root.noteSwap = (old, src, alt) => {
+    ed.state.doc.descendants((node, at) => {
+      if (node.type.name !== 'image' || node.attrs.alt !== old) return
+      const change = ed.state.tr
+      ed.view.dispatch(src === null ? change.delete(at, at + node.nodeSize) : change.setNodeMarkup(at, undefined, { ...node.attrs, src, alt }))
+      return false
+    })
+  }
+  /** What each top block says, whatever name its picture goes by. */
+  const said = () => ed.state.doc.content.content.map((node) => JSON.stringify(node.toJSON()).replace(/"alt":"kept[^"]*"/g, '"alt":""'))
+  const marks = document.head.appendChild(document.createElement('style'))
+  let was = null
+  /** Tints what is new since 'start'. It is done with a style, since the editor owns its elements. */
+  root.noteMarks = (step) => {
+    marks.textContent = ''
+    if (step === 'start') was = said()
+    if (step !== 'show' || !was) return
+    const now = said()
+    if (was.length * now.length > 250000) return
+    const same = Array.from({ length: was.length + 1 }, () => new Array(now.length + 1).fill(0))
+    for (let i = was.length - 1; i >= 0; i--) for (let j = now.length - 1; j >= 0; j--) same[i][j] = was[i] === now[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1])
+    const fresh = []
+    let i = 0
+    let j = 0
+    while (j < now.length) {
+      if (i < was.length && was[i] === now[j]) { i++; j++ }
+      else if (i < was.length && same[i + 1][j] > same[i][j + 1]) i++
+      else fresh.push(++j)
+    }
+    if (!fresh.length) return
+    marks.textContent = fresh.map((at) => '#root .ProseMirror > :nth-child(' + at + ')').join(',') + ' { background: var(--new); box-shadow: 0 0 0 5px var(--new); border-radius: 3px; }'
+    ed.view.dom.children[fresh[0] - 1]?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+  /** While the note is being changed for the person, typing into it would get in the way. */
+  root.noteLock = (locked) => {
+    heading.readOnly = locked
+    if (locked) root.noteDo('hide')
+    ed.setEditable(!locked, false)
+  }
   /** Someone else changed the note: take their version and keep the cursor about where it was. */
   root.noteReplace = (html, name) => {
     if (heading.value !== name) {
@@ -196,6 +250,11 @@ const PAGE = String.raw`(title, placeholder) => {
 export const startEditorPage = (title: string): string => `(${PAGE})(${JSON.stringify(title)}, 'Note'); true;`
 export const editorCommand = (command: EditorCommand): string => `window.noteDo?.('${command}'); true;`
 export const insertPhoto = (dataUrl: string): string => `window.notePhoto?.(${JSON.stringify(dataUrl)}); true;`
+export const insertBlock = (picture: { src: string; alt: string }): string => `window.noteInsert?.(${JSON.stringify(picture.src)}, ${JSON.stringify(picture.alt)}); true;`
+/** `picture` is null to take the block out. */
+export const swapBlock = (old: string, picture: { src: string; alt: string } | null): string => `window.noteSwap?.(${JSON.stringify(old)}, ${JSON.stringify(picture?.src ?? null)}, ${JSON.stringify(picture?.alt ?? '')}); true;`
+export const lockEditor = (locked: boolean): string => `window.noteLock?.(${locked}); true;`
+export const markChanges = (step: 'start' | 'show' | 'clear'): string => `window.noteMarks?.('${step}'); true;`
 /** `html` is null when only the title changed. */
 export const replaceNote = (html: string | null, title: string): string => `window.noteReplace?.(${JSON.stringify(html)}, ${JSON.stringify(title)}); true;`
 export const REVEAL_CURSOR = 'window.noteReveal?.(); true;'

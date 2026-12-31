@@ -88,11 +88,11 @@ export function GeneratedUiCard({
         {!data.connected && data.connectUrl ? (
           <TouchableOpacity
             activeOpacity={0.8}
-            style={[styles.connectButton, { backgroundColor: theme.foreground }]}
+            style={[styles.connectButton, { backgroundColor: theme.mainButton }]}
             onPress={() => void Linking.openURL(data.connectUrl!)}
           >
-            <Text style={[styles.connectButtonText, { color: theme.background }]}>Connect</Text>
-            <Feather name="external-link" size={13} color={theme.background} />
+            <Text style={[styles.connectButtonText, { color: theme.mainButtonText }]}>Connect</Text>
+            <Feather name="external-link" size={13} color={theme.mainButtonText} />
           </TouchableOpacity>
         ) : null}
       </View>

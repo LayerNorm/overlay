@@ -5,6 +5,7 @@ import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers'
 import { api, mutateConvex, type Id } from '../../services/convexClient'
 import { getRequestWorkspaceId } from '../../services/appApi'
 import { useLiveResource } from '../../hooks/useLiveResource'
+import { errorText } from '../../lib/errorText'
 
 const LEVELS = [
   ['all', 'All messages'],
@@ -43,7 +44,7 @@ export function RoomNotifications({ workspaceId, conversationId }: { workspaceId
           }
           setError(null)
           void mutateConvex(api.collaboration.rooms.updateMyState, { ...args, notificationLevel }).catch((value) =>
-            setError(value instanceof Error ? value.message : 'Could not save notifications.'),
+            setError(errorText(value, 'Could not save notifications.')),
           )
         }}
         modifiers={[pickerStyle('inline')]}

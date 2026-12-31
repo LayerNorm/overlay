@@ -14,8 +14,8 @@ import {
   archivedWork,
   type ArchivedAppRow,
   type ArchivedConversationRow,
-} from './archived-actions'
-import type { ArchivedCategory, ArchivedItem } from './archived-items'
+} from '@/shared/archive/archived-rows'
+import type { ArchivedCategory, ArchivedItem } from '@/shared/archive/archived-items'
 
 /**
  * Everything archived in a workspace that the person may see, live from each resource's own native query (each with

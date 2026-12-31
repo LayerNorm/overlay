@@ -53,6 +53,9 @@ Someone can be signed in to one Slack account in the browser and another in the 
 - Disconnecting deletes the bot token; uninstalling in Slack (`app_uninstalled`) or revoking the bot token (`tokens_revoked` with bot tokens; the SDK doesn't surface it, so the events route handles the verified body with `handleSlackTokensRevoked`) does the same.
 - Org-wide Enterprise Grid installs are refused at the OAuth callback (`slackError=enterprise_install`); install into a single workspace.
 
+The iPhone app opens the same install and link pages in a browser with `returnTo=/auth/native/connected`
+(`src/shared/integrations/slack-connect.ts`), which hands the result back to the app.
+
 ## Chat SDK rules
 
 - No source file may contain a literal import specifier resolving to the `chat` package (`src/server/workflows/workflow-imports.test.ts`). `slack-bot.ts` loads it with a comment inside the dynamic import, and the delivery workflow loads `slack-bot.ts` the same way.

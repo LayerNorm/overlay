@@ -155,8 +155,8 @@ function MeetIllustration() {
           {PROMPT.slice(0, typed)}
           <Text style={{ color: theme.muted }}>|</Text>
         </Text>
-        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.foreground }}>
-          <Image source="sf:arrow.up" style={{ width: 15, height: 15 }} tintColor={theme.background as string} />
+        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.mainButton }}>
+          <Image source="sf:arrow.up" style={{ width: 15, height: 15 }} tintColor={theme.mainButtonText as string} />
         </View>
       </View>
     </View>

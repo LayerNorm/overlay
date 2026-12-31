@@ -360,3 +360,13 @@ test('a pinned chat is at the top of the first page, once, until it is unpinned'
   expect(await titles()).toEqual(['Fourth', 'Third', 'Second', 'Original'])
   await expect(t.withIdentity({ subject: 'other' }).mutation(setPinned, { ...args, pinned: true })).rejects.toThrow()
 })
+
+test('a chat only says it has a public link while anyone with the link can read it', async () => {
+  const { t, user, args } = await fixture()
+  expect(await user.query(getSummary, args)).not.toHaveProperty('shareToken')
+  await t.run(ctx => ctx.db.patch(args.conversationId, { shareVisibility: 'public', shareToken: 'token' }))
+  expect(await user.query(getSummary, args)).toMatchObject({ shareVisibility: 'public', shareToken: 'token' })
+  // Turning a link off replaces its token, which is never handed out.
+  await t.run(ctx => ctx.db.patch(args.conversationId, { shareVisibility: 'private', shareToken: 'next' }))
+  expect(await user.query(getSummary, args)).not.toHaveProperty('shareToken')
+})

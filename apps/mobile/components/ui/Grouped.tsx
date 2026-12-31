@@ -22,7 +22,8 @@ export function Group({ label, hint, inset = 50, children }: {
       {label ? <T accessibilityRole="header" style={{ color: theme.muted, fontSize: 14, lineHeight: 19, fontFamily: 'GeistMedium', paddingHorizontal: 16, paddingBottom: 8 }}>{label}</T> : null}
       <View style={{ borderRadius: 20, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: theme.surfaceSubtle }}>
         {rows.map((row, index) => (
-          <React.Fragment key={index}>
+          // By its own key: a field after a list must stay the same field when the list grows.
+          <React.Fragment key={React.isValidElement(row) ? row.key : index}>
             {index ? <View style={{ height: StyleSheet.hairlineWidth, marginLeft: inset, backgroundColor: theme.border }} /> : null}
             {row}
           </React.Fragment>

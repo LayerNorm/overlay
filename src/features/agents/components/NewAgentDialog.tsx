@@ -113,8 +113,8 @@ function ModelSection({ draft, onChange, modelField }: {
     <div>
       <FieldLabel>What will it mostly do?</FieldLabel>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="What will it mostly do?">
-        {/* overlay:button-style: Choices with a selected state, like the onboarding choice chips. */}
         {(Object.keys(WORK_KINDS) as WorkKind[]).map((id) => (
+          // overlay:button-style: Choices with a selected state, like the onboarding choice chips.
           <Button key={id} variant="outline" size="sm" type="button" aria-pressed={draft.workKind === id}
             className="rounded-full px-3 text-xs aria-pressed:border-(--muted-light) aria-pressed:bg-(--surface-subtle)"
             onClick={() => {

@@ -16,6 +16,7 @@ import {
   type AppStorePlanProduct,
   type AppStorePlanState,
 } from '../../services/appStorePlansService'
+import { errorText } from '../../lib/errorText'
 
 const TIER_COPY = {
   personal: {
@@ -93,7 +94,7 @@ export function AppStorePlans({
       await checked
       if (!found.length) setError('Plans couldn’t be loaded from the App Store. Try again in a moment.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Plans couldn’t be loaded.')
+      setError(errorText(reason, 'Plans couldn’t be loaded.'))
     }
   }, [workspaceId, refreshSession])
 
@@ -116,7 +117,7 @@ export function AppStorePlans({
       if (startsAt) Alert.alert(`${name} starts ${new Date(startsAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`, 'Your current plan stays on until then.')
       else Alert.alert(`${name} is active`, 'This workspace’s monthly credit is ready to use.')
     } catch (reason) {
-      if (!(reason instanceof PurchaseCancelled)) setError(reason instanceof Error ? reason.message : 'The purchase didn’t go through.')
+      if (!(reason instanceof PurchaseCancelled)) setError(errorText(reason, 'The purchase didn’t go through.'))
     } finally {
       setBusy(null)
     }
@@ -134,7 +135,7 @@ export function AppStorePlans({
         ? 'Your App Store plan is active for this workspace.'
         : 'This Apple Account has no active Overlay plan.')
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Purchases couldn’t be restored.')
+      setError(errorText(reason, 'Purchases couldn’t be restored.'))
     } finally {
       setBusy(null)
     }

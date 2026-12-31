@@ -169,6 +169,7 @@ test('sign-in entry uses native service and callback error states offer retry wi
   react.default = react
   const router = { replace: value => calls.push(value) }
   const screen = load('app/auth-flow.tsx', {
+    '../lib/errorText': load('lib/errorText.ts', {}),
     react, 'react-native-safe-area-context': { SafeAreaView: 'SafeArea' }, 'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ force: 'true' }) },
     '../hooks/useTheme': { useTheme: () => ({ theme: {} }) }, '../contexts/AuthContext': { useAuth: () => ({ isAuthenticated: false, completeNativeSignIn: async value => calls.push(value) }) },
     '../components/shell/EntryScreens': { SignInScreen: 'SignIn' }, '../services/nativeSignInService': { signInWithNativeAuth: async options => { calls.push(options.forceSignIn); return { user: { id: 'user' } } } },

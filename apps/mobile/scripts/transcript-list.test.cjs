@@ -123,7 +123,7 @@ test.before(async () => {
           scrollToEnd(options) { this.scroll.current.scrollToEnd(options) }
           scrollTo(options) { this.scroll.current.scrollTo(options) }
           getSnapshotBeforeUpdate() {
-            if (this.held) return null
+            if (this.held || !this.props.maintainVisibleContentPosition) return null
             const node = this.scroll.current.getScrollableNode()
             const view = [...node.firstElementChild.children].slice(this.props.maintainVisibleContentPosition.minIndexForVisible)
               .find(child => child.offsetTop + child.offsetHeight > node.scrollTop)

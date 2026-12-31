@@ -9,7 +9,7 @@ import { useConvex, type ConvexReactClient } from 'convex/react'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { api } from '../../../../convex/_generated/api'
 import { actorName, commentBody, describeEvent, formatAgo, indexPeople } from '@/shared/work/activity'
-import { hrefForContext, labelForLink, safeLinkUrl } from '@/shared/work/context-links'
+import { contextHits, hrefForContext, labelForLink, safeLinkUrl } from '@/shared/work/context-links'
 import { checkBlockedBy } from '@/shared/work/graph'
 import { WORK_LIMITS } from '@/shared/work/status'
 import { SettingsGroup } from '@/components/layout/SettingsList'
@@ -85,14 +85,7 @@ type SearchHit = WorkContextRef
 
 /** Files, notes and chats matching the text, from the native workspace search (notes are typed as notes). */
 export async function searchContext(convex: Pick<ConvexReactClient, 'query'>, workspaceId: string, query: string): Promise<SearchHit[]> {
-  const result = await convex.query(api.search.browse.mentions, { workspaceId, query })
-  if (!result) return []
-  return [
-    ...result.files.map((file): SearchHit => (file.kind === 'note'
-      ? { type: 'note', id: file.id, label: file.name || 'Untitled' }
-      : { type: 'file', id: file.id, label: file.name })),
-    ...result.chats.map((chat): SearchHit => ({ type: 'chat', id: chat.id, label: chat.title || 'Untitled chat' })),
-  ].slice(0, 12)
+  return contextHits(await convex.query(api.search.browse.mentions, { workspaceId, query }))
 }
 
 function AddContext({ onAdd }: { onAdd: (ref: WorkContextRef) => void }) {

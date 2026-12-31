@@ -34,7 +34,7 @@ function storage() {
   const service = loadCode(fs.readFileSync(path.join(root, 'services/chatStorage.ts'), 'utf8'), {
     '@react-native-async-storage/async-storage': {}, '@overlay/chat-core': {},
     './appApi': {}, '../../../src/shared/chat/public-stream-projection': {}, './messageWindow': {}, '../lib/transcriptPaging': {},
-    '../../../src/shared/chat/transcript-limits': { transcriptPageMessages: () => 30 }, './convexPagination': { queryAllPages: async () => [] }, '../lib/agentThread': {},
+    '../../../src/shared/chat/read-whole-thread': {}, '../../../src/shared/chat/transcript-limits': { transcriptPageMessages: () => 30 }, './convexPagination': { queryAllPages: async () => [] }, '../lib/agentThread': {},
     '../lib/toNativeChatMessage': loadNativeChatMessageMapper(),
     './chatTypes': { generateChatId: () => 'chat-generated' },
     './modeState': { getCurrentMode: () => 'personal' },

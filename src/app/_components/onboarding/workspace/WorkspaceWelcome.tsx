@@ -1,5 +1,6 @@
 'use client'
 
+import { useConvex } from 'convex/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@overlay/ui/primitives'
 import { ProviderLogo } from '@overlay/ui/ai'
@@ -45,6 +46,7 @@ export function WorkspaceWelcome({ workspace, invitedBy, account, onEnd }: {
   onEnd(workspaceId: string, end: SetupEnd): void
 }) {
   const { user } = useAuth()
+  const convex = useConvex()
   const accountName = nameToUse(user?.firstName) || ''
   const host = nameToUse(invitedBy) || invitedBy
   const session = useRef(account)
@@ -122,13 +124,13 @@ export function WorkspaceWelcome({ workspace, invitedBy, account, onEnd }: {
     await say('What can I help you with first?')
     let taskId = ''
     let draft = await ask('task')
-    while (!await attempt(async () => { taskId = await saveTask(workspace.id, draft, taskId || undefined, crypto.randomUUID()) })) draft = await ask('task', true)
+    while (!await attempt(async () => { taskId = await saveTask(convex, workspace.id, draft, taskId || undefined) })) draft = await ask('task', true)
     await landTask()
     dropControl('task')
     const canRun = live.current.billing?.executionAccess?.canExecute === true
     setEnding(true)
     await insist(async () => {
-      if (canRun) await startTask(workspace.id, taskId)
+      if (canRun) await startTask(convex, workspace.id, taskId)
       await closeAccount()
     })
     await say(canRun ? 'Saved on Work, and assigned to me.' : 'Saved on Work. Start it whenever you’re ready.')

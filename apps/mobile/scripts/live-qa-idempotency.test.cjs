@@ -94,7 +94,7 @@ test('image and video retries preserve per-turn keys and empty turns never start
 test('automation run and knowledge-search callers can reuse keys on failure and default to new keys for distinct actions', async () => {
   const http = transport()
   let next = 0
-  const mocks = { './appApi': http.api, '@overlay/api-client': { createIdempotencyKey: () => `request-${++next}` }, './convexClient': {}, './filesService': {}, './settingsNativeService': {} }
+  const mocks = { './appApi': http.api, '@overlay/api-client': { createIdempotencyKey: () => `request-${++next}` }, './convexClient': {}, './filesService': {}, './settingsNativeService': {}, './overlayClient': { mobileOverlayAppClient: {} } }
   const automation = load('services/automationsService.ts', mocks)
   const knowledge = load('services/knowledgeService.ts', mocks)
   for (const invoke of [key => automation.runAutomationNow('automation', key), key => knowledge.searchKnowledge('query', 'file', key)]) {

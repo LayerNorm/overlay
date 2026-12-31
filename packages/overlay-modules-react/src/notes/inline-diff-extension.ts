@@ -4,7 +4,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import katex from 'katex'
 import DOMPurify from 'dompurify'
-import { diffBlockKeys } from './agent-edit-diff'
+import { diffBlockKeys } from '@overlay/app-core/note-diff'
 
 const sanitize = (html: string): string =>
   DOMPurify.sanitize(html, {

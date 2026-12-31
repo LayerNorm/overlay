@@ -25,8 +25,8 @@ export function PillButton({
   const { theme } = useTheme()
   const inactive = disabled || busy
   const background =
-    variant === 'primary' ? theme.foreground : variant === 'secondary' ? theme.surfaceSubtle : 'transparent'
-  const color = variant === 'primary' ? theme.background : variant === 'plain' ? theme.muted : theme.foreground
+    variant === 'primary' ? theme.mainButton : variant === 'secondary' ? theme.surfaceSubtle : 'transparent'
+  const color = variant === 'primary' ? theme.mainButtonText : variant === 'plain' ? theme.muted : theme.foreground
   return (
     <Pressable
       accessibilityRole="button"

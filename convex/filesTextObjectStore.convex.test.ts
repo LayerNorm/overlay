@@ -64,4 +64,17 @@ describe('text kept in object storage', () => {
       userId: 'user_1', serverSecret: secret, fileId: large, r2Key: `${fileKeyPrefixForUser('user_2')}x`,
     })).rejects.toThrow(/Invalid storage key/)
   })
+
+  test('a file kept only as stored bytes becomes text when the edit takes its original away', async () => {
+    const convex = convexTest(schema, modules)
+    const fileId = await convex.mutation(create, {
+      userId: 'user_1', serverSecret: secret, name: 'page.html', type: 'file', kind: 'upload', r2Key: `${fileKeyPrefixForUser('user_1')}a/page.html`, sizeBytesOverride: 20,
+    })
+    const edit = { userId: 'user_1', serverSecret: secret, fileId, content: '<h1>New</h1>' }
+    await expect(convex.mutation(update, edit)).rejects.toThrow(/cannot be edited inline/)
+    await convex.mutation(update, { ...edit, r2Key: '', textInObjectStore: false })
+    const row = await convex.run(ctx => ctx.db.get(fileId))
+    expect(row).toMatchObject({ content: '<h1>New</h1>' })
+    expect(row?.r2Key).toBeUndefined()
+  })
 })

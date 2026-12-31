@@ -24,3 +24,17 @@ export async function submitPersonalTurn(turn: PersonalTurn, workspaceId = conve
 export function watchPersonalExecution(workspaceId: string, conversationId: string, onValue: (run: PersonalRun) => void, onError: (error: unknown) => void) {
   return subscribeConvex(api.chat.personal.getExecution, { workspaceId, conversationId: conversationId as Id<'conversations'> }, value => onValue(value?.run ?? null), onError)
 }
+
+/** A new chat with everything up to and including this turn. */
+export async function branchPersonalChat(conversationId: string, turnId: string, clientId: string): Promise<string> {
+  return mutateConvex(api.chat.personal.branch, {
+    workspaceId: convexWorkspaceId(), conversationId: conversationId as Id<'conversations'>, turnId, clientId,
+  })
+}
+
+/** Removes a question and every answer to it, for good. */
+export async function deletePersonalTurn(conversationId: string, turnId: string): Promise<void> {
+  await mutateConvex(api.chat.personal.deleteTurn, {
+    workspaceId: convexWorkspaceId(), conversationId: conversationId as Id<'conversations'>, turnId,
+  })
+}

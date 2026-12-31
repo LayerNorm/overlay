@@ -130,7 +130,8 @@ test('ordinary and temporary chat retain current fields without legacy Act flags
     conversationId: 'conversation-a',
     turnId: 'turn-chat',
     requestMode: 'chat',
-    requestedToolIds: ['sandbox'],
+    requestedToolIds: ['browser'],
+    reasoning: 'high',
     memoryEnabled: true,
   })
   const normalBody = state.requests[0].options.json
@@ -139,7 +140,8 @@ test('ordinary and temporary chat retain current fields without legacy Act flags
   assert.equal(normalBody.mode, 'chat')
   assert.equal(normalBody.automationMode, undefined)
   assert.equal(normalBody.automationExecution, undefined)
-  assert.deepEqual(normalBody.requestedToolIds, ['sandbox'])
+  assert.deepEqual(normalBody.requestedToolIds, ['browser'])
+  assert.equal(normalBody.reasoning, 'high')
   assert.equal(normalBody.memoryEnabled, true)
 
   reset()

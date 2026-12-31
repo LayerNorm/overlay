@@ -7,6 +7,7 @@ const modules = import.meta.glob('./**/*.ts')
 const fn = {
   workspaces: makeFunctionReference<'query'>('collaboration/directory:workspaces'),
   resolveHandle: makeFunctionReference<'query'>('collaboration/directory:resolveHandle'),
+  decline: makeFunctionReference<'mutation'>('collaboration/directory:declineInvitation'),
   policy: makeFunctionReference<'query'>('collaboration/directory:policy'),
 }
 const now = Date.now()
@@ -63,6 +64,18 @@ test('the directory lists active memberships with counts, the chosen workspace a
   // Bob has no account email on file, so no invitations; signed out is null.
   expect((await as('bob').query(fn.workspaces, {}) as Directory).invitations).toEqual([])
   expect(await t.query(fn.workspaces, {})).toBeNull()
+})
+
+test('an invitation can be turned down only by the person it was sent to', async () => {
+  const { t, as } = await fixture()
+  const waiting = async () => (await as('alice').query(fn.workspaces, {}) as Directory).invitations.map(i => i.id)
+  await expect(as('alice').mutation(fn.decline, { invitationId: 'other' })).rejects.toThrow('WORKSPACE_INVITATION_NOT_FOUND')
+  await expect(as('bob').mutation(fn.decline, { invitationId: 'valid' })).rejects.toThrow('WORKSPACE_INVITATION_NOT_FOUND')
+  await expect(t.mutation(fn.decline, { invitationId: 'valid' })).rejects.toThrow('UNAUTHENTICATED')
+  expect(await waiting()).toEqual(['valid'])
+  await as('alice').mutation(fn.decline, { invitationId: 'valid' })
+  await as('alice').mutation(fn.decline, { invitationId: 'valid' })
+  expect(await waiting()).toEqual([])
 })
 
 test('the directory follows renames and lost access live', async () => {

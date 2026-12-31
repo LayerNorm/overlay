@@ -367,8 +367,7 @@ hover card mounted while that select is open: Radix pointer locking emits a
 synthetic mouse leave to Window, which must not dismiss the owning card.
 
 For a menu-to-dialog handoff, the menu row may unmount. Pass an explicit
-`DialogFrame.onCloseAutoFocus` callback pointing to the surviving trigger, as
-WorkspaceSwitcher does for CreateWorkspaceDialog. Run
+`DialogFrame.onCloseAutoFocus` callback pointing to the surviving trigger. Run
 `node scripts/qa/menu-interactions.mjs` for the shared and product-picker
 interaction checks; authenticated current-head preview QA remains required.
 
@@ -981,6 +980,20 @@ modes show a notice and stay in the composer.
 Steering does not use the AI SDK's `experimental_createSteering`. Runs execute in
 the durable Workflow harness, and SDK steering cannot yet reach that loop from
 another request.
+
+## iPhone app
+
+- Tabs are Work, Agents, Chats and Files. A page's title is top left; search, + and the profile are top right. In a
+  conversation, a pill names who you talk to and opens its settings.
+- In dark mode, main buttons and chosen filters use `theme.mainButton`, a dark gray, never white.
+- Cards are soft groups with a 22px radius and no border (`components/ui/Grouped.tsx`, `SettingsPage.tsx`).
+- Archiving an open item goes back and shows a toast with Undo. Permanent deletion always asks first.
+- A page that fills its sheet uses `presentation: 'modal'`. A `formSheet` is only as tall as its content, so a page with
+  `flex: 1` inside one comes up empty.
+- Mini-apps and web pages show on white under a header in the app's own color.
+- Search lists groups with a full match in a title first.
+- Errors shown to people go through `errorText(reason, fallback)`, never a raw `error.message`.
+- Fields for code use `lib/plainTyping.ts`, because iOS turns typed quotes curly.
 
 ## Questions and reviews come to the person
 

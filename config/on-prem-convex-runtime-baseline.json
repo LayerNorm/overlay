@@ -424,6 +424,10 @@
   "convexRuntimeImportFiles": [
     "src/app/_components/AppShellLayout.tsx",
     "src/app/_components/onboarding/OnboardingChecklist.tsx",
+    "src/app/_components/onboarding/workspace/WorkspaceSetup.tsx",
+    "src/app/_components/onboarding/workspace/WorkspaceSetupHost.tsx",
+    "src/app/_components/onboarding/workspace/WorkspaceWelcome.tsx",
+    "src/app/_components/onboarding/workspace/setup-requests.ts",
     "src/app/api/auth/callback/route.ts",
     "src/app/api/auth/convex-token/route.ts",
     "src/app/api/auth/desktop-link/route.ts",

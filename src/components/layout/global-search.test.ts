@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { searchSpots } from '@/shared/chat/search-text'
-import { answers, bestPassage, mergeResults, rankResults, snippetText, type SearchResult } from './global-search'
+import { searchSpots, snippetText } from '@/shared/chat/search-text'
+import { answers, bestPassage, mergeResults, rankResults, type SearchResult } from './global-search'
 
 const thread = (id: string, title: string, more: Partial<SearchResult> = {}): SearchResult => ({ kind: 'thread', id, title, ...more })
 

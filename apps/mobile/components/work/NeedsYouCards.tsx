@@ -19,6 +19,7 @@ import { AgentAvatar, type AgentAvatarIdentity } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
 import { SlideButton } from './SlideButton'
 import { WorkAvatar, workError } from './WorkParts'
+import { DismissSheet } from './WorkSheets'
 
 export type Ask = Extract<NeedsYouItem, { kind: 'question' | 'approval' }>
 
@@ -315,9 +316,10 @@ export function ProposalCard({ item, agent, assignee, onOpen, onApprove, onDismi
   onOpen: () => void
   onApprove: () => Promise<unknown>
   /** Left out for someone who may not archive it. */
-  onDismiss?: () => void
+  onDismiss?: (reason: string) => void
 }) {
   const { busy, error, answer } = useAnswer()
+  const [declining, setDeclining] = useState(false)
   return (
     <Card
       face={<WorkAvatar person={agent} size={28} />}
@@ -340,7 +342,8 @@ export function ProposalCard({ item, agent, assignee, onOpen, onApprove, onDismi
           onConfirm={() => answer(onApprove, 'Could not approve this. Try again.')}
         />
       </View>
-      {onDismiss ? <Decline label="Not now" disabled={busy} onPress={onDismiss} /> : null}
+      {onDismiss ? <Decline label="Dismiss" disabled={busy} onPress={() => setDeclining(true)} /> : null}
+      {onDismiss ? <DismissSheet visible={declining} onDismiss={onDismiss} onClose={() => setDeclining(false)} /> : null}
     </Card>
   )
 }

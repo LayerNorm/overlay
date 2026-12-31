@@ -1,5 +1,6 @@
 'use client'
 
+import { useConvex } from 'convex/react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@overlay/ui/primitives'
 import type { WorkspaceSummary } from '@overlay/workspace-contracts'
@@ -48,6 +49,7 @@ export function WorkspaceSetup({ workspace, onCreate, onCancel, onEnd }: {
   onEnd(workspaceId: string, end: SetupEnd): void
 }) {
   const { user } = useAuth()
+  const convex = useConvex()
   const you = nameToUse(user?.firstName) || 'friend'
   const place = useRef(workspace)
   useEffect(() => { if (workspace) place.current = workspace }, [workspace])
@@ -101,7 +103,7 @@ export function WorkspaceSetup({ workspace, onCreate, onCancel, onEnd }: {
       const { billingEnabled, subscription } = await loadedBilling()
       const team = billingEnabled === false || (how === 'start' && subscription?.planTier === 'teams')
       const failed = team ? await openToTeam(id, agents, invites) : []
-      if (how === 'start' && taskId) await startTask(id, taskId)
+      if (how === 'start' && taskId) await startTask(convex, id, taskId)
       return failed
     })
     await clear()
@@ -111,7 +113,7 @@ export function WorkspaceSetup({ workspace, onCreate, onCancel, onEnd }: {
     await sleep(420, true)
     writeSetupProgress(id, null)
     onEnd(id, { finished: true, started: how === 'start', unsent, sent: how === 'start' ? invites.length - unsent.length : 0 })
-  }, [clear, insist, loadedBilling, onEnd, say, setGone, sleep, you])
+  }, [clear, convex, insist, loadedBilling, onEnd, say, setGone, sleep, you])
 
   const scenes: Record<SetupStep, () => Promise<'start' | 'draft' | void>> = {
     name: async () => {
@@ -135,7 +137,7 @@ export function WorkspaceSetup({ workspace, onCreate, onCancel, onEnd }: {
       await say(PURPOSES[purpose].agents.length > 1 ? 'Got it. Here’s who I’d bring in to help.' : 'Got it. I’d start with one helper.')
       let chosen = await ask('agents')
       let added = saved.current.agents
-      while (!await attempt(async () => { added = await addAgents(place.current!.id, chosen) })) chosen = await ask('agents', true)
+      while (!await attempt(async () => { added = await addAgents(convex, place.current!.id, chosen) })) chosen = await ask('agents', true)
       for (const agent of added.filter((item) => !saved.current.agents.some((here) => here.id === item.id))) {
         await fly(stage.current?.querySelector<HTMLElement>(`[data-agent-face="${agent.name}"]`), rosterEnd.current)
         save({ agents: [...saved.current.agents, agent] })
@@ -152,7 +154,7 @@ export function WorkspaceSetup({ workspace, onCreate, onCancel, onEnd }: {
       await say('Each workspace has its own, so connect one here. Everyone you invite can use it.')
       const connected = await ask('ai')
       reply(connected.length ? `Connected ${listNames(connected)}` : 'Skip for now')
-      if (connected.length) await insist(() => giveAgentsWorkspaceAi(place.current!.id, live.current.connections, saved.current.agents, PURPOSES[saved.current.purpose].kind))
+      if (connected.length) await insist(() => giveAgentsWorkspaceAi(convex, place.current!.id, live.current.connections, saved.current.agents, PURPOSES[saved.current.purpose].kind))
       await say(connected.length ? `Great. ${place.current!.name}’s agents will use it first.` : 'No problem. A paid plan comes with Overlay’s own models.')
       await sleep(600)
     },
@@ -169,7 +171,7 @@ export function WorkspaceSetup({ workspace, onCreate, onCancel, onEnd }: {
       setSidebar((now) => ({ ...now, current: 'work' }))
       await say('Let’s get to work!')
       await say('Create the first task and assign it to me.')
-      const keep = async (task: string) => save({ task, taskId: await saveTask(place.current!.id, task, saved.current.taskId, crypto.randomUUID()) })
+      const keep = async (task: string) => save({ task, taskId: await saveTask(convex, place.current!.id, task, saved.current.taskId) })
       let draft = await ask('task')
       while (!await attempt(() => keep(draft))) draft = await ask('task', true)
       await landTask()

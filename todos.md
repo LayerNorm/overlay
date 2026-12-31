@@ -94,7 +94,6 @@ Rules: `internal/develop/thread-folders.md`. Mount design: `internal/plans/mocku
 
 Rules: `internal/develop/thread-folders.md`, `private-threads.md` and `local-computer.md`. A thread runs in the cloud or on this computer; a thread on this computer can Sync (read anywhere, mirror its folder into Files), and a cloud thread asks before it first uses one of the person's computers. These come after it.
 
-- [ ] **Remote control** (added 2026-11-16). Continue a thread on your computer from the web or your phone. Today a synced thread opened elsewhere is read-only, with Continue in the cloud.
 - [ ] **Allow once, and the card on the device** (added 2026-12-03). The ask before a cloud thread uses a computer is the usual Approve card and remembers the computer for the thread. Add "Allow once" and "Don't allow", and show the card on the computer itself too.
 - [ ] **Two-way folder sync** (added 2026-12-03). Sync mirrors a folder on the computer into Files one way. Decide whether edits in Files should flow back, and what happens on conflicts.
 - [ ] **Bundle the host's runtime with the desktop app** (added 2026-11-16). This computer starts its host with `npx`, so it needs Node.js installed. People without it see "Node.js (npx) was not found". Ship the host and a Node runtime inside the app.
@@ -154,7 +153,8 @@ Web, Convex, Agent Host 0.10.0 and Desktop 0.9.0 are released. Mobile build 24 (
 
 - [ ] **Prove the speed targets.** Single runs at 100,000 messages had no jumps, but don't prove "within 10% of 100". Agent Host deep search (1.5 ms) and starting a delete (49 ms) miss it.
 - [ ] **Test what wasn't covered:** Safari, Firefox and screen readers; channels, DMs and reply threads past one page; Show the full reply, Progress and Changes, and turn and account deletion on a Preview; private threads on a connected API key and runs over an hour; production threads past 30 messages.
-- [ ] **Mobile:** test on a phone, Android, VoiceOver, live Convex, very large replies and 100,000 messages. Pins and Saved don't open their message, message links and exact-message notifications aren't supported, and a half-typed answer is lost if its page unloads. Personal chats on iOS 17 and earlier draw every loaded row; check momentum scrolling on a phone first.
+- [ ] **iPhone parity, not tried yet** (added 2026-12-30): connecting a real GitHub or Slack account, a public chat link, Act without asking, adding a model account or key, and emailing the desktop download link.
+- [ ] **Mobile:** test on a phone, Android, VoiceOver, live Convex, very large replies and 100,000 messages. Tapping a notification doesn't open the exact message, and a half-typed answer is lost if its page unloads. Personal chats on iOS 17 and earlier draw every loaded row; check momentum scrolling on a phone first.
 - [ ] **Explain a 212 px move** seen once in a 30-message agent thread and not seen again.
 - [ ] **Costs to watch:** asking about a fact from message 1 in an 800,000-token chat cost about 10 cents on a cheap model. Branching a long thread indexes every copied message for search.
 - [ ] **Remove old code** once nothing live needs it: desktop's old-host paths (`private-threads-legacy.ts`, `!supportsPages()`) now that 0.9.0 bundles host 0.10.0; web's support for desktop apps older than 0.9.0 after the minimum version moves; `getMessagesSince`, `getPublicByToken`, `getContextSummary`, `upsertContextSummary`, the old summary table and `ActContextService` fallback. Keep `rooms.messages` and `personal.getMessages` while released mobile apps use them.

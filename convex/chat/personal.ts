@@ -42,6 +42,8 @@ const summaryValidator = v.object({
   archivedAt: v.optional(v.number()), lastReadAt: v.optional(v.number()),
   markedUnreadAt: v.optional(v.number()), pinnedAt: v.optional(v.number()), lastMessageId: v.optional(v.id('conversationMessages')),
   lastMessageAt: v.optional(v.number()), unread: v.boolean(),
+  /** Set only while anyone with the link can read the chat. */
+  shareVisibility: v.optional(v.literal('public')), shareToken: v.optional(v.string()),
   activity: v.union(v.literal('idle'), v.literal('working'), v.literal('needs_input'), v.literal('ready'),
     v.literal('completed'), v.literal('failed'), v.literal('cancelled')),
 })
@@ -77,6 +79,7 @@ async function summary(ctx: QueryCtx, access: Access) {
     lastMessageId: latest?._id,
     lastMessageAt: latest?.createdAt,
     unread,
+    ...(conversation.shareVisibility === 'public' ? { shareVisibility: 'public' as const, shareToken: conversation.shareToken } : {}),
     activity: resolveChatActivity(run, unread),
   }
 }

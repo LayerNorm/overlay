@@ -17,6 +17,7 @@ import { rememberItem } from '../../lib/openedItem'
 import { api } from '../../services/convexClient'
 import { T } from '../shell/primitives'
 import { Holdable, type Hold } from './bubbles'
+import { errorText } from '../../lib/errorText'
 
 /** What an agent hands you in a conversation: something to decide, open, send or connect. */
 
@@ -103,7 +104,7 @@ export function ApprovalCard({ requests, canRespond, onDecide, theme, dark }: {
       setState(approved ? 'allowed' : 'declined')
     } catch (reason) {
       setState('idle')
-      setError(reason instanceof Error ? reason.message : 'Could not send your answer. Try again.')
+      setError(errorText(reason, 'Could not send your answer. Try again.'))
     }
   }
   return (

@@ -15,9 +15,7 @@ import { DEFAULT_BANNER_PREFERENCES } from '../services/bannerPreferencesService
 
 export const SETTINGS_FIXTURE_SCREENS = [
   'settings',
-  'memories',
   'members',
-  'models',
   'billing',
   'notifications',
   'voice',
@@ -42,9 +40,8 @@ export function SettingsFixture({
   const [page, setPage] = useState(initialScreen as SettingsPage)
   const [banners, setBanners] = useState(DEFAULT_BANNER_PREFERENCES)
   const [permission, setPermission] = useState('Not requested')
-  const [name, setName] = useState('Divyansh Lalwani')
   const [status, setStatus] = useState('')
-  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(initialScreen === 'account')
   const [deleteDraft, setDeleteDraft] = useState('')
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const act = (action: string) => {
@@ -56,22 +53,6 @@ export function SettingsFixture({
     workspaceName: 'LayerNorm',
     canManage: true,
     appearance: dark ? 'Dark' : 'Light',
-    memories: empty
-      ? []
-      : [
-          'Keep updates concise and actionable.',
-          'Use British English in customer emails.',
-          'I prefer focused work in the morning.',
-        ].map((content, index) => ({
-          key: String(index),
-          memoryId: String(index),
-          segmentIndex: 0,
-          content,
-          fullContent: content,
-          source: 'manual',
-          canDelete: true,
-          createdAt: 1794360000000,
-        })),
     members: empty
       ? []
       : [
@@ -104,19 +85,6 @@ export function SettingsFixture({
             invitationId: 'invite',
           },
         ],
-    providers: empty
-      ? []
-      : [
-          {
-            _id: 'claude',
-            displayName: 'Claude',
-            status: 'active',
-            authKind: 'subscription',
-            subscriptionProvider: 'claude',
-          },
-          { _id: 'api', displayName: 'Anthropic', status: 'active', authKind: 'api-key' },
-        ],
-    defaultModel: 'Auto',
     billing: empty
       ? null
       : {
@@ -140,7 +108,6 @@ export function SettingsFixture({
             currentPeriodEnd: 1794700800000,
           },
         },
-    profile: { displayName: name, email: 'divyansh@layernorm.com' },
     bannerPreferences: banners,
     permission,
     rooms: empty
@@ -187,12 +154,9 @@ export function SettingsFixture({
           onRetry={() => act('retry')}
           actions={{
             navigate: setPage,
-            memory: (row) => act(row ? 'Edit memory' : 'Add memory'),
             invite: () => act('Invite member'),
             plans: () => act('Choose a plan'),
             invitation: () => act('Invitation options'),
-            connection: () => act('Connect provider'),
-            defaultModel: () => act('Choose model'),
             banner: (category, enabled) => {
               setBanners((value) => ({ ...value, [category]: enabled }))
               act(`${category}: ${enabled ? 'on' : 'off'}`)
@@ -201,18 +165,6 @@ export function SettingsFixture({
             voice: () => act('Voice changed'),
             retention: () => act('Retention changed'),
             clearHistory: () => act('History cleared'),
-            saveName: async (value) => {
-              if (error) throw new Error('Could not save profile.')
-              setName(value)
-              act('Account name saved')
-            },
-            photo: () => act('Change photo'),
-            signOut: () => act('Sign out'),
-            deleteAccount: () => {
-              setDeleteDraft('')
-              setDeleteError(null)
-              setDeleteOpen(true)
-            },
             help: (kind) => act(`Help: ${kind}`),
             appearance: () => act('Appearance'),
             permission: () => {

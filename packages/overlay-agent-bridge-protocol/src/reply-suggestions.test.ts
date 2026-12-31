@@ -44,8 +44,12 @@ test('structured output and forced tools do not get the follow-up instruction', 
 })
 
 test('a misspelled tag on the answer’s last line is hidden at any stream split', async () => {
-  for (const [list, expected] of [['[]', []], [JSON.stringify(prompts), prompts]] as const) {
-    const raw = 'One moving system.<overlay-followups>' + list + '</overlay-followups>'
+  for (const [open, list, expected] of [
+    ['<overlay-followups>', '[]', []],
+    ['<overlay-followups>', JSON.stringify(prompts), prompts],
+    ['<overlay-follow-uphrm>', JSON.stringify(prompts), prompts],
+  ] as const) {
+    const raw = 'One moving system.' + open + list + '</overlay-followups>'
     for (let i = 0; i <= raw.length; i++) {
       const stream = new ReadableStream<LanguageModelV4StreamPart>({ start(controller) {
         for (const delta of [raw.slice(0, i), raw.slice(i)]) controller.enqueue({ type: 'text-delta', id: 'a', delta })

@@ -68,10 +68,12 @@ import { messageText } from '../../lib/messageText'
 import { outgoingMessage, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { reactionsByMessage } from '../../lib/reactions'
 import { chatTimeLabel, startsNewStretch } from '../../lib/replyBubbles'
+import { messageLink } from '../../lib/messageLink'
+import { AUTH_BASE_URL } from '../../services/appConfig'
 import { roomMessageActions, type RoomAction } from '../../lib/roomMessageActions'
 import type { AgentActions } from '../agents/AgentThreadViews'
 import { useOpenPlans } from '../billing/AppStorePlans'
-import { MemberAvatar } from '../identity/IdentityAvatar'
+import { MemberAvatar, OnlineMark } from '../identity/IdentityAvatar'
 import { DropLine, DropList, DropRow } from '../motion/DropMenu'
 import { showToast } from '../motion/Toast'
 import { ConversationHeader } from '../navigation/nativeHeader'
@@ -621,6 +623,11 @@ function RoomScreenOwner({
       void Clipboard.setStringAsync(messageText(message))
       showToast({ text: 'Copied', icon: 'doc.on.doc' })
     }
+    else if (action === 'link') {
+      if (!activeWorkspaceId) return
+      void Clipboard.setStringAsync(messageLink(AUTH_BASE_URL, { workspaceId: activeWorkspaceId, conversationId, messageId: message.id, channel: conversationType === 'channel' }))
+      showToast({ text: 'Link copied', icon: 'link' })
+    }
     else if (action === 'share') void Share.share({ message: messageText(message) }).catch(() => undefined)
     else if (action === 'retry') void deliver(message)
     else if (action === 'edit') startEdit(message)
@@ -700,7 +707,7 @@ function RoomScreenOwner({
   const peer = !isThread && conversationType === 'dm' && others.length === 1 ? others[0]! : null
   const face = (person: ConversationParticipant, size: number) => {
     const agent = agentsById.get(person.principalId)
-    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} />
+    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <OnlineMark online={onlinePrincipalIds.has(person.principalId)} size={size}><MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} /></OnlineMark>
   }
   const me = activeParticipants.find((participant) => participant.principalId === state.currentPrincipalId)
   const muted = me?.notificationLevel === 'muted'

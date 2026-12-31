@@ -22,8 +22,6 @@ export async function readNativeSettings() {
   const value = await queryNativeSettings()
   return value ? normalizeNativeSettings(value) : null
 }
-export const readMemories = () =>
-  queryConvex(api.knowledge.memoryBrowse.list, { workspaceId: convexWorkspaceId() })
 export const readMembers = (workspaceId: string) =>
   queryConvex(api.collaboration.management.view, { workspaceId, view: 'people' })
 export const readBilling = (workspaceId: string) =>

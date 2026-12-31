@@ -2,10 +2,12 @@ import 'server-only'
 
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { archivedItemKey, type ArchivedItem } from './archived-items'
+import { archivedItemKey, type ArchivedItem } from '@/shared/archive/archived-items'
 import type { WorkItem } from '@overlay/app-core'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
-import { archivedExtensions, archivedFiles, archivedWork, deleteArchivedItem, restoreArchivedItem, runBulkWith } from './archived-actions'
+import { archivedExtensions, archivedFiles, archivedWork } from '@/shared/archive/archived-rows'
+import { runBulkWith } from '@/shared/archive/archived-actions'
+import { deleteArchivedItem, restoreArchivedItem } from './archived-actions'
 
 function row(kind: ArchivedItem['kind'], id: string, agentId?: string): ArchivedItem {
   return {

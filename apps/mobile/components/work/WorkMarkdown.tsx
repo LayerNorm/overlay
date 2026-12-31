@@ -1,6 +1,7 @@
 import React from 'react'
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
 import type { Theme } from '../../constants/theme'
+import { openLink } from '../../lib/openLink'
 import { markdownBlockStyles, markdownSource } from '../../lib/markdownBlocks'
 
 /**
@@ -34,6 +35,7 @@ export function WorkMarkdown({
   const blocks = markdownBlockStyles(theme)
   return (
     <EnrichedMarkdownText
+      onLinkPress={({ url }) => void openLink(url).catch(() => undefined)}
       {...markdownSource(text)}
       selectable={fontSize === undefined}
       markdownStyle={{

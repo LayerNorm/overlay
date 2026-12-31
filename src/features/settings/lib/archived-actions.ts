@@ -1,345 +1,40 @@
-import {
-  automationHref,
-  fileTreeRouteView,
-  getAutomationDisplayName,
-  type AutomationSummary,
-  type FileTreeEntry,
-  type McpServerSummary,
-  type SkillSummary,
-  type WorkItem,
-} from '@overlay/app-core'
-import type { WorkspaceAgentDirectoryItem, WorkspaceArchivedAgentThread } from '@overlay/workspace-contracts'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import { deleteArchived, restoreArchived, runBulkWith, type RemoveApp } from '@/shared/archive/archived-actions'
+import type { ArchivedItem, BulkOutcome } from '@/shared/archive/archived-items'
 import { dispatchChatDeleted, dispatchChatModified } from '@/shared/chat/chat-title'
-import {
-  archivedItemKey,
-  orderForDelete,
-  type ArchivedItem,
-  type BulkOutcome,
-} from './archived-items'
 
-type ScopedFields = { archivedFromScope?: 'personal' | 'workspace'; scope?: 'personal' | 'workspace'; archivedAt?: number }
-const scopeOf = (row: ScopedFields) => row.archivedFromScope ?? row.scope ?? 'personal'
-
-export type ArchivedConversationRow = {
-  _id: string
-  title?: string | null
-  conversationType?: string
-  scope?: 'personal' | 'workspace'
-  workspaceId?: string
-  archivedAt?: number
-  lastModified?: number
-}
-
-/** Archived channels and direct messages (archiving is per person); personal AI chats come from the native chat list. */
-export function archivedRooms(rows: readonly ArchivedConversationRow[]): ArchivedItem[] {
-  return rows.map((row) => ({
-    key: archivedItemKey('chat', row._id),
-    kind: 'chat' as const,
-    category: 'chats' as const,
-    id: row._id,
-    name: row.title?.trim() || 'Untitled conversation',
-    detail: row.conversationType === 'channel' ? 'Channel' : row.conversationType === 'dm' ? 'Direct message' : undefined,
-    scope: row.scope ?? 'personal',
-    workspaceId: row.workspaceId,
-    archivedAt: row.archivedAt,
-    conversationType: row.conversationType,
-    href: `/app/archived?id=${encodeURIComponent(row._id)}`,
-  }))
-}
-
-/** Archived files, folders and notes; a folder's contents are archived with it, so only the top of each subtree shows. */
-export function archivedFiles(rows: readonly (FileTreeEntry & ScopedFields)[]): ArchivedItem[] {
-  const present = new Set(rows.map((row) => row._id))
-  return rows
-    .filter((file) => !file.parentId || !present.has(file.parentId))
-    .map((file): ArchivedItem => {
-      const isFolder = file.type === 'folder'
-      const kind = isFolder ? 'folder' : fileTreeRouteView(file) === 'note' ? 'note' : 'file'
-      return {
-        key: archivedItemKey(kind, file._id),
-        kind,
-        category: 'files',
-        id: file._id,
-        name: file.name,
-        scope: scopeOf(file),
-        archivedAt: file.archivedAt,
-      }
-    })
-}
-
-/** An archived Extensions > Apps row: everything but its HTML. */
-export type ArchivedAppRow = ScopedFields & { _id: string; name: string; description?: string }
-
-export function archivedExtensions(
-  skills: readonly SkillSummary[],
-  servers: readonly McpServerSummary[],
-  apps: readonly ArchivedAppRow[] = [],
-): ArchivedItem[] {
-  return [
-    ...skills.map((skill): ArchivedItem => ({
-      key: archivedItemKey('skill', skill._id),
-      kind: 'skill',
-      category: 'extensions',
-      id: skill._id,
-      name: skill.name,
-      detail: skill.description,
-      scope: scopeOf(skill),
-      archivedAt: skill.archivedAt,
-    })),
-    ...servers.map((server): ArchivedItem => ({
-      key: archivedItemKey('mcp-server', server._id),
-      kind: 'mcp-server',
-      category: 'extensions',
-      id: server._id,
-      name: server.name,
-      detail: server.description,
-      scope: scopeOf(server),
-      archivedAt: server.archivedAt,
-    })),
-    ...apps.map((app): ArchivedItem => ({
-      key: archivedItemKey('app', app._id),
-      kind: 'app',
-      category: 'extensions',
-      id: app._id,
-      name: app.name,
-      detail: app.description || undefined,
-      scope: scopeOf(app),
-      archivedAt: app.archivedAt,
-    })),
-  ]
-}
-
-export function archivedAutomations(rows: readonly AutomationSummary[]): ArchivedItem[] {
-  return rows.map((automation) => ({
-    key: archivedItemKey('automation', automation._id),
-    kind: 'automation' as const,
-    category: 'automations' as const,
-    id: automation._id,
-    name: getAutomationDisplayName(automation),
-    scope: scopeOf(automation),
-    archivedAt: automation.archivedAt,
-    href: automationHref(automation),
-  }))
-}
-
-/** Archived tasks. A task archived together with its parent shows only under that parent's row. */
-export function archivedWork(archived: readonly WorkItem[]): ArchivedItem[] {
-  const byId = new Map(archived.map((task) => [task.id, task]))
-  return archived
-    .filter((task) => {
-      const parent = task.parentId ? byId.get(task.parentId) : undefined
-      return !parent || parent.archivedAt !== task.archivedAt
-    })
-    .map((task): ArchivedItem => ({
-      key: archivedItemKey('work-item', task.id),
-      kind: 'work-item',
-      category: 'work',
-      id: task.id,
-      name: task.title,
-      scope: task.archivedFromScope ?? task.scope,
-      archivedAt: task.archivedAt ?? undefined,
-    }))
-}
-
-/** Archived agents, and the threads archived on their own (an agent stays live when only a thread is archived). */
-export function archivedAgents(agents: readonly WorkspaceAgentDirectoryItem[], threads: readonly WorkspaceArchivedAgentThread[]): ArchivedItem[] {
-  return [
-    ...agents
-      .filter((agent) => Boolean(agent.archivedAt))
-      .map((agent): ArchivedItem => ({
-        key: archivedItemKey('agent', agent.id),
-        kind: 'agent',
-        category: 'agents',
-        id: agent.id,
-        name: agent.name,
-        detail: agent.description || undefined,
-        scope: agent.visibility === 'creator' ? 'personal' : 'workspace',
-        archivedAt: agent.archivedAt,
-      })),
-    ...threads.map((thread): ArchivedItem => ({
-      key: archivedItemKey('agent-thread', thread.conversationId),
-      kind: 'agent-thread',
-      category: 'agents',
-      id: thread.conversationId,
-      name: thread.title,
-      detail: `Thread with ${thread.agentName}${thread.agentArchived ? ' (archived)' : ''}`,
-      scope: null,
-      archivedAt: thread.archivedAt,
-      agentId: thread.agentId,
-      agentArchived: thread.agentArchived,
-    })),
-  ]
-}
-
-async function requireOk(response: Response, message: string): Promise<void> {
-  if (!response.ok) throw new Error(message)
-}
-
-/** Puts one archived item back where it came from. The server decides who may; a refusal throws. */
 type NativePersonalRestore = (item: ArchivedItem) => Promise<void>
 
 function isPersonalChatRestore(item: ArchivedItem): boolean {
   return item.kind === 'chat' && (item.conversationType ?? 'personal') === 'personal'
 }
 
+/** Puts one archived item back, and tells the chat lists that are open. */
 export async function restoreArchivedItem(
   item: ArchivedItem,
   workspaceId: string | null,
   restoreNativePersonal?: NativePersonalRestore,
 ): Promise<void> {
   if (item.restoreLocal) return item.restoreLocal()
-  switch (item.kind) {
-    case 'chat':
-      if (restoreNativePersonal && isPersonalChatRestore(item)) {
-        await restoreNativePersonal(item)
-        return
-      }
-      await overlayAppClient.conversations.updateParticipantState(item.id, { archived: false })
-      dispatchChatModified({
-        chat: {
-          _id: item.id,
-          title: item.name,
-          lastModified: Date.now(),
-          conversationType: item.conversationType === 'channel' || item.conversationType === 'dm' ? item.conversationType : 'personal',
-          scope: item.scope ?? 'personal',
-          workspaceId: item.workspaceId,
-        },
-      })
-      return
-    case 'file':
-    case 'folder':
-    case 'note':
-      await overlayAppClient.scope.restore('files', item.id)
-      return
-    case 'skill':
-      await overlayAppClient.scope.restore('skills', item.id)
-      return
-    case 'app':
-      await overlayAppClient.scope.restore('apps', item.id)
-      return
-    case 'mcp-server':
-      await overlayAppClient.scope.restore('mcp-servers', item.id)
-      return
-    case 'automation':
-      await overlayAppClient.scope.restore('automations', item.id)
-      return
-    case 'work-item':
-      await overlayAppClient.scope.restore('work', item.id)
-      return
-    case 'agent':
-      if (!workspaceId) throw new Error('No workspace')
-      await overlayAppClient.agents.restore(workspaceId, item.id)
-      return
-    case 'agent-thread':
-      // Only the thread: the agent's own state is not touched.
-      if (!workspaceId || !item.agentId) throw new Error('No workspace')
-      await overlayAppClient.agents.setThreadArchived(workspaceId, item.agentId, item.id, false)
-      return
-  }
+  if (restoreNativePersonal && isPersonalChatRestore(item)) return restoreNativePersonal(item)
+  await restoreArchived(overlayAppClient, item, workspaceId)
+  if (item.kind !== 'chat') return
+  dispatchChatModified({
+    chat: {
+      _id: item.id,
+      title: item.name,
+      lastModified: Date.now(),
+      conversationType: item.conversationType === 'channel' || item.conversationType === 'dm' ? item.conversationType : 'personal',
+      scope: item.scope ?? 'personal',
+      workspaceId: item.workspaceId,
+    },
+  })
 }
 
 /** Deletes one archived item for good. Only ever called on rows from the Archived list. */
-/** Deletes an app through its live Convex mutation (the Apps page's own), which checks who may. */
-export type RemoveApp = (appId: string) => Promise<unknown>
-
 export async function deleteArchivedItem(item: ArchivedItem, workspaceId: string | null, removeApp?: RemoveApp): Promise<void> {
   if (item.restoreLocal) throw new Error('Delete local threads from their own menu')
-  switch (item.kind) {
-    case 'chat':
-      await deleteArchivedChat(item)
-      dispatchChatDeleted({ chatId: item.id })
-      return
-    case 'file':
-    case 'folder':
-      await requireOk(await overlayAppClient.files.deleteResponse({ fileId: item.id }), 'File was not deleted')
-      return
-    case 'note':
-      await requireOk(await overlayAppClient.notes.deleteResponse({ noteId: item.id }), 'Note was not deleted')
-      return
-    case 'skill':
-      await requireOk(await overlayAppClient.skills.deleteResponse({ skillId: item.id }), 'Skill was not deleted')
-      return
-    case 'app':
-      if (!removeApp) throw new Error('Apps are not available')
-      await removeApp(item.id)
-      return
-    case 'mcp-server':
-      await requireOk(await overlayAppClient.mcpServers.deleteResponse({ mcpServerId: item.id }), 'MCP server was not deleted')
-      return
-    case 'automation': {
-      const response = await overlayAppClient.automations.deleteResponse({ automationId: item.id })
-      await requireOk(response, 'Automation was not deleted')
-      const payload = await overlayAppClient.automations.parseDeleteResponse(response).catch(() => ({} as { linkedConversationIds?: string[] }))
-      for (const chatId of payload.linkedConversationIds ?? []) dispatchChatDeleted({ chatId })
-      return
-    }
-    case 'work-item':
-      // The task and whatever was archived under it. The server refuses a task that is not archived.
-      await overlayAppClient.work.remove(item.id)
-      return
-    case 'agent':
-      // Deletes the archived agent and its threads. A live agent has no row here, and the server refuses it.
-      if (!workspaceId) throw new Error('No workspace')
-      await overlayAppClient.agents.deleteArchived(workspaceId, item.id)
-      return
-    case 'agent-thread':
-      // Only this thread. The agent keeps running, and starts a fresh thread the next time it is opened.
-      if (!workspaceId || !item.agentId) throw new Error('No workspace')
-      await overlayAppClient.agents.deleteThread(workspaceId, item.agentId, item.id)
-      dispatchChatDeleted({ chatId: item.id })
-      return
-  }
-}
-
-/** Channels and direct messages are removed for this person only; other members keep them. */
-async function deleteArchivedChat(item: ArchivedItem): Promise<void> {
-  if (item.conversationType === 'channel' || item.conversationType === 'dm') {
-    const { participants, currentPrincipalId } = await overlayAppClient.conversations.participants(item.id)
-    // A room must keep one human: when this person is the only one left (a personal channel, an imported Slack room),
-    // delete it outright instead of leaving its agents alone in it.
-    if (participants.filter((participant) => participant.principalType === 'human').length <= 1) {
-      await requireOk(await overlayAppClient.conversations.deleteResponse({ conversationId: item.id, scope: 'self' }), 'Conversation was not deleted')
-      return
-    }
-    const { removed } = await overlayAppClient.conversations.removeParticipant(item.id, currentPrincipalId)
-    if (!removed) throw new Error('Conversation was not removed')
-    return
-  }
-  await requireOk(await overlayAppClient.conversations.deleteResponse({ conversationId: item.id, scope: 'self' }), 'Conversation was not deleted')
-}
-
-const BULK_CONCURRENCY = 4
-
-/**
- * Runs `act` over every item, a few at a time, and reports each result: one failure (someone else's item, say) never
- * stops the rest. Deletes go threads-first and agents last, so an agent's selected threads are gone before the agent is.
- */
-export async function runBulkWith(
-  items: readonly ArchivedItem[],
-  mode: 'restore' | 'delete',
-  act: (item: ArchivedItem) => Promise<void>,
-): Promise<BulkOutcome> {
-  const ordered = mode === 'delete' ? orderForDelete(items) : [...items]
-  const outcome: BulkOutcome = { succeeded: [], failed: [] }
-  const lastGroup = mode === 'delete' ? ordered.filter((item) => item.kind === 'agent') : []
-  const firstGroup = ordered.filter((item) => !lastGroup.includes(item))
-  for (const group of [firstGroup, lastGroup]) {
-    let next = 0
-    async function worker() {
-      while (next < group.length) {
-        const item = group[next++]!
-        try {
-          await act(item)
-          outcome.succeeded.push(item.key)
-        } catch (error) {
-          outcome.failed.push({ key: item.key, message: error instanceof Error ? error.message : 'Failed' })
-        }
-      }
-    }
-    await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, group.length) }, worker))
-  }
-  return outcome
+  for (const chatId of await deleteArchived(overlayAppClient, item, workspaceId, removeApp)) dispatchChatDeleted({ chatId })
 }
 
 export function runBulk(

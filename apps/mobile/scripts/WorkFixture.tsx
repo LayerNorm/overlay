@@ -229,6 +229,12 @@ export function WorkFixture({
               onAction('comment:' + body)
               return true
             }}
+            userId="viewer"
+            onOpen={setId}
+            onBlocked={async (reason) => { onAction('blocked:' + reason); return true }}
+            onSubtask={async (title) => { onAction('subtask:' + title); return true }}
+            onChanges={async (comment) => { onAction('changes:' + comment); return save({ status: 'progress' }) }}
+            onDismiss={(reason) => onAction('dismiss:' + reason)}
             busy={false}
             error={failure}
           />

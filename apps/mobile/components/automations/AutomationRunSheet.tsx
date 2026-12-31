@@ -10,6 +10,7 @@ import { T } from '../shell/primitives'
 import { Group, GroupRow } from '../ui/Grouped'
 import { NativePageSheet } from '../ui/NativePageSheet'
 import { runLabel } from './AutomationViews'
+import { errorText } from '../../lib/errorText'
 
 type Action = 'cancel' | 'retry' | 'approve' | 'deny'
 
@@ -54,7 +55,7 @@ export function AutomationRunSheet({ visible, automationId, run: opened, approva
       else if (approvalToken) await approveAutomationRun(automationId, { token: approvalToken, approved: kind === 'approve' })
       onChanged()
     } catch (error) {
-      Alert.alert('That didn’t work', error instanceof Error ? error.message : 'Try again.')
+      Alert.alert('That didn’t work', errorText(error, 'Try again.'))
     } finally {
       setActing(null)
     }

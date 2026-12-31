@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { Image } from 'expo-image'
@@ -66,6 +66,8 @@ export function MessageCapsule({
   const { theme, isDark } = useTheme()
   const size = useChatTextSize()
   const items = attachments?.items ?? []
+  /** This press queued the message, so letting go does nothing more. */
+  const held = useRef(false)
   // Its words stay while the bar folds away.
   const [shownReply, setShownReply] = useState(reply)
   if (reply && reply !== shownReply && (reply.label !== shownReply?.label || reply.text !== shownReply?.text)) setShownReply(reply)
@@ -186,11 +188,15 @@ export function MessageCapsule({
             accessibilityState={{ disabled: idle, busy }}
             disabled={idle}
             hitSlop={5}
+            onPressIn={() => { held.current = false }}
             onPress={() => {
+              // Holding Send empties the box, so the button is Stop by the time the finger lifts.
+              if (held.current) return
               hapticImpact()
               button.run()
             }}
             onLongPress={generating && canSend && onQueue ? () => {
+              held.current = true
               hapticImpact()
               onQueue()
             } : undefined}

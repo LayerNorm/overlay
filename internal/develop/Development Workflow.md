@@ -145,7 +145,7 @@ and type-only changes, unless the dependency is risky.
 | --- | --- |
 | Project | `overlay-landing` hosts Preview and Production, with separate variable scopes |
 | Builds | Root `git.deploymentEnabled` is `"*": false, "main": true`. Preview accepts REST API builds only |
-| Machine | Enhanced (8 vCPU, 16 GB), on-demand concurrency, one build per branch (`WAIT_FOR_NAMESPACE_QUEUE`). Let running builds finish and read concrete failures before changing settings |
+| Machine | Enhanced (8 vCPU, 16 GB), on-demand concurrency, one build per branch (`WAIT_FOR_NAMESPACE_QUEUE`). Let running builds finish and read concrete failures before changing settings. A dependency change can make most of the restored build cache stale, and loading it beside a full recompile can run out of memory (`SIGKILL`, "Out of Memory"). Redeploy the same commit without the build cache; a plain retry restores the same stale cache |
 | URL and data | `https://pr-<number>.preview.overlay.works` with its own `preview/pr-<number>` Convex backend |
 | Credentials | Shared, inherited and without scheduled expiry, except the Boat key in `AGENTS.md`. Model budgets still apply. Never create per-feature keys |
 

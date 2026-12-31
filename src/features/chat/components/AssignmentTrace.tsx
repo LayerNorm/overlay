@@ -8,7 +8,8 @@ import {
   Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle,
 } from '@overlay/ui/ai'
 import type { ThreadActivityStatus } from '@/shared/agents/thread-activity'
-import { assignmentActivityStatus, type AssignmentNavigationItem } from './AgentAssignments'
+import { assignmentActivityStatus } from '@/shared/agents/assignment-status'
+import type { AssignmentNavigationItem } from './AgentAssignments'
 
 type AssignmentState = Exclude<ThreadActivityStatus, 'ready'>
 

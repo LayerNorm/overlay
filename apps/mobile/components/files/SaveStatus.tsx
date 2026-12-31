@@ -24,7 +24,7 @@ export function SaveState({ draft: { busy, savedAt } }: { draft: TextDraft }) {
 }
 
 /** Why the page isn't saved, and what can be done about it. */
-export function SaveProblem({ draft, thing }: { draft: TextDraft; thing: 'note' | 'sheet' }) {
+export function SaveProblem({ draft, thing }: { draft: TextDraft; thing: 'note' | 'sheet' | 'file' }) {
   const { theme } = useTheme()
   if (!draft.error) return null
   return (

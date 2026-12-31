@@ -20,7 +20,7 @@ function rows(agent: Record<string, unknown> = {}, { isDefaultMaster = false, is
     loading: false, isDefaultMaster, busy: false, computersAvailable: false, computer: { initialLoading: false },
     agent: { id: 'agent', principalId: 'principal', name: 'Atlas', agentRole: 'agent', visibility: 'workspace', canEdit: true, ...agent },
     form: { name: 'Atlas', instructions: 'Answer clearly.\nAsk questions.', enabledToolGroups: new Set(['memory', 'files']), permissionMode: 'ask', visibility: 'workspace' },
-    modelField: { modelPickerLabel: 'Auto' },
+    modelField: { modelPickerLabel: 'Auto', selectableTextModels: [] },
   } as unknown as Editor
   const html = renderToStaticMarkup(
     <AgentSettingsHome editor={editor} conversationId={isPrivate ? null : 'conversation'} panels={isPrivate ? PRIVATE_THREAD_PANELS : THREAD_PANELS}

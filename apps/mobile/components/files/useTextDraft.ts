@@ -60,7 +60,7 @@ export function useTextDraft(incoming: SavedText, onSave: SaveText) {
       setBase({ ...sent, saved: done.content, updatedAt: done.updatedAt })
       setSavedAt(Date.now())
     } catch (cause) {
-      setFailed({ draft: sent, message: cause instanceof Error ? cause.message : 'Could not save this.' })
+      setFailed({ draft: sent, message: errorText(cause, 'Could not save this.') })
     } finally {
       setSaving(false)
     }

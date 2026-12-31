@@ -1,7 +1,6 @@
 import { appJson, appList, appRequest, getRequestWorkspaceId } from './appApi'
-import type { KnowledgeFile, MemoryRow, OutputSummary } from '@overlay/app-core'
+import type { KnowledgeFile, OutputSummary } from '@overlay/app-core'
 import { getFile, listFiles, moveFile, renameFile } from './filesService'
-import { readMemories } from './settingsNativeService'
 import { createIdempotencyKey } from '@overlay/api-client'
 import { getCurrentMode } from './modeState'
 
@@ -28,43 +27,6 @@ export async function searchKnowledge(
   })
 }
 
-// ── Memories ──
-export async function listMemories(): Promise<MemoryRow[]> {
-  const rows = await readMemories()
-  if (!rows) throw new Error('Memories are unavailable in this workspace.')
-  return rows
-}
-
-export async function createMemory(
-  content: string,
-): Promise<void> {
-  await appJson('/api/v1/memory', { workspaceId: getRequestWorkspaceId(),
-    method: 'POST',
-    json: {
-      content,
-      source: 'manual',
-    },
-  })
-}
-
-export async function updateMemory(memoryId: string, content: string): Promise<void> {
-  await appJson('/api/v1/memory', { workspaceId: getRequestWorkspaceId(),
-    method: 'PATCH',
-    json: { memoryId, content },
-  })
-}
-
-export async function deleteMemory(memoryId: string): Promise<void> {
-  await appJson('/api/v1/memory', { workspaceId: getRequestWorkspaceId(),
-    method: 'DELETE',
-    json: { memoryId },
-  })
-}
-
-export async function bulkDeleteMemories(memoryIds: string[]): Promise<void> {
-  await Promise.all(memoryIds.map((id) => deleteMemory(id)))
-}
-
 // ── Files ──
 export async function listKnowledgeFiles(): Promise<KnowledgeFile[]> {
   const files = await listFiles()
@@ -84,21 +46,6 @@ export async function getKnowledgeFileContent(fileId: string): Promise<string> {
     throw new Error(`Failed to fetch file content: ${response.status}`)
   }
   return response.text()
-}
-
-export async function createKnowledgeFile(
-  input: { name: string; content?: string; parentId?: string | null },
-): Promise<{ id: string }> {
-  return appJson<{ id: string }>('/api/v1/files', { workspaceId: getRequestWorkspaceId(),
-    method: 'POST',
-    json: {
-      name: input.name,
-      type: 'file',
-      scope: getCurrentMode(),
-      content: input.content || '',
-      parentId: input.parentId ?? undefined,
-    },
-  })
 }
 
 export async function createKnowledgeFolder(
@@ -167,49 +114,6 @@ export async function deleteKnowledgeFile(fileId: string): Promise<void> {
 
 export async function bulkDeleteKnowledgeFiles(fileIds: string[]): Promise<void> {
   await Promise.all(fileIds.map((id) => deleteKnowledgeFile(id)))
-}
-
-// Upload helpers
-export async function getUploadUrl(options: {
-  name: string
-  mimeType: string
-  sizeBytes: number
-}): Promise<{ r2Key: string; presignedUrl: string; expiresIn: number }> {
-  return appJson<{ r2Key: string; presignedUrl: string; expiresIn: number }>('/api/v1/files/presign', { workspaceId: getRequestWorkspaceId(),
-    query: {
-      name: options.name,
-      mimeType: options.mimeType,
-      sizeBytes: options.sizeBytes,
-    },
-  })
-}
-
-export async function uploadToR2(presignedUrl: string, body: ArrayBuffer | Uint8Array, mimeType: string): Promise<void> {
-  // React Native cannot make a Blob from bytes; its fetch sends the bytes themselves.
-  const response = await fetch(presignedUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': mimeType },
-    body: body as BodyInit,
-  })
-  if (!response.ok) {
-    throw new Error('The upload did not go through. Try again.')
-  }
-}
-
-export async function createFileWithStorage(
-  input: { name: string; r2Key: string; sizeBytes: number; parentId?: string | null },
-): Promise<{ id: string }> {
-  return appJson<{ id: string }>('/api/v1/files', { workspaceId: getRequestWorkspaceId(),
-    method: 'POST',
-    json: {
-      name: input.name,
-      type: 'file',
-      scope: getCurrentMode(),
-      r2Key: input.r2Key,
-      sizeBytes: input.sizeBytes,
-      parentId: input.parentId ?? undefined,
-    },
-  })
 }
 
 // ── Outputs ──

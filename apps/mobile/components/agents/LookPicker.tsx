@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated'
 import type { WorkspaceAgentCreatureShape } from '@overlay/workspace-contracts'
+import { ColorPicker, Host } from '@expo/ui/swift-ui'
+import { labelsHidden } from '@expo/ui/swift-ui/modifiers'
 import { useTheme } from '../../hooks/useTheme'
 import { CREATURE_COLORS, CREATURE_SHAPES } from '../../lib/agentCreature'
 import { hapticSelect } from '../../lib/haptics'
@@ -35,6 +37,16 @@ export function LookPicker({ shape, color, onShape, onColor }: {
   onColor: (color: string) => void
 }) {
   const { theme, isDark } = useTheme()
+  // Dragging across the color wheel reports every color on the way; only the one it rests on is kept.
+  const resting = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (resting.current) clearTimeout(resting.current) }, [])
+  const pickAny = (value: string) => {
+    const next = value.slice(0, 7).toLowerCase()
+    if (resting.current) clearTimeout(resting.current)
+    if (!/^#[0-9a-f]{6}$/.test(next) || next === color.toLowerCase()) return
+    resting.current = setTimeout(() => onColor(next), 250)
+  }
+  const own = !CREATURE_COLORS.some((option) => option.toLowerCase() === color.toLowerCase())
   return (
     <View style={{ padding: 12, gap: 14 }}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Shape" style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -70,6 +82,11 @@ export function LookPicker({ shape, color, onShape, onColor }: {
             </Pressable>
           )
         })}
+        <View accessibilityLabel="Any color" style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: own ? theme.foreground : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+          <Host matchContents colorScheme={isDark ? 'dark' : 'light'}>
+            <ColorPicker label="Any color" selection={color} supportsOpacity={false} onSelectionChange={pickAny} modifiers={[labelsHidden()]} />
+          </Host>
+        </View>
       </View>
     </View>
   )

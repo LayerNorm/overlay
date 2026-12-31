@@ -19,8 +19,8 @@ export function useShellChats(workspaceId: string | null, scope: 'personal' | 'w
     let personal: SidebarChat[] = []
     let rooms: SidebarChat[] = []
     let notifications: Array<{ conversationId?: string; readAt?: number }> = []
-    // Your own chats, and in Workspace the people and channels too: an empty list means nothing until both are in.
-    const waiting = new Set(scope === 'workspace' ? ['personal', 'rooms'] : ['personal'])
+    // Your own chats, and the people and channels too: an empty list means nothing until both are in.
+    const waiting = new Set(['personal', 'rooms'])
     const failed = new Set<string>()
     const report = () => {
       setLoading(waiting.size > 0 && failed.size === 0)
@@ -56,28 +56,30 @@ export function useShellChats(workspaceId: string | null, scope: 'personal' | 'w
           kind: 'personal',
           unread: chat.unread,
           at: chat.lastModified,
+          pinned: chat.pinnedAt !== undefined,
         }))
         emit('personal')
       },
       () => fail('personal'),
     )
-    const stopRooms =
-      scope === 'workspace'
-        ? subscribeConvex(
-            api.collaboration.roomList.list,
-            { workspaceId, kind: 'all', limit: 500 },
-            (result) => {
-              rooms = (result?.rooms ?? []).map((room) => ({
-                id: room._id,
-                title: room.title,
-                kind: room.conversationType,
-                at: room.lastModified,
-              }))
-              emit('rooms')
-            },
-            () => fail('rooms'),
-          )
-        : () => undefined
+    // In Personal these are your channels with just your agents.
+    const stopRooms = subscribeConvex(
+      api.collaboration.roomList.list,
+      { workspaceId, kind: 'all', scope, limit: 500 },
+      (result) => {
+        rooms = (result?.rooms ?? []).map((room) => ({
+          id: room._id,
+          title: room.title,
+          kind: room.conversationType,
+          at: room.lastModified,
+          unread: room.unread,
+          pinned: room.pinnedAt !== undefined,
+          muted: room.muted,
+        }))
+        emit('rooms')
+      },
+      () => fail('rooms'),
+    )
     const stopNotifications =
       scope === 'workspace'
         ? subscribeConvex(

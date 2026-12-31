@@ -8,15 +8,9 @@ import { useAutosizeTextarea } from '@overlay/ui/hooks'
 import { unstyledTextarea } from '@overlay/ui/control-reset'
 import { ImportedAppLogo } from '@/features/chat-import/components/ImportedAppLogo'
 import { BRING_MEMORIES_PROMPT } from '@/shared/knowledge/memory-import'
+import { MEMORY_APPS, type MemoryApp } from '@/shared/knowledge/memory-list'
 import type { MemoryEntry } from '../hooks/useMemoryImports'
 import { MEMORY_FILE_TYPES, readMemoryFile } from '../lib/memory-files'
-
-export const MEMORY_APPS = [
-  { id: 'chatgpt', name: 'ChatGPT', url: 'https://chatgpt.com/' },
-  { id: 'claude', name: 'Claude', url: 'https://claude.ai/new' },
-  { id: 'gemini', name: 'Gemini', url: 'https://gemini.google.com/app' },
-] as const
-export type MemoryApp = (typeof MEMORY_APPS)[number]['id']
 
 const LONG = 300
 

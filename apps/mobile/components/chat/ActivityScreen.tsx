@@ -129,7 +129,7 @@ function ActivityBody() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ flexGrow: 1, paddingTop: 8, paddingBottom: 40 }}
+        contentContainerStyle={{ flexGrow: feed.data && !visible.length ? 1 : 0, paddingTop: 8, paddingBottom: 40 }}
       >
         <View style={{ paddingHorizontal: 16, paddingBottom: 4 }}>
           <NativeSegmented value={filter} options={FILTERS} onChange={setFilter} />

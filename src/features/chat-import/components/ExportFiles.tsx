@@ -9,16 +9,9 @@ import {
 import { ConfirmDialog } from '@overlay/ui/overlays'
 import { EXPORT_FILE_SOURCES, IMPORTED_CHAT_SOURCE_NAMES, type ExportFileSource } from '@overlay/desktop-bridge/imported-chats'
 import type { ExportImport } from '../hooks/useExportImport'
-import { EXPORT_APPS, plural } from '../lib/apps'
+import { EXPORT_APPS, pickerNote, plural, requestedText } from '@/shared/chat-import/apps'
 import { ChatPickerDialog } from './ChatPickerDialog'
 import { ImportedAppLogo } from './ImportedAppLogo'
-
-const DAY_MS = 86_400_000
-
-function requestedText(at: number, now: number): string {
-  const days = Math.floor(now / DAY_MS) - Math.floor(at / DAY_MS)
-  return days <= 0 ? 'Requested today.' : days === 1 ? 'Requested yesterday.' : `Requested ${days} days ago.`
-}
 
 /** A row with a square icon, used by Settings → Import and onboarding. */
 export function ImportRow({ icon, title, detail, alert = false, end, children }: {
@@ -157,7 +150,7 @@ export function ExportFiles({ imports, onView }: {
       </div>
       {picking ? (
         <ChatPickerDialog title={`Choose ${IMPORTED_CHAT_SOURCE_NAMES[picking.source]} chats`} chats={picking.chats} saving={saving}
-          note={`Only the chats you choose are copied to Overlay.${picking.groupedByDay ? ' Google’s file doesn’t say where a chat ends, so these are grouped by day.' : ''}`}
+          note={pickerNote(picking.groupedByDay)}
           onImport={ids => void imports.importChosen(ids)} onClose={imports.closePicker} />
       ) : null}
       <ConfirmDialog

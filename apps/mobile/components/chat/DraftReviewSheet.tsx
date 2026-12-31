@@ -96,12 +96,12 @@ export function DraftReviewSheet({
           <TouchableOpacity
             onPress={() => onSave(state!)}
             disabled={saving}
-            style={[styles.primaryButton, { backgroundColor: theme.foreground, opacity: saving ? 0.6 : 1 }]}
+            style={[styles.primaryButton, { backgroundColor: theme.mainButton, opacity: saving ? 0.6 : 1 }]}
           >
             {saving ? (
-              <ActivityIndicator color={theme.background} />
+              <ActivityIndicator color={theme.mainButtonText} />
             ) : (
-              <Text style={[styles.primaryButtonText, { color: theme.background }]}>
+              <Text style={[styles.primaryButtonText, { color: theme.mainButtonText }]}>
                 {isAutomation ? 'Create automation' : 'Save skill'}
               </Text>
             )}

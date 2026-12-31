@@ -4,10 +4,12 @@ import { appRequest } from './appApi'
 import type { FunctionReturnType } from 'convex/server'
 import type { MessagePosition } from '../../../src/shared/chat/message-position'
 import { projectActivePublicStreams } from '../../../src/shared/chat/public-stream-projection'
-import { transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
+import { readWholeThread } from '../../../src/shared/chat/read-whole-thread'
+import { MAX_PAGE_MESSAGES, transcriptPageMessages } from '../../../src/shared/chat/transcript-limits'
+import type { ExportMessage } from '../../../src/shared/export/text'
 import { queryAllPages, subscribeAllPages } from './convexPagination'
 import { watchMessageWindow, type MessageWindowActions, type MessageWindowHandle, type MessageWindowView } from './messageWindow'
-import { mapNativePersonalMessageRows, type NativePersonalMessageRow } from '../lib/toNativeChatMessage'
+import { mapNativePersonalMessageRows, wholeChatMessages, type NativePersonalMessageRow } from '../lib/toNativeChatMessage'
 import { NO_TRANSCRIPT_PAGING, transcriptPaging, type TranscriptPaging } from '../lib/transcriptPaging'
 import { getCurrentMode } from './modeState'
 import {
@@ -148,6 +150,9 @@ export async function setPersonalChatRead(id: string, unread = false, throughMes
   if (signal?.aborted) return
   await mutateConvex(api.chat.personal.setRead, { ...personalArgs(id, workspaceId), unread, throughMessageId: throughMessageId as Id<'conversationMessages'> | undefined })
 }
+export async function setPersonalChatPinned(id: string, pinned: boolean): Promise<void> {
+  await mutateConvex(api.chat.personal.setPinned, { ...personalArgs(id), pinned })
+}
 export async function setPersonalChatArchived(id: string, archived: boolean): Promise<void> {
   await mutateConvex(api.chat.personal.setArchived, { ...personalArgs(id), archived })
 }
@@ -177,6 +182,13 @@ export async function loadChat(id: string, workspaceId?: string): Promise<Chat |
   const chat = nativeChat(summary, page.messages)
   void saveChatSnapshot(chat)
   return chat
+}
+
+/** Every message of a saved chat, for a copy or a file. The open chat may be only partly loaded. */
+export async function readWholeChat(id: string, workspaceId?: string): Promise<ExportMessage[]> {
+  const args = personalArgs(id, workspaceId)
+  const rows = await readWholeThread(range => queryConvex(api.chat.personal.messagePage, { ...args, ...range, limit: MAX_PAGE_MESSAGES }))
+  return wholeChatMessages(rows)
 }
 
 export type PersonalChatSubscription = MessageWindowActions & {

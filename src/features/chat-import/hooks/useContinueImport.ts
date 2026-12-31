@@ -14,7 +14,7 @@ import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { newPrivateThreadId } from '@/shared/agents/private-threads'
 import { threadWorkErrorText } from '@/shared/agents/thread-work'
 import { mergeHrefSearchParams } from '@/shared/workspaces/routing'
-import { isComputerChatId } from '../lib/apps'
+import { isComputerChatId } from '@/shared/chat-import/apps'
 import { useLocalChatsBridge } from './useImports'
 
 /**

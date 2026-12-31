@@ -1,6 +1,7 @@
 import React from 'react'
 import { Platform, View, useWindowDimensions } from 'react-native'
 import { NativeTabs } from 'expo-router/unstable-native-tabs'
+import { usePathname } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, Host, Image as Symbol, Menu } from '@expo/ui/swift-ui'
 import { accessibilityLabel, contentShape, frame, shapes } from '@expo/ui/swift-ui/modifiers'
@@ -9,6 +10,7 @@ import { useIsSidebarPermanent } from '../../contexts/DrawerContext'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { MODE_OPTIONS, modeIcon, useMode } from '../../contexts/ModeContext'
 import { useTabUnread } from '../../lib/tabUnread'
+import { NeedsYouBar } from '../../components/attention/NeedsYou'
 
 /**
  * On iOS 26 the tab bar is a floating Liquid Glass capsule. UIKit's default
@@ -24,6 +26,7 @@ const GLASS_TAB_BAR =
 
 /** The system tab bar's separate circle on iPhone (iOS 26), measured in points. */
 const MODE_BUTTON = { size: 62, right: 21, aboveHomeIndicator: 19 }
+const HOME_PAGES = new Set(['/work', '/agents', '/chats', '/files'])
 
 /**
  * The app's primary navigation: a native UITabBarController (Liquid Glass on
@@ -45,6 +48,8 @@ export default function TabLayout(): React.ReactElement {
   // On iPad the app's own sidebar (`PermanentSidebar`) stands in for the tab bar.
   const sidebar = useIsSidebarPermanent()
   const compact = width < 700
+  // Only on each tab's own list: a page opened from it has its own actions at the bottom.
+  const home = HOME_PAGES.has(usePathname())
   return (
     <View style={{ flex: 1 }}>
       {/* The bar never minimizes: minimized, it splits into the current tab and
@@ -76,6 +81,7 @@ export default function TabLayout(): React.ReactElement {
           <NativeTabs.Trigger.Label>{label}</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
+      <NeedsYouBar shown={home} bottom={sidebar ? Math.max(bottom, 16) : bottom + 62} />
       {compact && canSwitch ? (
         <Host
           style={{

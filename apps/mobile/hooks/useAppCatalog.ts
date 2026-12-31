@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import type { IntegrationSummary } from '@overlay/app-core'
+import { CONNECTOR_CATEGORIES } from '@overlay/app-core/extensions'
 import {
   connectIntegration,
   disconnectIntegration,
@@ -14,8 +15,26 @@ import {
 const RETURN_URL = 'overlay://extensions'
 const byKey = (items: readonly IntegrationSummary[]) => items.map(item => [item.providerKey, item] as const)
 
-/** Every app Overlay can connect: the connected ones first, then the catalog, or what matches `query` in all of it. */
-export function useAppCatalog(scope: IntegrationRequestScope, query: string) {
+/** Signs in to an app in the browser. True once `isConnected` says so. */
+async function signIn(providerKey: string, options: IntegrationRequestScope, isConnected: () => Promise<boolean>, wanted: () => boolean): Promise<boolean> {
+  const result = await connectIntegration(providerKey, options)
+  if (result.redirectUrl) await WebBrowser.openAuthSessionAsync(result.redirectUrl, RETURN_URL)
+  // The provider can settle a moment after its page closes.
+  for (let attempt = 0; attempt < 4 && wanted(); attempt += 1) {
+    if (await isConnected()) return true
+    await new Promise(resolve => setTimeout(resolve, 1500))
+  }
+  return false
+}
+
+/** The kinds of app to browse, without the general lists the web's front page has. */
+export const APP_KINDS = CONNECTOR_CATEGORIES.filter(category => category.id !== 'new')
+
+/**
+ * Every app Overlay can connect: the connected ones first, then the catalog, or what matches `query` in all of it.
+ * `kind` keeps one group of `APP_KINDS`.
+ */
+export function useAppCatalog(scope: IntegrationRequestScope, query: string, kind: string | null = null) {
   const { workspaceId, scope: view } = scope
   const [known, setKnown] = useState<ReadonlyMap<string, IntegrationSummary>>(new Map())
   const [connected, setConnected] = useState<ReadonlySet<string> | null>(null)
@@ -65,28 +84,38 @@ export function useAppCatalog(scope: IntegrationRequestScope, query: string) {
     return () => { current = false; clearTimeout(timer) }
   }, [find, words])
 
+  // A group can name apps the first page didn't bring.
+  const keys = APP_KINDS.find(category => category.id === kind)?.keys
+  const [ready, setReady] = useState<ReadonlySet<string>>(new Set())
+  const knownRef = useRef(known)
+  useEffect(() => { knownRef.current = known }, [known])
+  useEffect(() => {
+    if (!keys || !kind || !catalogReady) return
+    const slugs = new Set([...knownRef.current.values()].map(item => item.slug))
+    void Promise.allSettled(keys.filter(key => !slugs.has(key)).map(key => find(key)))
+      .then(() => { if (mounted.current) setReady(previous => new Set(previous).add(kind)) })
+  }, [catalogReady, find, keys, kind])
+
   const apps = useMemo(() => {
+    // Until it's known what is connected, every app would say "Connect" and then move under your finger.
+    if (!connected) return []
     const text = words.toLowerCase()
     const all = [...known.values()].filter(item => !text || `${item.name} ${item.slug} ${item.description}`.toLowerCase().includes(text))
-    const linked = (item: IntegrationSummary) => Boolean(connected?.has(item.providerKey) || connected?.has(item.slug))
+    const linked = (item: IntegrationSummary) => connected.has(item.providerKey) || connected.has(item.slug)
     const named = (item: IntegrationSummary) => Boolean(text && item.name.toLowerCase().startsWith(text))
+    if (keys && !text) {
+      return keys.flatMap(key => all.find(item => item.slug === key) ?? []).map(item => ({ item, connected: linked(item), rank: 0 }))
+    }
     return all
       .map(item => ({ item, connected: linked(item), rank: (linked(item) ? 0 : 2) + (named(item) ? 0 : 1) }))
       .sort((a, b) => a.rank - b.rank)
-  }, [connected, known, words])
+  }, [connected, keys, known, words])
 
   /** Signs in to the app in the browser. True once it is connected. */
   const connect = async (item: IntegrationSummary): Promise<boolean> => {
     setBusy(item.providerKey)
     try {
-      const result = await connectIntegration(item.providerKey, { workspaceId, scope: view })
-      if (result.redirectUrl) await WebBrowser.openAuthSessionAsync(result.redirectUrl, RETURN_URL)
-      // The provider can settle a moment after its page closes.
-      for (let attempt = 0; attempt < 4 && mounted.current; attempt += 1) {
-        if ((await loadConnected()).has(item.providerKey)) return true
-        await new Promise(resolve => setTimeout(resolve, 1500))
-      }
-      return false
+      return await signIn(item.providerKey, { workspaceId, scope: view }, async () => (await loadConnected()).has(item.providerKey), () => mounted.current)
     } finally {
       if (mounted.current) setBusy(null)
     }
@@ -108,8 +137,40 @@ export function useAppCatalog(scope: IntegrationRequestScope, query: string) {
     disconnect,
     canDisconnect: (item: IntegrationSummary) => item.capabilities?.supportsDisconnect !== false && (view === 'personal' || removable.has(item.providerKey)),
     /** Nothing to show yet, or the wider search is still running with no match so far. */
-    loading: !apps.length && !failed && (!catalogReady || (Boolean(words) && searched !== words)),
+    loading: !apps.length && !failed && (!connected || !catalogReady || (Boolean(words) ? searched !== words : Boolean(kind) && !ready.has(kind!))),
     failed: failed && !apps.length,
     reload,
   }
+}
+
+/** Whether the workspace has its own account of an app you connected, and turning that on and off. `providerKey` null skips it. */
+export function useWorkspaceApp(workspaceId: string, providerKey: string | null) {
+  const [state, setState] = useState<{ key: string; on: boolean; canTurnOff: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const wanted = useRef<string | null>(null)
+  const load = useCallback(async (key: string): Promise<boolean> => {
+    const result = await listIntegrationItems({ workspaceId, scope: 'workspace' })
+    const on = result.connected.includes(key)
+    if (wanted.current === key) setState({ key, on, canTurnOff: Boolean(result.workspaceConnectors?.some(item => item.providerKey === key && item.canDisconnect)) })
+    return on
+  }, [workspaceId])
+  useEffect(() => {
+    wanted.current = providerKey
+    if (providerKey) void load(providerKey).catch(() => undefined)
+    return () => { wanted.current = null }
+  }, [load, providerKey])
+  const change = async (on: boolean): Promise<void> => {
+    if (!providerKey) return
+    setBusy(true)
+    try {
+      if (on) await signIn(providerKey, { workspaceId, scope: 'workspace' }, () => load(providerKey), () => wanted.current === providerKey)
+      else {
+        await disconnectIntegration(providerKey, { workspaceId, scope: 'workspace' })
+        await load(providerKey)
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { state: state?.key === providerKey ? state : null, busy, change }
 }

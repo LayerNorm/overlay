@@ -1,3 +1,5 @@
+import type { ReasoningLevel } from '@overlay/chat-core'
+import type { ChatToolRequestId } from '../../../src/shared/chat/tool-requests'
 import { createStepText } from '../lib/stepText'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { appRequest, appXhrStreamSse, getRequestWorkspaceId, OverlayApiError } from './appApi'
@@ -26,19 +28,10 @@ export async function setLastSelectedModelId(modelId: string, workspaceId?: stri
 interface ChatMessage {
   role: 'user' | 'assistant' | 'system'
   content: string
-  imageData?: string
+  photos?: string[]
   replyToTurnId?: string
   replySnippet?: string
 }
-
-/** Mirrors `ChatToolRequestId` in web `src/shared/chat/tool-requests.ts`. */
-export type ChatToolRequestId = 'web_search' | 'memory' | 'sandbox'
-
-export const CHAT_TOOL_REQUEST_IDS: readonly ChatToolRequestId[] = [
-  'web_search',
-  'memory',
-  'sandbox',
-]
 
 export interface StreamChunk {
   type:
@@ -89,8 +82,12 @@ interface ChatStreamOptions {
   requestMode?: 'chat' | 'automate'
   requestedToolIds?: ChatToolRequestId[]
   memoryEnabled?: boolean
+  /** How hard the model thinks, when the person chose. */
+  reasoning?: ReasoningLevel
   mentions?: Array<{ type: string; id: string; name: string; fileIds?: string[] }>
   replyContextForModel?: string
+  /** Answers a saved question again: nothing is submitted, and `variantIndex` names the new reply. */
+  again?: boolean
 }
 
 type UiMessageChunk =
@@ -120,7 +117,6 @@ type UiMessageChunk =
   | { type: 'finish'; messageMetadata?: unknown }
   | { type: 'error'; errorText: string }
 
-export const DEFAULT_CHAT_MODEL_ID = 'claude-sonnet-4-6'
 
 export async function getAvailableModels(): Promise<ChatModel[]> {
   return sortChatModels((await getAppBootstrap()).chatModels)
@@ -131,13 +127,15 @@ export async function getModelById(modelId: string): Promise<ChatModel | undefin
   return models.find((model) => model.id === modelId)
 }
 
+function photoParts(photos: string[] | undefined) {
+  return (photos ?? []).map((url) => ({ type: 'file' as const, url, mediaType: url.match(/^data:([^;]+);/)?.[1] ?? 'image/jpeg' }))
+}
+
 function toUiMessages(messages: ChatMessage[]) {
   return messages.map((message) => ({
     role: message.role,
     parts: [
-      ...(message.imageData
-        ? [{ type: 'file' as const, url: message.imageData, mediaType: message.imageData.match(/^data:([^;]+);/)?.[1] ?? 'image/jpeg' }]
-        : []),
+      ...photoParts(message.photos),
       ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
     ],
     ...(message.replyToTurnId ? { replyToTurnId: message.replyToTurnId } : {}),
@@ -191,6 +189,7 @@ export async function* chatStream(
     if (options.requestedToolIds && options.requestedToolIds.length > 0) {
       body.requestedToolIds = options.requestedToolIds
     }
+    if (options.reasoning && options.reasoning !== 'provider-default') body.reasoning = options.reasoning
     if (options.memoryEnabled !== undefined) {
       body.memoryEnabled = options.memoryEnabled
     }
@@ -203,11 +202,12 @@ export async function* chatStream(
 
     const workspaceId = options.workspaceId ?? convexWorkspaceId()
     if (getRequestWorkspaceId() !== workspaceId) throw new Error('Workspace changed. Reopen this chat.')
-    if (!options.temporaryChat) {
+    if (options.again && !options.temporaryChat) body.liveTransport = 'convex'
+    if (!options.temporaryChat && !options.again) {
       const user = messages.findLast(message => message.role === 'user')
       if (!user || !options.turnId) throw new Error('This message could not be submitted.')
       const parts: PersonalTurn['parts'] = [
-        ...(user.imageData ? [{ type: 'file' as const, url: user.imageData, mediaType: user.imageData.match(/^data:([^;]+);/)?.[1] ?? 'image/jpeg' }] : []),
+        ...photoParts(user.photos),
         { type: 'text', text: user.content },
       ]
       const submitted = await submitPersonalTurn({

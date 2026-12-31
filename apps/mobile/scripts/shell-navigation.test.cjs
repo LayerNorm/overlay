@@ -155,7 +155,8 @@ test('the drawer provider preserves panel selection across close/reopen and trac
 test('the iPad sidebar follows the page to its list, and stays put for direct messages, opened files and settings', () => {
   const at = (pathname) => ({ ...sidebarSection(pathname) })
   assert.deepEqual(at('/agents'), { list: 'agents', inTabs: true })
-  assert.deepEqual(at('/work/task-1'), { list: 'work', inTabs: true })
+  assert.deepEqual(at('/work/task-1'), { list: 'work', inTabs: false })
+  for (const pathname of ['/work', '/work/run', '/work/organization']) assert.deepEqual(at(pathname), { list: 'work', inTabs: true })
   assert.deepEqual(at('/files/file/one'), { list: 'files', inTabs: true })
   for (const pathname of ['/automations', '/tools', '/activity']) assert.deepEqual(at(pathname), { list: 'work', inTabs: false })
   for (const pathname of ['/chat', '/chat/one', '/channel/one']) assert.deepEqual(at(pathname), { list: 'chats', inTabs: false })

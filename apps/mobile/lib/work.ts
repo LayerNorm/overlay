@@ -1,9 +1,11 @@
-import type { CreateWorkItemRequest, WorkItem, WorkPerson, WorkStatus } from '@overlay/app-core'
+import type { CreateWorkItemRequest, WorkEvent, WorkItem, WorkPerson, WorkStatus } from '@overlay/app-core'
 import { validateWorkDates, validateWorkTitle, WORK_LIMITS } from '../../../src/shared/work/status'
 
 import { addDays, dayOfWeek, formatWorkDate, startOfWeek } from '../../../src/shared/work/dates'
 import { assignedToViewer, needsViewer, reviewerOf, sortByRank, type WorkViewer } from '../../../src/shared/work/query'
 import { rankBetween } from '../../../src/shared/work/rank'
+import { waitingOn } from '../../../src/shared/work/placement'
+import { commentBody } from '../../../src/shared/work/activity'
 
 export { filterWork, groupByStatus } from '../../../src/shared/work/query'
 export type { WorkFilter } from '../../../src/shared/work/query'
@@ -112,8 +114,35 @@ export function workRequest(
   return { ...input, title, ...(description ? { description } : {}) }
 }
 
+/** The tasks one can wait on. One that already waits on it would make a loop, so it is left out. */
 export function dependencyChoices(items: readonly WorkItem[], currentId?: string) {
-  return items.filter((item) => item.archivedAt === null && item.id !== currentId)
+  const loops = currentId ? waitingOn(currentId, items) : null
+  return items.filter((item) => item.archivedAt === null && item.id !== currentId && !loops?.has(item.id))
+}
+
+const BLOCKED = 'Blocked: '
+/** A task has no field for why it is blocked, so the reason is a comment everyone can read, on the web too. */
+export const blockedComment = (reason: string) => `${BLOCKED}${reason}`
+/** Why it is blocked now: the last reason given since it was marked. */
+export function blockedReason(events: readonly WorkEvent[] | undefined): string | null {
+  for (const event of [...(events ?? [])].reverse()) {
+    if (event.kind === 'blocked') return null
+    const body = commentBody(event)
+    if (body?.startsWith(BLOCKED)) return body.slice(BLOCKED.length)
+  }
+  return null
+}
+
+/** The times offered for an agent to start later, each still to come. */
+export function quickStarts(now: Date): { label: string; at: number }[] {
+  const at = (days: number, hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).getTime()
+  const toMonday = ((8 - now.getDay()) % 7) || 7
+  return [
+    { label: 'In an hour', at: now.getTime() + 3_600_000 },
+    { label: 'This evening', at: at(0, 18) },
+    { label: 'Tomorrow morning', at: at(1, 9) },
+    ...(toMonday > 1 ? [{ label: 'Monday morning', at: at(toMonday, 9) }] : []),
+  ].filter((time) => time.at > now.getTime() + 5 * 60_000)
 }
 
 /** `YYYY-MM-DD` to a local date at noon, so time zones can't shift the day. */

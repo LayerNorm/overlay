@@ -11,8 +11,9 @@ import { errorText } from '../../lib/errorText'
 import { api, type Id } from '../../services/convexClient'
 import { removeRoomParticipant, setMessageSaved, setRoomPinned, updateRoomParticipantState } from '../../services/collaborationService'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
-import { MemberAvatar } from '../identity/IdentityAvatar'
+import { MemberAvatar, OnlineMark } from '../identity/IdentityAvatar'
 import { AgentAvatar } from '../shell/AgentAvatar'
+import { AssignedWork } from '../agents/AssignedWork'
 import { T } from '../shell/primitives'
 import { FeatureGate } from '../ui/FeatureGate'
 import { Group, GroupRow } from '../ui/Grouped'
@@ -36,6 +37,7 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
     return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: theme.background }}><ActivityIndicator color={theme.muted as string} /></View>
   }
   if (section === 'files') return <SharedFiles workspaceId={workspaceId} conversationId={conversationId} />
+  if (section === 'assignments') return <Assignments workspaceId={workspaceId} conversationId={conversationId} />
   if (section === 'pinned' || section === 'saved') {
     return <ListedMessages workspaceId={workspaceId} conversationId={conversationId} channel={channel} kind={section}
       names={new Map(room.data.participants.map((person) => [person.principalId, person.displayName]))} />
@@ -44,10 +46,11 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
   const people = room.data.participants.filter((person) => person.status === 'active')
   const me = people.find((person) => person.principalId === room.data?.currentPrincipalId)
   const others = people.filter((person) => person !== me)
+  const online = new Set(room.data.presence.filter((row) => row.status === 'online').map((row) => row.principalId))
   const agentOf = (id: string) => agents?.find((agent) => agent.principalId === id)
   const face = (person: Member, size: number) => {
     const agent = agentOf(person.principalId)
-    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} />
+    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <OnlineMark online={person !== me && online.has(person.principalId)} size={size}><MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} /></OnlineMark>
   }
   const one = !channel && others.length === 1 ? others[0]! : null
   const canManage = channel || people.length > 2 || me?.role === 'moderator'
@@ -78,6 +81,7 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
             </View>
           )}
           <T accessibilityRole="header" numberOfLines={2} style={{ color: theme.foreground, fontSize: 24, lineHeight: 30, fontFamily: 'GeistSemibold', letterSpacing: -0.5, textAlign: 'center' }}>{name}</T>
+          {one && online.has(one.principalId) ? <T style={{ color: theme.muted, fontSize: 15, lineHeight: 20, marginTop: -8 }}>Online</T> : null}
         </View>
         {one ? null : (
           <Group inset={58} label={`${people.length} ${people.length === 1 ? 'member' : 'members'}`}>
@@ -86,7 +90,7 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
                 key={person.principalId}
                 picture={face(person, 28)}
                 title={person === me ? `${person.displayName} (you)` : person.displayName}
-                value={person.role === 'moderator' ? 'Moderator' : agentOf(person.principalId) ? 'Agent' : undefined}
+                value={person !== me && online.has(person.principalId) ? 'Online' : person.role === 'moderator' ? 'Moderator' : agentOf(person.principalId) ? 'Agent' : undefined}
                 onPress={person === me ? undefined : agentOf(person.principalId)
                   ? () => router.push({ pathname: '/agent/[id]', params: { id: agentOf(person.principalId)!.id } })
                   : canManage ? () => confirm(`Remove ${person.displayName}?`, `They stop seeing ${name}.`, 'Remove', () => void run(() => removeRoomParticipant(conversationId, person.principalId), 'Could not remove them')) : undefined}
@@ -97,7 +101,7 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
                 picture={<View style={{ width: 28, alignItems: 'center' }}><T style={{ color: theme.foreground, fontSize: 22, lineHeight: 26 }}>+</T></View>}
                 title="Add someone"
                 chevron={false}
-                onPress={() => router.push({ pathname: '/new-message', params: { add: conversationId, type: channel ? 'channel' : 'dm', exclude: people.map((person) => person.principalId).join(',') } })}
+                onPress={() => router.push({ pathname: '/new-message', params: { add: conversationId, type: channel ? 'channel' : 'dm', exclude: people.map((person) => person.principalId).join(','), ...(room.data?.channel?.scope === 'personal' ? { agents: '1' } : {}) } })}
               />
             ) : null}
           </Group>
@@ -105,6 +109,7 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
         <Group>
           <GroupRow symbol="magnifyingglass" title="Search" onPress={() => router.dismissTo({ pathname: channel ? '/channel/[id]' : '/dm/[id]', params: { id: conversationId, search: String(Date.now()) } })} />
           <GroupRow symbol="folder" title="Files" onPress={() => openSection('files')} />
+          {people.some((person) => person.principalType === 'agent') ? <GroupRow symbol="arrow.triangle.branch" title="Assignments" onPress={() => openSection('assignments')} /> : null}
           <GroupRow symbol="pin" title="Pinned messages" value={String(room.data.pins.length || '')} onPress={() => openSection('pinned')} />
           <GroupRow symbol="bookmark" title="Saved messages" value={String(room.data.saved.length || '')} onPress={() => openSection('saved')} />
         </Group>
@@ -125,13 +130,27 @@ export function RoomPage({ conversationId, channel, title, section }: { conversa
   )
 }
 
-function Page({ title, children }: { title: string; children: React.ReactNode }) {
+/** `fill` centers an empty page; a short list is only as tall as it is, so it stays under the bar. */
+function Page({ title, fill, children }: { title: string; fill: boolean; children: React.ReactNode }) {
   const { theme } = useTheme()
   return (
     <>
       <Stack.Screen options={{ title }} />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60 }}>{children}</ScrollView>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={{ flexGrow: fill ? 1 : 0, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 60 }}>{children}</ScrollView>
     </>
+  )
+}
+
+/** What the agents here picked up, and how each piece is going. */
+function Assignments({ workspaceId, conversationId }: { workspaceId: string; conversationId: string }) {
+  const { theme } = useTheme()
+  const work = useLiveResource(api.collaboration.agentAssignments.forConversation, { workspaceId, conversationId })
+  return (
+    <Page title="Assignments" fill={!work.data?.assignments.length}>
+      {work.data?.assignments.length ? <AssignedWork assignments={work.data.assignments} />
+        : work.loading ? <ActivityIndicator color={theme.muted as string} style={{ marginTop: 40 }} />
+          : <CreatureEmpty title={work.error ? 'Can’t show assignments' : 'Nothing handed off'} detail={work.error ? 'Check your connection and try again.' : 'Work agents pick up here shows up on this page.'} shape="squircle" color="#2563eb" />}
+    </Page>
   )
 }
 
@@ -140,7 +159,7 @@ function SharedFiles({ workspaceId, conversationId }: { workspaceId: string; con
   const router = useRouter()
   const files = useLiveResource(api.files.browse.forConversation, { workspaceId, conversationId })
   return (
-    <Page title="Files">
+    <Page title="Files" fill={!files.data?.length}>
       {files.data?.length ? (
         <Group>
           {files.data.map((file) => (
@@ -165,7 +184,7 @@ function ListedMessages({ workspaceId, conversationId, channel, kind, names }: {
   const remove = (id: string) => void (kind === 'pinned' ? setRoomPinned : setMessageSaved)(conversationId, id, false)
     .catch((reason: unknown) => Alert.alert('Could not remove it', errorText(reason, 'Try again in a moment.')))
   return (
-    <Page title={kind === 'pinned' ? 'Pinned messages' : 'Saved messages'}>
+    <Page title={kind === 'pinned' ? 'Pinned messages' : 'Saved messages'} fill={!messages.data?.length}>
       {messages.data?.length ? (
         <Group inset={16}>
           {messages.data.map((message) => (

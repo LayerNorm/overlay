@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, AppState, Linking, NativeModules, Platform } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import * as DocumentPicker from 'expo-document-picker'
 import * as Notifications from 'expo-notifications'
 import { useTheme } from '../../hooks/useTheme'
 import { useAuth } from '../../contexts/AuthContext'
@@ -12,9 +11,7 @@ import { useLiveResource } from '../../hooks/useLiveResource'
 import { useMobilePreferences } from '../../hooks/useMobilePreferences'
 import type { TranscriptionRetentionDays } from '../../services/mobilePreferencesService'
 import { api } from '../../services/convexClient'
-import { appRequest } from '../../services/appApi'
 import { AUTH_BASE_URL } from '../../services/appConfig'
-import { saveAccountName } from '../../services/settingsNativeService'
 import {
   getAccountDeletionState,
   subscribeAccountDeletion,
@@ -34,11 +31,15 @@ import {
   getTranscriptionHistory,
   pruneTranscriptionHistory,
 } from '../../services/voiceService'
+import { ModelsPage } from '../connections/ProviderPages'
+import { ProfilePage } from './ProfilePage'
+import { ImportChatsScreen } from '../imported/ImportChatsScreen'
+import { MemoriesScreen } from '../memories/MemoriesScreen'
 import { SETTINGS_PAGES, SettingsView, type SettingsPage } from './SettingsViews'
 import { SETTINGS_EDITORS, SettingsEditorScreen, WebhooksList, type SettingsEditor } from './SettingsEditors'
-import { accountPhotoSource } from '../../lib/settingsPhoto'
 import { syncPushRegistration } from '../../services/pushRegistrationService'
 import { useOpenPlans } from '../billing/AppStorePlans'
+import { errorText } from '../../lib/errorText'
 
 export default function SettingsScreen() {
   const { activeWorkspaceId } = useWorkspace()
@@ -46,6 +47,10 @@ export default function SettingsScreen() {
   // Editors (memory, invite, API keys, webhooks…) are their own pushed screens.
   const editor = SETTINGS_EDITORS.find((name) => name === section)
   if (editor) return <SettingsEditorScreen key={`${activeWorkspaceId}:${editor}`} editor={editor} />
+  if (section === 'memories') return <MemoriesScreen />
+  if (section === 'import') return <ImportChatsScreen />
+  if (section === 'account') return <ProfilePage key={activeWorkspaceId} />
+  if (section === 'models') return <ModelsPage key={activeWorkspaceId} />
   return <SettingsScope key={activeWorkspaceId} />
 }
 function SettingsScope() {
@@ -57,9 +62,9 @@ function SettingsScope() {
       ? (section as SettingsPage)
       : 'settings'
   const { theme, appearanceMode, setAppearanceMode, isDark } = useTheme()
-  const { user, session, signOut } = useAuth()
+  const { user } = useAuth()
   const { activeWorkspaceId: workspaceId, activeWorkspace } = useWorkspace()
-  const { capabilities, chatModels, uiSettings } = useAppSession()
+  const { capabilities } = useAppSession()
   const router = useRouter()
   const ready = useNativeDataReady()
   const rooms = useLiveResource(
@@ -69,10 +74,6 @@ function SettingsScope() {
       : null,
   )
   const { preferences, updatePreferences } = useMobilePreferences()
-  const memories = useLiveResource(
-    api.knowledge.memoryBrowse.list,
-    ready && workspaceId && page === 'memories' ? { workspaceId } : null,
-  )
   const people = useLiveResource(
     api.collaboration.management.view,
     ready && workspaceId && page === 'members' ? { workspaceId, view: 'people' } : null,
@@ -80,15 +81,6 @@ function SettingsScope() {
   const billing = useLiveResource(
     api.billing.browse.workspaceSummary,
     ready && workspaceId && page === 'billing' ? { workspaceId } : null,
-  )
-  const providers = useLiveResource(
-    api.providers.browse.connections,
-    ready && workspaceId && page === 'models' ? { workspaceId } : null,
-  )
-  const profile = useLiveResource(
-    api.auth.accountBrowse.identity,
-    ready && page === 'account' ? {} : null,
-    user?.id,
   )
   const deletion = useSyncExternalStore(
     subscribeAccountDeletion,
@@ -171,52 +163,29 @@ function SettingsScope() {
       await action()
     } catch (value) {
       if (alive.current && currentScope.current === workspaceId)
-        setError(value instanceof Error ? value.message : 'Could not complete this action.')
+        setError(errorText(value, 'Could not complete this action.'))
     } finally {
       working.current = false
       if (alive.current) setBusy(false)
     }
   }
   const resource =
-    page === 'memories'
-      ? memories
-      : page === 'members'
-        ? people
-        : page === 'billing'
-          ? billing
-          : page === 'models'
-            ? providers
-            : page === 'account'
-              ? profile
-              : null
+    page === 'members'
+      ? people
+      : page === 'billing'
+        ? billing
+        : null
   const unavailable =
-    resource?.data === null && page !== 'account'
+    resource?.data === null
       ? 'This information is unavailable in this workspace.'
       : null
   const data = {
     dark: isDark,
     rooms: rooms.data?.rooms.map((row) => ({ id: row._id, title: row.title || 'Conversation' })),
-    memories: memories.data ?? [],
     members: people.data?.items ?? [],
     canManage: people.data?.canManage,
     billing: billing.data,
-    providers: providers.data ?? [],
-    profile: {
-      // The account record can lack the provider name and email (it then
-      // resolves to "User"); fall back to the signed-in identity, as the
-      // server's resolver would, before showing a placeholder.
-      displayName:
-        profile.data?.displayNameOverride ||
-        (profile.data?.email ? profile.data.displayName : '') ||
-        [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
-        user?.email ||
-        'Your account',
-      email: profile.data?.email || user?.email || '',
-      ...accountPhotoSource(profile.data?.photoUrl, AUTH_BASE_URL, session?.accessToken),
-    },
     workspaceName: activeWorkspace?.name,
-    defaultModel:
-      chatModels.find((row) => row.id === uiSettings.defaultAskModelIds[0])?.name ?? 'Auto',
     bannerPreferences,
     permission,
     voiceEnabled,
@@ -226,10 +195,6 @@ function SettingsScope() {
     retention: preferences.transcriptionRetentionDays,
     historyCount,
     appearance: appearanceMode === 'auto' ? 'System' : appearanceMode === 'dark' ? 'Dark' : 'Light',
-  }
-  const finishSignOut = async () => {
-    await signOut()
-    router.replace('/auth-flow')
   }
   const edit = (editor: SettingsEditor, params: Record<string, string> = {}) => {
     if (working.current || deletion.busy) return
@@ -270,20 +235,8 @@ function SettingsScope() {
             router.push({ pathname: '/settings', params: { section: next } })
           },
           back: () => router.back(),
-          memory: (row) => edit('memory', row ? { id: row.memoryId } : {}),
           invite: () => edit('invite'),
           invitation: (row) => edit('member', { id: row.id }),
-          connection: (id) => {
-            const row = providers.data?.find((item) => item._id === id)
-            if (id === 'new-api') edit('add-provider')
-            else if (row && row.authKind !== 'subscription') edit('provider', { id: row._id })
-            else
-              edit('subscription', {
-                ...(row ? { id: row._id } : {}),
-                ...(row?.subscriptionProvider ? { provider: row.subscriptionProvider } : {}),
-              })
-          },
-          defaultModel: () => edit('default-model'),
           banner: (category, enabled) => {
             if (user)
               void run(async () => {
@@ -328,33 +281,6 @@ function SettingsScope() {
                 },
               ],
             ),
-          saveName: async (name) => {
-            await saveAccountName(name)
-          },
-          photo: () =>
-            void run(async () => {
-              const choice = await DocumentPicker.getDocumentAsync({
-                type: 'image/*',
-                copyToCacheDirectory: true,
-              })
-              if (choice.canceled) return
-              const file = choice.assets[0]
-              const body = new FormData()
-              body.append('file', {
-                uri: file.uri,
-                name: file.name,
-                type: file.mimeType ?? 'image/jpeg',
-              } as unknown as Blob)
-              await appRequest('/api/v1/account/profile/photo', {
-                method: 'POST',
-                formData: body,
-                workspaceId,
-              })
-            }),
-          signOut: () => {
-            if (!deletion.busy) void run(finishSignOut)
-          },
-          deleteAccount: () => edit('delete-account'),
           help: (kind) =>
             void run(() =>
               Linking.openURL(

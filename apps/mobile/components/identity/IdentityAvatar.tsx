@@ -83,6 +83,18 @@ export function MemberAvatar({ name, photoUrl, size = 30 }: { name: string; phot
   return <UserAvatar name={name} photo={identityImageSource(photoUrl, AUTH_BASE_URL, session?.accessToken)} size={size} />
 }
 
+/** A person's picture with a green dot while they are here. Say it in words beside it too. */
+export function OnlineMark({ online, size, children }: { online: boolean; size: number; children: React.ReactNode }) {
+  const { theme } = useTheme()
+  const dot = Math.max(9, Math.round(size * 0.28))
+  return (
+    <View>
+      {children}
+      {online ? <View style={{ position: 'absolute', right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: '#22c55e', borderWidth: 2, borderColor: theme.background }} /> : null}
+    </View>
+  )
+}
+
 /** A workspace's uploaded icon or preset shape, as web `WorkspaceAvatar`. */
 export function WorkspaceLogo({
   workspace,

@@ -290,30 +290,42 @@ open in a new tab there.
 | --- | --- | --- | --- |
 | Agents and agent threads | Yes | Yes | Yes |
 | Shared Workspace-agent threads: read others' threads, join by replying, leave | Yes | Yes (next build) | Yes |
-| Continue a synced thread on your own computer, from another device | Yes | Not yet | Yes |
+| Continue a synced thread on your own computer, from another device | Yes | Yes | Yes |
 | Chats (personal) | Yes | Yes | Yes |
 | Rooms, channels and DMs | Yes | Yes | Yes |
-| Personal channels (one person and their agents) | Yes | Not yet | Yes |
+| Personal channels (one person and their agents) | Yes | Yes | Yes |
+| Search everywhere: names, and the words inside messages, threads and files, opening at the match; by kind and by Workspace, Personal or both (`convex/search/text.ts`) | Yes | Yes (`useTextSearch.ts`) | Yes |
+| Choose where an agent thread works: the cloud or one of your computers, and its folder (`thread-folders.md`) | Yes | Yes (the line above the message box, `useThreadPlace.ts`) | Yes |
+| Computers: status, what each allows, cloud computers, take control and hand back | Yes | Yes (Account → Computers, `ComputerPages.tsx`) | Yes |
 | Search in thread, including messages that aren't loaded | Yes | Yes | Yes |
 | @mention agents into an agent thread | Yes | Yes | Yes |
-| Temporary agents and Keep as agent | Yes | Not yet | Yes |
+| Temporary agents and Keep as agent | Yes | Yes (Assignments) | Yes |
 | Tasks that continue in a thread or start on an email (shown on the task) | Yes | Yes | Yes |
-| Work (tasks) | Yes | Yes | Yes |
+| Work (tasks): list, board you can drag, timeline, reviewer, checklist, subtasks, related files, waiting on other tasks, work between agents | Yes | Yes | Yes. A task has no field for why it is blocked; the iPhone app saves the reason as a `Blocked: …` comment |
+| Tasks an agent suggested, shown under its reply | Yes | Yes | Yes |
 | Files, notes and memories | Yes | Yes | Yes |
+| Files: tiles or list, filters, several files or a folder uploaded at once, move, archive or delete several, storage left | Yes | Yes | Yes |
+| Edit text, Markdown, HTML and CSV files. Saving an uploaded one replaces its original | Yes | Yes (`TextEditor.tsx`, `SheetView`) | Yes |
+| Notes: tables, equations, code, highlights; ask an agent for changes and keep or undo each; copy or save as PDF, Word or Markdown | Yes | Yes. The page draws tables, equations and code as pictures you tap to edit (`noteText.ts`, `BlockSheet.tsx`), because the phone's editor would drop them; changes come from the note's own chat (`noteAssistant.ts`) | Yes |
 | Automations | Yes | Yes | Yes |
 | Extensions / tools and MCP | Yes | Yes (Tools) | Yes |
+| One chat's model, thinking and tools; copy it all or save it as PDF, Word, Markdown or JSON; turn its public link on and off (`src/shared/export`; the iPhone makes PDF and Word files in a hidden web view, `DocumentMaker.dom.tsx`) | Yes | Yes (tap the chat's name) | Yes |
+| In your own chats: several photos in a message, messages that wait for the running reply, another version of a reply, branch from a message, delete a question with its answer, suggested next questions | Yes | Yes (hold your message or tap ⋯ under a reply; hold Send to wait; five photos at most) | Yes |
+| Mention a teammate in your own chat: the message starts a chat with them, and yours stays private | Yes (direct message or private channel) | Yes (direct message) | Yes |
 | Workspace and Personal modes | Yes | Yes | Yes |
 | Voice input | No | Yes | No |
 | Push notifications while closed (mentions, DMs, approvals) | No | Yes (`mobile-push.md`) | No |
-| Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send in agent threads) | Yes | Yes (next build; personal chats steer only) | Yes |
-| Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Not yet (push notifications open the thread) | Yes |
+| Steer a running reply (Enter; iPhone: tap Send) and queue for after it (Cmd/Ctrl+Enter; iPhone: hold Send). Waiting messages can be edited, reordered, sent now or removed, and stay after leaving the chat | Yes | Yes | Yes |
+| Agent questions, tool approvals and tasks to review answered from a card without leaving the page | Yes; on Mac Desktop it floats over every app with a menu-bar count | Yes (Needs you) | Yes |
 | Attach the current browser tab ("Add this page") | No | No | Yes |
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
 | This computer, private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected. Setup stays in Desktop. |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads; importing other AI tools' settings and coding chats | Desktop only | No | No |
-| Chats imported from ChatGPT, Claude and Gemini exports (`chat-import.md`) | Yes: Settings → Import and Chats → Imported | No | Yes, as on the web |
+| Connections: Slack, GitHub, other AI apps, outside agents, model accounts and keys | Yes | Yes (`components/connections/`). Slack and GitHub open a browser and come back through `/auth/native/connected` | Yes |
+| Archived: chats, threads, agents, files, tasks, skills, apps and automations, restored from one page | Yes | Yes (`useArchived.ts`) | Yes |
+| Chats imported from ChatGPT, Claude and Gemini exports (`chat-import.md`) | Yes: Settings → Import and Chats → Imported | Yes: More settings → Bring in chats | Yes, as on the web |
 | Create a workspace | Yes | Yes | Yes |
 | First-run setup conversation, plans and checkout | Yes | Yes, native; plans through Apple In-App Purchase | Yes (checkout in a new tab) |
 

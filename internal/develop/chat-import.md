@@ -12,13 +12,15 @@ reasoning, sub-agent sessions and the contents of attached files. Unknown record
 
 | | Export files | Coding chats |
 | --- | --- | --- |
-| Read by | The browser, in a worker (`src/features/chat-import/lib/`) | The desktop app's main process (`apps/desktop/src/main/services/local-chats-*.ts`) |
+| Read by | The browser, in a worker, or a small web view on the iPhone (`src/shared/chat-import/`) | The desktop app's main process (`apps/desktop/src/main/services/local-chats-*.ts`) |
 | Kept in | Convex: `importedChats`, `importedChatMessages`, `importedChatTotals` | The desktop app's data folder, on that computer only |
 | Seen on | Every device | That computer |
 | Counts toward storage | Yes, and never toward Free's 100 synced threads | No |
 
 - **Files are opened on the device.** Only the chats the person ticks are uploaded, in pieces that fit one Convex call
   (`upload.ts`). A file that is wrong or damaged says so and changes nothing.
+- **The iPhone uses the same readers.** React Native has no `DecompressionStream`, so `ChatExportReader.dom.tsx` runs them in a
+  web view. It is an invisible file button over a native one, it keeps the file, and the page saves the pieces it hands over.
 - **Source and source id decide what is the same chat.** Importing again adds nothing twice. A newer copy is
   saved beside the old one and takes its place, with a new id, once it is whole; a thread that continued the old one
   keeps it.
@@ -41,6 +43,8 @@ reasoning, sub-agent sessions and the contents of attached files. Unknown record
   `localChats` offers its update, never the download of an app the person already has.
 - **Chats → Personal → Imported** (`view=imported`, one chat with `imported=<id>`, one app with `from=<source>`), once
   there is something in it. The routes never use `id`, which names a conversation.
+- **iPhone:** More settings → Bring in chats (`/import-chats`), the list (`/imported`) and one chat (`/imported/<id>`). Links to the
+  web's Imported pages open them. Coding chats stay on their computer, so they aren't listed.
 
 ## Continue
 
@@ -48,7 +52,7 @@ reasoning, sub-agent sessions and the contents of attached files. Unknown record
 | --- | --- |
 | Export file, paid plan | A cloud thread with the person's own agent (`continueInCloud`) |
 | Export file, Free, desktop app | A thread on this computer (`continues: local-import:<source>:<importedChats id>`). `localChats.keep` first copies the chat to this computer, so the thread keeps its start when the import is removed or replaced |
-| Export file, Free, web | Nothing: Free has no cloud threads, so it offers the plans or the desktop app |
+| Export file, Free, web or iPhone | Nothing: Free has no cloud threads, so it offers the plans or the desktop app |
 | Coding chat | A thread on this computer in the same folder (`continues: local-import:<source>:<id>`). The person confirms the folder first |
 
 The imported chat is the first place in the thread's chain (`convex/agents/threadChain.ts`), so it shows above the new
@@ -69,7 +73,7 @@ saved. Coding chats are never read, because they stay on the computer.
 
 ## Testing
 
-- Readers: `src/features/chat-import/lib/*.test.ts`. Backend: `convex/importedChats.convex.test.ts`. Desktop:
+- Readers: `src/shared/chat-import/*.test.ts`. Backend: `convex/importedChats.convex.test.ts`. Desktop:
   `apps/desktop/src/main/services/local-chats.test.ts`.
 - `OVERLAY_DESKTOP_DEV_SETUP_HOME` points a dev desktop build at a made-up home folder. Never commit real chats as
   fixtures.

@@ -13,7 +13,8 @@ import {
   Check,
   Share2,
 } from 'lucide-react'
-import { useExport, type ExportFormat, type ExportMessage } from '@/features/files/hooks/useExport'
+import { useExport } from '@/features/files/hooks/useExport'
+import { EXPORT_FORMATS, type ExportFormat, type ExportMessage } from '@/shared/export/text'
 import type {
   ShareDialogRenderProps,
   ShareDialogResource,
@@ -22,12 +23,7 @@ import { ShareVisibilitySubmenu } from './ShareVisibilitySubmenu'
 
 type ShareVisibility = 'private' | 'public'
 
-const EXPORT_OPTIONS: { format: ExportFormat; label: string; icon: typeof FileText }[] = [
-  { format: 'markdown', label: 'Markdown', icon: FileText },
-  { format: 'pdf', label: 'PDF', icon: FileType2 },
-  { format: 'docx', label: 'Word', icon: FileType2 },
-  { format: 'json', label: 'JSON', icon: FileJson },
-]
+const EXPORT_ICONS: Record<ExportFormat, typeof FileText> = { markdown: FileText, pdf: FileType2, docx: FileType2, json: FileJson }
 
 interface ExportMenuProps {
   type: 'chat' | 'note'
@@ -187,7 +183,9 @@ function ExportMenuDropdown({
 
       {showExportSubmenu && (
         <div className="pl-4">
-          {EXPORT_OPTIONS.map(({ format, label, icon: Icon }) => (
+          {EXPORT_FORMATS.map(({ format, label }) => {
+            const Icon = EXPORT_ICONS[format]
+            return (
             <MenuItem
               key={format}
               type="button"
@@ -198,7 +196,8 @@ function ExportMenuDropdown({
               <Icon size={14} />
               <span>{label}</span>
             </MenuItem>
-          ))}
+            )
+          })}
         </div>
       )}
 

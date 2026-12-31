@@ -34,11 +34,21 @@ import {
   type ThreadBundle,
   type ThreadCompatibility,
 } from '../../services/agentThreadService'
-import { AgentThreadView, FreshAgentThread, type AgentActions, type ThreadRoom } from './AgentThreadViews'
+import { AgentThreadView, END_LINE, FreshAgentThread, type AgentActions, type ThreadRoom } from './AgentThreadViews'
+import { EarlierThread } from './EarlierThread'
+import { NeedsModelBar } from './AgentSetupPages'
+import { MovedToComputerBar } from './MovedToComputerBar'
+import { ThreadPlaceChip } from './ThreadPlace'
+import { folderChangeText, placeFolderChanges } from '../../../../src/shared/agents/folder-changes'
+import { movedToCloudText } from '../../../../src/shared/agents/thread-move-text'
+import { useLiveResource } from '../../hooks/useLiveResource'
+import { useAgentNeedsModel } from '../../hooks/useAgentNeedsModel'
+import { useThreadPlace } from '../../hooks/useThreadPlace'
 import { useAttachments } from '../../hooks/useAttachments'
 import { useDictation } from '../../hooks/useDictation'
 import { useOpenPlans } from '../billing/AppStorePlans'
 import { useReplyCounts } from '../../hooks/useReplyCounts'
+import { messageLink } from '../../lib/messageLink'
 import { reactionsByMessage } from '../../lib/reactions'
 import { AgentDirectoryView } from './AgentDirectory'
 import { RoomScreen } from '../chat/RoomScreen'
@@ -61,6 +71,8 @@ import { showToast } from '../motion/Toast'
 import { AgentPillMenu } from '../navigation/AgentPillMenu'
 import { AgentThreadsSheet } from './AgentThreadsSheet'
 import { hapticSelect } from '../../lib/haptics'
+import { useThreadProposals } from '../work/ThreadProposals'
+import { errorText } from '../../lib/errorText'
 
 /** The thread just made here, and whose it is: it is empty, so it opens as that instead of as a page loading. */
 let fresh: { id: string; agent: AgentRecord } | null = null
@@ -263,7 +275,7 @@ function ConnectedAgentThread({
   const [screenOpen, setScreenOpen] = useState(false)
   const [searching, setSearching] = useState(false)
   // "Search in thread" is on the agent's page, which comes back here with a new `search` each time.
-  const { search: searchRequest } = useLocalSearchParams<{ search?: string }>()
+  const { search: searchRequest, message: wantedMessage } = useLocalSearchParams<{ search?: string; message?: string }>()
   const [searchSeen, setSearchSeen] = useState(searchRequest)
   if (searchRequest !== searchSeen) {
     setSearchSeen(searchRequest)
@@ -386,8 +398,30 @@ function ConnectedAgentThread({
   }, [reacting, room?.reactions])
   const reactionsNow = useRef(reactions)
   useEffect(() => { reactionsNow.current = reactions }, [reactions])
+  const openMessage = useCallback(async (messageId: string) => {
+    const opened = window.current
+    try {
+      const place = await opened?.openMessage(messageId)
+      if (window.current !== opened || place === undefined) return
+      if (!place) Alert.alert('Message unavailable', 'It may have been deleted.')
+      else if (!place.threadRootMessageId) setTarget({ id: messageId })
+      else router.push({ pathname: '/thread/[id]', params: { id: place.threadRootMessageId, conversation: conversationId, type: 'dm', message: messageId } })
+    } catch {
+      if (window.current === opened) Alert.alert('Could not open the message', 'Try again in a moment.')
+    }
+  }, [conversationId, router])
+  // A search result or a link can open the thread at one message.
+  const openedMessage = useRef<string | null>(null)
+  const isLoaded = Boolean(loaded)
+  useEffect(() => {
+    if (!wantedMessage || !isLoaded || openedMessage.current === wantedMessage) return
+    openedMessage.current = wantedMessage
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Opens the message once; state changes only after the server answers.
+    void openMessage(wantedMessage)
+  }, [isLoaded, openMessage, wantedMessage])
   const messageIds = useMemo(() => (loaded?.messages ?? []).map((message) => message.id), [loaded?.messages])
   const replyCounts = useReplyCounts(allowed ? workspaceId : null, conversationId, messageIds)
+  const proposals = useThreadProposals(allowed ? workspaceId : null, conversationId)
   const attachments = useAttachments(workspaceId)
   const openPlans = useOpenPlans()
   const addToDraft = useRef<((text: string) => void) | null>(null)
@@ -402,6 +436,7 @@ function ConnectedAgentThread({
     workspaceId,
     reactions,
     replyCounts,
+    proposals,
     onReact: (messageId, emoji) => {
       const on = !reactionsNow.current[messageId]?.find((item) => item.emoji === emoji)?.reactedByCurrentPrincipal
       const key = `${messageId}|${emoji}`
@@ -414,6 +449,10 @@ function ConnectedAgentThread({
     onCopy: (text) => {
       void Clipboard.setStringAsync(text)
       showToast({ text: 'Copied', icon: 'doc.on.doc' })
+    },
+    onCopyLink: (messageId) => {
+      void Clipboard.setStringAsync(messageLink(AUTH_BASE_URL, { workspaceId, conversationId, messageId, agentId }))
+      showToast({ text: 'Link copied', icon: 'link' })
     },
     onSaveNote: (text) => {
       const title = text.split('\n').find((line) => line.trim())?.replace(/^[#>*\-\s]+|[*_`]/g, '').trim().slice(0, 60) || 'Untitled'
@@ -439,7 +478,7 @@ function ConnectedAgentThread({
       const found = loadedMessages.current.find((message) => message.turnId === turnId || message.id === turnId)
       if (found) setTarget({ id: found.id })
     },
-  }), [conversationId, reactions, replyCounts, router, workspaceId])
+  }), [agentId, conversationId, proposals, reactions, replyCounts, router, workspaceId])
   // Reading a thread clears its unread badge, here and on every other device.
   const keepUnread = useRef(false)
   const joined = Boolean(room?.participants.some((person) => person.principalId === room.currentPrincipalId && person.status === 'active'))
@@ -479,6 +518,16 @@ function ConnectedAgentThread({
       stop?.()
     }
   }, [workspaceId])
+  const needsModel = useAgentNeedsModel(agent)
+  const place = useThreadPlace({ workspaceId, agentId, conversationId, enabled: allowed })
+  const moves = useLiveResource(api.agents.threadMoves.forConversation, allowed ? { workspaceId, conversationId } : null).data
+  // As one string, so a reply being written does not draw every row again.
+  const linesKey = useMemo(() => {
+    const placed = placeFolderChanges((loaded?.messages ?? []).filter((message) => !message.deletedAt)
+      .map((message) => ({ id: message.id, createdAt: message.createdAt, pending: Boolean(message.delivery) })), place.changes, loaded?.paging.hasOlder ?? false)
+    return JSON.stringify([...[...placed.before].map(([id, change]) => [id, folderChangeText(change)]), ...(placed.end ? [[END_LINE, folderChangeText(placed.end)]] : [])])
+  }, [loaded?.messages, loaded?.paging.hasOlder, place.changes])
+  const lines = useMemo(() => new Map(JSON.parse(linesKey) as [string, string][]), [linesKey])
   const computer = computers?.find((item) => item.ownerType === 'agent' && item.ownerId === agentId)
   const actions = useMemo<AgentActions>(
     () => ({
@@ -525,7 +574,7 @@ function ConnectedAgentThread({
     return (
       <AgentGone
         title="This agent isn't available"
-        detail="It was archived, made private, or removed from this workspace. Restore archived agents from Settings › Archived on the web."
+        detail="It was archived, made private, or removed from this workspace. You can bring archived agents back from Archived in your account."
       />
     )
   if (!allowed || !compatibility)
@@ -538,7 +587,9 @@ function ConnectedAgentThread({
   const thread = bundle?.threads.find(
     (item) => item.conversationId === conversationId,
   )
-  const canSend = !compatibility.compatibility.readOnly && !thread?.archivedAt
+  const movedAway = moves?.movedToComputer ?? null
+  const canSend = !compatibility.compatibility.readOnly && !thread?.archivedAt && !movedAway && !needsModel
+  const earlierPart = moves?.importId ? { kind: 'import' as const, id: moves.importId } : moves?.earlier ? { kind: 'computer' as const, id: moves.earlier.copyId } : null
   const searchAuthor = (match: ThreadSearchMatch) =>
     match.authorName ??
     (match.role === 'assistant'
@@ -548,28 +599,6 @@ function ConnectedAgentThread({
         : (room?.participants
             .find((person) => person.principalId === match.authorPrincipalId)
             ?.displayName?.trim() ?? 'Member'))
-  async function openMessage(messageId: string) {
-    const opened = window.current
-    try {
-      const place = await opened?.openMessage(messageId)
-      if (window.current !== opened || place === undefined) return
-      if (!place) Alert.alert('Message unavailable', 'It may have been deleted.')
-      else if (!place.threadRootMessageId) setTarget({ id: messageId })
-      else
-        router.push({
-          pathname: '/thread/[id]',
-          params: {
-            id: place.threadRootMessageId,
-            conversation: conversationId,
-            type: 'dm',
-            message: messageId,
-          },
-        })
-    } catch {
-      if (window.current === opened)
-        Alert.alert('Could not open the message', 'Try again in a moment.')
-    }
-  }
   async function command(run: () => Promise<unknown>, leave = false) {
     if (busy) return
     setBusy(true)
@@ -579,7 +608,7 @@ function ConnectedAgentThread({
         router.replace('/(tabs)/agents')
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : 'Unable to update thread.',
+        errorText(reason, 'Unable to update thread.'),
       )
     } finally {
       setBusy(false)
@@ -676,7 +705,16 @@ function ConnectedAgentThread({
             await sendAgentMessage(workspaceId, conversationId, message, nonce, mentioned.map((item) => item.principalId))
           }}
           onStop={(id) => stopAgentReply(workspaceId, conversationId, id)}
+          queueScope={`${workspaceId}:${conversationId}`}
           foldWork={uiSettings.collapseAgentWork !== false}
+          lines={lines}
+          earlier={earlierPart ? (
+            <EarlierThread workspaceId={workspaceId} agent={agent} userId={user.id} theme={theme} dark={isDark} last={earlierPart}
+              after={moves?.earlier ? movedToCloudText(moves.earlier.folderName) : undefined} />
+          ) : undefined}
+          place={(replying) => <ThreadPlaceChip place={place} agentName={agent.name} workspaceId={workspaceId} busy={replying} />}
+          footer={movedAway ? <MovedToComputerBar workspaceId={workspaceId} moved={movedAway} />
+            : needsModel ? <NeedsModelBar agent={agent} onChoose={() => router.push({ pathname: '/agent/[id]', params: { id: agentId, thread: conversationId, section: 'model' } })} /> : undefined}
         />
       )}
       <ThreadSearchSheet
@@ -686,7 +724,7 @@ function ConnectedAgentThread({
         authorOf={searchAuthor}
         onOpenResult={(id) => void openMessage(id)}
       />
-      {screenOpen && computer ? <AgentComputerScreen computer={computer} theme={theme} onClose={() => setScreenOpen(false)} /> : null}
+      {screenOpen && computer ? <AgentComputerScreen computer={computer} agent={agent} onClose={() => setScreenOpen(false)} /> : null}
     </View>
   )
 }
