@@ -45,7 +45,13 @@ Both are built by the same shared code the routes use: `src/shared/billing/works
 - The refetch after every chat turn. `loadSubscription` now returns the live snapshot and makes no request.
 - The onboarding step's 3-second poll after checkout. It now verifies the session once (again on **Check payment**), and the webhook-confirmed payment arrives live.
 
-**Refused agent turns.** When admission refuses an agent turn for billing, the failed reply names the problem and who can fix it.
+**Refused messages.** A message for an agent is checked before it is sent, not after.
+- `acceptAgentMessage` (`src/server/agents/start-agent-turns.ts`) finds the agents a message asks for and checks the plan and balance before anything is saved. A refusal is a `402` with the reason, a `code` and `recovery`. The API's retry cache doesn't keep it, so the same request works once billing is fixed.
+- A thread with one agent replaces the message box with the reason and a billing button (`useBillingBlock`), from the live balance. In rooms with people the box stays, because messages between people need no plan.
+- If the server refuses a message anyway, web and iPhone take it back out of the thread, put the text back in the box and say why.
+- Outside agents (`mcp`) run on their own machines and need no plan.
+
+**Refused agent turns.** Turns nobody just typed (Slack, automations, assignments) are still checked as they start. When that refuses one for billing, the failed reply names the problem and who can fix it.
 - Sources: `WorkspaceExecutionError` with its `state` and `recovery`, or Convex's bare `workspace_execution_required`.
 - The reply text comes from `agentStartFailureMessage` in `src/server/app-api/v1/conversations/message/agent-start-failure.ts`.
 - `agentStartFailureReason` stores a short reason as a `data-native-agent-error` part. That replaces the generic "No failure reason is available" line.

@@ -3,7 +3,7 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { wrapLanguageModel, type LanguageModel } from 'ai'
-import { applyHarnessPromptCache, harnessStateMessage, retryWithoutToolImages, splitFollowUpStream, withFollowUpInstructions } from '@layernorm/overlay-agent-bridge-protocol'
+import { applyHarnessPromptCache, harnessStateMessage, retryWithoutToolImages, splitFollowUpStream, withFollowUpInstructions, withVisibleThinking } from '@layernorm/overlay-agent-bridge-protocol'
 import { createOverlayRelayModel } from './private-threads-overlay-model.js'
 import type { PrivateTurnModel } from './private-threads-protocol.js'
 
@@ -40,7 +40,7 @@ export function withPrivateHarnessPrompt(model: LanguageModel, workingState: () 
       specificationVersion: 'v4',
       wrapStream: async ({ model: inner, params }) => {
         const options = withFollowUpInstructions(params)
-        const result = await inner.doStream(options)
+        const result = await inner.doStream(withVisibleThinking(inner.modelId, options))
         return options === params ? result : { ...result, stream: splitFollowUpStream(result.stream) }
       },
       transformParams: async ({ params }) => {

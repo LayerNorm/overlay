@@ -11,7 +11,8 @@ import { normalizeGeneratedUiData } from '@overlay/chat-core/generated-ui'
 import { normalizeChatToolRequestIds } from '@/shared/chat/tool-requests'
 import { parseCurrentTab } from '@/shared/chat/current-tab'
 import { markDirectRequest } from '@/server/agents/direct-request'
-import { startWorkspaceAgentTurns } from '@/server/agents/start-agent-turns'
+import { acceptAgentMessage, startWorkspaceAgentTurns } from '@/server/agents/start-agent-turns'
+import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 import { mirrorWebMessageToSlack } from '@/server/integrations/slack/slack-outbound'
 import type { Id } from '../../../../../../convex/_generated/dataModel'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
@@ -94,6 +95,19 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
     const isCollaborationConversation = (conversation.conversationType ?? 'personal') !== 'personal'
     const includedItems = parseIncludedItems(body.includedItems)
     const currentTab = body.role === 'user' ? parseCurrentTab(body.currentTab) : null
+    const mentionedPrincipalIds = Array.isArray(body.mentionedPrincipalIds)
+      ? body.mentionedPrincipalIds.filter((value): value is string => typeof value === 'string')
+      : []
+    const agentRequest = {
+      actorUserId: auth.userId,
+      conversationId: body.conversationId,
+      mentionedPrincipalIds,
+      personText: normalizedContent,
+      ...(body.threadRootMessageId?.trim() ? { threadRootMessageId: body.threadRootMessageId.trim() } : {}),
+      workspaceId,
+    }
+    // A message its agent can't take is refused here, before anything is saved.
+    const accepted = isCollaborationConversation ? await acceptAgentMessage(agentRequest) : []
     const messageId = isCollaborationConversation
       ? await server.appData.repositories.conversationCollaboration.addMessage({
           actorUserId: auth.userId,
@@ -131,9 +145,6 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
 
     // Record message activity and publish workspace.mention lifecycle events for
     // human @-mentions in workspace conversations (DMs and channels).
-    const mentionedPrincipalIds = Array.isArray(body.mentionedPrincipalIds)
-      ? body.mentionedPrincipalIds.filter((value): value is string => typeof value === 'string')
-      : []
     let agentTurnIds: string[] | undefined
     if (isCollaborationConversation && messageId) {
       const workspaceName = context.workspace.workspace.name
@@ -190,25 +201,19 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
         onError: (error) => logger.warn('[conversations/message POST] could not mark a message as sent directly', { error }),
       })
       const invocations = await startWorkspaceAgentTurns({
-        actorUserId: auth.userId,
-        conversationId: body.conversationId,
+        ...agentRequest,
+        accepted,
         initiatorPrincipalId: context.workspace.principal.id,
-        mentionedPrincipalIds,
         messageId: String(messageId),
         prompt: normalizedContent,
-        personText: normalizedContent,
         memoryEnabled: body.memoryEnabled !== false,
         requestedToolIds: body.role === 'user' ? normalizeChatToolRequestIds(body.requestedToolIds) : [],
         currentTab,
         turnId,
-        ...(body.threadRootMessageId?.trim() ? { threadRootMessageId: body.threadRootMessageId.trim() } : {}),
-        workspaceId,
       }).catch((error) => {
         const retirement = nativeRunRetirementErrorResponse(error)
         if (retirement) throw error
-        // `resolveWorkspaceAgentInvocations` throws when no agent was addressed,
-        // which is the common case for a message between people.
-        logger.debug('[conversations/message POST] No agent turn started', { error })
+        logger.error('[conversations/message POST] Could not start the agents of a saved message', { error })
         return []
       })
       agentTurnIds = invocations.map(({ turnId }) => turnId)
@@ -233,6 +238,9 @@ export async function POST(request: NextRequest, context: AppApiRouteContext) {
   } catch (e) {
     const retirement = nativeRunRetirementErrorResponse(e)
     if (retirement) return retirement
+    if (e instanceof WorkspaceExecutionError) {
+      return NextResponse.json({ ...e.payload, error: e.message }, { status: e.statusCode })
+    }
     logger.error('[conversations/message POST]', e)
     const msg = e instanceof Error ? e.message : 'Failed to save message'
     return NextResponse.json({ error: msg }, { status: 500 })

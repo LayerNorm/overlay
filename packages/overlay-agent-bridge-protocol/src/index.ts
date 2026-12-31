@@ -134,5 +134,6 @@ export * from './agent-instructions.js'
 export * from './agent-instruction-text.js'
 export * from './harness-completion.js'
 export * from './harness-prompt-cache.js'
+export * from './visible-thinking.js'
 
 export * from './reply-suggestions.js'

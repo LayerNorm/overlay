@@ -884,7 +884,8 @@ Render streamed text as complete formatted chunks. Markdown defaults to paragrap
 blocks plus a shimmed in-flight tail, paced by whole words, never by character, with no
 spans. Room/agent transcripts suppress inline markers. A live response shows one working orb: on the
 running tool's row while a tool works, otherwise on one line at the bottom ("Thinking", "Writing the
-reply") with the seconds it has run.
+reply") with the seconds it has run. Thinking that comes before the answer shows as it arrives, in the
+reasoning block, in place of that line; the block closes to "Thought" when the answer starts.
 
 Every block of a response (text, tool rows, the assignment row, the action buttons) sits the same
 distance apart: the assignment row has no top margin and an 8px bottom margin. Date lines are the date

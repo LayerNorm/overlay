@@ -6,8 +6,11 @@ export type ActivePublicStreamSnapshot = {
   executionGeneration: number
   receiptId: string
   invocation: number
+  /** The last text batch, or -1 while the call has only thought. */
   sequence: number
   text: string
+  /** The model's thinking before this call's text. It is shown live and never saved. */
+  thinking?: string
   truncatedMarker?: string
   status?: string
   /** The streaming call continues text the previous call stopped mid-output. */
@@ -126,6 +129,47 @@ function retireCheckpointedProjection<T extends MessageWithParts>(
     : { ...message, parts: baseParts } as T
 }
 
+/** The reply with its live thinking and text added after its settled steps. */
+function liveContent(
+  stream: ActivePublicStreamSnapshot, text: string, baseContent: string, settled: readonly unknown[],
+): { content: string; parts: unknown[] } {
+  const projectionId = transcriptPartIdentity(stream.runId, stream.receiptId, 0, stream.executionGeneration)
+  const continues = stream.continuesPrevious === true && Boolean(baseContent.trim())
+  const separator = !text || !baseContent.trim() || continues ? '' : '\n\n'
+  const renderedContent = `${baseContent}${separator}${text}`
+  const insertAt = liveTextIndex(settled)
+  // Continued text extends the last text block, so a cut-off Markdown list stays one list.
+  const continuedPart = text && continues && isTextPart(settled[insertAt - 1]) ? settled[insertAt - 1] as { type: 'text'; text: string } : undefined
+  const projection = {
+    source: 'public-stream',
+    runId: stream.runId,
+    executionGeneration: stream.executionGeneration,
+    receiptId: stream.receiptId,
+    invocation: stream.invocation,
+    sequence: stream.sequence,
+    baseContent,
+    renderedContent,
+  }
+  // Thinking came before the text, so text that joins an earlier block has no place to show it.
+  const thinkingParts = stream.thinking && !continuedPart ? [{
+    ...projection,
+    type: 'reasoning',
+    id: `${projectionId}:thinking`,
+    text: stream.thinking,
+    state: text || insertAt < settled.length ? 'done' : 'streaming',
+  }] : []
+  const textParts = text ? [{
+    ...projection,
+    type: 'text',
+    id: continuedPart && 'id' in continuedPart && typeof continuedPart.id === 'string' ? continuedPart.id : projectionId,
+    text: continuedPart ? `${continuedPart.text}${text}` : text,
+    ...(continuedPart ? { continuedPart } : {}),
+  }] : []
+  const before = settled.slice(0, continuedPart ? insertAt - 1 : insertAt)
+  const parts = [...before, ...thinkingParts, ...textParts, ...settled.slice(insertAt)]
+  return { content: renderedContent, parts }
+}
+
 function projectMessage<T extends MessageWithParts>(
   message: T,
   stream: ActivePublicStreamSnapshot | undefined,
@@ -141,41 +185,17 @@ function projectMessage<T extends MessageWithParts>(
   }
   if (priorProjectionIsNewer(priorPart, stream)) return message
   const text = [stream.text, stream.truncatedMarker ?? ''].filter(Boolean).join('\n\n')
-  if (!text) {
+  if (!text && !stream.thinking) {
     return priorPart ? { ...message, content: baseContent, parts: baseParts } as T : message
   }
-  const projectionId = transcriptPartIdentity(stream.runId, stream.receiptId, 0, stream.executionGeneration)
-  const continues = stream.continuesPrevious === true && Boolean(baseContent.trim())
-  const separator = !baseContent.trim() || continues ? '' : '\n\n'
-  const renderedContent = `${baseContent}${separator}${text}`
-  const settled = baseParts ?? []
-  const insertAt = liveTextIndex(settled)
-  // Continued text extends the last text block, so a cut-off Markdown list stays one list.
-  const continuedPart = continues && isTextPart(settled[insertAt - 1]) ? settled[insertAt - 1] as { type: 'text'; text: string } : undefined
-  const part = {
-    type: 'text',
-    id: continuedPart && 'id' in continuedPart && typeof continuedPart.id === 'string' ? continuedPart.id : projectionId,
-    source: 'public-stream',
-    runId: stream.runId,
-    executionGeneration: stream.executionGeneration,
-    receiptId: stream.receiptId,
-    invocation: stream.invocation,
-    sequence: stream.sequence,
-    text: continuedPart ? `${continuedPart.text}${text}` : text,
-    baseContent,
-    renderedContent,
-    ...(continuedPart ? { continuedPart } : {}),
-  }
-  const before = settled.slice(0, continuedPart ? insertAt - 1 : insertAt)
-  const parts = [...before, part, ...settled.slice(insertAt)]
-  return { ...message, content: renderedContent, parts } as T
+  return { ...message, ...liveContent(stream, text, baseContent, baseParts ?? []) } as T
 }
 
 function isValidStreamSnapshot(stream: ActivePublicStreamSnapshot): boolean {
   return Boolean(stream.runId && stream.receiptId
     && Number.isSafeInteger(stream.executionGeneration) && stream.executionGeneration >= 0
     && Number.isSafeInteger(stream.invocation) && stream.invocation >= 0
-    && Number.isSafeInteger(stream.sequence) && stream.sequence >= 0)
+    && Number.isSafeInteger(stream.sequence) && stream.sequence >= -1)
 }
 
 export function projectActivePublicStreams<T extends MessageWithParts>(

@@ -4,6 +4,7 @@ import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import { logger } from '@/server/observability/logger'
 import { TEXTUAL_TOOL_CALL_MARKERS, stripTextualToolCalls } from '@/shared/ai/textual-tool-calls'
 import { ConvexHarnessRepository } from './ConvexHarnessRepository'
+import { PublicThinkingPublisher } from './public-thinking-publisher'
 import type { HarnessModelReference } from './secure-model'
 
 const MAX_CLASSIFIER_CHARS = 16 * 1024
@@ -260,6 +261,12 @@ export function publishUnifiedHarnessStream(
   const metric = (event: string, fields: Record<string, unknown> = {}) => {
     try { logger.info('[harness] unified public stream', { event, ...key, ...fields }) } catch (_error) { void _error }
   }
+  const thinkingProjector = new PublicTextProjector(toolNames)
+  const thinking = new PublicThinkingPublisher(text => writer.publishThinking({
+    actorUserId: access.actorUserId, runId: access.runId, workflowRunId: access.workflowRunId,
+    executionGeneration: access.executionGeneration ?? 0, receiptId: authority.receiptId,
+    modelId: reference.modelId, thinking: text,
+  }))
   const clearTimer = () => { if (timer) clearTimeout(timer); timer = undefined }
   const stop = () => { disabled = true; pending = ''; pendingBytes = 0; clearTimer() }
 
@@ -330,7 +337,11 @@ export function publishUnifiedHarnessStream(
   const transformed = source.pipeThrough(new TransformStream<LanguageModelV4StreamPart, LanguageModelV4StreamPart>({
     async transform(part, controller) {
       try {
-        if (part.type === 'text-delta') {
+        if (part.type === 'reasoning-delta') {
+          for (const safeText of thinkingProjector.push(part.delta)) thinking.push(safeText)
+        } else if (part.type === 'text-delta') {
+          // Thinking is shown until the answer starts. Its last write never holds up the answer.
+          if (part.delta) void thinking.finish()
           if (firstProviderTextAt === undefined) {
             firstProviderTextAt = now()
             metric('first_provider_text', { sinceModelDispatchMs: Math.round(firstProviderTextAt - startedAt) })
@@ -350,7 +361,7 @@ export function publishUnifiedHarnessStream(
       clearTimer()
       try {
         for (const safeText of projector.flush()) await append(safeText)
-        await flush()
+        await Promise.all([flush(), thinking.finish()])
       } catch (_error) {
         stop()
         metric('publisher_error')
@@ -372,6 +383,7 @@ export function publishUnifiedHarnessStream(
         } else controller.enqueue(result.value)
       } catch (error) {
         clearTimer()
+        thinking.stop()
         try {
           for (const safeText of projector.flush()) await append(safeText)
           await flush()
@@ -385,6 +397,7 @@ export function publishUnifiedHarnessStream(
     async cancel(reason) {
       closed = true
       stop()
+      thinking.stop()
       await reader.cancel(reason)
     },
   })

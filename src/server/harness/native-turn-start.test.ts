@@ -60,7 +60,6 @@ test('read-only native tool sets remain plan-optional and start with the built i
   }, {
     buildInput: async () => workflowInput as never,
     getAgentRun: async () => run as never,
-    getPaid: async () => true,
     repository: { admit } as never,
     startWorkflow,
   })
@@ -92,7 +91,6 @@ test("a shared tab's title never becomes the run's goal", async () => {
   }, {
     buildInput: async () => ({ ...workflowInput, messages }) as never,
     getAgentRun: async () => run as never,
-    getPaid: async () => true,
     repository: { admit } as never,
     startWorkflow: vi.fn(),
   })
@@ -109,7 +107,6 @@ test('does not force a plan when the native tool set includes a write-capable to
       definitions: [...workflowInput.definitions, { name: 'create_note', inputSchema: { type: 'object', properties: {} } }],
     }) as never,
     getAgentRun: async () => run as never,
-    getPaid: async () => true,
     repository: { admit } as never,
     startWorkflow: vi.fn(),
   })
@@ -128,7 +125,6 @@ test('a duplicate admission reconnects to the existing workflow without starting
   }, {
     buildInput: async () => workflowInput as never,
     getAgentRun: async () => run as never,
-    getPaid: async () => true,
     repository: { admit } as never,
     startWorkflow,
   })

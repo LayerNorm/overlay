@@ -139,3 +139,17 @@ test('invalid idempotency key is rejected before repository handling', async () 
   assert.equal(response.status, 400)
   assert.deepEqual(await response.json(), { error: 'Invalid Idempotency-Key header' })
 })
+
+test('a plan or balance refusal is not replayed, so the same request works once billing is fixed', async () => {
+  let paid = false
+  const repository = new MemoryIdempotencyRepository()
+  const send = () => handleIdempotentMutation(new NextRequest('https://overlay.example.test/api/v1/conversations/message', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'idempotency-key': 'refused-1' },
+    body: JSON.stringify({ content: 'Hello' }),
+  }), 'user_1', async () => paid ? Response.json({ ok: true }) : Response.json({ code: 'budget_exhausted' }, { status: 402 }), { repository })
+
+  assert.equal((await send()).status, 402)
+  paid = true
+  assert.equal((await send()).status, 200)
+})

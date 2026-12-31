@@ -2,10 +2,10 @@ import { afterEach, expect, test, vi } from 'vitest'
 import type { LanguageModelV4StreamPart } from '@ai-sdk/provider'
 import type { HarnessModelReference } from './secure-model'
 
-const mocks = vi.hoisted(() => ({ append: vi.fn(), info: vi.fn() }))
+const mocks = vi.hoisted(() => ({ append: vi.fn(), think: vi.fn(), info: vi.fn() }))
 vi.mock('server-only', () => ({}))
 vi.mock('./ConvexHarnessRepository', () => ({
-  ConvexHarnessRepository: class { appendPublicStream = mocks.append },
+  ConvexHarnessRepository: class { appendPublicStream = mocks.append; publishThinking = mocks.think },
 }))
 vi.mock('@/server/observability/logger', () => ({ logger: { info: mocks.info } }))
 
@@ -266,4 +266,47 @@ test('a source error drains safe partial text and clears pending timers', async 
   await expect(drain()).rejects.toThrow('provider stream failed')
   expect(writes.join('')).toContain('safe tail')
   expect(vi.getTimerCount()).toBe(0)
+})
+
+const liveReference = {
+  modelId: 'fixture/model', credentialOwnerId: 'user', purpose: 'response', publicStreamVersion: 1,
+  personal: { receiptId: 'model:0', access: {
+    actorUserId: 'user', runId: 'run', workflowRunId: 'workflow', executionGeneration: 0,
+    conversationId: 'conversation', agentRunId: 'delivery', workspaceId: 'workspace',
+  } },
+} as unknown as HarnessModelReference
+
+async function readAll(parts: LanguageModelV4StreamPart[]) {
+  const reader = publishUnifiedHarnessStream(liveReference, new ReadableStream({
+    start(controller) { for (const part of parts) controller.enqueue(part); controller.close() },
+  }), new Set()).getReader()
+  const read: LanguageModelV4StreamPart[] = []
+  for (;;) {
+    const next = await reader.read()
+    if (next.done) return read
+    read.push(next.value)
+  }
+}
+
+const thinkThenAnswer: LanguageModelV4StreamPart[] = [
+  { type: 'reasoning-delta', id: 'r', delta: 'Checking ' },
+  { type: 'reasoning-delta', id: 'r', delta: 'the dates.' },
+  { type: 'text-delta', id: 't', delta: 'Tuesday.' },
+  { type: 'reasoning-delta', id: 'r2', delta: ' Later thought.' },
+]
+
+test('thinking before the answer is published apart from the text, and stops once the answer starts', async () => {
+  mocks.append.mockResolvedValue({ accepted: true, duplicate: false, truncated: false })
+  mocks.think.mockResolvedValue(undefined)
+  expect(await readAll(thinkThenAnswer)).toEqual(thinkThenAnswer)
+  expect(mocks.think.mock.calls.at(-1)![0]).toMatchObject({ receiptId: 'model:0', thinking: 'Checking the dates.' })
+  expect(mocks.append.mock.calls.map(([input]) => [input.sequence, input.text])).toEqual([[0, 'Tuesday.']])
+})
+
+test('a backend that cannot store thinking never costs the reply any text', async () => {
+  mocks.append.mockResolvedValue({ accepted: true, duplicate: false, truncated: false })
+  mocks.think.mockRejectedValue(new Error('Could not find public function'))
+  expect(await readAll(thinkThenAnswer)).toEqual(thinkThenAnswer)
+  expect(mocks.append).toHaveBeenCalledOnce()
+  expect(mocks.think.mock.calls.length).toBeLessThanOrEqual(2)
 })

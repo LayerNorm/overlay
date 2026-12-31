@@ -208,6 +208,12 @@ export async function handleIdempotentMutation(
     throw error
   }
 
+  // A plan or balance refusal did nothing, and the same request goes through once that is fixed.
+  if (response.status === 402) {
+    await discardReservation(options.repository, keyHash, requestHash)
+    return response
+  }
+
   const payload = await cacheableResponsePayload(response)
   if (!payload) {
     if (
