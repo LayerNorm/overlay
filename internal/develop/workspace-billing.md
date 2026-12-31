@@ -45,12 +45,18 @@ Both are built by the same shared code the routes use: `src/shared/billing/works
 - The refetch after every chat turn. `loadSubscription` now returns the live snapshot and makes no request.
 - The onboarding step's 3-second poll after checkout. It now verifies the session once (again on **Check payment**), and the webhook-confirmed payment arrives live.
 
-**Refused agent turns.** When admission refuses an agent turn for billing, the failed reply names the problem and who can fix it.
+**Refused messages.** A message for an agent is checked before it is sent, not after.
+- `acceptAgentMessage` (`src/server/agents/start-agent-turns.ts`) finds the agents a message asks for and checks the plan and balance before anything is saved. A refusal is a `402` with the reason, a `code` and `recovery`. The API's retry cache doesn't keep it, so the same request works once billing is fixed.
+- A thread with one agent replaces the message box with the reason and a billing button (`useBillingBlock`), from the live balance. In rooms with people the box stays, because messages between people need no plan.
+- If the server refuses a message anyway, web and iPhone take it back out of the thread, put the text back in the box and say why.
+- Outside agents (`mcp`) run on their own machines and need no plan.
+
+**Refused agent turns.** Turns nobody just typed (Slack, automations, assignments) are still checked as they start. When that refuses one for billing, the failed reply names the problem and who can fix it.
 - Sources: `WorkspaceExecutionError` with its `state` and `recovery`, or Convex's bare `workspace_execution_required`.
 - The reply text comes from `agentStartFailureMessage` in `src/server/app-api/v1/conversations/message/agent-start-failure.ts`.
 - `agentStartFailureReason` stores a short reason as a `data-native-agent-error` part. That replaces the generic "No failure reason is available" line.
 
-Checkout, top-ups, the portal, verification and automatic top-ups still run on the server, because they call Stripe. The summary's itemized usage and Spend per person add up daily totals (`usageDays`: one row per account, UTC day, person, resource and model, kept by `insertUsageOperation` in `convex/billing/usageTotals.ts`, the only writer of `usageOperations`) and read individual charges only for the partial day a period starts on. Summing every charge outgrew a query's read limit and timed out on first load. Only the Billing tab and onboarding subscribe to it; the frequent consumers use the light `entitlements` query.
+Checkout, top-ups, the portal, verification and automatic top-ups still run on the server, because they call Stripe. The summary's itemized usage and Spend per person add up daily totals (`usageDays`: one row per account, UTC day, person, resource and model, kept by `insertUsageOperation` in `convex/billing/usageTotals.ts`, the only writer of `usageOperations`) and read individual charges only for the partial day a period starts on. Summing every charge outgrew a query's read limit and timed out on first load. `usageSourceDays` keeps the same kind of daily total per agent and automation (`billing/usageSources:list`, owners and admins only, shown on the phone's Workspace → Usage). A tool or computer charge names its agent or automation itself; a model charge passes `harnessRunId`, and Convex looks up what ran that turn. Plain chats have no row, and someone's personal agent or automation is counted without its name. Only the Billing tab and onboarding subscribe to it; the frequent consumers use the light `entitlements` query.
 
 ## Workspace execution foundation
 
@@ -99,7 +105,9 @@ Overlay has four plans (`internal/plans/PRICING_TIERS_PLAN.md`):
 - **Teams:** from $50 a month. Adds members and the workspace scope (channels, workspace agents, shared threads and connections). No seat fee.
 - **Enterprise:** self-hosted with a forward-deployed engineer, sold by talking to the founder. Billing is off there, so the tier is `unlimited`.
 
-There is one Stripe price ($1 × quantity). The tier is the subscription's `overlayPlanTier` metadata and the subscription row's `planTier`. A plan without a tier (started before tiers) is Personal, and Teams under $50 counts as Personal (`effectivePaidPlanTier`). `convex/billing/planTier.ts` (`workspacePlanTierFor`, `requireTeamsPlan`) is the one place that decides; a canceled plan is Free, and a past-due plan keeps its tier because execution access already stops work. Teams-only actions are refused on the server, never only hidden.
+There is one Stripe price ($1 × quantity). The tier is the subscription's `overlayPlanTier` metadata and the subscription row's `planTier`. A plan without a tier (started before tiers) is Personal, and Teams under $50 counts as Personal (`effectivePaidPlanTier`). `convex/billing/planTier.ts` (`workspacePlanTierFor`, `requireTeamsPlan`) is the one place that decides; a canceled plan is Free, and a past-due plan keeps its tier because execution access already stops work. Teams-only actions are refused on the server, never only hidden. The one exception is an owner connecting the workspace's AI and apps while setting it up (`workspace-and-personal.md`, Connecting while setting up).
+
+A Free workspace shows its owners and admins an arrow at the bottom of the sidebar (`UpgradeArrow`) that opens the plans. Paid workspaces, members and workspaces still being set up never see it.
 
 Plans change in Overlay, not the Stripe portal: **Change plan** (`billing/plan`) updates the subscription's quantity and metadata, so the tier and amount can't drift. It uses `proration_behavior: always_invoice`: an upgrade is charged at once (that invoice has proration lines, so it never funds a period) and a downgrade becomes customer balance. Nothing stays pending, so the next renewal is a single plan line, and `paidInvoiceFunding` counts balance Stripe applied to it as paid. A subscription from before workspace billing has no `billingAccountId` in its metadata; Change plan adds it. The portal only cancels and updates the card; `scripts/db/stripe-variable-pricing-setup.ts` turns off its quantity changes.
 

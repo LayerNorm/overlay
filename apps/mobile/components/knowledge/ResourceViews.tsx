@@ -60,6 +60,7 @@ export function ResourcePage({
   theme,
   title,
   onBack,
+  fill = false,
   children,
 }: {
   theme: Theme
@@ -67,6 +68,8 @@ export function ResourcePage({
   title?: string
   /** In-screen sub-page: replaces the system back button until the page closes. */
   onBack?: () => void
+  /** For a page that centers an empty state. Any other short page would scroll under the header and stay there. */
+  fill?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -89,7 +92,7 @@ export function ResourcePage({
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 }}
+        contentContainerStyle={{ flexGrow: fill ? 1 : 0, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 }}
       >
         {children}
       </ScrollView>

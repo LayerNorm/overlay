@@ -3,6 +3,7 @@ import 'server-only'
 import { logger } from '@/server/observability/logger'
 import type { ResourceView } from '@/shared/workspaces/resource-scope'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { getFileType, isEditableType, isStoredFileContentPath } from '@overlay/app-core/file-viewer'
 import { MAX_FILE_CONTENT_UTF8_BYTES, splitTextForConvexDocuments } from '@/shared/storage/convex-file-content'
 import { hashTextContent } from '@/server/storage/text-content-hash'
 import { findSubstringMatchesInText } from '@/shared/storage/file-text-search'
@@ -458,7 +459,13 @@ export class FileService {
     const large = utf8ByteLength(text) > MAX_FILE_CONTENT_UTF8_BYTES
     const existing = await this.deps.repository.getFile({ fileId: updateArgs.fileId, userId })
     if (!existing || existing.kind === 'note') return null
-    const previousKey = existing.textInObjectStore && typeof existing.r2Key === 'string' ? existing.r2Key : undefined
+    // An uploaded text file keeps its original bytes. Once it is edited they are out of date, so the new text replaces them.
+    // A larger one may be spread over several rows, and a download path sent back as text is not an edit.
+    const holdsText = existing.textInObjectStore || (existing.kind !== 'output'
+      && (isEditableType(existing.name) || getFileType(existing.name) === 'csv')
+      && typeof existing.sizeBytes === 'number' && existing.sizeBytes <= MAX_FILE_CONTENT_UTF8_BYTES
+      && !isStoredFileContentPath(text))
+    const previousKey = holdsText && typeof existing.r2Key === 'string' ? existing.r2Key : undefined
     if (!large) {
       if (!previousKey) return null
       Object.assign(updateArgs, { r2Key: '', textInObjectStore: false })

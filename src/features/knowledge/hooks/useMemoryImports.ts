@@ -7,15 +7,10 @@ import { ConvexError } from 'convex/values'
 import { toast } from '@overlay/ui/primitives'
 import { cutText, MEMORY_IMPORT_PART_CHARS, type MemoryImportSource } from '@/shared/knowledge/memory-import'
 import { api } from '../../../../convex/_generated/api'
-import { memoryCount } from '../lib/memory-topics'
+import { isSmallImport, memoryImportProblem, smallImportMessage } from '@/shared/knowledge/memory-list'
 
 export type MemoryImport = NonNullable<FunctionReturnType<typeof api.knowledge.memoryImports.recent>>[number]
 export type MemoryEntry = { text: string; from?: MemoryImportSource }
-
-const PROBLEMS: Record<string, string> = {
-  NOTHING_TO_ADD: 'There’s no text in that.',
-  TOO_MUCH_WAITING: 'You already have a lot waiting to be added. Try again when it’s done.',
-}
 
 /** Sends text of any length to be split and sorted in the background. The same `requestId` never adds it twice. */
 export function useAddMemories(workspaceId: string | null | undefined) {
@@ -28,7 +23,7 @@ export function useAddMemories(workspaceId: string | null | undefined) {
         await add({ workspaceId, requestId, text: partText, from, part, last: part === parts.length - 1 })
       }
     } catch (error) {
-      throw new Error(PROBLEMS[error instanceof ConvexError ? String(error.data) : ''] ?? 'Couldn’t save that. Try again.')
+      throw new Error(memoryImportProblem(error instanceof ConvexError ? error.data : null))
     }
     return requestId
   }, [add, workspaceId])
@@ -38,9 +33,6 @@ export function useRecentImports(workspaceId: string | null | undefined): Memory
   const { isAuthenticated } = useConvexAuth()
   return useQuery(api.knowledge.memoryImports.recent, workspaceId && isAuthenticated ? { workspaceId } : 'skip')
 }
-
-/** A sentence or two: its result is a short message, not a card. */
-const isSmall = (row: MemoryImport) => row.state === 'done' && row.pieces <= 1 && row.added <= 3
 
 /** Adding from the Memories page: the cards to show, and a message when something small is saved. */
 export function useMemoryImports(workspaceId: string | null | undefined) {
@@ -57,9 +49,9 @@ export function useMemoryImports(workspaceId: string | null | undefined) {
 
   useEffect(() => {
     for (const row of rows ?? []) {
-      if (row.state !== 'done' || !started.current.delete(row.requestId) || !isSmall(row)) continue
-      if (!row.added) toast(row.skipped ? 'I already know that.' : 'I didn’t find anything to remember in that.')
-      else toast(row.added === 1 ? 'I’ll remember that.' : `Added ${memoryCount(row.added)}.`, { action: { label: 'Undo', onClick: () => void undo(row.importId) } })
+      if (row.state !== 'done' || !started.current.delete(row.requestId) || !isSmallImport(row)) continue
+      if (!row.added) toast(smallImportMessage(row))
+      else toast(smallImportMessage(row), { action: { label: 'Undo', onClick: () => void undo(row.importId) } })
     }
   }, [rows, undo])
 
@@ -80,5 +72,5 @@ export function useMemoryImports(workspaceId: string | null | undefined) {
     }
   }, [send])
 
-  return { imports: (rows ?? []).filter(row => row.state !== 'receiving' && !isSmall(row)), saving, save, undo, dismiss }
+  return { imports: (rows ?? []).filter(row => row.state !== 'receiving' && !isSmallImport(row)), saving, save, undo, dismiss }
 }

@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useNativeDataReady } from '../contexts/ConvexAuthProvider'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useAccountIdentity } from '../hooks/useAccountIdentity'
+import { useYourComputers } from '../hooks/useComputers'
 import { useLiveResource } from '../hooks/useLiveResource'
 import { useMobilePreferences } from '../hooks/useMobilePreferences'
 import { useTheme } from '../hooks/useTheme'
@@ -30,9 +31,10 @@ export default function SettingsHome(): React.ReactElement {
   const { preferences, updatePreferences } = useMobilePreferences()
   const { signOut, user } = useAuth()
   const workspace = useWorkspace()
-  const { bootstrap, isFeatureEnabled } = useAppSession()
+  const { bootstrap, capabilities, isFeatureEnabled } = useAppSession()
   const identity = useAccountIdentity()
   const ready = useNativeDataReady()
+  const online = useYourComputers().computers?.filter((group) => group.computer.status === 'online').length ?? 0
   const openPlans = useOpenPlans()
   const workspaceId = workspace.activeWorkspaceId
   const billing = useLiveResource(
@@ -88,6 +90,8 @@ export default function SettingsHome(): React.ReactElement {
       </Pressable>
       <Group>
         <GroupRow symbol="bell" title="Activity" value={unread ? `${unread} new` : undefined} onPress={go('/activity')} />
+        {capabilities.computers ? <GroupRow symbol="laptopcomputer" title="Computers" value={online ? `${online} online` : undefined} onPress={go('/computers')} /> : null}
+        <GroupRow symbol="link" title="Connections" onPress={go('/connections')} />
         {isFeatureEnabled('automations') ? <GroupRow symbol="clock" title="Automations" onPress={go('/automations')} /> : null}
         {showShellExtensions(bootstrap?.featureFlagRegistry, isFeatureEnabled('extensions')) ? <GroupRow symbol="square.grid.2x2" title="Apps" onPress={go('/tools')} /> : null}
         <GroupRow symbol="brain" title="Memories" onPress={go('/settings?section=memories')} />

@@ -351,10 +351,11 @@ function userView(message: Message | null, turnId: string): ChatTranscriptUserVi
   for (const screenshot of message.screenshots ?? []) {
     images.set(screenshot.uri, { url: screenshot.uri, name: screenshot.name })
   }
-  if (message.imageData && !images.has(message.imageData)) {
-    const mediaType = message.imageData.match(/^data:([^;,]+)/)?.[1]
-    images.set(message.imageData, {
-      url: message.imageData,
+  for (const photo of message.photos ?? []) {
+    if (images.has(photo)) continue
+    const mediaType = photo.match(/^data:([^;,]+)/)?.[1]
+    images.set(photo, {
+      url: photo,
       name: 'image',
       ...(mediaType ? { mediaType } : {}),
     })

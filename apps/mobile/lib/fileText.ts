@@ -1,7 +1,19 @@
 import type { KnowledgeFile } from '@overlay/app-core'
 import { appJson, getRequestWorkspaceId } from '../services/appApi'
-import { getFile } from '../services/filesService'
+import { getFile, getFileAfter } from '../services/filesService'
 import { getKnowledgeFileContent } from '../services/knowledgeService'
+import { getFileType, isEditableType } from '@overlay/app-core/file-viewer'
+
+/** Past this an uploaded text file is kept in parts, none of which is the whole file. */
+const WHOLE_BYTES = 850_000
+
+/** An uploaded file that is text through and through, so its own bytes can be read and written here. */
+export const isStoredText = (file: KnowledgeFile): boolean =>
+  Boolean(file.downloadUrl) && (isEditableType(file.name) || getFileType(file.name) === 'csv') && (file.sizeBytes ?? Infinity) <= WHOLE_BYTES
+
+/** Text that can be changed here: not words pulled out of a PDF, and not something an agent handed over as finished. */
+export const isEditableText = (file: KnowledgeFile): boolean =>
+  file.kind !== 'output' && (!file.downloadUrl || Boolean(file.textInObjectStore) || isStoredText(file))
 
 /** A preview is a few lines, so a large file isn't worth downloading for one. */
 const PREVIEW_BYTES = 200_000
@@ -61,7 +73,7 @@ export async function saveFileText(fileId: string, content: string, expectedUpda
   await appJson('/api/v1/files', { workspaceId, method: 'PATCH', json: { fileId, content, expectedUpdatedAt } })
   if (getRequestWorkspaceId() !== workspaceId) return { updatedAt: expectedUpdatedAt }
   // The answer doesn't say which version was saved. Someone else's later one must not be taken for ours.
-  const file = await getFile(fileId)
+  const file = await getFileAfter(fileId, expectedUpdatedAt)
   const now = file?.textInObjectStore ? await getKnowledgeFileContent(fileId) : file?.textContent ?? file?.content
   if (!file || now !== content) throw new Error('This file was changed somewhere else.')
   return { updatedAt: file.updatedAt }

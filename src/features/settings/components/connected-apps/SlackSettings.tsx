@@ -12,30 +12,10 @@ import { SettingsAppRow } from './SettingsAppRow'
 import { SlackCodeDialog } from './SlackCodeDialog'
 import { api } from '../../../../../convex/_generated/api'
 import { navigateToExternalFlow } from '@/components/chrome/chrome-extension'
+import { SLACK_ERRORS, SLACK_RESULTS, SLACK_WHO_CAN_ASK, slackFlowPath, slackPersonAccess } from '@/shared/integrations/slack-connect'
 import { useSettingsNavigate, useSettingsParams } from '@/components/settings/settings-location-context'
 
 const RETURN_TO = '/app/settings?section=connected-apps&app=slack'
-
-const RESULT_MESSAGES: Record<string, string> = {
-  installed: 'Overlay was added to Slack.',
-  linked: 'Your Slack account is linked.',
-}
-
-const ERROR_MESSAGES: Record<string, string> = {
-  not_configured: 'Slack isn’t set up on this deployment.',
-  not_installed: 'Add Overlay to Slack before linking your account.',
-  forbidden: 'Only workspace owners and admins can add Overlay to Slack.',
-  other_workspace: 'That Slack workspace is already connected to another Overlay workspace.',
-  other_team: 'This Overlay workspace is connected to a different Slack workspace.',
-  enterprise_install: 'Overlay can’t be installed org-wide on Enterprise Grid yet; install it in a single workspace.',
-  cancelled: 'Slack was cancelled.',
-  expired: 'That link expired. Try again.',
-  signed_in_as_someone_else: 'You were signed in to Overlay as someone else. Try again.',
-}
-
-function slackFlowUrl(path: 'install' | 'link', workspaceId: string): string {
-  return '/api/v1/integrations/slack/' + path + '?' + new URLSearchParams({ workspaceId, returnTo: RETURN_TO }).toString()
-}
 
 /** Settings › Connected apps › Slack: the connected Slack workspace, your linked account and who Overlay answers. */
 export function SlackSettings() {
@@ -57,8 +37,8 @@ export function SlackSettings() {
   useEffect(() => {
     if (!result && !error) return
     if (error === 'different_account') setLinking('wrong_account')
-    else if (result) toast.success(RESULT_MESSAGES[result] ?? 'Done.')
-    else toast.error(ERROR_MESSAGES[error!] ?? 'Slack couldn’t finish. Try again.')
+    else if (result) toast.success(SLACK_RESULTS[result] ?? 'Done.')
+    else toast.error(SLACK_ERRORS[error!] ?? 'Slack couldn’t finish. Try again.')
     navigate(RETURN_TO)
   }, [result, error, navigate])
 
@@ -91,7 +71,7 @@ export function SlackSettings() {
           title="Not connected"
           description={canManage ? 'Add Overlay to your Slack workspace.' : 'Ask a workspace owner or admin to add Overlay to Slack.'}
         >
-          {canManage ? <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowUrl('install', activeWorkspaceId))}>Add to Slack</Button> : null}
+          {canManage ? <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowPath('install', activeWorkspaceId, RETURN_TO))}>Add to Slack</Button> : null}
         </SettingsAppRow>
       </SettingsGroup>
     )
@@ -115,16 +95,12 @@ export function SlackSettings() {
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => setLinking('code')}>{link ? 'Use another account' : 'Use a code'}</Button>
           {link
             ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => unlink({ workspaceId: activeWorkspaceId }), 'Couldn’t unlink your account.')}>Unlink</Button>
-            : <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowUrl('link', activeWorkspaceId))}>Link</Button>}
+            : <Button variant="secondary" size="sm" onClick={() => navigateToExternalFlow(slackFlowPath('link', activeWorkspaceId, RETURN_TO))}>Link</Button>}
         </SettingsAppRow>
       </SettingsGroup>
       <SettingsGroup>
         <SettingsAppRow icon={<UsersRound size={15} />} title="Who can ask Overlay" description="People who can mention or message Overlay in Slack.">
-          <ListboxSelect aria-label="Who can ask Overlay" className="w-52" value={settings.whoCanAsk} disabled={!canManage || busy} onChange={(value) => save({ whoCanAsk: value as typeof settings.whoCanAsk })} options={[
-            { value: 'linked', label: 'All linked members' },
-            { value: 'everyone', label: 'Everyone except blocked' },
-            { value: 'specific', label: 'Only allowed people' },
-          ]} />
+          <ListboxSelect aria-label="Who can ask Overlay" className="w-52" value={settings.whoCanAsk} disabled={!canManage || busy} onChange={(value) => save({ whoCanAsk: value as typeof settings.whoCanAsk })} options={[...SLACK_WHO_CAN_ASK]} />
         </SettingsAppRow>
         <SettingsAppRow icon={<Building2 size={15} />} title="Slack Connect" description="Answer linked members in channels shared with other companies. People from those companies can read the answers, which may draw on workspace memories and files.">
           <SettingsToggle
@@ -149,10 +125,7 @@ export function SlackSettings() {
           {people.length === 0
             ? <SettingsAppRow icon={<UsersRound size={15} />} title="No linked members yet" description="People appear here once they link their Slack account." />
             : people.map((person) => {
-              const canAsk = listMode === 'specific' ? person.access === 'allowed' : person.access !== 'blocked'
-              const next = canAsk
-                ? (listMode === 'specific' ? null : 'blocked' as const)
-                : (listMode === 'specific' ? 'allowed' as const : null)
+              const { canAsk, next } = slackPersonAccess(listMode, person.access)
               return (
                 <SettingsAppRow
                   key={person.userId}

@@ -66,6 +66,7 @@ export {
   type WorkspacePrincipalType,
   type WorkspaceResourceScope,
   type WorkspaceStatus,
+  type WorkspaceSetup,
   type WorkspaceSummary,
   type WorkspaceTeam,
   type WorkspaceTeamCreateInput,

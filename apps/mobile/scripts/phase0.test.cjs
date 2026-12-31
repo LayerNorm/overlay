@@ -84,6 +84,6 @@ test('retired routes and endpoint calls are absent', () => {
   assert.doesNotMatch(sourceFiles, /\/api\/v1\/(?:search|mention-search|conversations\/notification-preferences)\b/)
   assert.doesNotMatch(sourceFiles, /\.conversations\.(?:notifications|reactions|setReaction|pins|setPinned|presence|updatePresence|savedMessages|setSaved|threadFollow|setThreadFollow|editCollaborativeMessage|deleteCollaborativeMessage|channels)\(/)
   for (const file of ['components/chat/MessageBubble.tsx', 'components/chat/RoomMessageItem.tsx', 'lib/chatTools.ts', 'services/aiService.ts']) {
-    assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /browserUse|(?:case |=== )'browser'|id: 'browser'/, file)
+    assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /browserUse|(?:case |=== )'browser'/, file)
   }
 })

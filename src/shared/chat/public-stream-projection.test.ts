@@ -145,3 +145,24 @@ test('live text goes ahead of the tools its call has started, after the settled 
   const first = projectActivePublicStreams([{ ...message, content: '', parts: [tool('a')] }], [{ ...stream, sequence: 0, text: 'First, search memory.' }])
   expect(order(first[0]?.parts)).toEqual(['First, search memory.', 'a'])
 })
+
+test('thinking shows on its own first, then ahead of the text it led to, and leaves with the live text', () => {
+  const message = { _id: 'assistant', status: 'generating', content: 'Settled', parts: [{ type: 'text', text: 'Settled', id: 'settled' }] }
+  const stream = { assistantMessageId: 'assistant', runId: 'run', executionGeneration: 0, receiptId: 'model:1', invocation: 1, thinking: 'Checking.' }
+  const thinking = projectActivePublicStreams([message], [{ ...stream, sequence: -1, text: '' }])
+  expect(thinking[0]).toMatchObject({ content: 'Settled', parts: [{ type: 'text' }, { type: 'reasoning', text: 'Checking.', state: 'streaming' }] })
+  const answering = projectActivePublicStreams(thinking, [{ ...stream, sequence: 0, text: 'Answer' }])
+  expect(answering[0]).toMatchObject({
+    content: 'Settled\n\nAnswer', parts: [{ type: 'text', text: 'Settled' }, { type: 'reasoning', state: 'done' }, { type: 'text', text: 'Answer' }],
+  })
+  expect(answering[0]?.parts).toHaveLength(3)
+  expect(projectActivePublicStreams(answering, [])[0]).toMatchObject({ content: 'Settled', parts: message.parts })
+})
+
+test('thinking is finished once the call starts a tool', () => {
+  const tool = { type: 'tool-invocation', toolInvocation: { toolCallId: 'a', toolName: 'search', state: 'input-available' } }
+  const projected = projectActivePublicStreams([{ _id: 'assistant', status: 'generating', content: '', parts: [tool] }], [{
+    assistantMessageId: 'assistant', runId: 'run', executionGeneration: 0, receiptId: 'model:0', invocation: 0, sequence: -1, text: '', thinking: 'Plan',
+  }])
+  expect(projected[0]?.parts).toMatchObject([{ type: 'reasoning', state: 'done' }, { type: 'tool-invocation' }])
+})

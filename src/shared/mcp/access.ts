@@ -6,7 +6,7 @@
  * policy as an Overlay agent with that grant: a level can narrow what the
  * workspace allows, never widen it.
  */
-import { AGENT_TOOL_GROUPS, normalizeAgentToolGrant, toolIdsForEnabledGroups } from '@/shared/agents/tool-groups'
+import { AGENT_TOOL_GROUPS, normalizeAgentToolGrant, toolIdsForEnabledGroups } from '../agents/tool-groups'
 
 export const MCP_ACCESS_LEVELS = ['read', 'write', 'full', 'admin'] as const
 export type McpAccessLevel = (typeof MCP_ACCESS_LEVELS)[number]

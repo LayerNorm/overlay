@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, TextInput, View } from 'react-native'
-import { Image } from 'expo-image'
 import { Stack } from 'expo-router'
 import type { UpdateWorkItemRequest, WorkContext, WorkEvent, WorkItem, WorkStatus } from '@overlay/app-core'
-import { describeWorkEmailStart } from '../../../../src/shared/work/dates'
+import { describeWorkEmailStart, formatWorkStartAt } from '../../../../src/shared/work/dates'
+import { eligibleParents } from '../../../../src/shared/work/placement'
+import { reviewerOf, sortByRank } from '../../../../src/shared/work/query'
 import { validateWorkDates, WORK_LIMITS, WORK_PRIORITY_LABELS } from '../../../../src/shared/work/status'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticImpact, hapticNotify } from '../../lib/haptics'
 import {
-  actorName, availableWorkPeople, commentBody, dependencyChoices, describeEvent, dueLabel, dueOn, formatAgo, indexPeople, toWorkDate, WORK_STATUS_LABELS, WORK_STATUSES,
+  actorName, availableWorkPeople, blockedReason, commentBody, describeEvent, dueLabel, dueOn, formatAgo, indexPeople, toWorkDate, WORK_STATUS_LABELS, WORK_STATUSES,
 } from '../../lib/work'
 import type { WorkThread } from '../../services/workService'
 import { showToast } from '../motion/Toast'
 import { T } from '../shell/primitives'
+import { CardButton } from '../chat/cards'
 import { ChoiceSheet } from '../ui/ChoiceSheet'
 import { Group, GroupRow, Hint } from '../ui/Grouped'
 import { SkeletonRows } from '../ui/Skeleton'
@@ -20,15 +22,30 @@ import { SlideButton } from './SlideButton'
 import { TaskCheck } from './TaskRow'
 import { WorkMarkdown } from './WorkMarkdown'
 import { useWorkClock, WorkAvatar } from './WorkParts'
-import { DateSheet, DependsSheet, PersonSheet } from './WorkSheets'
+import { DateSheet, DismissSheet, ParentSheet, PersonSheet, ReviewerSheet, StartSheet, WordsSheet } from './WorkSheets'
+import { AddField, DoneWhen, Related, Subtasks, WaitsOn } from './TaskSections'
 
 const THREAD_STATES = { working: 'Working on it', finished: 'Finished', stopped: 'Stopped' } as const
 
-type Sheet = 'status' | 'who' | 'due' | 'start' | 'priority' | 'depends'
+type Sheet = 'status' | 'who' | 'reviewer' | 'due' | 'start' | 'agent-start' | 'priority' | 'parent' | 'blocked' | 'dismiss' | 'changes'
 
 /** One task on one page: what, who, when, what the agent is doing now, and everything that has happened. */
-export function WorkDetailView({ item: live, items, context, events, thread, step, onThread, onPatch, onStatus, onComment, onMoveToWorkspace, onArchive, busy, error, editable = true }: {
+export function WorkDetailView({ item: live, items, context, userId, workspaceId = null, events, thread, step, result, onThread, onOpen, onPatch, onStatus, onComment, onBlocked, onSubtask, onDismiss, onChanges, onRestore, onMoveToWorkspace, onArchive, busy, error, editable = true }: {
   item: WorkItem
+  userId: string
+  workspaceId?: string | null
+  /** The last thing the agent said about it. */
+  result?: string
+  onOpen: (taskId: string) => void
+  /** Says why it is blocked. */
+  onBlocked: (reason: string) => Promise<boolean>
+  onSubtask: (title: string) => Promise<boolean>
+  /** Turns an idea down, with a reason if there is one. Left out for someone who may not. */
+  onDismiss?: (reason: string) => void
+  /** Sends finished work back with what should change. */
+  onChanges: (comment: string) => Promise<boolean>
+  /** Set for an archived task this person may bring back. */
+  onRestore?: () => void
   items: WorkItem[]
   context: WorkContext
   events?: WorkEvent[]
@@ -50,9 +67,11 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [editing, setEditing] = useState(false)
   const [validation, setValidation] = useState<string | null>(null)
-  // What you just changed shows at once, until the live task catches up or the change fails.
-  const [shown, setShown] = useState<{ patch: Partial<WorkItem>; at: number } | null>(null)
-  const item = shown?.at === live.updatedAt ? { ...live, ...shown.patch } : live
+  // What you just changed shows at once, until the live task has it or the change fails. Several can be on their way.
+  const [changes, setChanges] = useState<{ id: number; patch: Partial<WorkItem>; at: number; saved: boolean }[]>([])
+  const changeId = useRef(0)
+  const pending = changes.filter((change) => !change.saved || change.at === live.updatedAt)
+  const item: WorkItem = Object.assign({}, live, ...pending.map((change) => change.patch))
   const title = useRef<TextInput>(null)
   const description = useRef<TextInput>(null)
   const now = useWorkClock()
@@ -65,11 +84,11 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
   const message = validation ?? error
 
   const save = async (patch: Partial<WorkItem>, run: () => Promise<boolean>) => {
-    if (busy) return false
     setValidation(null)
-    setShown({ patch, at: live.updatedAt })
+    const id = ++changeId.current
+    setChanges([...pending, { id, patch, at: live.updatedAt, saved: false }])
     const ok = await run()
-    if (!ok) setShown(null)
+    setChanges((all) => ok ? all.map((change) => (change.id === id ? { ...change, saved: true } : change)) : all.filter((change) => change.id !== id))
     return ok
   }
   const patch = (change: UpdateWorkItemRequest & Partial<WorkItem>) => save(change, () => onPatch(change))
@@ -88,11 +107,20 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
     else void patch(dates)
   }
   const pick = (next: Sheet) => editable ? () => setSheet(next) : undefined
-  const waitsOn = item.blockedBy.map((id) => items.find((task) => task.id === id)?.title ?? 'Another task')
+  const parent = item.parentId ? items.find((task) => task.id === item.parentId) : undefined
+  const subtasks = sortByRank(items.filter((task) => task.parentId === item.id))
+  const reviewer = context.people.find((entry) => entry.userId && entry.userId === item.reviewerUserId)
+  // A named reviewer can answer even where they can't edit the task.
+  const reviewing = item.status === 'review' && item.archivedAt === null && reviewerOf(item) === userId && (editable || item.reviewerUserId === userId)
+  const why = item.blocked ? blockedReason(events) : null
+  const execution = item.assignmentExecution
+  const later = item.startAt !== null && item.startAt > now
+  // An agent that has begun can't be told to start later.
+  const startable = person?.type === 'agent' && !done && item.status !== 'proposed' && (!execution || execution.status === 'pending')
   const day = (date: string | null) => (date ? dueLabel(date, today) : 'No date')
   const footnote = thread && !thread.visible ? 'It is being done in the assigner’s thread.'
     : !thread && item.threadId ? 'Continues in the thread it came from.'
-    : item.assignmentExecution?.status === 'failed' ? 'The agent could not start. Choose it again to retry.'
+    : execution?.status === 'failed' ? 'The agent could not start. Choose it again to retry.'
     : undefined
 
   return (
@@ -175,6 +203,28 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
               disabled={busy || editing}
               onConfirm={() => onPatch({ status: 'todo' })}
             />
+            {onDismiss ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" disabled={busy} onPress={() => setSheet('dismiss')} style={({ pressed }) => ({ height: 44, marginVertical: -8, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+                <T style={{ color: theme.muted, fontSize: 15.5, fontFamily: 'GeistMedium' }}>Dismiss</T>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        {reviewing ? (
+          <View style={{ gap: 12, padding: 16, borderRadius: 26, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
+            <T style={{ color: theme.foreground, fontSize: 16.5, lineHeight: 22 }}>{person ? `${person.displayName} finished this. Please check it.` : 'This is ready for you to check.'}</T>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><CardButton label={editable ? 'Ask for changes' : 'Send back'} disabled={busy} onPress={() => { if (editable) setSheet('changes'); else void onChanges('') }} dark={isDark} theme={theme} /></View>
+              <View style={{ flex: 1 }}><CardButton primary label="Approve" disabled={busy} onPress={() => { void setStatus('done').then((ok) => { if (ok) { hapticNotify(); showToast({ text: 'Approved', icon: 'checkmark' }) } }) }} dark={isDark} theme={theme} /></View>
+            </View>
+          </View>
+        ) : null}
+
+        {onRestore ? (
+          <View style={{ gap: 12, padding: 16, borderRadius: 26, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle }}>
+            <T style={{ color: theme.foreground, fontSize: 16.5, lineHeight: 22 }}>This task is archived. Restore it to change it.</T>
+            <CardButton primary label="Restore" busy={busy} onPress={onRestore} dark={isDark} theme={theme} />
           </View>
         ) : null}
 
@@ -183,16 +233,14 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
         <Group>
           <GroupRow symbol="circle.lefthalf.filled" title="Status" value={WORK_STATUS_LABELS[item.status]} onPress={pick('status')} />
           <GroupRow picture={<View style={{ width: 20, alignItems: 'center' }}><WorkAvatar person={person} size={24} /></View>} title="Who" value={person?.displayName ?? 'Nobody yet'} onPress={pick('who')} />
+          <GroupRow symbol="eye" title="Reviewer" value={reviewer?.displayName ?? 'No one'} onPress={pick('reviewer')} />
           <GroupRow symbol="calendar" title="Due" value={day(item.dueDate)} onPress={pick('due')} />
           <GroupRow symbol="play" title="Starts" value={day(item.startDate)} onPress={pick('start')} />
           <GroupRow symbol="flag" title="Priority" value={WORK_PRIORITY_LABELS[item.priority]} onPress={pick('priority')} />
-          <GroupRow
-            symbol="link"
-            title="Depends on"
-            detail={waitsOn.length ? waitsOn.join(', ') : undefined}
-            value={waitsOn.length ? undefined : 'Nothing'}
-            onPress={pick('depends')}
-          />
+          {startable && !item.startOnEmail ? (
+            <GroupRow symbol="clock" title="Agent starts" value={later ? formatWorkStartAt(item.startAt!) : item.blockedBy.length ? 'When it can' : 'Right away'} onPress={pick('agent-start')} />
+          ) : null}
+          {startable && later && editable ? <GroupRow symbol="play.fill" title="Start now" chevron={false} onPress={() => void patch({ startAt: null })} /> : null}
           {item.startOnEmail ? (
             <GroupRow
               symbol="envelope"
@@ -200,6 +248,15 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
               detail={item.startOnEmail.arrived ? `Arrived from ${item.startOnEmail.arrived.sender || 'Gmail'}, starting now` : describeWorkEmailStart(item.startOnEmail)}
             />
           ) : null}
+          {parent || (editable && !subtasks.length) ? <GroupRow symbol="arrow.turn.down.right" title="Part of" value={parent?.title ?? 'Nothing'} onPress={editable ? () => setSheet('parent') : parent ? () => onOpen(parent.id) : undefined} /> : null}
+          {editable || item.blocked ? (
+            <GroupRow
+              symbol="exclamationmark.circle"
+              title="Blocked"
+              {...(editable ? { on: item.blocked, onToggle: (blocked: boolean) => { void patch({ blocked }); if (blocked) setSheet('blocked') } } : { value: 'Yes' })}
+            />
+          ) : null}
+          {item.blocked && (why || editable) ? <GroupRow title={why ?? 'Say what is in the way'} chevron={false} onPress={editable ? () => setSheet('blocked') : undefined} /> : null}
         </Group>
 
         {thread?.visible ? (
@@ -211,8 +268,14 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
               detail={thread.title}
               onPress={() => onThread(thread.conversationId)}
             />
+            {thread.state === 'finished' && result ? <GroupRow title="Result" detail={result} chevron={false} onPress={() => onThread(thread.conversationId)} /> : null}
           </Group>
         ) : footnote ? <Hint>{footnote}</Hint> : null}
+
+        <DoneWhen items={item.doneWhen} editable={editable} onChange={(doneWhen) => patch({ doneWhen })} />
+        <Subtasks items={subtasks} people={context.people} editable={editable} onOpen={onOpen} onAdd={onSubtask} />
+        <Related items={item.context} workspaceId={workspaceId} editable={editable} onChange={(related) => patch({ context: related })} />
+        <WaitsOn item={item} items={items} editable={editable} onOpen={onOpen} onChange={(blockedBy) => patch({ blockedBy })} />
 
           <Group label="Activity" inset={16}>
             {events?.map((event) => {
@@ -223,7 +286,7 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
             })}
             {events && !events.length ? <EventRow text="Nothing yet" /> : null}
             {events ? null : <View style={{ padding: 16 }}><SkeletonRows rows={2} /></View>}
-            {editable ? <CommentField busy={busy} onSend={onComment} /> : null}
+            {editable ? <AddField label="Add a comment" maxLength={WORK_LIMITS.comment} multiline busy={busy} onAdd={onComment} /> : null}
           </Group>
       </ScrollView>
 
@@ -250,15 +313,18 @@ export function WorkDetailView({ item: live, items, context, events, thread, ste
       />
       <DateSheet visible={sheet === 'due'} title="Due" value={item.dueDate} today={today} onChoose={(date) => setDates(dueOn(item, date))} onClose={() => setSheet(null)} />
       <DateSheet visible={sheet === 'start'} title="Starts" value={item.startDate} today={today} onChoose={(startDate) => setDates({ startDate, dueDate: item.dueDate })} onClose={() => setSheet(null)} />
-      <DependsSheet
-        visible={sheet === 'depends'}
-        choices={dependencyChoices(items, item.id)}
-        value={item.blockedBy}
-        onDone={(blockedBy) => {
-          setSheet(null)
-          if (blockedBy.length !== item.blockedBy.length || blockedBy.some((id) => !item.blockedBy.includes(id))) void patch({ blockedBy })
-        }}
+      <ReviewerSheet
+        visible={sheet === 'reviewer'}
+        people={availableWorkPeople(context.people, item.scope, context.principalId)}
+        value={item.reviewerUserId}
+        onChoose={(reviewerUserId) => void patch({ reviewerUserId })}
+        onClose={() => setSheet(null)}
       />
+      <StartSheet visible={sheet === 'agent-start'} value={later ? item.startAt : null} onChoose={(startAt) => void patch({ startAt })} onClose={() => setSheet(null)} />
+      <ParentSheet visible={sheet === 'parent'} choices={sheet === 'parent' ? eligibleParents(item, items) : []} value={item.parentId} onChoose={(parentId) => void patch({ parentId })} onClose={() => setSheet(null)} />
+      <WordsSheet visible={sheet === 'blocked'} title="What is in the way?" hint="Everyone on this task can see it." placeholder="It is waiting for…" action="Save" value={why ?? ''} onSend={(reason) => void onBlocked(reason)} onClose={() => setSheet(null)} />
+      <DismissSheet visible={sheet === 'dismiss'} onDismiss={(reason) => onDismiss?.(reason)} onClose={() => setSheet(null)} />
+      <WordsSheet visible={sheet === 'changes'} title="Ask for changes" placeholder="What should change?" action="Send back" maxLength={4_900} onSend={(comment) => void onChanges(comment)} onClose={() => setSheet(null)} />
     </>
   )
 }
@@ -274,40 +340,6 @@ function EventRow({ text, detail }: { text: string; detail?: string }) {
     <View accessible style={{ minHeight: 52, justifyContent: 'center', gap: 2, paddingHorizontal: 16, paddingVertical: 10 }}>
       <T style={{ color: theme.foreground, fontSize: 16, lineHeight: 22 }}>{text}</T>
       {detail ? <T style={{ color: theme.muted, fontSize: 14, lineHeight: 19 }}>{detail}</T> : null}
-    </View>
-  )
-}
-
-function CommentField({ busy, onSend }: { busy: boolean; onSend: (body: string) => Promise<boolean> }) {
-  const { theme, isDark } = useTheme()
-  const [text, setText] = useState('')
-  const ready = Boolean(text.trim()) && !busy
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingLeft: 16, paddingRight: 8 }}>
-      <TextInput
-        accessibilityLabel="Add a comment"
-        placeholder="Add a comment"
-        placeholderTextColor={theme.muted}
-        multiline
-        maxLength={WORK_LIMITS.comment}
-        value={text}
-        onChangeText={setText}
-        style={{ flex: 1, maxHeight: 160, paddingTop: 15, paddingBottom: 15, fontFamily: 'Geist', fontSize: 16, color: theme.foreground }}
-      />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Send comment"
-        accessibilityState={{ disabled: !ready }}
-        disabled={!ready}
-        hitSlop={6}
-        onPress={() => {
-          hapticImpact()
-          void onSend(text.trim()).then((ok) => { if (ok) setText('') })
-        }}
-        style={{ width: 36, height: 52, alignItems: 'center', justifyContent: 'center', opacity: ready ? 1 : 0.3 }}
-      >
-        <Image alt="" source="sf:arrow.up.circle.fill" style={{ width: 28, height: 28 }} contentFit="contain" tintColor={isDark ? '#a1a1aa' : (theme.foreground as string)} />
-      </Pressable>
     </View>
   )
 }

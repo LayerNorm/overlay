@@ -58,6 +58,7 @@ import type * as billing_accountSubscriptions from "../billing/accountSubscripti
 import type * as billing_accounts from "../billing/accounts.js";
 import type * as billing_autoTopUpReconcile from "../billing/autoTopUpReconcile.js";
 import type * as billing_autoTopUpSettlement from "../billing/autoTopUpSettlement.js";
+import type * as billing_billingPeriod from "../billing/billingPeriod.js";
 import type * as billing_browse from "../billing/browse.js";
 import type * as billing_cardTrials from "../billing/cardTrials.js";
 import type * as billing_cardTrialsNode from "../billing/cardTrialsNode.js";
@@ -76,6 +77,7 @@ import type * as billing_retireHolds from "../billing/retireHolds.js";
 import type * as billing_spendLimits from "../billing/spendLimits.js";
 import type * as billing_stripeWebhooks from "../billing/stripeWebhooks.js";
 import type * as billing_subscriptions from "../billing/subscriptions.js";
+import type * as billing_usageSources from "../billing/usageSources.js";
 import type * as billing_usageTotals from "../billing/usageTotals.js";
 import type * as billing_workspacePayer from "../billing/workspacePayer.js";
 import type * as chat_branchCopy from "../chat/branchCopy.js";
@@ -314,6 +316,7 @@ declare const fullApi: ApiFromModules<{
   "billing/accounts": typeof billing_accounts;
   "billing/autoTopUpReconcile": typeof billing_autoTopUpReconcile;
   "billing/autoTopUpSettlement": typeof billing_autoTopUpSettlement;
+  "billing/billingPeriod": typeof billing_billingPeriod;
   "billing/browse": typeof billing_browse;
   "billing/cardTrials": typeof billing_cardTrials;
   "billing/cardTrialsNode": typeof billing_cardTrialsNode;
@@ -332,6 +335,7 @@ declare const fullApi: ApiFromModules<{
   "billing/spendLimits": typeof billing_spendLimits;
   "billing/stripeWebhooks": typeof billing_stripeWebhooks;
   "billing/subscriptions": typeof billing_subscriptions;
+  "billing/usageSources": typeof billing_usageSources;
   "billing/usageTotals": typeof billing_usageTotals;
   "billing/workspacePayer": typeof billing_workspacePayer;
   "chat/branchCopy": typeof chat_branchCopy;

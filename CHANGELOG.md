@@ -6,12 +6,59 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
+- A message an agent can't take, because the workspace has no plan or is out of budget, is no longer sent. The message box says why and how to fix it, instead of posting the message and failing the reply.
+- When a model thinks before it answers, you now see its thinking as it happens on the web, and in private threads from the next desktop release. Replies used to look stuck until the first word.
+- Holding an agent on the iPhone now offers "Archive thread" instead of "Archive", because it puts away the latest thread and keeps the agent.
+- The workflow guide now says what to do when a production build runs out of memory after a dependency change: redeploy the same commit without the build cache.
+- Usage now records which agent or automation each model charge came from, so the breakdown by agent and automation fills in from today.
+- Moved the `ws` WebSocket library past a security advisory that let a sender use up a server's memory.
+- The docs now cover everything the iPhone app gained to match the web, from choosing a computer and folder to Slack and GitHub, and the to-do lists no longer name gaps that are closed.
+- Search on the iPhone now puts exact matches first. A skill or automation you typed the full name of used to sit below chats that shared only one word.
+- When a connection drops, the iPhone app now says so in plain words everywhere instead of "Network request failed", and no longer shows raw server errors.
+- The iPhone's list of apps now waits until it knows which ones you have connected. It used to say "Connect" on every app for a few seconds and then reorder, so a tap could open the wrong one.
+- Creating a workspace now starts a short chat with Overlay that names it, connects its AI and apps, adds its first agents and gives the first task, with a "Set up" checklist for whatever you skip. People who join by invitation get a short welcome of their own, and the workspace menu lists invitations to join.
+- An agent's Model page suggests a few models for the work it does, your connected AI first and Overlay's models after, with the effort on the chosen model's own row. New agents ask what they will mostly do and suggest models to match. Newly released models offer their own effort levels right away.
+- Workspaces without a plan show their owners an upgrade arrow at the bottom of the sidebar. Setup shows six apps with current logos, and a plus for every other one.
+- Making or editing a mini-app from your own HTML on the iPhone shows its fields again; the sheet was opening empty. Quotes typed quickly stay plain instead of turning curly and breaking the page, and an open mini-app's title is readable in dark mode.
+- Work on the iPhone remembers whether you last chose the list, board or timeline. A short board also stays in place instead of scrolling out of view, and swiping below its cards moves it sideways.
+- Photos added to notes and chats on the iPhone no longer have a thin pale line along one edge. Shrinking a photo could leave a fraction of a pixel unfilled.
+- Typing quickly in a spreadsheet cell on the iPhone now saves every character. Keys that arrived together could be left out of the file while the sheet still said it was saved.
+- Web pages in Files and mini-apps on the iPhone now show on a white page at phone size, as they do on the web. In dark mode a plain page used to be black text on black, and too small to read.
+- Archiving or deleting an open chat on the iPhone now returns you to where you opened it, and archiving offers Undo. It used to drop you into a new, empty chat.
+- Suggested next questions no longer show up as raw text in a reply when a model misspells their hidden tag, and holding your own message on the iPhone opens only its menu, without the text selection bar on top.
+- Chats and notes saved as Word files, on the web and the iPhone, now have real tables, numbered lists, tick boxes, code blocks and links. Tables used to come out as rows of dashes and words around code could appear twice.
+- A task opened from search or a thread on the iPhone now has a Back button that returns there, and finished tasks no longer say "Blocked". In dark mode, main buttons and chosen filters are gray instead of bright white.
+- On the iPhone, Plan now opens billing directly when a workspace uses your own plan, and a provider's model count fits on one line.
+- Continuing an imported chat on the iPhone now shows the earlier messages above where you type, as on the web. They were hidden under the title.
+- Tapping a text field in a mini-app on the iPhone no longer zooms in and pushes buttons off the screen, and the mini-app editor's name field is no longer hidden under its title.
+- On the iPhone, opening a memory no longer jumps to Files without a Back button, choosing several memories or archived things is no longer blocked by the search field, and short pages can't be scrolled out of sight.
+- Search on the iPhone now looks inside messages, threads and files and opens a chat or thread at the match. You can narrow it to one kind of thing, and search your workspace, Personal or both. Web links to a message open at that message too. Hold a message in a channel or agent thread to copy its link.
+- Holding Send on the iPhone to queue a message no longer stops the reply that is running, and a copied or saved chat reads from its first message to its last.
+- Notes on the iPhone can have tables, equations, code, quotes and highlights, and you can ask for changes, see each one and take it back. Notes also copy or save as PDF, Word or Markdown.
+- Files on the iPhone show as tiles or a list, take several files or a whole folder at once, and can be moved, archived or deleted together. Text, Markdown, web and sheet files can be edited there, and links to files open in the app.
+- Saving a note or chat as PDF now keeps its equations, as formula text, and its ticked boxes, which were left out before. Previews of notes show a table's words without its lines.
+- Tasks on the iPhone now have a reviewer, a checklist, subtasks, related files and what they wait for, and you can drag them on the board and timeline. You can say why you turn an agent's idea down, and see its ideas in the thread where it had them.
+- On the iPhone you can make a channel with just your own agents, see who is online and what agents picked up in a channel, and turn a chat's notifications back on. Chats you pin are now pinned on the web too.
+- Hold an agent's thread on the iPhone to rename, pin, mute, mark or archive it. A new agent can have its own model, thinking, tools and any color, and messages waiting for its reply can be edited and reordered.
+- In your own chats on the iPhone you can add up to five photos, hold Send to line up messages while a reply runs, ask again for another version of a reply, branch a chat, and delete a question with its answer.
+- iPhone chats now suggest what to ask next, start from ideas picked for you, and can carry on by themselves after a long job times out. Mentioning a teammate starts a chat with them and keeps yours private.
+- Tap a chat's name on the iPhone for its settings: model, how hard it thinks, which tools to ask for, a public link you can turn off, and copying or saving the whole chat as PDF, Word, Markdown or JSON.
+- Web links to a chat or agent now open that chat in the iPhone app instead of an empty one.
+- The iPhone app can run agents on any of your computers and in any folder, move a thread between computers, show what each computer is doing, and manage cloud computers.
+- The iPhone app's Needs you list shows every approval, question and finished task waiting for you, and lets you answer there.
+- Agents on the iPhone have full pages for their model, memory, check-in, tools and look, and threads show their steps and files.
+- AI plans, keys and other apps can be connected, checked and removed from the iPhone, and the workspace pages cover people, invites, rules, spending and plans.
+- The iPhone app can bring in your chats from ChatGPT, Claude and Gemini. Choose their export file, pick the chats, then read, search and continue them; the file itself never leaves your phone.
+- On the iPhone, Apps now has mini-apps you can open, make from a template or your own HTML, and edit, plus ready-made skills, SKILL.md files, well-known MCP servers in one tap, and apps grouped by kind. You can also let everyone in a workspace use an app you connected.
+- Archived on the iPhone now holds everything you put away, including files, tasks, skills, servers, mini-apps and automations, and you can restore or delete several at once.
+- Memories on the iPhone can now be searched, filtered by topic or by whose they are, brought in from ChatGPT, Claude, Gemini or a file, and shared or deleted several at once, with Undo.
+- Automations on the iPhone list the ones that start when an email arrives, and show which agent and model do the work. You can choose the agent when you make one, change a plain automation's model, and archive instead of only deleting.
+- The repository's checks pass again after the right-click menus: their new files are in the lists of files that call the server, and two chat components are simpler.
 - The iPhone app moves like a native app: hold a message to react or act on it, swipe it to reply, and see what an agent is doing as it happens. Tapping an agent's name opens its threads, and lists slide into place with Undo instead of asking first. It needs the next iPhone build.
 - On iPhone, Work's Needs you lets you answer agents, approve and review in place, and tasks tick off with Undo. Search, Account, the agent page and New agent are simpler and faster to use. New tasks are due today unless you change it.
 - Files on iPhone shows previews of your files, opens them out of their picture and lets you undo a delete or move. New notes open at once, notes are written as rich text on one page, photos swipe and zoom on a black page, and spreadsheets kept in Overlay can be edited.
-- The repository's checks pass again after the right-click menus: their new files are in the lists of files that call the server, and two chat components are simpler.
 - Sending two messages quickly while a chat is replying no longer loses the first one. Both are sent together, in order.
-- Agents can take a picture of one Mac window and click inside it without moving your pointer or bringing it forward, so apps with no readable controls also work in the background. The Overlay cursor no longer leaves processes running after each private turn. It needs the next Overlay Desktop release.
+- Agents can take a picture of one Mac window and click, scroll, drag and type inside it, even one behind others, on another desktop or in an app that ignores background input, without moving your pointer or bringing it forward, so apps with no readable controls also work in the background. The Overlay cursor no longer leaves processes running after each private turn. It needs the next Overlay Desktop release.
 - Right-click a thread, agent, chat, channel, message, file or task for its actions, such as rename, pin, mute, copy link and archive. The ⋯ button in a thread shows the same list, and pinned threads and chats stay on top.
 - ⌘K now searches the text of your threads, chats, channels, files and tasks, not only titles, and shows the sentence that matched. ⌘F opens a small bar that finds words in the open thread and steps through every match, including messages that aren't loaded yet.
 - Queued messages and replies sit in one tidy row above the message box, where you can edit, reorder, send now or remove them.

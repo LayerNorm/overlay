@@ -12,6 +12,7 @@ export type PublicStreamUpdate = {
   fromSegmentIndex: number
   segments: ReadonlyArray<{ index: number; text: string }>
   truncatedMarker?: string
+  thinking?: string
   continuesPrevious?: boolean
 }
 
@@ -25,6 +26,7 @@ export type HeldPublicStream = {
   sequence: number
   segments: readonly string[]
   truncatedMarker?: string
+  thinking?: string
   continuesPrevious?: boolean
   /** The segments could not be joined in order; the next read starts from the first segment. */
   resync?: boolean
@@ -49,6 +51,7 @@ function sameStream(a: StreamIdentity, b: StreamIdentity) {
 function toHeld(update: PublicStreamUpdate, segments: readonly string[], resync: boolean): HeldPublicStream {
   const optional = {
     ...(update.truncatedMarker ? { truncatedMarker: update.truncatedMarker } : {}),
+    ...(update.thinking ? { thinking: update.thinking } : {}),
     ...(update.continuesPrevious ? { continuesPrevious: true } : {}),
   }
   return {
@@ -86,6 +89,7 @@ function mergeOne(prior: HeldPublicStream | undefined, update: PublicStreamUpdat
     && update.segments.every((segment) => prior.segments[segment.index] === segment.text)
     && update.fromSegmentIndex + update.segments.length >= prior.segments.length
     && prior.truncatedMarker === update.truncatedMarker
+    && prior.thinking === update.thinking
     && Boolean(prior.continuesPrevious) === Boolean(update.continuesPrevious)) return prior
   const segments = continues ? prior.segments.slice(0, update.fromSegmentIndex) : []
   const from = segments.length

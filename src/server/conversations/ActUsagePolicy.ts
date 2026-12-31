@@ -25,6 +25,8 @@ export type ActBudgetCheckResult =
 export type ActUsageRecordResult = { recorded: boolean; budgetLow: boolean }
 
 export type ActFinishedUsage = {
+  /** The turn this was charged for, so usage can name its agent or automation. */
+  harnessRunId?: string
   countAsRequest?: boolean
   workspaceId?: string
   /** Durable callers must not advance past a failed accounting write. */
@@ -219,6 +221,7 @@ export class BillingBackedActUsagePolicy implements ActUsagePolicy {
         userId: args.userId,
         ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
         ...(args.programmaticSubjectId ? { programmaticSubjectId: args.programmaticSubjectId } : {}),
+        ...(args.harnessRunId ? { harnessRunId: args.harnessRunId } : {}),
         events: events.map((event) => ({
           cachedTokens: event.cachedTokens,
           ...(args.countAsRequest !== undefined ? { countAsRequest: args.countAsRequest } : {}),

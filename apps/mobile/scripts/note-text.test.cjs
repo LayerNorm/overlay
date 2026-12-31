@@ -12,7 +12,8 @@ function load(file) {
   loaded._compile(text, path.join(__dirname, `${path.basename(file)}.bundle.cjs`))
   return loaded.exports
 }
-const { openInEditor, readEditor, editorKept } = load('components/notes/noteText.ts')
+const { openInEditor, readEditor, editorKept, readBlock, writeBlock, keepBlock, keptBlock } = load('components/notes/noteText.ts')
+const { noteChanges, undoNoteChange } = load('lib/noteChanges.ts')
 const colors = { foreground: '#111', muted: '#777', border: '#ddd', surface: '#eee' }
 const open = (markdown) => openInEditor(markdown, colors, 'kept')
 const round = (markdown) => {
@@ -104,4 +105,44 @@ test('photos come back whole, wherever they are and however large', () => {
   assert.equal(editorKept(note.html, note), true)
   assert.equal(readEditor(open(back).html, note), back)
   assert.doesNotMatch(back + note.html, /SetAsidePhoto/)
+})
+
+test('a table, an equation and code come back from their sheets as they went in', () => {
+  const table = '| Item | Cost |\n| :--- | ---: |\n| **Lamp** a\\|b | $62 |'
+  const read = readBlock(table)
+  assert.equal(read.kind, 'table')
+  assert.equal(read.rows.length, 2)
+  const same = (a, b) => assert.equal(round(`${a}\n`), round(`${b}\n`))
+  same(writeBlock(read, table), table)
+  same(writeBlock({ kind: 'table', rows: [['a', 'b'], ['one | two', 'x\ny'], ['z']] }), '| a | b |\n| - | - |\n| one \\| two | x y |\n| z | |')
+  const code = '```ts\nconst a = 1\n```'
+  assert.deepEqual(readBlock(code), { kind: 'code', text: 'const a = 1', language: 'ts' })
+  same(writeBlock(readBlock(code)), code)
+  assert.deepEqual(readBlock(writeBlock({ kind: 'code', text: 'a\n```\nb', language: '' })), { kind: 'code', text: 'a\n```\nb', language: '' })
+  assert.deepEqual(readBlock(writeBlock({ kind: 'math', text: 'x^2' })), { kind: 'math', text: 'x^2' })
+  assert.equal(readBlock('---'), null)
+})
+
+test('a block added or changed in the editor is saved, and the one before it can come back', () => {
+  const note = open('Before\n\n```\none\n```\n')
+  const old = 'kept-0'
+  assert.equal(keptBlock(note, old), '```\none\n```')
+  const next = keepBlock(note, writeBlock({ kind: 'code', text: 'two', language: '' }), colors)
+  assert.equal(readEditor(note.html.replace(/<img [^>]*>/, `<img src="${next.src}" alt="${next.alt}">`), note), 'Before\n\n```\ntwo\n```\n')
+  assert.equal(readEditor(note.html, note), 'Before\n\n```\none\n```\n')
+  assert.equal(keptBlock(note, 'other-0'), undefined)
+})
+
+test('a highlight survives', () => {
+  assert.match(round('Some <mark>bright</mark> words\n'), /<mark>bright<\/mark>/)
+})
+
+test('each change to a note can be taken back by itself', () => {
+  const base = '# Trip\n\nOne\n\n- a\n- b\n\nEnd\n'
+  const next = '# Trip\n\nOne, longer\n\n- a\n- b\n\nNew\n\nEnd\n'
+  const changes = noteChanges(base, next)
+  assert.deepEqual(changes.map(({ before, after }) => [before, after]), [['One', 'One, longer'], ['', 'New']])
+  assert.equal(undoNoteChange(base, next, changes[0]), '# Trip\n\nOne\n\n- a\n- b\n\nNew\n\nEnd\n')
+  assert.equal(undoNoteChange(base, undoNoteChange(base, next, changes[1]), noteChanges(base, undoNoteChange(base, next, changes[1]))[0]), base)
+  assert.deepEqual(noteChanges(base, base), [])
 })

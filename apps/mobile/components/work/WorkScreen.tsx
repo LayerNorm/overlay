@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Alert, ScrollView, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
 import type { UpdateWorkItemRequest, WorkItem, WorkStatus } from '@overlay/app-core'
@@ -13,12 +13,15 @@ import { answerAgentQuestion, decideAgentApproval } from '../../services/agentTh
 import { api } from '../../services/convexClient'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { commentWork, moveWork, restoreWork, updateWork } from '../../services/workService'
-import { canWorkOnItem } from '../../lib/work'
+import { commentWork, createWork, moveWork, restoreWork, updateWork } from '../../services/workService'
+import { blockedComment, canWorkOnItem, workRequest } from '../../lib/work'
+import { usePreviews } from '../../hooks/usePreviews'
 import { Button } from '../shell/primitives'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
+import { useAssignments } from './Assignments'
 import { WorkDetailView } from './WorkDetail'
-import { WorkListView, workLayouts, type WorkLayout } from './WorkList'
+import { useWorkLayout, workLayouts } from '../../hooks/useWorkLayout'
+import { WorkListView } from './WorkList'
 import type { Ask } from './NeedsYouCards'
 import { workError, workFilter } from './WorkParts'
 import { TabToolbar } from '../navigation/nativeHeader'
@@ -50,9 +53,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const router = useRouter()
   // Work follows the app's Workspace | Personal mode.
   const { mode: view } = useMode()
-  const [layout, setLayout] = useState<WorkLayout>('List')
+  const [layout, setLayout] = useWorkLayout()
   const [busy, setBusy] = useState(false)
-  const lock = useRef(false)
+  const saving = useRef(Promise.resolve(true))
   const [error, setError] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<RoomConfirmation | null>(null)
   const data = useWork(workspaceId, view, id)
@@ -64,24 +67,29 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
   const asks = (needsYou.data ?? []).filter((item): item is Ask => item.kind !== 'review')
   const working = data.thread?.visible && data.thread.state === 'working' ? data.thread.conversationId : undefined
   const steps = useLiveSteps(workspaceId, working ? [working] : [])
+  const thread = data.thread?.visible && data.thread.conversationId ? data.thread.conversationId : undefined
+  const result = usePreviews(id ? workspaceId : null, thread ? [thread] : [])
+  const runs = useAssignments(id ? null : workspaceId, view)
   const directory = useAgentDirectory(id ? null : workspaceId)
-  async function perform(action: () => Promise<unknown>): Promise<boolean> {
-    if (lock.current) return false
-    lock.current = true
+  /** One after another: a change made while the last one saves waits for it instead of being lost. */
+  function perform(action: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
     setError(null)
-    try {
-      await action()
-      return true
-    } catch (reason) {
-      setError(workError(reason, 'Unable to save this task.'))
-      return false
-    } finally {
-      lock.current = false
-      setBusy(false)
-    }
+    const mine = saving.current.then(async () => {
+      try {
+        await action()
+        return true
+      } catch (reason) {
+        setError(workError(reason, 'Unable to save this task.'))
+        return false
+      } finally {
+        if (saving.current === mine) setBusy(false)
+      }
+    })
+    saving.current = mine
+    return mine
   }
-  const back = () => router.dismissTo('/(tabs)/work')
+  const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/work') }
   const openPlans = useOpenPlans()
   const newTask = () => {
     // Shared workspace tasks are part of the Teams plan: say so and offer the plans instead of hiding the button.
@@ -100,21 +108,37 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
     }
     router.push({ pathname: '/work/new', params: { scope: view } })
   }
+  // The version the next change builds on. A saved change is known here before the live task has it.
+  const version = useRef(0)
+  const live = data.item?.updatedAt ?? 0
+  useEffect(() => { version.current = Math.max(version.current, live) }, [live])
   const onPatch = (patch: UpdateWorkItemRequest) =>
     perform(async () => {
       if (!workspaceId || !id || !data.item) throw new Error('This task is no longer available.')
-      await updateWork(workspaceId, id, { ...patch, expectedUpdatedAt: data.item.updatedAt })
+      const saved = await updateWork(workspaceId, id, { ...patch, expectedUpdatedAt: version.current })
+      version.current = Math.max(version.current, saved.updatedAt)
     })
   const onStatus = (status: WorkStatus) =>
     perform(async () => {
       if (!workspaceId || !id) throw new Error('This task is no longer available.')
-      await moveWork(workspaceId, { id, status })
+      const saved = await moveWork(workspaceId, { id, status })
+      version.current = Math.max(version.current, saved.updatedAt)
     })
   const onComment = (body: string) =>
     perform(async () => {
       if (!workspaceId || !id) throw new Error('This task is no longer available.')
       await commentWork(workspaceId, id, body)
     })
+  /** Turns an agent's idea down. The reason stays on the task, where the agent can read it. */
+  const dismiss = async (taskId: string, reason: string) => {
+    if (reason) await commentWork(workspaceId!, taskId, `Dismissed: ${reason}`)
+    await archiveScopedItem('work', taskId)
+  }
+  /** Sends finished work back, with what should change if anything was said. */
+  const sendBack = async (taskId: string, comment: string) => {
+    if (comment) await commentWork(workspaceId!, taskId, `Changes requested: ${comment}`)
+    await moveWork(workspaceId!, { id: taskId, status: 'progress' })
+  }
   const policy = data.policy?.policy
   const canEdit = (item: WorkItem) =>
     Boolean(
@@ -157,7 +181,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
       {id ? (
         <Stack.Screen options={{ title: '', headerLargeTitle: false }} />
       ) : (
-        <TabToolbar>
+        <TabToolbar searchFor="work">
           <Stack.Toolbar.Menu icon="line.3.horizontal.decrease" accessibilityLabel="View options">
             <Stack.Toolbar.Menu inline title="Layout">
               {workLayouts.map((entry) => (
@@ -226,6 +250,28 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           item={data.item}
           items={data.items}
           context={data.context}
+          userId={user.id}
+          workspaceId={workspaceId}
+          result={thread ? result.get(thread)?.text : undefined}
+          onOpen={(taskId) => router.push({ pathname: '/work/[id]', params: { id: taskId } })}
+          onBlocked={(reason) => onComment(blockedComment(reason))}
+          onSubtask={(title) => perform(async () => {
+            if (!data.item) throw new Error('This task is no longer available.')
+            await createWork(workspaceId!, workRequest(title, { scope: data.item.scope, status: 'todo', priority: 2, parentId: data.item.id }))
+          })}
+          onDismiss={!canArchive(data.item) ? undefined : (reason) => {
+            const task = data.item!
+            void perform(() => dismiss(task.id, reason)).then((ok) => {
+              if (!ok) return
+              back()
+              showToast({ text: 'Dismissed', icon: 'archivebox', undo: () => void attempt(() => restoreWork(task.id), 'Could not bring the task back') })
+            })
+          }}
+          onChanges={(comment) => perform(() => sendBack(data.item!.id, comment)).then((ok) => {
+            if (ok) showToast({ text: 'Sent back', icon: 'checkmark' })
+            return ok
+          })}
+          onRestore={data.item.archivedAt === null || !canEditResource({ userId: data.item.createdBy, scope: data.item.scope }, { userId: user.id, role: data.context.role }) ? undefined : () => void perform(() => restoreWork(data.item!.id))}
           events={data.events}
           thread={data.thread}
           step={working ? steps.get(working) : undefined}
@@ -263,6 +309,9 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           context={data.context}
           userId={user.id}
           asks={asks}
+          runs={runs.items}
+          moreRuns={runs.more}
+          onOpenRun={(runId) => router.push({ pathname: '/work/run', params: { id: runId, scope: view } })}
           asksError={Boolean(needsYou.error)}
           onRetryAsks={needsYou.retry}
           agentOf={(ask) => directory.agents?.find((agent) => agent.id === ask.thread.agentId) ?? { name: ask.thread.agentId ? 'Agent' : 'Overlay', isDefault: !ask.thread.agentId }}
@@ -275,7 +324,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
           actions={{
             onMove: (item, move) => attempt(() => moveWork(workspaceId!, { ...move, id: item.id }), 'Could not move the task'),
             onDates: (item, dates) => attempt(() => updateWork(workspaceId!, item.id, dates), 'Could not change the date'),
-            onArchive: (item) => attempt(() => archiveScopedItem('work', item.id), 'Could not archive the task'),
+            onArchive: (item, reason) => attempt(() => dismiss(item.id, reason ?? ''), 'Could not archive the task'),
             onRestore: (item) => attempt(() => restoreWork(item.id), 'Could not bring the task back'),
           }}
           answers={{
@@ -284,10 +333,7 @@ function ConnectedWork({ workspaceId, id }: { workspaceId: string | null; id?: s
             onDecide: ({ runId, token, requests, requestedAt, thread: { conversationId } }, approved) =>
               decideAgentApproval(workspaceId!, conversationId, user.id, { runId, token, requests, requestedAt, conversationId, userId: user.id }, approved),
             onApproveProposal: (item) => updateWork(workspaceId!, item.id, { status: 'todo', expectedUpdatedAt: item.updatedAt }),
-            onChanges: async (item, comment) => {
-              if (comment) await commentWork(workspaceId!, item.id, `Changes requested: ${comment}`)
-              await moveWork(workspaceId!, { id: item.id, status: 'progress' })
-            },
+            onChanges: (item, comment) => sendBack(item.id, comment),
           }}
         />
       )}

@@ -28,6 +28,7 @@ import { spacing, fontSize, borderRadius } from '../../constants/theme'
 import { GeneratedUiCard } from './GeneratedUiCard'
 import { ResponseMark } from './ResponseMark'
 import { completeMarkdown } from '../../lib/agentThread'
+import { openLink } from '../../lib/openLink'
 import { completePersonalBlocks } from '../../lib/personalStream'
 
 type MarkdownStyle = EnrichedMarkdownStyle
@@ -427,8 +428,8 @@ function DraftCard({
       ) : null}
       <View style={styles.draftActions}>
         {onOpen ? (
-          <TouchableOpacity onPress={onOpen} style={[styles.draftPrimary, { backgroundColor: theme.foreground }]}>
-            <Text style={[styles.draftPrimaryText, { color: theme.background }]}>Review draft</Text>
+          <TouchableOpacity onPress={onOpen} style={[styles.draftPrimary, { backgroundColor: theme.mainButton }]}>
+            <Text style={[styles.draftPrimaryText, { color: theme.mainButtonText }]}>Review draft</Text>
           </TouchableOpacity>
         ) : null}
         {isAutomation && onQuickSend ? (
@@ -603,6 +604,7 @@ const StableMd = React.memo(
   }) {
     return (
       <EnrichedMarkdownText
+        onLinkPress={({ url }) => void openLink(url).catch(() => undefined)}
         markdown={text}
         markdownStyle={style}
         flavor="github"
@@ -814,10 +816,10 @@ export const MessageBubble = React.memo(function MessageBubble({
               </Text>
             </View>
           ) : null}
-          {message.imageData ? (
+          {message.photos?.length ? (
             <View style={[styles.attachmentTag, { backgroundColor: theme.surfaceMuted }]}>
               <Feather name="image" size={13} color={theme.text} />
-              <Text style={[styles.attachmentTagText, { color: theme.text }]}>Image attached</Text>
+              <Text style={[styles.attachmentTagText, { color: theme.text }]}>{message.photos.length === 1 ? 'Image attached' : `${message.photos.length} images attached`}</Text>
             </View>
           ) : null}
           {message.mentions && message.mentions.length > 0 ? (

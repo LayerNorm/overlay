@@ -36,6 +36,10 @@ test('computer_ui accepts each action with only its own fields', () => {
     { action: 'launch', app: 'System Settings' },
     { action: 'screenshot', app: 'Preview' },
     { action: 'click_at', windowId: 'w-516', x: 0, y: 1200 },
+    { action: 'scroll_at', windowId: 'w-516', x: 5, y: 5, direction: 'down', amount: 3 },
+    { action: 'drag_at', windowId: 'w-516', x: 5, y: 900, toX: 5, toY: 100 },
+    { action: 'type_in', windowId: 'w-516', text: 'hi\n' },
+    { action: 'press_in', windowId: 'w-516', keys: 'cmd+a' },
   ]) assert.equal(computerUiVariants.safeParse(input).success, true, JSON.stringify(input))
 
   for (const input of [
@@ -50,6 +54,10 @@ test('computer_ui accepts each action with only its own fields', () => {
     { action: 'screenshot' },
     { action: 'click_at', windowId: 'w-516', x: 1.5, y: 2 },
     { action: 'click_at', x: 1, y: 2 },
+    { action: 'scroll_at', windowId: 'w-516', x: 5, y: 5, amount: 3 },
+    { action: 'drag_at', windowId: 'w-516', x: 5, y: 900 },
+    { action: 'type_in', text: 'hi' },
+    { action: 'type_in', windowId: 'w-516', text: 'x'.repeat(1001) },
   ]) assert.equal(computerUiVariants.safeParse(input).success, false, JSON.stringify(input))
 
   const schema = computerToolInputSchema(computerUiFields, computerUiVariants)
@@ -67,6 +75,11 @@ test('typing, keys and confirmed clicks on the Mac wait for the person', () => {
     [{ action: 'click', ref }, false],
     [{ action: 'click_at', windowId: 'w-1', x: 1, y: 1 }, false],
     [{ action: 'click_at', windowId: 'w-1', x: 1, y: 1, confirm: true }, true],
+    [{ action: 'drag_at', windowId: 'w-1', x: 1, y: 1, toX: 2, toY: 2 }, false],
+    [{ action: 'drag_at', windowId: 'w-1', x: 1, y: 1, toX: 2, toY: 2, confirm: true }, true],
+    [{ action: 'scroll_at', windowId: 'w-1', x: 1, y: 1, direction: 'up', amount: 1 }, false],
+    [{ action: 'type_in', windowId: 'w-1', text: 'hi' }, true],
+    [{ action: 'press_in', windowId: 'w-1', keys: 'return' }, true],
     [{ action: 'screenshot', app: 'Finder' }, false],
     [{ action: 'toggle', ref }, false],
     [{ action: 'snapshot', app: 'Finder' }, false],

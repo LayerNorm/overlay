@@ -1,5 +1,6 @@
 'use client'
 
+import { WORKSPACE_POLICY_TOGGLES, policyTogglePatch, policyToggleValues, type WorkspacePolicyToggleKey } from '@/shared/workspaces/policy-toggles'
 import { identityInitials } from '@/shared/workspaces/identity-initials'
 
 import { workspaceMemberLabel } from '@/shared/workspaces/solo-workspace'
@@ -303,112 +304,12 @@ function policyStateFrom(
     status: 'ready',
     canManage: live.canManage,
     updatedAt: policy.updatedAt,
-    publicLinksEnabled: policy.publicLinksEnabled,
-    memberCanCreateChannels: policy.memberCanCreateChannels,
-    memberCanCreateAgents: policy.memberCanCreateAgents,
-    memberCanInvite: policy.memberCanInvite,
-    membersCanEditExtensions: policy.workspaceExtensionsEditors !== 'admins',
-    membersCanEditContent: policy.workspaceContentEditors !== 'admins',
-    memberCanMoveScope: policy.memberCanMoveScope !== false,
-    membersCanTopUp: policy.usageTopUpBy === 'members',
-    legalHold: policy.legalHold,
+    ...policyToggleValues(policy),
     rolloutStage: policy.rolloutStage,
     channelRetentionDays: policy.channelRetentionDays,
     metrics,
   }
 }
-
-type PolicyToggleKey =
-  | 'publicLinksEnabled'
-  | 'memberCanCreateChannels'
-  | 'memberCanCreateAgents'
-  | 'memberCanInvite'
-  | 'membersCanEditExtensions'
-  | 'membersCanEditContent'
-  | 'memberCanMoveScope'
-  | 'membersCanTopUp'
-  | 'legalHold'
-
-/** The policy patch for a toggle: most are plain booleans, the "who may" ones are `members` or `admins`. */
-function policyPatchFor(key: PolicyToggleKey, value: boolean): Record<string, unknown> {
-  const editors = value ? 'members' : 'admins'
-  if (key === 'membersCanEditExtensions') return { workspaceExtensionsEditors: editors }
-  if (key === 'membersCanEditContent') return { workspaceContentEditors: editors }
-  if (key === 'membersCanTopUp') return { usageTopUpBy: editors }
-  return { [key]: value }
-}
-
-const POLICY_TOGGLES: ReadonlyArray<{
-  key: PolicyToggleKey
-  label: string
-  description: string
-  onLabel: string
-  offLabel: string
-}> = [
-  {
-    key: 'publicLinksEnabled',
-    label: 'Public links',
-    description: 'Anyone-with-the-link sharing for chats and files. Public views stay read-only and redact attachments that are not public themselves. Turning this off does not remove access granted to people, agents, teams, or rooms.',
-    onLabel: 'Allowed for this workspace',
-    offLabel: 'Blocked for this workspace',
-  },
-  {
-    key: 'memberCanCreateChannels',
-    label: 'Members can create channels',
-    description: 'When off, only owners and admins create channels. Existing channels are unaffected.',
-    onLabel: 'Members may create channels',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'memberCanCreateAgents',
-    label: 'Members can create agents',
-    description: 'When off, only owners and admins add named agents to this workspace.',
-    onLabel: 'Members may create agents',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'memberCanInvite',
-    label: 'Members can invite people',
-    description: 'When on, members may send workspace invitations. Owners and admins always may.',
-    onLabel: 'Members may invite',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'membersCanEditExtensions',
-    label: 'Anyone can share skills, MCP servers, and connectors',
-    description: 'When off, only owners and admins create or edit workspace-scoped skills, MCP servers, and connectors (they hold credentials or run code). Personal ones stay with their creator.',
-    onLabel: 'Anyone in the workspace',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'membersCanEditContent',
-    label: 'Anyone can share notes, files, outputs, and automations',
-    description: 'When off, only owners and admins create or edit workspace-scoped notes, files, outputs, and automations.',
-    onLabel: 'Anyone in the workspace',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'memberCanMoveScope',
-    label: 'Members can move their own items between Personal and Workspace',
-    description: 'When off, members cannot move items between scopes; owners and admins still can for items they created. Nobody moves someone else’s item.',
-    onLabel: 'Members may move their own items',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'membersCanTopUp',
-    label: 'Anyone can add usage to the workspace',
-    description: 'When off, only owners and admins add usage (top-ups) to this workspace.',
-    onLabel: 'Anyone in the workspace',
-    offLabel: 'Owners and admins only',
-  },
-  {
-    key: 'legalHold',
-    label: 'Legal hold',
-    description: 'While a hold is active, retention never deletes channel history, even when a retention window is set.',
-    onLabel: 'Hold active — nothing is swept',
-    offLabel: 'No hold',
-  },
-]
 
 /**
  * Workspace policy for General access. Public links are not collaborator
@@ -422,13 +323,13 @@ export function WorkspaceSharingPolicySection({
 }: {
   state: WorkspaceSharingPolicyState
   busy?: boolean
-  onToggle?(key: PolicyToggleKey, value: boolean): void
+  onToggle?(key: WorkspacePolicyToggleKey, value: boolean): void
   onRetry?(): void
 }) {
   if (state.status === 'loading') {
     return (
       <div className="space-y-3 p-5" role="status" aria-label="Loading sharing & links">
-        {POLICY_TOGGLES.map((toggle) => (
+        {WORKSPACE_POLICY_TOGGLES.map((toggle) => (
           <div key={toggle.key} className="flex items-start gap-3 rounded-[18px] bg-(--soft-group) p-4" aria-hidden>
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--border) bg-(--surface-subtle) text-(--muted)">
               <Link2 size={15} />
@@ -471,7 +372,7 @@ export function WorkspaceSharingPolicySection({
 
   return (
     <div data-testid="workspace-sharing-policy" className="space-y-3 p-5">
-      {POLICY_TOGGLES.map((toggle) => (
+      {WORKSPACE_POLICY_TOGGLES.map((toggle) => (
         <div key={toggle.key} className="flex items-start gap-3 rounded-[18px] bg-(--soft-group) p-4">
           <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--border) bg-(--surface-subtle) text-(--muted)">
             <Link2 size={15} />
@@ -1000,11 +901,11 @@ function WorkspaceSharingTab({
   setPolicyBusy(busy: boolean): void
   setActionError(error: string | null): void
 }) {
-  function handleToggle(key: PolicyToggleKey, value: boolean) {
+  function handleToggle(key: WorkspacePolicyToggleKey, value: boolean) {
     setPolicyBusy(true)
     setActionError(null)
     // The live policy brings the saved values to this panel and to every member's New buttons.
-    void client.setSharingPolicy(workspaceId, policyPatchFor(key, value))
+    void client.setSharingPolicy(workspaceId, policyTogglePatch(key, value))
       .then(() => toast.success('Workspace policy updated.'))
       .catch((error) => toast.error(
         error instanceof Error ? error.message : 'Could not update workspace policy.',

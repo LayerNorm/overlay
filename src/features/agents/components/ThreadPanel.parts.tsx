@@ -9,7 +9,7 @@ import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
 import { RunPlan } from '@overlay/chat-react/exchange'
 import { useThreadActivity, type PagedThreadActivity } from '../lib/useThreadActivity'
-import type { ReplyPlan } from '../lib/thread-activity'
+import type { ReplyPlan } from '@/shared/agents/thread-steps'
 import { SettingsEmpty, SettingsGroup } from '@/components/layout/SettingsList'
 
 function ShowMore({ pager, label }: { pager: PagedThreadActivity['olderCalls']; label: string }) {

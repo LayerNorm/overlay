@@ -79,7 +79,7 @@ test('connected apps list only the viewer’s active grants', async () => {
   expect(await t.query(mcpConnections, {})).toBeNull()
 })
 
-test('provider connections list own and workspace-shared subscriptions without vault references', async () => {
+test('provider connections list own and workspace-held subscriptions and keys without vault references', async () => {
   const { t, as } = await connectionFixture()
   const providerConnections = makeFunctionReference<'query'>('providers/browse:connections')
   await t.run(async ctx => {
@@ -90,16 +90,17 @@ test('provider connections list own and workspace-shared subscriptions without v
     await connection({ displayName: 'Gateway', isDefault: true })
     await connection({ displayName: 'Alice key' })
     await connection({ displayName: 'Team Codex', scope: 'workspace', workspaceId: 'ws', authKind: 'subscription', subscriptionProvider: 'codex' })
+    await connection({ displayName: 'Team key', scope: 'workspace', workspaceId: 'ws' })
     await connection({ displayName: 'Bob key', userId: 'bob' })
   })
   const alice = await as('alice').query(providerConnections, { workspaceId: 'ws' }) as Array<Record<string, unknown>>
-  expect(alice.map(row => row.displayName)).toEqual(['Gateway', 'Alice key', 'Team Codex'])
+  expect(alice.map(row => row.displayName)).toEqual(['Gateway', 'Alice key', 'Team Codex', 'Team key'])
   for (const row of alice) {
     expect(row.vaultKeyName).toBeUndefined()
     expect(row.vaultObjectId).toBeUndefined()
   }
   const bob = await as('bob').query(providerConnections, { workspaceId: 'ws' }) as Array<Record<string, unknown>>
-  expect(bob.map(row => [row.displayName, row.canManage])).toEqual([['Bob key', true], ['Team Codex', false]])
+  expect(bob.map(row => [row.displayName, row.canManage])).toEqual([['Bob key', true], ['Team Codex', false], ['Team key', false]])
   expect(await as('stranger').query(providerConnections, { workspaceId: 'ws' })).toBeNull()
   const off = await connectionFixture({ features: {} })
   expect(await off.as('alice').query(providerConnections, { workspaceId: 'ws' })).toBeNull()

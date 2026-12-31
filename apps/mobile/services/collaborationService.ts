@@ -153,11 +153,11 @@ export async function addRoomParticipant(conversationId: string, principalId: st
 export async function removeRoomParticipant(conversationId: string, principalId: string): Promise<void> {
   await mutateConvex(api.collaboration.rooms.removeParticipant, { ...roomArgs(conversationId), principalId })
 }
-export async function updateRoomParticipantState(conversationId: string, state: ConversationParticipantStateInput): Promise<void> {
+export async function updateRoomParticipantState(conversationId: string, state: ConversationParticipantStateInput & { pinned?: boolean }): Promise<void> {
   await mutateConvex(api.collaboration.rooms.updateMyState, {
     ...roomArgs(conversationId),
     archived: state.archived, markRead: state.markRead, markUnread: state.markUnread,
-    notificationLevel: state.notificationLevel,
+    notificationLevel: state.notificationLevel, pinned: state.pinned,
   })
 }
 export async function fetchRoomPresence(conversationId: string) { return (await roomState(conversationId))?.presence ?? [] }

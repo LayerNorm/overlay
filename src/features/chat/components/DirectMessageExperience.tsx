@@ -7,7 +7,7 @@ import { roomTabScopeFor } from '@/components/chrome/current-tab-store'
 import { useSlackThreadOrigin } from './SlackThreadOrigin'
 import { MarkdownMessage, UserMessageBubble } from '@overlay/chat-react'
 import { QuestionnaireComposerProvider } from '@overlay/chat-react/questionnaire'
-import { completedReply } from './chat/reply-suggestions'
+import { completedReply } from '@/shared/chat/reply-suggestions'
 import { useFocusComposerOnOpen, useSlashFocusesComposer } from './chat/useComposerFocus'
 import { usePathname, useRouter } from 'next/navigation'
 import { agentConversationRedirect } from '@/shared/chat/chat-view-navigation'
@@ -48,7 +48,7 @@ import type { NativeThreadSafety } from './chat/useNativeThreadSafety'
 import { ThreadWorkFooter } from './thread-work/ThreadWorkFooter'
 import { useThreadWork } from './thread-work/useThreadWork'
 import { RoomConnectorActions } from './chat/ConnectorActionsProvider'
-import { isSharedRoom } from '@/shared/agents/room-access'
+import { roomIsShared } from './collaboration/room-is-shared'
 import { useThreadSwitchReady } from '@/components/desktop/ThreadSwitchBoundary'
 import { useRenameAgentThread } from './useRenameAgentThread'
 import { usePrivateThreadSwitch } from './private-threads/usePrivateThreadSwitch'
@@ -57,6 +57,7 @@ import { ThreadPartActionsProvider } from './thread-work/ThreadPartActions'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { useForwardedHandlers } from './chat-composer-memo'
+import { useBillingBlock } from './useBillingBlock'
 
 const NO_RENDER_FUNCTIONS = new Set<string>()
 
@@ -224,18 +225,6 @@ function GuidedPendingMessage({
   )
 }
 
-/** Whether agents here use only the workspace's accounts, as the server decides it (`conversationAudienceIsShared`). */
-function roomIsShared(
-  conversationType: 'dm' | 'channel',
-  { collab, roster, transcript }: Pick<ReturnType<typeof useDirectMessageRoom>, 'collab' | 'roster' | 'transcript'>,
-) {
-  return collab.usesWorkspaceAccounts || collab.audience?.kind === 'workspace' || Boolean(transcript.surfacePlatform) || isSharedRoom({
-    conversationType,
-    channelVisibility: collab.channel?.visibility,
-    humanParticipants: roster.participants.filter((participant) => participant.principalType === 'human').length,
-  })
-}
-
 /** The agent a message goes to when it names nobody, for the composer's note on who will answer. */
 function threadAgentName(vm: ReturnType<typeof useDirectMessageRoom>['vm']) {
   return vm.soloAgentParticipant ? vm.headerAgent?.name : undefined
@@ -302,6 +291,7 @@ export function DirectMessageExperience({
     onOpenAttachmentPreview: panels.openAttachmentPreview,
   })
   const { vm, roster, collab, thread, transcript, composer, roomActions, messageCtx } = room
+  const blocked = useBillingBlock({ vm, guided: Boolean(guided), workspace: activeWorkspace, otherwise: agentPanel?.blocked })
   useSlashFocusesComposer(composer.composerRef)
   useFocusComposerOnOpen(composer.composerRef, conversationId)
   const pathname = usePathname()
@@ -496,7 +486,7 @@ export function DirectMessageExperience({
                 onOpenFilePreview: panels.openFilePreview,
                 footer: threadWorkFooter,
                 threadAgentName: threadAgentName(vm),
-                blocked: agentPanel?.blocked,
+                blocked,
                 queue: room.composerQueue,
                 followUp: agentFollowUp(vm, Boolean(guided), Boolean(room.agentResponding)),
                 currentTabScope: roomTabScopeFor({ conversationId, agent: vm.soloAgentParticipant && vm.headerAgent }),

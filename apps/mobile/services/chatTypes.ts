@@ -77,7 +77,8 @@ export interface Message {
   contentType?: 'text' | 'image' | 'video'
   status?: NativeMessageStatus
   errorMessage?: string
-  imageData?: string
+  /** Photos sent from here, as data URLs. Saved ones are `imageAttachments`. */
+  photos?: string[]
   screenshots?: Screenshot[]
   imageAttachments?: ChatTranscriptImageView[]
   responses?: ProviderResponse[]
@@ -104,6 +105,8 @@ export interface Message {
   mentions?: ChatMentionItem[]
   /** True while the message is still being generated locally. */
   isStreaming?: boolean
+  /** What the model suggests asking next, after a finished reply. */
+  nextQuestions?: string[]
 }
 
 export interface ChatMeta {

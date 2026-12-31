@@ -10,18 +10,20 @@ import styles from './story.module.css'
 
 /** The conversation's shorter answers: a name, the person's work, what they want help with, and the first task. */
 
-export function NameForm({ initial, fromAccount, onAnswer }: { initial: string; fromAccount: string; onAnswer(name: string): void }) {
+export function NameForm({ initial, fromAccount = '', label = 'Your name', placeholder = label, autoComplete = 'given-name', busy = false, onAnswer }: {
+  initial: string; fromAccount?: string; label?: string; placeholder?: string; autoComplete?: string; busy?: boolean; onAnswer(name: string): void
+}) {
   const [name, setName] = useState(initial)
   return <div className="flex flex-col gap-1.5">
-    <form className={styles.answer} onSubmit={(event) => { event.preventDefault(); if (name.trim()) onAnswer(name.trim()) }}>
-      <Input value={name} onChange={(event) => setName(event.target.value.slice(0, 80))} aria-label="Your name" autoComplete="given-name" autoFocus placeholder="Your name" className="h-auto border-0 bg-transparent p-0 focus-visible:ring-0" />
-      <Button type="submit" variant="primary" size="icon-sm" className="rounded-full" aria-label="Send" disabled={!name.trim()}><ArrowUp /></Button>
+    <form className={styles.answer} onSubmit={(event) => { event.preventDefault(); if (name.trim() && !busy) onAnswer(name.trim()) }}>
+      <Input value={name} onChange={(event) => setName(event.target.value.slice(0, 80))} aria-label={label} autoComplete={autoComplete} autoFocus placeholder={placeholder} disabled={busy} className="h-auto border-0 bg-transparent p-0 focus-visible:ring-0" />
+      <Button type="submit" variant="primary" size="icon-sm" className="rounded-full" aria-label="Send" disabled={!name.trim() || busy}><ArrowUp /></Button>
     </form>
     {fromAccount && name === fromAccount ? <p className={styles.caption}>From your account</p> : null}
   </div>
 }
 
-const CHIP = 'h-9 rounded-full px-4 text-[13px] aria-pressed:border-(--muted-light) aria-pressed:bg-(--surface-subtle)'
+export const CHIP = 'h-9 rounded-full px-4 text-[13px] aria-pressed:border-(--muted-light) aria-pressed:bg-(--surface-subtle)'
 
 export function RoleForm({ saved, onAnswer }: { saved: string; onAnswer(role: string): void }) {
   return <div className={styles.chips}>

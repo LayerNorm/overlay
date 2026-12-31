@@ -14,7 +14,8 @@
     "./groq": "./src/adapters/groq.ts",
     "./models": "./src/models.ts",
     "./openai": "./src/adapters/openai.ts",
-    "./openrouter": "./src/adapters/openrouter.ts"
+    "./openrouter": "./src/adapters/openrouter.ts",
+    "./presets": "./src/adapters/byok-presets.ts"
   },
   "scripts": {
     "test": "tsx --test src/*.test.ts",

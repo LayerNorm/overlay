@@ -24,6 +24,7 @@ import { AppBootLoader, BootCover } from "@/components/layout/AppBootLoader";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { requestOnboarding, skipOnboarding } from "./onboarding-client";
 import styles from "./onboarding.module.css";
+import { WorkspaceSetupHost } from "./workspace/WorkspaceSetupHost";
 import { trackOnboarding } from "./onboarding-analytics";
 import { enableChecklist } from "./onboarding-checklist-state";
 import { rememberSetupDone, setupKnownDone } from "./setup-done";
@@ -57,11 +58,16 @@ export function OnboardingShell(props: ShellProps) {
       </>
     );
   return (
-    <AuthenticatedOnboardingShell
-      key={`${user.id}:${activeWorkspaceId}`}
-      {...props}
-      workspaceId={activeWorkspaceId}
-    />
+    <WorkspaceSetupHost>
+      {({ hold }) => (
+        <AuthenticatedOnboardingShell
+          key={`${user.id}:${activeWorkspaceId}`}
+          {...props}
+          workspaceId={activeWorkspaceId}
+          hold={hold}
+        />
+      )}
+    </WorkspaceSetupHost>
   );
 }
 
@@ -69,7 +75,8 @@ function AuthenticatedOnboardingShell({
   sidebar,
   children,
   workspaceId,
-}: ShellProps & { workspaceId: string }) {
+  hold,
+}: ShellProps & { workspaceId: string; /** Someone invited here is being welcomed first, which can complete this too. */ hold: boolean }) {
   const router = useRouter();
   const billingSummary = useLiveWorkspaceBilling(workspaceId);
   const { activeWorkspace } = useWorkspace();
@@ -104,6 +111,7 @@ function AuthenticatedOnboardingShell({
     );
   }, [buildWorkspaceHref, leave, workspaceId]);
   useEffect(() => {
+    if (hold) return;
     const abort = new AbortController();
     void (async () => {
       let next = await requestOnboarding(workspaceId, undefined, abort.signal);
@@ -130,7 +138,7 @@ function AuthenticatedOnboardingShell({
         );
     });
     return () => abort.abort();
-  }, [workspaceId, retry]);
+  }, [workspaceId, retry, hold]);
   const openChat = useCallback((session: OnboardingSession, replace = false) => {
     const thread = onboardingThread(session);
     const href = agentThreadHref(buildWorkspaceHref(workspaceId, "/app/agents", thread.scope), thread.agentId, thread.conversationId, thread.scope);
@@ -233,7 +241,7 @@ function AuthenticatedOnboardingShell({
         {(!locked && (bypass || !undecided)) || handoff ? <OnboardingHandoff pending={handoff ? { conversationId: onboardingThread(handoff.finished).conversationId, onReady: finishHandoff, onConversationMissing: () => openChat(handoff.finished, true) } : null}>
           {children}
         </OnboardingHandoff> : null}
-        <BootCover active={preparing && !failed} />
+        <BootCover active={preparing && !failed && !hold} />
         {intro && !billingRecovery && billingSummary ? <OnboardingIntro onDone={dismissIntro} /> : null}
       </main>
     </>

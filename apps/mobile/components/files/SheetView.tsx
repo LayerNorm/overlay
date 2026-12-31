@@ -9,14 +9,15 @@ import { scheduleOnRN } from 'react-native-worklets'
 import type { Theme } from '../../constants/theme'
 import { useContentWidth } from '../../hooks/useContentWidth'
 import { useTheme } from '../../hooks/useTheme'
-import { isAmount, parseSheet, setCell, sheetText, type Sheet, type SheetRow } from '../../lib/csv'
+import { isAmount, parseSheet, type Sheet, type SheetRow } from '../../lib/csv'
 import { hapticSelect } from '../../lib/haptics'
 import { spring } from '../../lib/motion'
 import { T } from '../shell/primitives'
 import { GlassSurface } from '../ui/GlassSurface'
 import { FilePageError } from './FilePageError'
 import { SaveProblem, SaveState } from './SaveStatus'
-import { useTextDraft, type SaveText } from './useTextDraft'
+import { useSheetDraft } from './useSheetDraft'
+import type { SaveText } from './useTextDraft'
 import { ZoomDismissal } from './ZoomDismissal'
 
 const LINE = 46
@@ -74,13 +75,7 @@ function ReadOnlySheet({ text }: { text: string }) {
 
 function EditableSheet({ name, text, edit }: { name: string; text: string; edit: { updatedAt: number; onSave: SaveText } }) {
   const { theme } = useTheme()
-  const draft = useTextDraft({ title: name, saved: text, updatedAt: edit.updatedAt }, edit.onSave)
-  const [{ opened, sheet, edits }, setState] = useState(() => ({ opened: text as string | null, sheet: parseSheet(text), edits: 0 }))
-  // The file as someone else left it, after a change here was given up or there was none.
-  const given = draft.body.toText ? null : draft.body.text
-  if (given !== null && given !== opened) setState({ opened: given, sheet: parseSheet(given), edits })
-  const [generation, setGeneration] = useState({ of: given, key: text })
-  if (given !== null && given !== generation.of) setGeneration({ of: given, key: given })
+  const { draft, sheet, key, onCell } = useSheetDraft({ title: name, saved: text, updatedAt: edit.updatedAt }, edit.onSave)
   return (
     <>
       <Stack.Screen
@@ -93,15 +88,7 @@ function EditableSheet({ name, text, edit }: { name: string; text: string; edit:
           ),
         }}
       />
-      <Grid
-        sheet={sheet} opened={generation.key} notice={<SaveProblem draft={draft} thing="sheet" />}
-        onCell={(row, column, value) => {
-          const next = setCell(sheet, row, column, value)
-          if (next === sheet) return
-          setState({ opened: null, sheet: next, edits: edits + 1 })
-          draft.setBody({ text: `edit ${edits + 1}`, toText: () => sheetText(next) })
-        }}
-      />
+      <Grid sheet={sheet} opened={key} notice={<SaveProblem draft={draft} thing="sheet" />} onCell={onCell} />
     </>
   )
 }

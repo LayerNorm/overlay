@@ -7,12 +7,10 @@ import {
   Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input, Progress,
 } from '@overlay/ui/primitives'
 import { Tick } from '@/components/desktop/Tick'
-import { chatDay, plural } from '../lib/apps'
+import { CHAT_RANGES, chatDay, chatsShown, plural } from '@/shared/chat-import/apps'
 
 export type PickableChat = { id: string; title: string; updatedAt: number; folder: string | null }
 
-const RANGES = [{ days: null, label: 'All time' }, { days: 365, label: 'Last year' }, { days: 90, label: 'Last 3 months' }] as const
-const DAY_MS = 86_400_000
 const ROW_PX = 38
 /** Rows drawn above and below what is visible. An export can hold thousands of chats. */
 const EXTRA_ROWS = 12
@@ -52,10 +50,8 @@ export function ChatPickerDialog({ title, note, chats, saving, onImport, onClose
   const [scrollTop, setScrollTop] = useState(0)
   const [openedAt] = useState(() => Date.now())
   const rows = useMemo(() => {
-    const wanted = words.trim().toLowerCase()
-    const shown = chats.filter(chat => (days === null || openedAt - chat.updatedAt <= days * DAY_MS)
-      && (!wanted || `${chat.title} ${chat.folder ?? ''}`.toLowerCase().includes(wanted)))
-    return pickerRows(shown, days !== null || Boolean(wanted))
+    const shown = chatsShown(chats, { words, days, now: openedAt })
+    return pickerRows(shown, days !== null || Boolean(words.trim()))
   }, [chats, days, openedAt, words])
   const first = Math.max(0, Math.floor(scrollTop / ROW_PX) - EXTRA_ROWS)
   const drawn = rows.slice(first, first + Math.ceil(LIST_PX / ROW_PX) + EXTRA_ROWS * 2)
@@ -86,7 +82,7 @@ export function ChatPickerDialog({ title, note, chats, saving, onImport, onClose
               className="h-9 rounded-xl border-0 bg-(--soft-group) pl-9 text-sm" />
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="When">
-            {RANGES.map(range => (
+            {CHAT_RANGES.map(range => (
               <FilterChip key={range.label} on={days === range.days} onClick={() => { setDays(range.days); setScrollTop(0) }}>{range.label}</FilterChip>
             ))}
           </div>

@@ -13,6 +13,7 @@ import {
   MAX_PRIVATE_MODEL_RELAY_REQUEST_BYTES,
   PRIVATE_MODEL_RELAY_VERSION,
   retryWithoutToolImages,
+  withVisibleThinking,
   type PrivateModelRelayRequest,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
@@ -269,7 +270,7 @@ async function runCall({ request, claims, body, connection, model, options, depe
     return await work.catch(failed)
   }
 
-  const started = retryWithoutToolImages(call, (next) => model.doStream(next))
+  const started = retryWithoutToolImages(call, (next) => model.doStream(withVisibleThinking(model.modelId, next)))
   const client: { stream: ReadableStreamDefaultController<Uint8Array> | null } = { stream: null }
   const encoder = new TextEncoder()
   const send = (part: LanguageModelV4StreamPart) => {

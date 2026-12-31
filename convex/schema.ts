@@ -699,6 +699,19 @@ export default defineSchema({
     .index('by_account_day_user_resource_model', ['billingAccountId', 'day', 'userId', 'resource', 'modelId'])
     .index('by_userId', ['userId']),
 
+  // What each agent and automation was charged per UTC day and person. Charges from a plain chat have no row.
+  usageSourceDays: defineTable({
+    billingAccountId: v.string(),
+    /** UTC midnight, ms. */
+    day: v.number(),
+    userId: v.string(),
+    /** `agent:<id>` or `automation:<id>`. */
+    source: v.string(),
+    cents: v.number(),
+  })
+    .index('by_account_day_user_source', ['billingAccountId', 'day', 'userId', 'source'])
+    .index('by_userId', ['userId']),
+
   administrativePrincipals: defineTable({
     userId: v.string(),
     role: v.union(
@@ -2342,6 +2355,8 @@ export default defineSchema({
     createdByAgent: v.optional(v.boolean()),
   }).index('by_workspaceId_scope_archivedAt', ['workspaceId', 'scope', 'archivedAt']).index('by_workspaceId_userId_archivedAt', ['workspaceId', 'userId', 'archivedAt'])
     .index('by_workspaceId', ['workspaceId']).index('by_workspaceId_userId', ['workspaceId', 'userId']).index('by_userId', ['userId'])
+    .index('by_workspaceId_userId_type', ['workspaceId', 'userId', 'type'])
+    .index('by_workspaceId_scope_type', ['workspaceId', 'scope', 'type'])
     .index('by_workspaceId_userId_updatedAt', ['workspaceId', 'userId', 'updatedAt'])
     .index('by_workspaceId_userId_parentId_updatedAt', ['workspaceId', 'userId', 'parentId', 'updatedAt'])
     .index('by_workspaceId_userId_conversationId_updatedAt', ['workspaceId', 'userId', 'conversationId', 'updatedAt'])
@@ -2360,7 +2375,7 @@ export default defineSchema({
     .index('by_shareToken', ['shareToken'])
     .searchIndex('search_name', {
       searchField: 'name',
-      filterFields: ['userId', 'workspaceId', 'scope', 'deletedAt'],
+      filterFields: ['userId', 'workspaceId', 'scope', 'deletedAt', 'parentId'],
     }),
 
   webhookSubscriptions: defineTable({
@@ -2621,6 +2636,8 @@ export default defineSchema({
     invitedByPrincipalId: v.optional(v.string()),
     joinedAt: v.number(),
     updatedAt: v.number(),
+    // Set when this person created or joined the workspace, until they finish or skip its setup.
+    setupPending: v.optional(v.boolean()),
   })
     .index('by_membershipId', ['membershipId'])
     .index('by_workspaceId', ['workspaceId'])
@@ -3439,6 +3456,8 @@ export default defineSchema({
     nextSegmentIndex: v.number(),
     visibleCharacters: v.number(),
     truncated: v.boolean(),
+    /** The model's thinking before this call wrote any text. Shown live only: it goes with this row. */
+    thinking: v.optional(v.string()),
     active: v.boolean(),
     updatedAt: v.number(),
   })

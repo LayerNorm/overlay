@@ -29,7 +29,7 @@ vi.mock('next/server', async (importOriginal) => ({
 vi.mock('@/server/app-api/bff-context', () => ({ getAuthorizedResourceUserId: () => 'user' }))
 vi.mock('@/server/bootstrap', () => ({ getOverlayServerContext: () => mocks.server }))
 vi.mock('@/server/auth/workos-auth', () => ({ createSession: mocks.save }))
-vi.mock('@/server/agents/start-agent-turns', () => ({ startWorkspaceAgentTurns: mocks.start }))
+vi.mock('@/server/agents/start-agent-turns', () => ({ acceptAgentMessage: async () => [], startWorkspaceAgentTurns: mocks.start }))
 vi.mock('@/server/integrations/slack/slack-outbound', () => ({ mirrorWebMessageToSlack: vi.fn() }))
 vi.mock('@/server/app-api/v1/agents/shared', () => ({
   agentErrorResponse: () => Response.json({}, { status: 500 }),

@@ -183,13 +183,13 @@ export function NewChannelSheet({
         onPress={() => void submit()}
         style={[
           styles.submitButton,
-          { backgroundColor: theme.foreground, opacity: busy || !name.trim() ? 0.45 : 1 },
+          { backgroundColor: theme.mainButton, opacity: busy || !name.trim() ? 0.45 : 1 },
         ]}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={theme.background} />
+          <ActivityIndicator size="small" color={theme.mainButtonText} />
         ) : (
-          <Text style={[styles.submitText, { color: theme.background }]}>Create channel</Text>
+          <Text style={[styles.submitText, { color: theme.mainButtonText }]}>Create channel</Text>
         )}
       </TouchableOpacity>
     </BottomSheet>

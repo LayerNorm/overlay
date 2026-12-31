@@ -1,7 +1,7 @@
 'use client'
 
 
-import { completedReply } from './reply-suggestions'
+import { completedReply } from '@/shared/chat/reply-suggestions'
 import { openSettings } from '@/shared/app/settings-location'
 import { composerTabScope } from './composer-tab-scope'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'

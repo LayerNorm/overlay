@@ -63,12 +63,6 @@ export function getDiscoveredModelCount(connection: ByokConnectionRow): number {
   return parseDiscoveredModels(connection.discoveredModelsJson).length
 }
 
-export function getEffectiveSettingsModelIds(enabledModelIds: readonly string[]): string[] {
-  return enabledModelIds.length > 0
-    ? [...enabledModelIds]
-    : [...DEFAULT_CURATED_CHAT_MODEL_IDS]
-}
-
 export function payloadErrorMessage(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null
   const error = (payload as { error?: unknown }).error

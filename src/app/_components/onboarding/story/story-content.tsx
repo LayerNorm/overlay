@@ -31,7 +31,9 @@ export const PLANS: Array<{ id: Plan; name: string; price: string; detail: strin
   { id: 'personal', name: 'Personal', price: '$8+ / month', detail: 'Just you, with Overlay’s models and cloud computers.' },
   { id: 'teams', name: 'Teams', price: '$50+ / month', detail: 'Invite people to work with you and your AI employees.' },
 ]
-export const STORY_APPS: ToolSlug[] = ['gmail', 'googlecalendar', 'slack', 'notion', 'github']
+export const STORY_APPS: Array<{ key: ToolSlug; name: string }> = [
+  { key: 'gmail', name: 'Gmail' }, { key: 'googlecalendar', name: 'Google Calendar' }, { key: 'slack', name: 'Slack' }, { key: 'notion', name: 'Notion' }, { key: 'github', name: 'GitHub' },
+]
 export const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
 
 /** What each control in the conversation answers with. */
@@ -45,7 +47,8 @@ export type Answers = {
   exports: { imported: number; waiting: string[] }
   import: { chats: number; settings: boolean }
   computer: boolean
-  apps: void
+  /** The names of what is connected. */
+  apps: string[]
   show: void
   task: string
   plan: Plan

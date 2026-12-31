@@ -18,7 +18,7 @@ import {
   type ScopedRow,
 } from '../../src/shared/workspaces/resource-scope'
 
-import { workspaceHasWorkspaceScope } from '../billing/planTier'
+import { mayConnectForWorkspace, workspaceHasWorkspaceScope } from '../billing/planTier'
 
 type Reader = { db: GenericDatabaseReader<DataModel> }
 
@@ -112,7 +112,7 @@ export { scopeErrorMessage }
 /** Checks creating a row in `scope`; throws the Convex error the callers surface. */
 export async function assertCanCreateInScope(
   ctx: Reader,
-  args: { kind: ResourceKind; scope: ResourceScope | undefined; workspaceId: string | undefined; userId: string },
+  args: { kind: ResourceKind; scope: ResourceScope | undefined; workspaceId: string | undefined; userId: string; /** An app connection, which its owner may also make while setting the workspace up. */ connection?: boolean },
 ): Promise<ResourceScope> {
   const scope = args.scope ?? 'personal'
   if (scope === 'personal') return 'personal'
@@ -120,7 +120,10 @@ export async function assertCanCreateInScope(
   const { viewer, policy } = await loadScopeContext(ctx, args.workspaceId, args.userId)
   if (!canCreateInScope(args.kind, 'workspace', viewer, policy)) throw new Error('RESOURCE_SCOPE_FORBIDDEN:workspace_creation_restricted')
   // The workspace scope is Teams-only (or billing off). Existing workspace rows stay; only new ones are refused.
-  if (!(await workspaceHasWorkspaceScope(ctx, args.workspaceId))) throw new Error('RESOURCE_SCOPE_FORBIDDEN:teams_plan_required')
+  const open = args.connection
+    ? await mayConnectForWorkspace(ctx, { workspaceId: args.workspaceId, userId: args.userId })
+    : await workspaceHasWorkspaceScope(ctx, args.workspaceId)
+  if (!open) throw new Error('RESOURCE_SCOPE_FORBIDDEN:teams_plan_required')
   return 'workspace'
 }
 

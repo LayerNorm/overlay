@@ -14,13 +14,13 @@ import {
   Host,
   LabeledContent,
   Picker,
-  SecureField,
   Spacer,
   Text,
   TextField,
   Toggle,
 } from '@expo/ui/swift-ui'
 import { AppForm, Section } from '../ui/AppForm'
+import { AddProviderPage, ProviderPage } from '../connections/ProviderPages'
 import {
   autocorrectionDisabled,
   keyboardType,
@@ -40,10 +40,8 @@ import { useFavoriteModels } from '../../hooks/useFavoriteModels'
 import { api } from '../../services/convexClient'
 import { appJson } from '../../services/appApi'
 import { updateUiSettings } from '../../services/settingsService'
-import { createMemory, deleteMemory, updateMemory } from '../../services/knowledgeService'
 import {
   cancelWorkspaceInvitation,
-  inviteToWorkspace,
   resendWorkspaceInvitation,
 } from '../../services/workspaceManagementService'
 import {
@@ -51,17 +49,6 @@ import {
   getAccountDeletionState,
   subscribeAccountDeletion,
 } from '../../services/accountDeletionService'
-import {
-  BYOK_PROVIDER_PRESETS,
-  createProviderConnection,
-  deleteProviderConnection,
-  discoveredModelsOf,
-  getByokPreset,
-  listProviderConnections,
-  testProviderConnection,
-  updateProviderConnection,
-  type ProviderConnection,
-} from '../../services/providersService'
 import {
   WEBHOOK_EVENT_TYPES,
   createWebhookSubscription,
@@ -80,13 +67,14 @@ import {
   type SubscriptionAvailability,
   type SubscriptionProgress,
 } from '../../services/settingsNativeService'
+import { InvitePage } from '../workspace/InvitePage'
 import { ModelPicker } from '../chat/ModelPicker'
 import { ActionRow, NavRow, secondary, sentence } from './SettingsViews'
 import { AccountDeletionConfirmation } from './SettingsPrompts'
 import { RoomNotifications } from './RoomNotifications'
+import { errorText } from '../../lib/errorText'
 
 export const SETTINGS_EDITORS = [
-  'memory',
   'invite',
   'member',
   'delete-account',
@@ -100,7 +88,6 @@ export const SETTINGS_EDITORS = [
 ] as const
 export type SettingsEditor = (typeof SETTINGS_EDITORS)[number]
 
-const message = (value: unknown, fallback: string) => (value instanceof Error ? value.message : fallback)
 
 /** The shared frame: title in the navigation bar, optional ✓ action, a native form. */
 function EditorPage({
@@ -169,7 +156,7 @@ function useAction() {
       await action()
       return true
     } catch (value) {
-      setError(message(value, fallback))
+      setError(errorText(value, fallback))
       return false
     } finally {
       working.current = false
@@ -181,10 +168,8 @@ function useAction() {
 
 export function SettingsEditorScreen({ editor }: { editor: SettingsEditor }) {
   switch (editor) {
-    case 'memory':
-      return <MemoryEditor />
     case 'invite':
-      return <InviteEditor />
+      return <InvitePage />
     case 'member':
       return <MemberEditor />
     case 'delete-account':
@@ -194,9 +179,9 @@ export function SettingsEditorScreen({ editor }: { editor: SettingsEditor }) {
     case 'default-model':
       return <DefaultModelEditor />
     case 'provider':
-      return <ProviderEditor />
+      return <ProviderPage />
     case 'add-provider':
-      return <AddProviderEditor />
+      return <AddProviderPage />
     case 'subscription':
       return <SubscriptionEditor />
     case 'webhook':
@@ -213,100 +198,7 @@ function useParam(name: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Memories
-
-function MemoryEditor() {
-  const id = useParam('id')
-  const router = useRouter()
-  const ready = useNativeDataReady()
-  const { activeWorkspaceId: workspaceId } = useWorkspace()
-  const memories = useLiveResource(api.knowledge.memoryBrowse.list, ready && workspaceId && id ? { workspaceId } : null)
-  const row = id ? memories.data?.find((item) => item.memoryId === id) : undefined
-  const [draft, setDraft] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
-  if (id && !row) return memories.loading || memories.data === undefined ? <Loading title="Memory" /> : <EditorPage title="Memory"><ErrorSection error="This memory is no longer available." /></EditorPage>
-  const value = draft ?? row?.fullContent ?? ''
-  const editable = !row || row.canDelete
-  const save = () =>
-    void run(() => (row ? updateMemory(row.memoryId, value.trim()) : createMemory(value.trim())), 'Could not save memory.').then(
-      (ok) => ok && router.back(),
-    )
-  return (
-    <EditorPage
-      title={row ? 'Edit memory' : 'Add memory'}
-      save={editable ? { label: 'Save memory', disabled: busy || !value.trim() || value.trim() === row?.fullContent, onPress: save } : undefined}
-    >
-      <Section footer={<Text>{editable ? 'Overlay uses memories to personalise answers.' : 'Only the person who saved this memory can change it.'}</Text>}>
-        <TextField
-          key={row?.memoryId ?? 'new'}
-          defaultValue={value}
-          placeholder="Something Overlay should remember"
-          axis="vertical"
-          autoFocus={!row}
-          onValueChange={setDraft}
-          modifiers={[lineLimit({ min: 3, max: 12 })]}
-        />
-      </Section>
-      <ErrorSection error={error} />
-      {row?.canDelete ? (
-        <Section>
-          <Button
-            role="destructive"
-            label="Delete memory"
-            onPress={() =>
-              Alert.alert('Delete this memory?', 'This cannot be undone.', [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete',
-                  style: 'destructive',
-                  onPress: () => void run(() => deleteMemory(row.memoryId), 'Could not delete memory.').then((ok) => ok && router.back()),
-                },
-              ])
-            }
-          />
-        </Section>
-      ) : null}
-    </EditorPage>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // People
-
-function InviteEditor() {
-  const router = useRouter()
-  const { activeWorkspaceId: workspaceId, activeWorkspace } = useWorkspace()
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<'member' | 'admin'>('member')
-  const { busy, error, setError, run } = useAction()
-  const send = () => {
-    const address = email.trim()
-    if (!workspaceId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-      setError('Enter a valid email address.')
-      return
-    }
-    void run(() => inviteToWorkspace(workspaceId, address, role), 'Could not send the invitation.').then((ok) => ok && router.back())
-  }
-  return (
-    <EditorPage title="Invite people" save={{ label: 'Send invitation', icon: 'paperplane', disabled: busy || !email.trim(), onPress: send }}>
-      <Section footer={<Text>{`They'll get an email to join ${activeWorkspace?.name ?? 'this workspace'}.`}</Text>}>
-        <TextField
-          placeholder="name@company.com"
-          autoFocus
-          onValueChange={setEmail}
-          modifiers={[keyboardType('email-address'), textInputAutocapitalization('never'), autocorrectionDisabled(true)]}
-        />
-      </Section>
-      <Section title="Role" footer={<Text>{role === 'admin' ? 'Admins can invite people and manage the workspace.' : 'Members can chat, run agents and use shared files.'}</Text>}>
-        <Picker selection={role} onSelectionChange={(value: 'member' | 'admin') => setRole(value)} modifiers={[pickerStyle('segmented')]}>
-          <Text modifiers={[tag('member')]}>Member</Text>
-          <Text modifiers={[tag('admin')]}>Admin</Text>
-        </Picker>
-      </Section>
-      <ErrorSection error={error} />
-    </EditorPage>
-  )
-}
 
 function MemberEditor() {
   const id = useParam('id')
@@ -440,164 +332,6 @@ function DefaultModelEditor() {
   )
 }
 
-function ProviderEditor() {
-  const id = useParam('id')
-  const router = useRouter()
-  const [connection, setConnection] = useState<ProviderConnection | null | undefined>()
-  const [apiKey, setApiKey] = useState('')
-  const [result, setResult] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
-  const [version, reload] = useState(0)
-  const load = useCallback(() => reload((value) => value + 1), [])
-  useEffect(() => {
-    let active = true
-    listProviderConnections()
-      .then((rows) => active && setConnection(rows.find((row) => row._id === id) ?? null))
-      .catch(() => active && setConnection(null))
-    return () => {
-      active = false
-    }
-  }, [id, version])
-  if (connection === undefined) return <Loading title="API key" />
-  if (!connection) return <EditorPage title="API key"><ErrorSection error="This connection is no longer available." /></EditorPage>
-  const preset = getByokPreset(connection.providerId)
-  const discovered = discoveredModelsOf(connection)
-  const test = () =>
-    void run(async () => {
-      setResult(null)
-      const outcome = await testProviderConnection({ connectionId: connection._id })
-      if (!outcome.ok) {
-        setResult(outcome.error ?? 'Connection test failed.')
-        return
-      }
-      await updateProviderConnection({
-        connectionId: connection._id,
-        status: 'active',
-        lastTestedAt: Date.now(),
-        discoveredModelsJson: JSON.stringify({ data: outcome.models }),
-        discoveredAt: Date.now(),
-        enabledModelIds: outcome.models.map((model) => model.id),
-      })
-      setResult(`Connected · ${outcome.models.length} models found`)
-      load()
-    }, 'Connection test failed.')
-  const rotate = () =>
-    void run(async () => {
-      await updateProviderConnection({ connectionId: connection._id, apiKey: apiKey.trim() })
-      setApiKey('')
-      setResult('Key saved. Test the connection to confirm it works.')
-      load()
-    }, 'Could not update the key.')
-  return (
-    <EditorPage
-      title={connection.displayName}
-      save={!connection.isDefault ? { label: 'Save key', disabled: busy || !apiKey.trim(), onPress: rotate } : undefined}
-    >
-      <Section>
-        <LabeledContent label="Provider"><Text>{preset?.label ?? connection.providerId}</Text></LabeledContent>
-        <LabeledContent label="Status"><Text>{sentence(connection.status)}</Text></LabeledContent>
-        <LabeledContent label="Models">
-          <Text>{String(discovered.length || connection.enabledModelIds.length)}</Text>
-        </LabeledContent>
-        <Text modifiers={[secondary, lineLimit(2)]}>{connection.endpoint}</Text>
-      </Section>
-      <Section footer={result ? <Text>{result}</Text> : connection.lastError ? <Text>{connection.lastError}</Text> : undefined}>
-        <ActionRow title={busy ? 'Testing…' : 'Test connection'} icon="bolt.horizontal" onPress={test} />
-        {preset?.docsURL ? <ActionRow title="Provider docs" icon="book" onPress={() => void Linking.openURL(preset.docsURL)} /> : null}
-      </Section>
-      {connection.isDefault ? (
-        <Section footer={<Text>The built-in Overlay provider can&apos;t be edited or removed.</Text>}>{null}</Section>
-      ) : (
-        <Section title="Replace API key" footer={<Text>Saved keys are never shown. Enter a new key and tap the check to replace it.</Text>}>
-          <SecureField key={`key:${result ?? ''}`} placeholder="New API key" onValueChange={setApiKey} />
-        </Section>
-      )}
-      <ErrorSection error={error} />
-      {connection.isDeletable && !connection.isDefault ? (
-        <Section>
-          <Button
-            role="destructive"
-            label="Remove connection"
-            onPress={() =>
-              Alert.alert('Remove this connection?', `${connection.displayName} and its API key are deleted.`, [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Remove',
-                  style: 'destructive',
-                  onPress: () => void run(() => deleteProviderConnection(connection._id), 'Could not remove.').then((ok) => ok && router.back()),
-                },
-              ])
-            }
-          />
-        </Section>
-      ) : null}
-    </EditorPage>
-  )
-}
-
-function AddProviderEditor() {
-  const router = useRouter()
-  const [presetId, setPresetId] = useState<string>(BYOK_PROVIDER_PRESETS[0].id)
-  const preset = BYOK_PROVIDER_PRESETS.find((item) => item.id === presetId) ?? BYOK_PROVIDER_PRESETS[0]
-  const [name, setName] = useState('')
-  const [endpoint, setEndpoint] = useState('')
-  const [apiKey, setApiKey] = useState('')
-  const [result, setResult] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
-  const target = preset.allowsCustomEndpoint ? endpoint.trim() : preset.defaultBaseURL
-  const canSave =
-    !busy && name.trim().length > 0 && (!preset.requiresApiKey || apiKey.trim().length > 0) && (!preset.allowsCustomEndpoint || target.startsWith('https://'))
-  const test = () =>
-    void run(async () => {
-      setResult(null)
-      const outcome = await testProviderConnection({
-        providerId: preset.id,
-        ...(target ? { endpoint: target } : {}),
-        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-      })
-      setResult(outcome.ok ? `Connected · ${outcome.models.length} models found` : (outcome.error ?? 'Connection test failed.'))
-    }, 'Connection test failed.')
-  const save = () =>
-    void run(
-      () =>
-        createProviderConnection({
-          providerId: preset.id,
-          displayName: name.trim(),
-          ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-          ...(preset.allowsCustomEndpoint && target ? { endpoint: target } : {}),
-        }),
-      'Could not add the provider.',
-    ).then((ok) => ok && router.back())
-  return (
-    <EditorPage title="Add API key" save={{ label: 'Add provider', disabled: !canSave, onPress: save }}>
-      <Section>
-        <Picker label="Provider" selection={presetId} onSelectionChange={(value: string) => setPresetId(value)} modifiers={[pickerStyle('menu')]}>
-          {BYOK_PROVIDER_PRESETS.map((option) => (
-            <Text key={option.id} modifiers={[tag(option.id)]}>{option.label}</Text>
-          ))}
-        </Picker>
-        <TextField placeholder={`Name (e.g. ${preset.label})`} onValueChange={setName} modifiers={[textInputAutocapitalization('words')]} />
-        {preset.allowsCustomEndpoint ? (
-          <TextField
-            placeholder="https://your-endpoint/v1"
-            onValueChange={setEndpoint}
-            modifiers={[keyboardType('url'), textInputAutocapitalization('never'), autocorrectionDisabled(true)]}
-          />
-        ) : (
-          <LabeledContent label="Endpoint"><Text modifiers={[lineLimit(1)]}>{preset.defaultBaseURL}</Text></LabeledContent>
-        )}
-      </Section>
-      <Section footer={<Text>Keys are stored on Overlay&apos;s servers, never on this device.</Text>}>
-        <SecureField placeholder={preset.requiresApiKey ? 'API key' : 'API key (optional)'} onValueChange={setApiKey} />
-      </Section>
-      <Section footer={result ? <Text>{result}</Text> : undefined}>
-        <ActionRow title={busy ? 'Testing…' : 'Test connection'} icon="bolt.horizontal" onPress={test} />
-      </Section>
-      <ErrorSection error={error} />
-    </EditorPage>
-  )
-}
-
 function SubscriptionEditor() {
   const connectionId = useParam('id')
   const providerId = useParam('provider')
@@ -618,7 +352,7 @@ function SubscriptionEditor() {
     if (workspaceId)
       void subscriptionRequest<SubscriptionAvailability>(workspaceId)
         .then((value) => active.current && setAvailability(value))
-        .catch((value) => active.current && setError(message(value, 'Connections unavailable.')))
+        .catch((value) => active.current && setError(errorText(value, 'Connections unavailable.')))
     return () => {
       active.current = false
       // Leaving before sign-in finishes removes the half-made connection.
@@ -654,7 +388,7 @@ function SubscriptionEditor() {
         if (!abort.signal.aborted && active.current) accept(result)
         if (result.status !== 'pending' && !(result.status === 'error' && result.retryable)) return
       } catch (value) {
-        if (!abort.signal.aborted && active.current) setError(message(value, 'Could not check sign-in.'))
+        if (!abort.signal.aborted && active.current) setError(errorText(value, 'Could not check sign-in.'))
       }
       if (!abort.signal.aborted) timer = setTimeout(() => void poll(), Math.max(2, login.authorization.interval) * 1000)
     }
@@ -777,7 +511,7 @@ export function WebhooksList({ workspaceId }: { workspaceId: string }) {
     let active = true
     void listWebhookSubscriptions(workspaceId)
       .then((value) => active && setRows(value))
-      .catch((value) => active && setError(message(value, 'Webhooks are unavailable.')))
+      .catch((value) => active && setError(errorText(value, 'Webhooks are unavailable.')))
     return () => {
       active = false
     }

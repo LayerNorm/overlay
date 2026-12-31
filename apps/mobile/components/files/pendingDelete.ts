@@ -11,24 +11,29 @@ const HOLD_READER_MS = 11_000
 const hidden = createStore<ReadonlySet<string>>(new Set())
 let waiting: { commit: () => void } | null = null
 
-function hide(id: string, on: boolean) {
+function hide(ids: readonly string[], on: boolean) {
   const next = new Set(hidden.get())
-  if (on) next.add(id)
-  else next.delete(id)
+  for (const id of ids) {
+    if (on) next.add(id)
+    else next.delete(id)
+  }
   hidden.set(next)
 }
 
 /** Files that are gone from the lists because they were just deleted. */
 export const useDeletedFiles = (): ReadonlySet<string> => hidden.use()
 
+type Deletable = { _id: string; name: string }
+const said = (files: readonly Deletable[]) => (files.length === 1 ? `“${files[0]!.name}”` : `${files.length} files`)
+
 /**
- * Takes a file off every list at once and deletes it for good when the toast has gone. It lives outside the screens, so
+ * Takes files off every list at once and deletes them for good when the toast has gone. It lives outside the screens, so
  * leaving the page doesn't cancel it, and leaving the app deletes right away.
  */
-export function deleteWithUndo(file: { _id: string; name: string }, workspaceId: string): void {
+export function deleteWithUndo(files: readonly Deletable[], workspaceId: string): void {
   waiting?.commit()
-  const id = file._id
-  hide(id, true)
+  const ids = files.map((file) => file._id)
+  hide(ids, true)
   let timer: ReturnType<typeof setTimeout> | undefined
   let settled = false
   const finish = () => {
@@ -41,9 +46,11 @@ export function deleteWithUndo(file: { _id: string; name: string }, workspaceId:
   }
   const commit = () => {
     if (!finish()) return
-    void appJson('/api/v1/files', { workspaceId, method: 'DELETE', json: { fileId: id } }).catch((cause) => {
-      hide(id, false)
-      Alert.alert(`Could not delete “${file.name}”`, errorText(cause, 'Try again in a moment.'))
+    void Promise.allSettled(files.map((file) => appJson('/api/v1/files', { workspaceId, method: 'DELETE', json: { fileId: file._id } }))).then((results) => {
+      const kept = files.filter((_, index) => results[index]!.status === 'rejected')
+      if (!kept.length) return
+      hide(kept.map((file) => file._id), false)
+      Alert.alert(`Could not delete ${said(kept)}`, errorText(results.find((result) => result.status === 'rejected')?.reason, 'Try again in a moment.'))
     })
   }
   const mine = { commit }
@@ -56,11 +63,11 @@ export function deleteWithUndo(file: { _id: string; name: string }, workspaceId:
     timer = setTimeout(commit, HOLD_READER_MS)
   })
   showToast({
-    text: `Deleted “${file.name}”`,
+    text: `Deleted ${said(files)}`,
     icon: 'trash',
     undo: () => {
-      if (finish()) hide(id, false)
-      else showToast({ text: 'It was already deleted' })
+      if (finish()) hide(ids, false)
+      else showToast({ text: 'Already deleted' })
     },
   })
 }

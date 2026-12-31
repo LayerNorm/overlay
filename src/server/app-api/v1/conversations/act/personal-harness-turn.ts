@@ -207,7 +207,8 @@ async function pollPersistedPublicStream(input: {
       afterSequence = Math.max(afterSequence, state.nextSequence)
       continue
     }
-    if (state.snapshot) cursor = emitActiveSnapshot(input.controller, state.snapshot, cursor)
+    // A call that has only thought so far has no text to send.
+    if (state.snapshot && state.snapshot.sequence >= 0) cursor = emitActiveSnapshot(input.controller, state.snapshot, cursor)
     if (isTerminalPublicStreamStatus(state.status)) {
       emitTerminalStream(input.controller, input.runId, state, input.sourceCitations, cursor.partId)
       input.controller.close()

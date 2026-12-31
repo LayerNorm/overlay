@@ -7,7 +7,7 @@ import { stripSecrets } from './connections'
 
 /**
  * The model-provider connections a member may use in a workspace, live: their own personal connections plus
- * subscription connections shared with the workspace (manageable only by their owner). Vault references never leave
+ * the subscriptions and API keys the workspace holds (manageable only by their owner). Vault references never leave
  * the server. Null without access or when model routing is off.
  */
 export const connections = query({
@@ -24,7 +24,7 @@ export const connections = query({
     const shared = await ctx.db.query('userProviderConnections')
       .withIndex('by_workspaceId_scope', q => q.eq('workspaceId', workspaceId).eq('scope', 'workspace')).collect()
     const byId = new Map<string, Doc<'userProviderConnections'>>()
-    for (const row of shared) if (row.authKind === 'subscription' && row.subscriptionProvider) byId.set(row._id, row)
+    for (const row of shared) byId.set(row._id, row)
     for (const row of owned) if ((row.scope ?? 'personal') === 'personal') byId.set(row._id, row)
     return [...byId.values()]
       .map(row => stripSecrets(row, row.userId === userId))

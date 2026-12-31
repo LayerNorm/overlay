@@ -22,6 +22,7 @@ export default function WorkLayout(): React.ReactElement {
       <Stack.Screen name="index" options={useTabRootOptions(useIsSidebarPermanent() ? 'Tasks' : 'Work')} />
       <Stack.Screen name="new" options={{ ...header, ...formSheet, title: 'New task', sheetAllowedDetents: [1] }} />
       <Stack.Screen name="schedule" options={{ ...header, ...formSheet, title: 'Schedule', sheetAllowedDetents: [0.6, 1] }} />
+      <Stack.Screen name="run" options={{ title: '', headerLargeTitle: false }} />
       <Stack.Screen name="organization" options={{ title: 'Organization', headerLargeTitle: false }} />
     </Stack>
   )

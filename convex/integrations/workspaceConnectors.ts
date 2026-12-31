@@ -155,7 +155,7 @@ export const insert = mutation({
       await ctx.db.patch(existing._id, { connectedAccountId, updatedAt: now })
       return existing._id
     }
-    const createdScope = await assertCanCreateInScope(ctx, { kind: 'extension', scope, workspaceId, userId })
+    const createdScope = await assertCanCreateInScope(ctx, { kind: 'extension', scope, workspaceId, userId, connection: true })
     if (createdScope === 'workspace') {
       // One workspace account per connector: a second person connecting it must disconnect the first.
       const taken = (await ctx.db.query('workspaceConnectors')

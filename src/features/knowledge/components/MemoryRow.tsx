@@ -8,26 +8,10 @@ import { unstyledButton } from '@overlay/ui/control-reset'
 import { AgentCreature } from '@/components/orb/Creature'
 import { Tick } from '@/components/desktop/Tick'
 import type { MemoryItem } from '../hooks/useMemoryPage'
-import { MEMORY_TOPICS, memoryTime } from '../lib/memory-topics'
-import { MEMORY_APPS } from './MemoryComposer'
+import { MEMORY_TOPIC_LABELS, memoryDetails } from '@/shared/knowledge/memory-list'
+import { MEMORY_TOPIC_ICONS } from '../lib/memory-topics'
 
 export type MemoryAgent = { name: string; avatarColor?: string; avatarShape?: string; agentRole?: string; isDefault?: boolean }
-
-function sourceOf(memory: MemoryItem): string | null {
-  const app = MEMORY_APPS.find(({ id }) => id === memory.importedFrom)
-  if (app) return `From ${app.name}`
-  if (memory.importedFrom === 'file') return 'From a file'
-  if (memory.chatTitle) return `From “${memory.chatTitle}”`
-  if (!memory.mine) return null
-  return memory.source === 'chat' ? 'From a chat' : memory.source === 'note' ? 'From a note' : 'Added by you'
-}
-
-export function memoryDetails(memory: MemoryItem, workspaceName: string, now: number): string {
-  return [
-    MEMORY_TOPICS[memory.topic].one, sourceOf(memory), memoryTime(memory.createdAt, now),
-    !memory.mine ? `Saved by ${memory.ownerName}` : memory.isPrivate ? 'Only you can see it' : `Everyone in ${workspaceName} can see it`,
-  ].filter(Boolean).join(' · ')
-}
 
 /** One memory. A click opens its details; pointing at it turns the topic's icon into a checkbox. */
 export function MemoryRow({ memory, agent, workspaceName, now, open, selected, picking, canShare, highlighted, onOpen, onSelect, onEdit, onShare, onDelete }: {
@@ -49,7 +33,7 @@ export function MemoryRow({ memory, agent, workspaceName, now, open, selected, p
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const topic = MEMORY_TOPICS[memory.topic]
+  const TopicIcon = MEMORY_TOPIC_ICONS[memory.topic]
   const editing = open && draft !== null
   const save = async () => {
     const content = draft?.trim()
@@ -65,9 +49,9 @@ export function MemoryRow({ memory, agent, workspaceName, now, open, selected, p
     <div id={`memory-${memory.memoryId}`} data-open={open || selected || highlighted || undefined}
       className="group/memory flex items-start gap-1 px-2 py-[3px] transition-colors hover:bg-(--soft-press)/60 data-open:bg-(--soft-press)/60">
       {/* overlay:button-style: The topic icon doubles as the row's checkbox. */}
-      <Button variant="ghost" role="checkbox" aria-checked={selected} aria-label={`Select: ${memory.content.slice(0, 80)}`} title={topic.label} onClick={onSelect}
+      <Button variant="ghost" role="checkbox" aria-checked={selected} aria-label={`Select: ${memory.content.slice(0, 80)}`} title={MEMORY_TOPIC_LABELS[memory.topic].label} onClick={onSelect}
         className="group/tick h-[38px] w-8 shrink-0 p-0 text-(--muted-light) hover:bg-transparent">
-        <topic.icon size={15} strokeWidth={1.75} className={cn('group-hover/memory:hidden group-focus-visible/tick:hidden', (picking || selected) && 'hidden')} />
+        <TopicIcon size={15} strokeWidth={1.75} className={cn('group-hover/memory:hidden group-focus-visible/tick:hidden', (picking || selected) && 'hidden')} />
         <span className={cn('hidden group-hover/memory:block group-focus-visible/tick:block', (picking || selected) && 'block')}><Tick state={selected} /></span>
       </Button>
       <div className="min-w-0 flex-1">

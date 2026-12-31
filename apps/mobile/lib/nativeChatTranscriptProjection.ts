@@ -21,7 +21,7 @@ const MAX_PREVIEW_BYTES = 2_000_000
 const MAX_MEDIA_RESULTS = 100
 const SECRET_KEY = /(?:auth|cookie|header|password|secret|token|credential|bypass|access.?token|refresh|approval|raw.?run|execution|^run$)/i
 const NATIVE_ACTIONS = new Set<NativeTranscriptActionKind>([
-  'copy', 'download-text', 'open-link', 'reply', 'jump-to-reply', 'open-asset', 'open-source', 'open-citation', 'open-draft', 'keyboard-dismiss',
+  'copy', 'download-text', 'open-link', 'reply', 'open-menu', 'jump-to-reply', 'open-asset', 'open-source', 'open-citation', 'open-draft', 'keyboard-dismiss',
 ])
 
 export type NativeTranscriptScrollIntent =

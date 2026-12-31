@@ -51,6 +51,11 @@ leaving) makes its next wait throw `STOP`, so two never talk at once.
 3. **iPhone.** Replace the four-page intro with these steps, using native controls, and remove the
    account-wide "seen" completion (`/api/v1/onboarding/complete` from mobile).
 
+## Workspace setup
+
+Each new workspace, and each invitation accepted, gets a shorter conversation in the same style
+(`src/app/_components/onboarding/workspace/`; how it works is in `internal/develop/interface-design.md`).
+
 ## Not tested yet
 
 - Finishing a Stripe sandbox payment and returning to the plan step.

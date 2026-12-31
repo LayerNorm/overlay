@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react'
 import { ScrollView, TextInput, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
+import type { ChatModel } from '@overlay/app-core'
+import type { ReasoningLevel } from '@overlay/chat-core'
 import type { WorkspaceAgentCreatureShape } from '@overlay/workspace-contracts'
 import { useTheme } from '../hooks/useTheme'
 import { useAppSession } from '../contexts/AppSessionContext'
@@ -9,25 +11,38 @@ import { useMode } from '../contexts/ModeContext'
 import { LiveCreature, LookPicker } from '../components/agents/LookPicker'
 import { AgentAvatar } from '../components/shell/AgentAvatar'
 import { T } from '../components/shell/primitives'
-import { Group } from '../components/ui/Grouped'
+import { ModelPicker } from '../components/chat/ModelPicker'
+import { ThinkingChoice } from '../components/chat/ThinkingChoice'
+import { Fold } from '../components/motion/Fold'
+import { ChoiceSheet } from '../components/ui/ChoiceSheet'
+import { Group, GroupRow } from '../components/ui/Grouped'
+import { NativePageSheet } from '../components/ui/NativePageSheet'
+import { useAuth } from '../contexts/AuthContext'
+import { useFavoriteModels } from '../hooks/useFavoriteModels'
 import { Chip, Chips } from '../components/work/WorkParts'
 import { CREATURE_COLORS } from '../lib/agentCreature'
-import { DEFAULT_AGENT_TOOL_GROUP_IDS } from '../lib/agentToolGroups'
+import { AGENT_TOOL_GROUPS, DEFAULT_AGENT_TOOL_GROUP_IDS } from '../lib/agentToolGroups'
 import { agentSaveErrorMessage, buildWorkspaceAgentInput } from '../lib/agentEditorInput'
 import { defaultAgentModelId } from '../lib/agentModelChoice'
-import { hapticNotify } from '../lib/haptics'
+import { modelsForAgentVisibility } from '../../../src/shared/ai/gateway/byok-model-conversion'
+import { hapticNotify, hapticSelect } from '../lib/haptics'
 import { SUGGESTED_AGENTS } from '../lib/suggestedAgents'
 import { createAgent } from '../services/agentsService'
 import { openAgentThread } from '../services/shellService'
 
+/** Its own cloud computer is set up on its page, once it exists. */
+const TOOL_GROUPS = AGENT_TOOL_GROUPS.filter((group) => group.id !== 'computer')
+
 /**
- * A new agent: a name, a job and a look, or a ready-made one that fills them in. You land in its chat. Model and tools
- * start from the defaults and are changed later on the agent's page.
+ * A new agent: a name, a job and a look, or a ready-made one that fills them in. You land in its chat. Model, thinking
+ * and tools start from the defaults, under More options.
  */
 export default function CreateAgentSheet(): React.ReactElement {
   const router = useRouter()
   const { theme, isDark } = useTheme()
   const { chatModels, uiSettings } = useAppSession()
+  const { user } = useAuth()
+  const { favoriteIds, toggleFavorite } = useFavoriteModels(user?.id)
   const { activeWorkspaceId } = useWorkspace()
   // New agents belong to the mode they are made in: only you in Personal.
   const { mode } = useMode()
@@ -37,7 +52,23 @@ export default function CreateAgentSheet(): React.ReactElement {
   const [color, setColor] = useState<string>(CREATURE_COLORS[6])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const modelId = useMemo(() => defaultAgentModelId(chatModels, uiSettings.defaultActModelId), [chatModels, uiSettings.defaultActModelId])
+  const visibility = mode === 'personal' ? 'creator' : 'workspace'
+  const models = useMemo(() => modelsForAgentVisibility<ChatModel>(chatModels, visibility), [chatModels, visibility])
+  const autoModelId = useMemo(() => defaultAgentModelId(models, uiSettings.defaultActModelId), [models, uiSettings.defaultActModelId])
+  const [options, setOptions] = useState(false)
+  const [pickedModelId, setPickedModelId] = useState<string | null>(null)
+  const [reasoning, setReasoning] = useState<ReasoningLevel>()
+  const [groups, setGroups] = useState<ReadonlySet<string>>(() => new Set(DEFAULT_AGENT_TOOL_GROUP_IDS))
+  const [picking, setPicking] = useState<'model' | 'tools' | null>(null)
+  const modelId = pickedModelId ?? autoModelId
+  const model = models.find((item) => item.id === modelId)
+  const chooseModel = (id: string | null) => { setPickedModelId(id); setReasoning(undefined); setPicking(null) }
+  const toggleGroup = (id: string, on: boolean) => setGroups((current) => {
+    const next = new Set(current)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  })
   // Still the ready-made one until its name or job is changed. Its look can be anything.
   const suggested = SUGGESTED_AGENTS.find((agent) => agent.name === name.trim() && agent.role === purpose.trim())
   const ready = Boolean(name.trim()) && !busy
@@ -55,8 +86,9 @@ export default function CreateAgentSheet(): React.ReactElement {
         modelId,
         avatarColor: color,
         avatarShape: shape,
-        enabledToolGroups: new Set(DEFAULT_AGENT_TOOL_GROUP_IDS),
-        visibility: mode === 'personal' ? 'creator' : 'workspace',
+        reasoning,
+        enabledToolGroups: groups,
+        visibility,
       }))
       const thread = await openAgentThread(activeWorkspaceId, made.id)
       hapticNotify()
@@ -137,7 +169,30 @@ export default function CreateAgentSheet(): React.ReactElement {
             ))}
           </Chips>
         </View>
+        <View style={{ paddingTop: 8 }}>
+          <Group>
+            <GroupRow symbol="slider.horizontal.3" title="More options" value={options ? 'Done' : undefined} chevron={false} onPress={() => { hapticSelect(); setOptions(!options) }} />
+          </Group>
+          <Fold open={options}>
+            <View style={{ paddingTop: 12 }}>
+              <Group>
+                <GroupRow symbol="cpu" title="Model" value={pickedModelId ? model?.name : 'Auto'} onPress={() => setPicking('model')} />
+                <ThinkingChoice model={model} value={reasoning} onChange={setReasoning} />
+                <GroupRow symbol="square.grid.2x2" title="Apps and tools" value={`${TOOL_GROUPS.filter((group) => groups.has(group.id)).length} on`} onPress={() => setPicking('tools')} />
+              </Group>
+            </View>
+          </Fold>
+        </View>
       </ScrollView>
+      <NativePageSheet title="Model" visible={picking === 'model'} onClose={() => setPicking(null)}>
+        <ModelPicker fill textOnly theme={theme} models={models} selectedId={modelId} favoriteIds={favoriteIds} onFavorite={toggleFavorite}
+          autoSelected={!pickedModelId} onAuto={() => chooseModel(null)} onSelect={(_mode, id) => chooseModel(id)} />
+      </NativePageSheet>
+      <ChoiceSheet visible={picking === 'tools'} title="Apps and tools" hint="What this agent can use. You can change it later." onClose={() => setPicking(null)}>
+        <Group inset={16}>
+          {TOOL_GROUPS.map((group) => <GroupRow key={group.id} title={group.label} detail={group.description} on={groups.has(group.id)} onToggle={(on) => toggleGroup(group.id, on)} />)}
+        </Group>
+      </ChoiceSheet>
     </>
   )
 }

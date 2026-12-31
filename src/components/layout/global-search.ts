@@ -90,16 +90,6 @@ export function bestPassage(result: SearchResult, query: string): Passage | unde
   return result.description && searchSpots(result.description, query).length ? { text: result.description } : undefined
 }
 
-const BEFORE_MATCH = 40
-
-/** One line of a passage, without markdown marks, starting a few words before the match. */
-export function snippetText(text: string, query: string): string {
-  const flat = text.replace(/\]\([^)]*\)/g, ']').replace(/[*_`#>|[\]]+/g, ' ').replace(/\s+/g, ' ').trim()
-  const first = searchSpots(flat, query)[0]?.[0] ?? 0
-  if (first < BEFORE_MATCH) return flat
-  return `…${flat.slice(flat.lastIndexOf(' ', first - BEFORE_MATCH / 2) + 1)}`
-}
-
 const MINUTE = 60_000
 
 /** How long ago, as short as the sidebar's: 5m, 3h, 2d, 4w, then the date. */

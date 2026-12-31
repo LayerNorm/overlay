@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react'
-import type { WorkspaceSummary } from '@overlay/workspace-contracts'
+import type { AccountWorkspaceInvitation, WorkspaceSummary } from '@overlay/workspace-contracts'
 import { useAuth } from './AuthContext'
 import { useAppSession } from './AppSessionContext'
 import { useNativeDataReady } from './ConvexAuthProvider'
@@ -23,6 +23,8 @@ import {
 
 type WorkspaceContextValue = {
   workspaces: WorkspaceSummary[]
+  /** Workspaces that asked this person to join. */
+  invitations: AccountWorkspaceInvitation[]
   /** Effective workspace id scopes requests via x-overlay-workspace-id. */
   activeWorkspaceId: string | null
   activeWorkspace: WorkspaceSummary | null
@@ -58,6 +60,7 @@ export function WorkspaceProvider({
   const nativeReady = useNativeDataReady()
   const { isLoading: sessionLoading, isInitialized, isRefreshing: sessionRefreshing, bootstrapWorkspaceId, error: bootstrapError, refresh: refreshSession } = useAppSession()
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
+  const [invitations, setInvitations] = useState<AccountWorkspaceInvitation[]>([])
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSwitching, setIsSwitching] = useState(false)
@@ -96,8 +99,9 @@ export function WorkspaceProvider({
 
   useEffect(() => {
     if (!nativeReady || !workspacesEnabled || !isInitialized) return
-    return subscribeWorkspaces(({ workspaces: list, activeWorkspaceId: serverActiveId }) => {
+    return subscribeWorkspaces(({ workspaces: list, activeWorkspaceId: serverActiveId, invitations: received }) => {
       setWorkspaces(list)
+      setInvitations(received)
       setIsLoading(false)
       setError(null)
       applyActiveWorkspace(resolveActiveWorkspaceId(list, serverActiveId))
@@ -135,6 +139,7 @@ export function WorkspaceProvider({
     }
     if (!isAuthenticated) {
       setWorkspaces([])
+      setInvitations([])
       setIsLoading(true)
       setActiveWorkspaceId(null)
       setError(null)
@@ -197,6 +202,7 @@ export function WorkspaceProvider({
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       workspaces,
+      invitations,
       activeWorkspaceId,
       activeWorkspace: workspaces.find((w) => w.id === activeWorkspaceId) ?? null,
       workspacesEnabled,
@@ -208,6 +214,7 @@ export function WorkspaceProvider({
     }),
     [
       workspaces,
+      invitations,
       activeWorkspaceId,
       workspacesEnabled,
       isLoading,

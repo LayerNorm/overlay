@@ -506,6 +506,18 @@ test('opaque, bearer, JWT, and backend errors never reach transcript projection 
   })
 })
 
+test('a copied or saved chat reads from its first message to its last, with every version of a reply', () => {
+  const { wholeChatMessages } = load('lib/toNativeChatMessage.ts')
+  const row = (role, turnId, content, variantIndex) => ({ contextUser: null, outputs: [],
+    message: { _id: content, turnId, role, mode: 'act', contentType: 'text', content, parts: [{ type: 'text', text: content }], status: 'completed', createdAt: 1, variantIndex } })
+  const chat = wholeChatMessages([
+    row('user', 't1', 'Question 1'), row('assistant', 't1', 'Answer 1'),
+    row('user', 't2', 'Question 2'), row('assistant', 't2', 'Answer 2', 0), row('assistant', 't2', 'Answer 2 again', 1),
+  ])
+  assert.deepEqual(clean(chat.map(message => `${message.role}: ${message.content}`)),
+    ['user: Question 1', 'assistant: Answer 1', 'user: Question 2', 'assistant: Answer 2', 'assistant: Answer 2 again'])
+})
+
 test('pagination context users and repeated output rows are deduplicated without replacing real users', () => {
   const { mapNativePersonalMessageRows } = load('lib/toNativeChatMessage.ts')
   const contextUser = {

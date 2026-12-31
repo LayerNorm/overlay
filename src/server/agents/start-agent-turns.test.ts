@@ -3,10 +3,11 @@ import 'server-only'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  acceptAgentMessage,
   startWorkspaceAgentTurns,
   type WorkspaceAgentTurnDispatcherDependencies,
 } from './start-agent-turns'
-import type { WorkspaceAgentInvocation } from './workspace-agent-invocation'
+import { WorkspaceAgentInvocationError, type AddressedAgent, type WorkspaceAgentInvocation } from './workspace-agent-invocation'
 import { WorkspaceExecutionError } from '@/server/billing/WorkspaceExecutionPolicy'
 
 const args = {
@@ -80,6 +81,7 @@ function fixture(
     },
   }
   return {
+    runAccepted: (accepted: AddressedAgent[]) => startWorkspaceAgentTurns({ ...args, accepted }, dependencies),
     run: (strictErrors = false) => startWorkspaceAgentTurns({ ...args, requestedToolIds: ['browser'], ...(strictErrors ? { strictErrors } : {}) }, dependencies),
     nativeStarts,
     failures,
@@ -145,4 +147,49 @@ test('strict assignment dispatch propagates a start failure after persisting the
   )
   await assert.rejects(f.run(true), /native start failed/)
   assert.deepEqual(f.failures, ['principal-native'])
+})
+
+function addressed(agentId: string, harness: AddressedAgent['harness'] = 'overlay'): AddressedAgent {
+  return { agentId, agentName: agentId, agentPrincipalId: `principal-${agentId}`, modelId: 'overlay/default', harness }
+}
+
+async function accept(agents: AddressedAgent[] | Error, refused = false) {
+  const checks: Array<boolean | undefined> = []
+  const accepted = await acceptAgentMessage(args, {
+    resolveAgents: async () => { if (agents instanceof Error) throw agents; return agents },
+    requireExecution: async (input) => {
+      checks.push(input.checkBudget)
+      if (refused) throw new WorkspaceExecutionError({ state: 'budget_exhausted', canExecute: false }, true)
+      return { billingEnabled: true } as never
+    },
+  }).catch((error: unknown) => error)
+  return { accepted, checks }
+}
+
+test('a message its agent cannot take is refused before it is saved', async () => {
+  const { accepted, checks } = await accept([addressed('native')], true)
+  assert.ok(accepted instanceof WorkspaceExecutionError)
+  assert.equal(accepted.statusCode, 402)
+  assert.deepEqual(checks, [true])
+})
+
+test('messages to people or only to outside agents need no plan', async () => {
+  const people = await accept(new WorkspaceAgentInvocationError('no_agent_participant'), true)
+  assert.deepEqual(people, { accepted: [], checks: [] })
+  const outside = await accept([addressed('outside', 'mcp')], true)
+  assert.deepEqual(outside.checks, [])
+  assert.equal((outside.accepted as AddressedAgent[]).length, 1)
+})
+
+test('a failure to find the agents refuses the message instead of saving one nobody answers', async () => {
+  const { accepted } = await accept(new Error('backend unavailable'))
+  assert.match(String(accepted), /backend unavailable/)
+})
+
+test('accepted agents start without checking the plan again, once per message', async () => {
+  const f = fixture([], { resumed: false })
+  const started = await f.runAccepted([addressed('native')])
+  assert.deepEqual(f.admissions, [])
+  assert.deepEqual(f.harnessStarts, ['run-1'])
+  assert.equal(started[0]!.invocationNonce, 'agent:message-1:native')
 })

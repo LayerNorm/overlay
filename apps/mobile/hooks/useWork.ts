@@ -10,6 +10,7 @@ import {
   type WorkView,
   type WorkPolicy,
 } from '../services/workService'
+import { errorText } from '../lib/errorText'
 
 export function useWork(workspaceId: string | null, view: WorkView, id?: string) {
   const ready = useNativeDataReady()
@@ -32,7 +33,7 @@ export function useWork(workspaceId: string | null, view: WorkView, id?: string)
       if (active) set((old) => ({ ...(old.key === key ? old : { key }), ...patch }))
     }
     const fail = (error: unknown) =>
-      write({ error: error instanceof Error ? error.message : 'Unable to load Work.' })
+      write({ error: errorText(error, 'Unable to load Work.') })
     const stops: Array<() => void> = []
     try {
       stops.push(

@@ -6,6 +6,7 @@ import { Starters } from '../chat/Starters'
 import { MessageCapsule } from '../chat/MessageCapsule'
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -50,7 +51,11 @@ import { ConversationGestures, MessageRow } from '../chat/MessageRow'
 import type { MenuGroups } from '../motion/HoldMenu'
 import { Fold } from '../motion/Fold'
 import { liveLabel } from '../../lib/liveLabel'
+import { SavedCards } from '../chat/SavedCard'
+import { FOLDER_SAVES_PART, readFolderSaves } from '../../../../src/shared/agents/folder-saves'
 import { UserMessageBody } from '../chat/UserMessageBody'
+import { WaitingMessages } from '../chat/WaitingMessages'
+import { useMessageQueue } from '../../hooks/useMessageQueue'
 import { errorText } from '../../lib/errorText'
 import { outgoingMessage, type Attachment, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { LOCAL_MESSAGE_ID, withLocalMessages } from '../../lib/roomMessages'
@@ -63,6 +68,7 @@ import { AgentAvatar } from '../shell/AgentAvatar'
 import { agentBubbleColors } from '../../lib/agentBubbleColors'
 import { Button, IconButton, T } from '../shell/primitives'
 import { WorkMarkdown } from '../work/WorkMarkdown'
+import { ThreadProposals, type useThreadProposals } from '../work/ThreadProposals'
 import { useAppSession } from '../../contexts/AppSessionContext'
 import { agentModelName } from '../../lib/agentModelName'
 
@@ -86,10 +92,13 @@ export type ThreadRoom = {
   workspaceId: string
   reactions: Readonly<Record<string, readonly ReactionChip[]>>
   replyCounts: ReadonlyMap<string, number>
+  /** Tasks agents suggested, by the reply that did. */
+  proposals: ReturnType<typeof useThreadProposals>
   onReact: (messageId: string, emoji: string) => void
   onThread: (messageId: string) => void
   onShare: (text: string) => void
   onCopy: (text: string) => void
+  onCopyLink: (messageId: string) => void
   onSaveNote: (text: string) => void
   onMarkUnread: () => void
   onReport: (messageId: string) => void
@@ -101,6 +110,9 @@ const messageKey = (message: RoomMessageRecord) => message.clientNonce ?? messag
 /** How long "Thinking" may stand in for a reply that has not started. */
 const REPLY_GRACE_MS = 25_000
 
+const NO_LINES: ReadonlyMap<string, string> = new Map()
+/** The key of the line after the last message. */
+export const END_LINE = 'end'
 const NO_PAGE_ACTIONS = { loadOlder() {}, loadNewer() {}, showLatest() {}, keepPages() {} }
 
 type ToolBlock = Extract<ReturnType<typeof agentMessageProjection>['blocks'][number], { kind: 'tool' }>
@@ -341,6 +353,7 @@ export const AgentReply = memo(function AgentReply({
     !workOpen && (settled ? collapsed.has(index) : foldWork && isWork(segment))
   const steps = segments.some(isWork)
   const created = useMemo(() => settled ? collectCreatedFileIds(projection.blocks) : [], [projection.blocks, settled])
+  const saves = useMemo(() => readFolderSaves(message.parts?.find((part) => part.type === FOLDER_SAVES_PART)?.data), [message.parts])
   const hold = useMemo(() => settled ? holdFor?.(message) : undefined, [message, holdFor, settled])
   return (
     <View style={{ gap: 4 }}>
@@ -367,6 +380,7 @@ export const AgentReply = memo(function AgentReply({
           : <React.Fragment key={key}>{piece}</React.Fragment>
       })}
       {created.length ? <FileCards ids={created} workspaceId={workspaceId} hold={hold} theme={theme} dark={dark} /> : null}
+      {saves ? <SavedCards data={saves} theme={theme} dark={dark} /> : null}
       {working ? (
         <LiveStatus
           avatar={<AgentAvatar agent={writer} dark={dark} foreground={theme.foreground} size={30} working reducedMotion={reducedMotion} />}
@@ -404,6 +418,9 @@ export const AgentReply = memo(function AgentReply({
   )
 })
 
+/** What was in the box when Send was held. */
+type WaitingDraft = { text: string; files: Attachment[]; reply: ReplyTarget | null; agents: MentionableAgent[] }
+
 const STARTERS = ['What can you do for me?', 'Help me plan my week', 'Look something up for me'] as const
 
 export function AgentThreadView({
@@ -431,8 +448,23 @@ export function AgentThreadView({
   attachments,
   dictation,
   draftRef,
+  lines = NO_LINES,
+  earlier,
+  place,
+  footer,
+  queueScope,
 }: {
+  /** Names the thread, so messages waiting for the reply are still there after leaving it. */
+  queueScope?: string
   foldWork?: boolean
+  /** Lines for where the thread's place changed, by the message they come before. The one under `end` follows the last. */
+  lines?: ReadonlyMap<string, string>
+  /** What was said before the thread came here, above its first message. */
+  earlier?: React.ReactNode
+  /** Where the agent works, above the message box. */
+  place?: (busy: boolean) => React.ReactNode
+  /** Stands in for the message box when nothing can be sent here. */
+  footer?: React.ReactNode
   room?: ThreadRoom
   attachments?: Attachments
   dictation?: Dictation
@@ -469,8 +501,6 @@ export function AgentThreadView({
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
-  /** Messages held (long press on send) until the running reply finishes, oldest first. */
-  const [queued, setQueued] = useState<Array<{ text: string; message: OutgoingMessage; agents: MentionableAgent[] }>>([])
   const lock = useRef(false)
   // Agents the person picked from the @ list: only these are added or addressed, never a guess from the text.
   const picked = useRef<MentionableAgent[]>([])
@@ -535,6 +565,7 @@ export function AgentThreadView({
     })
     setTimeout(() => inputRef.current?.focus(), 320)
   }, [agent, colleagues, currentPrincipalId, people])
+  const endId = lines.has(END_LINE) ? lastMessage?.id : undefined
   const roomNow = useRef(room)
   useEffect(() => { roomNow.current = room }, [room])
   const hasRoom = Boolean(room)
@@ -551,8 +582,11 @@ export function AgentThreadView({
       ? people?.get(message.authorPrincipalId) ?? { name: 'Someone' }
       : null
     const place = layout.get(message.id)
+    const before = lines.get(message.id)
+    const after = message.id === endId ? lines.get(END_LINE) : undefined
     return (
-      <View style={{ paddingTop: place?.stretch ? 0 : place?.together ? 4 : 14 }}>
+      <View style={{ paddingTop: place?.stretch ? 0 : place?.together && !before ? 4 : 14 }}>
+        {before ? <SystemLine text={before} theme={theme} /> : null}
         {place?.stretch ? <TimeLine label={chatTimeLabel(place.stretch)} theme={theme} /> : null}
         {message.authorKind === 'system' ? (
           <SystemLine text={message.content} theme={theme} />
@@ -593,6 +627,7 @@ export function AgentThreadView({
                 holdFor={holdFor}
               />
             )}
+            {room?.proposals.get(message.id) ? <ThreadProposals items={room.proposals.get(message.id)!} /> : null}
             <ReactionRow reactions={room?.reactions[message.id] ?? []} mine={message.authorKind === 'human' && !other} theme={theme}
               onToggle={(emoji) => room?.onReact(message.id, emoji)} />
             <ReplyCount count={room?.replyCounts.get(message.id) ?? 0} mine={message.authorKind === 'human' && !other} dark={dark}
@@ -608,9 +643,10 @@ export function AgentThreadView({
             ) : null}
           </MessageRow>
         )}
+        {after ? <SystemLine text={after} theme={theme} /> : null}
       </View>
     )
-  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, foldWork, holdFor, layout, openReply, people, reducedMotion, room, theme, userId])
+  }, [actions, agent, awaitingKey, bubbleColor, bubbleText, canSend, colleagues, currentPrincipalId, dark, endId, foldWork, holdFor, layout, lines, openReply, people, reducedMotion, room, theme, userId])
   const generating = messages.findLast(
     (message) => message.status === 'generating',
   )
@@ -677,43 +713,52 @@ export function AgentThreadView({
     }
   }
   function queue() {
-    const message = outgoingMessage(draft, attachments?.items, reply)
+    const files = attachments?.items ?? []
+    const message = outgoingMessage(draft, files, reply)
     if (!message.content && !message.parts?.length) return
-    setQueued((items) => [...items, { text: draft.trim() || 'Photo', message, agents: mentionedAgents(draft, picked.current) }])
+    waiting.add(draft.trim() || (files.length > 1 ? `${files.length} files` : 'Photo'), { text: draft, files, reply, agents: mentionedAgents(draft, picked.current) })
     picked.current = []
     nonce.current = null
     setDraft('')
     setReply(null)
     attachments?.setItems([])
   }
-  // A held message goes once the reply settles, one per reply: after each one, the next waits for its reply to start.
-  const [recheck, setRecheck] = useState(0)
-  const startGrace = useRef(0)
-  useEffect(() => {
-    if (generating) startGrace.current = 0
-    if (generating || queued.length === 0 || lock.current || !canSend) return
-    const wait = startGrace.current - Date.now()
-    if (wait > 0) {
-      const timer = setTimeout(() => setRecheck((value) => value + 1), wait)
-      return () => clearTimeout(timer)
-    }
-    const [next, ...rest] = queued
-    lock.current = true
-    setQueued(rest)
-    setBusy(true)
-    void deliver(next.message, `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, next.agents)
-      .catch((reason: unknown) => {
-        setQueued((items) => [next, ...items])
+  const waiting = useMessageQueue<WaitingDraft>({
+    scope: queueScope ?? null,
+    saved: Boolean(queueScope),
+    running: Boolean(generating),
+    ready: canSend,
+    send: async (held) => {
+      setBusy(true)
+      setFailure('')
+      try {
+        await deliver(outgoingMessage(held.text, held.files, held.reply), `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`, held.agents)
+        return true
+      } catch (reason) {
         setFailure(errorText(reason, 'Your message could not be sent. Try again.'))
-      })
-      .finally(() => {
-        startGrace.current = Date.now() + 3_000
-        lock.current = false
+        return false
+      } finally {
         setBusy(false)
-      })
-    // `deliver` only reads the latest messages for the time it stamps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSend, generating, onSend, queued, recheck])
+      }
+    },
+    stop: async () => { if (generating) await onStop(generating.id) },
+  })
+  /** Back into the box to change it. */
+  function editWaiting(id: string) {
+    if (draft.trim() || attachments?.items.length) {
+      Alert.alert('Finish this message first', 'Send or clear what is in the box, then edit the waiting one.')
+      return
+    }
+    const held = waiting.take(id)
+    if (!held) return
+    const { text, files, reply: answering, agents } = held.message
+    setDraft(text)
+    setReply(answering)
+    attachments?.setItems(files)
+    picked.current = agents
+    nonce.current = null
+    setTimeout(() => inputRef.current?.focus(), 60)
+  }
   const writing = useMemo(() => canSend ? {
     text: draft,
     write: (text: string) => {
@@ -725,6 +770,7 @@ export function AgentThreadView({
     if (!generating || lock.current) return
     lock.current = true
     setStopping(true)
+    waiting.pause()
     setFailure('')
     try {
       await onStop(generating.id)
@@ -754,10 +800,12 @@ export function AgentThreadView({
         theme={theme}
         followKey={sentCount}
         target={target}
+        header={paging.hasOlder ? undefined : earlier}
         keepMounted={liveIds}
         contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 10 }}
         keyboardShouldPersistTaps="handled"
-        empty={
+        // A thread that carries on from somewhere already has a start: its earlier part, just above where you type.
+        empty={earlier ? undefined : (
           <View style={{ flex: 1, justifyContent: 'space-between', paddingTop: 60, paddingBottom: 6 }}>
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 30 }}>
               <AgentAvatar agent={agent} dark={dark} foreground={theme.foreground} size={96} working reducedMotion={reducedMotion} />
@@ -772,7 +820,7 @@ export function AgentThreadView({
               <Starters texts={STARTERS} theme={theme} onPick={(text) => { setDraft(text); setTimeout(() => inputRef.current?.focus(), 60) }} />
             ) : null}
           </View>
-        }
+        )}
       />
       </ConversationGestures>
       </WritingContext>
@@ -793,17 +841,7 @@ export function AgentThreadView({
           {failure || error}
         </T>
       ) : null}
-      {queued.length > 0 ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20, paddingVertical: 6 }}>
-          <T numberOfLines={1} style={{ flex: 1, color: theme.muted, fontSize: 13 }}>
-            {queued.length === 1 ? `Sends after the reply: ${queued[0].text}` : `${queued.length} messages send after the reply`}
-          </T>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel waiting messages" hitSlop={8}
-            onPress={() => setQueued([])}>
-            <X size={16} color={theme.muted as string} />
-          </Pressable>
-        </View>
-      ) : null}
+      {canSend ? <WaitingMessages queue={waiting} onEdit={editWaiting} /> : null}
       {canSend && mentionQuery !== null ? (
         <AgentMentionList
           query={mentionQuery}
@@ -817,6 +855,7 @@ export function AgentThreadView({
           }}
         />
       ) : null}
+      {canSend ? place?.(Boolean(generating) || busy) : footer}
       {canSend ? (
         <MessageCapsule
           value={draft}
@@ -866,6 +905,7 @@ function messageActions(message: RoomMessageRecord, room: ThreadRoom, onReply?: 
       { label: 'Start a thread', icon: 'bubble.left.and.bubble.right', onPress: () => room.onThread(message.id) },
       ...(text ? [
         { label: 'Copy', icon: 'doc.on.doc', onPress: () => room.onCopy(text) },
+        { label: 'Copy link', icon: 'link', onPress: () => room.onCopyLink(message.id) },
         { label: 'Share', icon: 'square.and.arrow.up', onPress: () => room.onShare(text) },
         ...(message.authorKind === 'human' ? [] : [{ label: 'Save as a note', icon: 'note.text.badge.plus', onPress: () => room.onSaveNote(text) }]),
       ] : []),

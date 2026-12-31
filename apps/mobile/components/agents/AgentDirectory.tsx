@@ -81,7 +81,7 @@ export function AgentDirectoryView({ agents, workspaceId, theme, dark, sidebar, 
     row.conversationId && workspaceId ? [
       { label: 'Mark as unread', icon: 'envelope.badge', onPress: () => change(updateRoomParticipantState(row.conversationId!, { markUnread: true }), 'Could not mark it as unread') },
       { label: 'Turn off notifications', icon: 'bell.slash', onPress: () => change(updateRoomParticipantState(row.conversationId!, { notificationLevel: 'muted' }).then(() => showToast({ text: 'Notifications are off', icon: 'bell.slash' })), 'Could not turn off notifications') },
-      { label: 'Archive', icon: 'archivebox', onPress: () => archive(row) },
+      { label: 'Archive thread', icon: 'archivebox', onPress: () => archive(row) },
     ] : [],
   ]
   return (

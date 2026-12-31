@@ -35,6 +35,7 @@ import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { safeHttpUrl } from '@/shared/security/safe-url'
 import { useWorkspaceChanged } from '@/hooks/use-workspace-changed'
 import { usePanelScope } from '@/hooks/use-panel-scope'
+import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
 import { useWorkspaceCreateAccess } from '@/hooks/use-workspace-create-access'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
 import { ExtensionsScreen } from '@/components/layout/extensions/ExtensionsScreen'
@@ -98,6 +99,8 @@ export default function IntegrationsView({
   const registry = useIntegrationRegistry()
   const initialState = useMemo(() => buildInitialIntegrationState(registry, initialData), [registry, initialData])
   const [connected, setConnected] = useState<Set<string>>(() => initialState.connected)
+  // Connected for the workspace, but listed among the person's own: see `listsShared`.
+  const [shared, setShared] = useState<ReadonlySet<string>>(new Set())
   const [catalogItems, setCatalogItems] = useState<ConnectorCatalogItem[]>(() => initialState.catalogItems)
   const [logos, setLogos] = useState<Record<string, string | null>>(() => initialState.logos)
   const [isLoading, setIsLoading] = useState(!hasInitialData)
@@ -110,6 +113,9 @@ export default function IntegrationsView({
   // In Workspace, the same connectors link to the workspace's own accounts (shared by every member), not the person's.
   const workspaceScope = usePanelScope() === 'workspace'
   const accountScope = workspaceScope ? ('workspace' as const) : undefined
+  // Without Teams there is no Workspace mode, so what was connected while setting the workspace up is listed here.
+  const hasWorkspaceMode = useWorkspaceScopeAvailable()
+  const listsShared = !workspaceScope && !hasWorkspaceMode
   // A personal connector never moves to the workspace (it is your signed-in account); from Personal, the workspace
   // connects an account of its own instead.
   const { canCreate } = useWorkspaceCreateAccess()
@@ -138,10 +144,15 @@ export default function IntegrationsView({
 
   const loadConnected = useCallback(async (): Promise<ReadonlySet<string> | null> => {
     try {
-      const data = await overlayAppClient.integrations.get<ConnectedIntegrationsResponse>(workspaceScope ? { view: 'workspace' } : undefined)
-      const next = new Set(data.connected || [])
+      const [data, everyone] = await Promise.all([
+        overlayAppClient.integrations.get<ConnectedIntegrationsResponse>(workspaceScope ? { view: 'workspace' } : undefined),
+        listsShared ? overlayAppClient.integrations.get<ConnectedIntegrationsResponse>({ view: 'workspace' }).catch(() => null) : null,
+      ])
+      const own = new Set(data.connected || [])
+      const next = new Set([...own, ...everyone?.connected ?? []])
       setConnected(next)
-      const items = (Array.isArray(data.items) ? data.items : []).map((item) =>
+      setShared(new Set([...next].filter((key) => !own.has(key))))
+      const items = [...data.items ?? [], ...everyone?.items ?? []].map((item) =>
         connectorFromIntegrationSummary({ ...item, isConnected: true }),
       )
       if (items.length > 0) {
@@ -154,7 +165,7 @@ export default function IntegrationsView({
     } finally {
       setIsLoading(false)
     }
-  }, [rememberLogos, workspaceScope])
+  }, [listsShared, rememberLogos, workspaceScope])
 
   const loadCatalog = useCallback(async () => {
     try {
@@ -171,10 +182,13 @@ export default function IntegrationsView({
     // Skip the initial mount fetch when server-rendered data is already
     // present.  The three BFF requests would duplicate what the server
     // already fetched.  We still listen for mutation events below.
-    if (hasInitialData) return
+    if (hasInitialData) {
+      if (listsShared) void loadConnected()
+      return
+    }
     void loadConnected()
     void loadCatalog()
-  }, [hasInitialData, loadCatalog, loadConnected])
+  }, [hasInitialData, listsShared, loadCatalog, loadConnected])
 
   useWorkspaceChanged(useCallback(() => {
     loadConnected()
@@ -283,7 +297,7 @@ export default function IntegrationsView({
     if (connecting || integration.capabilities?.supportsDisconnect === false) return
     setConnecting(integration.providerKey)
     try {
-      const res = await overlayAppClient.integrations.disconnectResponse(integration.providerKey, undefined, accountScope)
+      const res = await overlayAppClient.integrations.disconnectResponse(integration.providerKey, undefined, shared.has(integration.providerKey) ? 'workspace' : accountScope)
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
         toast.error(readableError(data.error) ?? `Could not disconnect ${integration.name}`)

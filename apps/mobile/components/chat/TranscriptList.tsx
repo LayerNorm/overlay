@@ -363,12 +363,13 @@ export function TranscriptList<Row extends { id: string }>({
           ref={scroll}
           style={{ flex: 1 }}
           // A short conversation sits at the bottom, next to where you type.
-          contentContainerStyle={[{ flexGrow: 1, justifyContent: rows.length ? 'flex-end' : undefined }, contentContainerStyle]}
+          contentContainerStyle={[{ flexGrow: 1, justifyContent: rows.length || !empty ? 'flex-end' : undefined }, contentContainerStyle]}
           keyboardShouldPersistTaps={keyboardShouldPersistTaps}
           // Pulling the conversation down takes the keyboard with it, as in Messages.
           keyboardDismissMode="interactive"
-          // The first child is the header, which stays put while rows load under it.
-          maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
+          // The first child is the header, which stays put while rows load under it. Without rows there is no place to
+          // keep, and iOS would move by where the greeting was, which can leave the header off the screen.
+          maintainVisibleContentPosition={rows.length ? { minIndexForVisible: 1 } : undefined}
           scrollEventThrottle={16}
           onScrollBeginDrag={() => { goingTo.current = null }}
           onLayout={(event) => {

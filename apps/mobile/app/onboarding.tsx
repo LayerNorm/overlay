@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useWorkspace } from '../contexts/WorkspaceContext'
 import { useTheme } from '../hooks/useTheme'
 import { markOnboardingSeenLocally, requestOnboarding, skipOnboarding } from '../services/onboardingService'
+import { errorText } from '../lib/errorText'
 
 type State =
   | { kind: 'loading' }
@@ -54,7 +55,7 @@ export default function OnboardingScreen(): React.ReactElement {
       setIntro(!current.session)
       setState({ kind: 'setup', session: started.session })
     })().catch((reason: unknown) => {
-      if (active) setState({ kind: 'error', message: reason instanceof Error ? reason.message : 'Setup couldn’t be loaded.' })
+      if (active) setState({ kind: 'error', message: errorText(reason, 'Setup couldn’t be loaded.') })
     })
     return () => {
       active = false

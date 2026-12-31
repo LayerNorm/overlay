@@ -229,6 +229,12 @@ body {
   list-style-position: outside;
 }
 
+/* Holding your own message opens its menu, so the bubble must not also start selecting its words. */
+[data-native-hold] .select-text {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* What you send rises from the message bar, and a reply settles in under it. */
 .chat-sent {
   transform-origin: bottom right;

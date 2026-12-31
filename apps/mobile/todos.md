@@ -11,8 +11,7 @@ Mobile Work has List, Board and a weekly Timeline. Board cards can be placed
 before another card or at the end of a status column. Dates can be edited
 directly from Timeline, including for unscheduled tasks. Work Organization
 lists the workspace or personal chief and the visible agents in that scope.
-Timeline shows dependency arrows and supports date changes from its editor. Direct drag and resize remain open. Verify changes
-against the same tasks on web during simulator acceptance.
+Timeline shows dependency arrows, and bars can be dragged and resized.
 
 ### Web-only at launch (decided 2026-11-10, build on mobile later)
 
@@ -23,14 +22,10 @@ mobile launch and stay reachable on getoverlay.io.
 - [ ] **In-app purchases** (Apple IAP / Google Play Billing) funding the same
   workspace credits, plus mobile sign-up and paid-first onboarding. Add only
   if mobile becomes an acquisition channel.
-- [ ] **Computer takeover**: mobile shows live status, can start and stop a computer, and opens a view-only stream. Taking and releasing control still needs mobile coverage and isolated live QA.
-- [ ] **Extensions host and cards**: the mobile Tools screen supports personal and workspace app connections, Skills, and MCP management. Live OAuth and any remaining web-only extension host surfaces still need acceptance.
 - [ ] **Admin and governance**: workspace governance metrics, policies editor,
   audit export, roles.
-- [ ] **Slack import** and Slack surface bindings setup.
+- [ ] **Slack import.**
 - [ ] **Webhooks** are available in mobile Settings when the deployment enables them. Verify subscription changes and a disposable delivery in isolated QA.
-- [ ] **MCP server setup and OAuth** (adding, testing and authorizing MCP
-  servers). Mobile uses already connected servers only.
 - [ ] **Agent machine enrollment beyond copy-a-command**: environment roots,
   credentials, full environment settings.
 - [ ] **Billing management**: checkout, top-ups, auto top-up, portal. Mobile
@@ -89,8 +84,8 @@ mobile phase. Mobile groundwork for each is already committed.
   message model — needs a room-scoped cache or a shared transcript model).
 - [ ] **Background push delivery** — needs the §9 endpoint plus APNs/FCM
   credentials in Expo/EAS project config.
-- [ ] **Scroll-to-message permalinks** — thread/message links land on the
-  room, not the exact message (documented since Phase 3).
+- [ ] **Notifications open the exact message** — message links, pins, saved
+  messages and search do; a tapped notification still opens the room.
 - [ ] **Automation SSE lifecycle** — an abandoned `AutomationRunSheet`
   stream leaves one server-side poll alive until the run terminates (XHR
   has no abort path on RN).
@@ -241,16 +236,6 @@ mobile phase. Mobile groundwork for each is already committed.
 
 ## Phase 3 — Multiplayer chat
 
-### 17. Rooms poll REST every 8s; no realtime subscription
-- **Web:** Convex live queries stream room messages/presence/reactions.
-- **Mobile:** 8s poll on focus for transcript+participants+presence+reactions+
-  pins+saved (single `Promise.all`), 25s presence heartbeat, 2.5s-throttled
-  typing updates. After a send completes we reload immediately so the user's
-  own message + the agent's first turn show without waiting a full interval.
-- **Owner input could change:** Convex React Native subscription is the
-  documented stretch — it would make room updates instant; flag if you want
-  it scoped now.
-
 ### 18. Room sends go through `conversations.addMessage`, not the act stream
 - Agent replies in shared rooms are server-owned: `addMessage` persists the
   human turn (with `clientNonce` for optimistic reconciliation), the server
@@ -260,11 +245,6 @@ mobile phase. Mobile groundwork for each is already committed.
   addMessage contract carries none of them) and mentions insert as
   `@DisplayName ` text, resolved to `mentionedPrincipalIds` on send — the
   same mechanism web uses.
-
-### 19. Pinned and Saved don't open a message
-- Both sheets list messages from anywhere in the room's history
-  (`rooms.pinnedMessages` and `rooms.savedMessages`). Neither opens one in
-  the transcript yet.
 
 ### 20. Room mentions are participant-scoped
 - In rooms, `@` searches room participants (people + agents) rather than the

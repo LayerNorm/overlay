@@ -7,49 +7,14 @@ import type { FunctionReturnType } from 'convex/server'
 import { toast } from '@overlay/ui/primitives'
 import { api } from '../../../../../convex/_generated/api'
 import type { Id } from '../../../../../convex/_generated/dataModel'
-import { parseLocalThreadCopyBody } from '@/shared/agents/local-thread-copy'
 import { remoteThreadError, remoteTurnError } from '@/shared/agents/remote-thread'
-import { COMPUTER_PAGE_WINDOW_MS, computerPageOpen } from '@/shared/agents/your-computers'
-import { turnInput } from './desktop-chat-transport'
-import { privateReplyAnswered } from './private-thread-view'
+import { remoteAvailability, remotePhase, withRemoteTurn } from '@/shared/agents/remote-thread-state'
+import { NO_REMOTE_ANSWERS as NO_ANSWERS, privateReplyAnswered, replyAnswers } from '@/shared/agents/synced-thread-messages'
 import { withAnswers, type RemoteAnswers } from './remote-answers'
 
+export { remoteAvailability, remotePhase, withRemoteTurn, type RemoteAvailability } from '@/shared/agents/remote-thread-state'
+
 type State = NonNullable<FunctionReturnType<typeof api.agents.remoteThreads.state>>
-export type RemoteAvailability = 'unknown' | 'online' | 'offline' | 'off' | 'removed'
-
-const NO_ANSWERS: RemoteAnswers = { approvals: [], answers: [] }
-
-export function remoteAvailability(computer: State['computer'] | undefined, now: number): RemoteAvailability {
-  if (!computer) return 'unknown'
-  if (!computer.known) return 'offline'
-  if (computer.removed) return 'removed'
-  if (computer.off) return 'off'
-  return computerPageOpen(computer, now) ? 'online' : 'offline'
-}
-
-/** Where the last turn sent from a browser stands. */
-export function remotePhase(command: State['command'] | undefined, now: number): 'idle' | 'running' | 'missed' | 'lost' | 'failed' {
-  if (!command || command.status === 'done') return 'idle'
-  if (command.status === 'failed') return 'failed'
-  if (command.status === 'pending') return command.deadlineAt > now ? 'running' : 'missed'
-  return command.seenAt > now - COMPUTER_PAGE_WINDOW_MS ? 'running' : 'lost'
-}
-
-/** The synced messages with the turn in progress after them. */
-export function withRemoteTurn(saved: readonly UIMessage[], sent: { id: string; text: string } | null, bodies: readonly string[]): UIMessage[] {
-  const messages = [...saved]
-  const put = (message: UIMessage) => {
-    const at = messages.findIndex(({ id }) => id === message.id)
-    if (at === -1) messages.push(message)
-    else messages[at] = message
-  }
-  if (sent && !messages.some(({ id }) => id === sent.id)) put({ id: sent.id, role: 'user', parts: [{ type: 'text', text: sent.text }] })
-  for (const body of bodies) {
-    const message = parseLocalThreadCopyBody(body)
-    if (message) put(message as unknown as UIMessage)
-  }
-  return messages
-}
 
 /**
  * A synced thread continued on its computer from here (internal/develop/private-threads.md, "From a browser"): what the
@@ -128,12 +93,8 @@ export function useRemoteThread({ workspaceId, copyId, saved, complete }: {
     setAnswered(all)
     const reply = withAnswers(last, all)
     if (!privateReplyAnswered({ messages: [reply] })) return
-    const input = turnInput(reply)
-    if (!('approvals' in input)) return
     setSending('answers')
-    void post({
-      kind: 'answers', approvals: input.approvals.map(({ id, approved }) => ({ id, approved })), answers: input.answers ?? [],
-    }).then(() => setNow(Date.now()), (error: unknown) => {
+    void post({ kind: 'answers', ...replyAnswers(reply) }).then(() => setNow(Date.now()), (error: unknown) => {
       setAnswered(NO_ANSWERS)
       toast.error(remoteThreadError(error))
     }).finally(() => setSending(null))

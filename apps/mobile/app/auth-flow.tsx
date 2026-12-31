@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext'
 import type { NativeAuthProvider } from '../services/authService'
 import { signInWithNativeAuth } from '../services/nativeSignInService'
 import { SignInScreen } from '../components/shell/EntryScreens'
+import { errorText } from '../lib/errorText'
 
 export default function AuthFlowScreen() {
   const { theme } = useTheme()
@@ -26,7 +27,7 @@ export default function AuthFlowScreen() {
       await completeNativeSignIn(session)
       router.replace('/')
     } catch (next) {
-      setError(next instanceof Error ? next.message : 'Unable to sign in. Please try again.')
+      setError(errorText(next, 'Unable to sign in. Please try again.'))
     } finally {
       setBusy(false)
     }

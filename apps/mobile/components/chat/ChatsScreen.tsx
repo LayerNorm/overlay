@@ -30,6 +30,7 @@ import type { MenuGroups } from '../motion/HoldMenu'
 import { showToast } from '../motion/Toast'
 import { useListGlide } from '../../hooks/useListGlide'
 import { RoomConfirmDialog, type RoomConfirmation } from './RoomSheets'
+import { errorText } from '../../lib/errorText'
 
 /** Chats tab: people, channels and your own chats in one list, the most recent first. The iPad sidebar shows the same list. */
 export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.ReactElement {
@@ -73,7 +74,7 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
   const newChannel = () => router.push('/new-channel')
   const fail = (title: string, id?: string) => (reason: unknown) => {
     if (id) setHidden((ids) => ids.filter((value) => value !== id))
-    Alert.alert(title, reason instanceof Error ? reason.message : 'Try again in a moment.')
+    Alert.alert(title, errorText(reason, 'Try again in a moment.'))
   }
   const hide = (id: string) => setHidden((ids) => [...ids, id])
   const settled = (id: string) => setReturning((chats) => chats.filter((chat) => chat.id !== id))
@@ -125,20 +126,24 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
     { label: 'Archive', icon: 'archivebox.fill', removes: true, onPress: () => archive(chat) },
     ...(chat.kind === 'personal' ? [{ label: 'Delete', icon: 'trash.fill', destructive: true, onPress: () => remove(chat) }] : []),
   ]
-  const swipePin = (chat: SidebarChat): SwipeAction => ({ label: pinned.has(chat.id) ? 'Unpin' : 'Pin', icon: pinned.has(chat.id) ? 'pin.slash.fill' : 'pin.fill', onPress: () => toggle(chat.id) })
+  const swipePin = (chat: SidebarChat): SwipeAction => ({ label: pinned.has(chat.id) ? 'Unpin' : 'Pin', icon: pinned.has(chat.id) ? 'pin.slash.fill' : 'pin.fill', onPress: () => pin(chat) })
+  const pin = (chat: SidebarChat) => void toggle(chat.id).catch((reason: unknown) =>
+    fail(pinned.has(chat.id) ? 'Could not unpin it' : 'Could not pin it')(String(reason).includes('PIN_LIMIT') ? new Error('You have pinned as many chats as you can. Unpin one first.') : reason))
   const heldActions = (chat: SidebarChat): MenuGroups => {
     const own = chat.kind === 'personal'
     return [
       [
-        { label: pinned.has(chat.id) ? 'Unpin' : 'Pin to top', icon: pinned.has(chat.id) ? 'pin.slash' : 'pin', onPress: () => toggle(chat.id) },
+        { label: pinned.has(chat.id) ? 'Unpin' : 'Pin to top', icon: pinned.has(chat.id) ? 'pin.slash' : 'pin', onPress: () => pin(chat) },
         {
           label: 'Mark as unread', icon: 'envelope.badge',
           onPress: () => void (own ? setPersonalChatRead(chat.id, true) : updateRoomParticipantState(chat.id, { markUnread: true }))
             .catch(fail('Could not mark it as unread')),
         },
         ...(own ? [] : [{
-          label: 'Turn off notifications', icon: 'bell.slash',
-          onPress: () => void updateRoomParticipantState(chat.id, { notificationLevel: 'muted' }).catch(fail('Could not turn off notifications')),
+          label: chat.muted ? 'Turn on notifications' : 'Turn off notifications', icon: chat.muted ? 'bell' : 'bell.slash',
+          onPress: () => void updateRoomParticipantState(chat.id, { notificationLevel: chat.muted ? 'all' : 'muted' })
+            .then(() => showToast({ text: chat.muted ? 'Notifications are on' : 'Notifications are off', icon: chat.muted ? 'bell' : 'bell.slash' }))
+            .catch(fail('Could not change notifications')),
         }]),
       ],
       [
@@ -152,19 +157,20 @@ export function ChatsScreen({ sidebar }: { sidebar?: SidebarList } = {}): React.
   return (
     <>
       {sidebar ? null : <TabToolbar>
-        {mode === 'workspace' ? (
-          <Stack.Toolbar.Menu icon="plus" accessibilityLabel="New">
-            <Stack.Toolbar.MenuAction icon="bubble.left" onPress={newChat}>
-              New chat
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="person" onPress={newMessage}>
-              New message
-            </Stack.Toolbar.MenuAction>
-            <Stack.Toolbar.MenuAction icon="number" onPress={newChannel}>
-              New channel
-            </Stack.Toolbar.MenuAction>
-          </Stack.Toolbar.Menu>
-        ) : <Stack.Toolbar.Button icon="plus" accessibilityLabel="New chat" onPress={newChat} />}
+        <Stack.Toolbar.Menu icon="plus" accessibilityLabel="New">
+          <Stack.Toolbar.MenuAction icon="bubble.left" onPress={newChat}>
+            New chat
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="person" hidden={mode !== 'workspace'} onPress={newMessage}>
+            New message
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="number" onPress={newChannel}>
+            New channel
+          </Stack.Toolbar.MenuAction>
+          <Stack.Toolbar.MenuAction icon="square.and.arrow.down" onPress={() => router.push('/import-chats')}>
+            Bring in chats
+          </Stack.Toolbar.MenuAction>
+        </Stack.Toolbar.Menu>
       </TabToolbar>}
       {!rows.length ? (
         <ScrollView contentInsetAdjustmentBehavior={inset} style={{ backgroundColor: background }}>

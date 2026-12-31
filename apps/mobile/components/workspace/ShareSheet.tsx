@@ -467,12 +467,12 @@ export function ShareSheet({
                     activeOpacity={0.85}
                     disabled={busyKey !== null}
                     onPress={() => void requestGrant()}
-                    style={[styles.grantButton, { backgroundColor: theme.foreground }]}
+                    style={[styles.grantButton, { backgroundColor: theme.mainButton }]}
                   >
                     {busyKey === selectedTarget ? (
-                      <ActivityIndicator size="small" color={theme.background} />
+                      <ActivityIndicator size="small" color={theme.mainButtonText} />
                     ) : (
-                      <Text style={[styles.grantButtonText, { color: theme.background }]}>
+                      <Text style={[styles.grantButtonText, { color: theme.mainButtonText }]}>
                         Share
                       </Text>
                     )}

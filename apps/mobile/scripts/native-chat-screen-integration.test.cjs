@@ -18,7 +18,7 @@ const state = {
   stopCalls: [], stopGate: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, historyLoads: 0, replaceCalls: [],
   routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
   focusSubscriptions: new Set(), focused: true, listRows: new Map(), personalChatListeners: [],
-  pageCalls: [], openTurn: true, refreshed: null, shrunk: [], shrinkError: null, pictureLoads: [],
+  pageCalls: [], openTurn: true, refreshed: null, shrunk: [], shrinkError: null, pictureLoads: [], directMessages: [], roomMessages: [], menu: null, waiting: null, copied: null, stored: new Map(),
 }
 let uuid = 0
 const tick = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -50,7 +50,7 @@ function setNavigationFocus(focused) {
 }
 const useTheme = () => ({ theme: React.useContext(ThemeContext), isDark: false })
 function MockDom(props) { state.domRenders++; state.domProps = props; state.snapshots.push(props.snapshot); React.useEffect(() => props.onReady(props.snapshot), [props.snapshot, props.onReady]); return React.createElement('TranscriptProbe', { snapshot: props.snapshot }) }
-function MockComposer(props) { state.composer = props; return React.createElement('ComposerProbe', { value: props.inputValue, imageBase64: props.imageBase64, onChangeInput: props.onChangeInput, onSend: props.onSend, onPickImage: props.onPickImage, onPickCamera: props.onPickCamera, onPickFile: props.onPickFile }) }
+function MockComposer(props) { state.composer = props; return React.createElement('ComposerProbe', { value: props.inputValue, photo: props.photos[0]?.dataUrl, onChangeInput: props.onChangeInput, onSend: props.onSend, onPickImage: props.onPickImage, onPickCamera: props.onPickCamera, onPickFile: props.onPickFile }) }
 function RouteParamsProvider({ children }) {
   const [params, setParams] = React.useState({})
   state.routeParamSetter = setParams
@@ -113,6 +113,8 @@ const router = {
       state.routeParamSetter?.(params)
     }
   },
+  canGoBack: () => state.canGoBack,
+  back() { state.backs += 1 },
   replace(params) { state.replaceCalls.push(params) },
   setParams(params) { state.globalRouteParams = params; state.foregroundRouteParams = { ...state.foregroundRouteParams, ...params } },
 }
@@ -172,7 +174,10 @@ Module._load = function (request, parent, isMain) {
     const mocks = {
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }, '@expo/vector-icons': { Feather: 'Feather' },
       'expo-image-picker': { requestMediaLibraryPermissionsAsync: async () => ({ status: 'granted' }), requestCameraPermissionsAsync: async () => ({ status: 'granted' }), launchImageLibraryAsync: async () => state.picker?.promise ?? ({ canceled: true, assets: [] }), launchCameraAsync: async () => ({ canceled: true, assets: [] }) },
-      'expo-document-picker': { getDocumentAsync: async () => state.documentPicker?.promise ?? ({ canceled: true, assets: [] }) }, '../../lib/haptics': { hapticImpact() {} },
+      'expo-document-picker': { getDocumentAsync: async () => state.documentPicker?.promise ?? ({ canceled: true, assets: [] }) }, '../../lib/haptics': { hapticImpact() {}, hapticNotify() {} },
+      'expo-clipboard': { setStringAsync: async text => { state.copied = text } }, '../motion/HoldMenu': { openMenuAt: (at, groups) => { state.menu = { at, items: groups.flat() } } }, '../motion/Toast': { showToast: toast => { state.toast = toast } },
+      './WaitingMessages': { WaitingMessages: props => { state.waiting = props; return null } }, './SelectTextSheet': { SelectTextSheet: () => null },
+      '../../services/collaborationService': { createDirectMessage: async (workspaceId, input) => { state.directMessages.push({ workspaceId, input }); return { conversationId: 'dm-1' } }, sendRoomMessage: async input => { state.roomMessages.push(input) } },
       '../../services/chatTypes': {
         generateChatId: () => { const id = 'chat-client-' + (++uuid); state.draftIds.push(id); return id },
         generateMessageId: () => 'message-' + (++uuid),
@@ -184,6 +189,7 @@ Module._load = function (request, parent, isMain) {
       '../../services/chatStorage': storage, '../../services/aiService': ai, '../../services/conversationActionsService': {
         generateImage: async input => { state.mediaCalls.push(input); return state.mediaGate ? state.mediaGate.promise : {} },
         generateVideo: async input => { state.mediaCalls.push(input); return state.mediaGate ? state.mediaGate.promise : {} },
+        unarchiveConversation: async id => { state.lifecycle.push(['unarchive', id]) },
         archiveConversation: async id => { state.lifecycle.push(['archive', id]); if (state.lifecycleGate) await state.lifecycleGate.promise },
         deleteConversation: async id => { state.lifecycle.push(['delete', id]) },
         renameConversation: async (id, title) => { state.lifecycle.push(['rename', id, title]) },
@@ -192,6 +198,8 @@ Module._load = function (request, parent, isMain) {
         submitRunApproval: async (input, options) => { state.approvalCalls.push({ input, options }); return state.approvalGate ? state.approvalGate.promise : undefined },
       },
       '../../lib/chatMentions': { mentionToRequestBody: x => x }, '../../services/personalChatService': {
+        branchPersonalChat: async (...args) => { state.lifecycle.push(['branch', ...args.slice(0, 2)]); return SERVER_NEW },
+        deletePersonalTurn: async (...args) => { state.lifecycle.push(['delete-turn', ...args]) },
         submitPersonalTurn: async ({ conversationId }) => ({ conversationId: conversationId ?? SERVER_NEW }),
         watchPersonalExecution: (workspaceId, conversationId, onValue) => { state.runListeners.push({ workspaceId, conversationId, onValue }); return () => { state.runStops += 1 } },
       },
@@ -209,6 +217,8 @@ Module._load = function (request, parent, isMain) {
         }
         return next
       } }, '../../hooks/useTheme': { useTheme }, '../../constants/theme': { borderRadius: { lg: 8, full: 99 }, fontSize: { sm: 12, md: 16 }, spacing: { sm: 8, md: 12, lg: 16, xl: 24 } },
+      './ChatSettingsSheet': { ChatSettingsSheet: props => { state.settingsSheet = props; return null } },
+      '../../hooks/useChatThinking': { useChatThinking: () => ({ levels: state.thinking ?? {}, setLevel: (id, level) => { state.thinking = { ...state.thinking, [id]: level } } }) },
       './ThreadSearchSheet': { ThreadSearchSheet: props => { state.searchSheet = props; return null } }, '../../services/threadSearch': { personalChatSearch: (...scope) => scope },
       './Composer': { Composer: MockComposer }, './RoomSheets': { RoomConfirmDialog: p => { state.confirmation = p.request; return null } }, '../../services/integrationsService': {
         createSkill: async (...args) => { state.skillCalls.push(args); if (state.skillGate) await state.skillGate.promise },
@@ -221,6 +231,9 @@ Module._load = function (request, parent, isMain) {
     }
     if (Object.hasOwn(mocks, request)) return mocks[request]
   }
+  if (filename.endsWith('/hooks/useMessageQueue.ts') && request === '@react-native-async-storage/async-storage') return { __esModule: true, default: {
+    getItem: async key => state.stored.get(key) ?? null, setItem: async (key, value) => { state.stored.set(key, value) }, removeItem: async key => { state.stored.delete(key) },
+  } }
   // The Chats tab defers mounting until navigation settles; render it at once here.
   if (filename.endsWith('/app/chat/index.tsx') && request === '../../components/navigation/DeferredScreen') return { DeferredScreen: (props) => props.children }
   if (filename.endsWith('/components/chat/NativePersonalChatTranscript.tsx')) {
@@ -245,9 +258,9 @@ function reset() {
     uploadCalls: [], mediaGate: null, mediaCalls: [], preferenceGate: null, modelPreferences: [], saveCalls: [], createCalls: [],
     lastOpenedWrites: [], lastOpenedGate: null, lastOpenedError: null, skillCalls: [], skillGate: null, approvalGate: null, approvalCalls: [], answers: [], answerError: null, runListeners: [], runStops: 0,
    snapshots: [], domRenders: 0, composer: null, modelPicker: null, nativeProps: null, draftReviewProps: null, search: null, routeParams: null, routeParamCalls: [], routeParamSetter: null, localRouteParams: {}, lastOpenedChatId: null, globalRouteParams: null, foregroundRouteParams: null, headerProps: null, draftIds: [], prompts: [], shares: [], lifecycle: [], confirmation: null,
-    historyLoads: 0, replaceCalls: [],
+    historyLoads: 0, replaceCalls: [], backs: 0, canGoBack: true, toast: null,
     domProps: null, stopCalls: [], stopGate: null, personalChatListeners: [], pageCalls: [], openTurn: true, refreshed: null,
-    focused: true, listRows: new Map(),
+    focused: true, listRows: new Map(), directMessages: [], roomMessages: [], menu: null, waiting: null, copied: null, stored: new Map(),
     routerPushCalls: [], pathname: '/settings', shellPanel: 'chat', stackRouteSetter: null, lastModelIdGate: null,
   })
   state.appState.clear()
@@ -372,7 +385,7 @@ test('new composer edits survive a failed send and a system picker result surviv
   await act(async () => { for (const listener of state.appState) listener('background'); for (const listener of state.appState) listener('active'); await tick() })
   await act(async () => { pickerGate.resolve({ canceled: false, assets: [{ uri: 'file:///photo.heic', width: 4032, height: 3024, dataUrl: 'data:image/png;base64,image-data' }] }); await pickerResult })
   assert.equal(renderer.root.findByType('ComposerProbe').props.value, 'newer edit')
-  assert.equal(renderer.root.findByType('ComposerProbe').props.imageBase64, 'data:image/png;base64,image-data')
+  assert.equal(renderer.root.findByType('ComposerProbe').props.photo, 'data:image/png;base64,image-data')
   // A message holds at most 1 MB, so a photo is made small enough before it is attached.
   assert.deepEqual(state.shrunk.map(({ photo, limit }) => [photo.uri, limit]), [['file:///photo.heic', 900_000]])
   await act(async () => { sendGate.resolve(); await tick() })
@@ -634,6 +647,39 @@ test('chat menu actions target the open chat and ignore results after the route 
   state.lifecycleGate = null
   assert.deepEqual(state.lifecycle.find(entry => entry[0] === 'archive'), ['archive', CHAT_A])
   assert.equal(state.replaceCalls.length, replaceCount)
+  assert.equal(state.backs, 0)
+
+  // Archiving the chat on screen goes back, and Undo brings it back. With nowhere to go back to, a new chat opens.
+  await act(async () => { state.listRows.get('Archive').onPress(); await tick() })
+  assert.equal(state.backs, 1)
+  assert.equal(state.toast.text, 'Archived')
+  await act(async () => { state.toast.undo(); await tick() })
+  assert.deepEqual(state.lifecycle.at(-1), ['unarchive', CHAT_B])
+  state.canGoBack = false
+  await act(async () => { state.listRows.get('Archive').onPress(); await tick() })
+  assert.equal(state.backs, 1)
+  assert.equal(state.replaceCalls.length, replaceCount + 1)
+  await act(async () => renderer.unmount())
+})
+
+test('the chat title opens this chat’s settings, and its thinking and tools go with the next message', async () => {
+  reset()
+  state.models = [{ ...model('model-a', 'Model A'), reasoningLevels: [{ value: 'high', label: 'High' }] }]
+  state.thinking = { 'model-a': 'high' }
+  state.stream = async function* () { yield { type: 'text', content: 'Reply' } }
+  state.history = [{ id: CHAT_A, title: 'Chat A' }]
+  const renderer = await mount(CHAT_A)
+  assert.equal(state.settingsSheet.visible, false)
+  await act(async () => { state.headerProps.onPressTitle(); await tick() })
+  assert.equal(state.settingsSheet.visible, true)
+  assert.equal(state.settingsSheet.chatId, CHAT_A)
+  await act(async () => { state.settingsSheet.onToggleTool('browser'); await tick() })
+  await act(async () => { state.settingsSheet.onClose(); state.composer.onChangeInput('question'); await tick() })
+  await act(async () => { state.composer.onSend(); await tick() })
+  assert.equal(state.settingsSheet.visible, false)
+  assert.equal(state.streamArgs[2].reasoning, 'high')
+  assert.deepEqual(state.streamArgs[2].requestedToolIds, ['browser'])
+  state.thinking = {}
   await act(async () => renderer.unmount())
 })
 
@@ -1597,7 +1643,7 @@ test('automation Draft failure is retryable and preset sends preserve the unrela
   assert.equal(JSON.stringify(firstRequest[1]).includes('Create an automation from this approved draft: Weekly digest'), true)
   assert.equal(JSON.stringify(firstRequest[1]).includes('unrelated composer text'), false)
   assert.equal(state.composer.inputValue, 'unrelated composer text')
-  assert.equal(state.composer.imageBase64, 'data:image/png;base64,image-data')
+  assert.equal(state.composer.photos[0]?.dataUrl, 'data:image/png;base64,image-data')
   assert.equal(state.composer.pendingDocuments[0].status, 'ready')
   assert.equal(state.composer.mentions[0].id, 'file-mention')
   assert.equal(state.composer.replyContext.replyToTurnId, exchange.turnId)
@@ -1614,7 +1660,7 @@ test('automation Draft failure is retryable and preset sends preserve the unrela
   assert.equal(retriedPresetExchanges[0].status, 'completed')
   assert.equal(state.composer.isSending, false)
   assert.equal(state.composer.inputValue, 'unrelated composer text')
-  assert.equal(state.composer.imageBase64, 'data:image/png;base64,image-data')
+  assert.equal(state.composer.photos[0]?.dataUrl, 'data:image/png;base64,image-data')
   assert.equal(state.composer.pendingDocuments[0].status, 'ready')
   assert.equal(state.composer.mentions[0].id, 'file-mention')
   assert.equal(state.composer.replyContext.replyToTurnId, exchange.turnId)
@@ -1763,5 +1809,130 @@ test('older pages keep loading while a reply streams, and the finished chat keep
 
   await act(async () => { listener.onValue(null); await tick() })
   assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0, 'losing access clears the chat')
+  await act(async () => renderer.unmount())
+})
+
+const openMenu = async (kind, version = -1) => {
+  const exchange = state.nativeProps.view.exchanges.at(-1)
+  const response = kind === 'response' ? exchange.responses.at(version) : null
+  const target = kind === 'user' ? { kind, userId: exchange.user.id } : { kind, responseId: response.id }
+  await act(async () => { state.nativeProps.onOpenMenu({ exchange, target, user: exchange.user, response, mediaResult: null }, { x: 10, y: 20 }, liveScope()); await tick() })
+  return Object.fromEntries(state.menu.items.map(item => [item.label, item.onPress]))
+}
+const liveScope = () => ({ workspaceId: 'workspace-a', conversationId: state.nativeProps.conversationId, mountNonce: 'm', focusNonce: 'f', isCurrent: () => true })
+const type = text => act(async () => { state.composer.onChangeInput(text); await tick() })
+const press = name => act(async () => { state.composer[name](); await tick() })
+const settle = ms => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); await tick() })
+
+test('waiting messages go one per reply, leave the box alone, and pause when stopped', async () => {
+  reset()
+  const gates = [deferred(), deferred(), deferred()]
+  const sent = []
+  state.stream = async function* () { const index = sent.push(state.streamArgs[1].at(-1).content) - 1; await gates[index].promise; yield { type: 'text', content: 'ok' } }
+  const renderer = await mount(CHAT_A)
+  await type('first'); await press('onSend')
+  await type('second'); await press('onQueue')
+  await type('third'); await press('onQueue')
+  assert.equal(state.composer.inputValue, '')
+  assert.deepEqual(state.waiting.queue.items.map(item => item.text), ['second', 'third'])
+  assert.equal([...state.stored.keys()].length, 1)
+  await type('still writing')
+  await act(async () => { gates[0].resolve(); await tick() })
+  await settle(30)
+  assert.deepEqual(sent, ['first', 'second'])
+  assert.equal(state.composer.inputValue, 'still writing')
+  await press('onStop')
+  await settle(30)
+  assert.deepEqual(sent, ['first', 'second'])
+  assert.equal(state.waiting.queue.paused, true)
+  await act(async () => { state.waiting.queue.sendNow(state.waiting.queue.items[0].id); await tick() })
+  await settle(30)
+  assert.deepEqual(sent, ['first', 'second', 'third'])
+  assert.equal(state.waiting.queue.items.length, 0)
+  await act(async () => { gates[2].resolve(); await tick() })
+  await act(async () => renderer.unmount())
+})
+
+test('a waiting message that cannot be sent stays first and waits for the person', async () => {
+  reset()
+  const gate = deferred()
+  let calls = 0
+  state.stream = async function* () { if (++calls === 1) { await gate.promise; yield { type: 'text', content: 'ok' } } else yield { type: 'error', content: 'no' } }
+  const renderer = await mount(CHAT_A)
+  await type('first'); await press('onSend')
+  await type('second'); await press('onQueue')
+  await act(async () => { gate.resolve(); await tick() })
+  await settle(30)
+  assert.equal(calls, 2)
+  assert.deepEqual(state.waiting.queue.items.map(item => item.text), ['second'])
+  assert.equal(state.waiting.queue.paused, true)
+  await act(async () => { state.waiting.onEdit(state.waiting.queue.items[0].id); await tick() })
+  assert.equal(state.composer.inputValue, 'second')
+  assert.equal(state.waiting.queue.items.length, 0)
+  await act(async () => renderer.unmount())
+})
+
+test('trying again adds a version of the reply without sending the question a second time', async () => {
+  reset()
+  const gate = deferred()
+  state.stream = async function* () { yield { type: 'text', content: 'Better' }; await gate.promise }
+  const renderer = await mount(CHAT_A)
+  const menu = await openMenu('response')
+  await act(async () => { menu['Try again'](); await tick() })
+  const [modelId, asked, options] = state.streamArgs
+  assert.equal(modelId, 'model-a')
+  assert.deepEqual(asked.map(message => message.content), ['Question'])
+  assert.deepEqual([options.turnId, options.variantIndex, options.again, options.conversationId], [CHAT_A + '-turn', 1, true, CHAT_A])
+  const exchange = state.nativeProps.view.exchanges.at(-1)
+  assert.equal(state.nativeProps.view.exchanges.length, 1)
+  assert.equal(exchange.responses.length, 2)
+  assert.equal(exchange.selectedResponseIndex, 1)
+  // Nothing that would cut the running reply off is offered.
+  assert.deepEqual(Object.keys(await openMenu('response', 0)), ['Reply', 'Copy', 'Share'])
+  await act(async () => { gate.resolve(); await tick() })
+  await act(async () => renderer.unmount())
+})
+
+test('a question and its answer can be branched, and deleted only after confirming', async () => {
+  reset()
+  const renderer = await mount(CHAT_A)
+  const menu = await openMenu('user')
+  await act(async () => { menu.Copy(); menu['Branch from here'](); await tick() })
+  assert.equal(state.copied, 'Question')
+  assert.deepEqual(state.lifecycle.at(-1), ['branch', CHAT_A, CHAT_A + '-turn'])
+  assert.equal(state.routerPushCalls.at(-1), '/chat/' + SERVER_NEW)
+  await act(async () => { menu['Delete both messages'](); await tick() })
+  assert.equal(state.lifecycle.length, 1)
+  await act(async () => { state.confirmation.run(); await tick() })
+  assert.deepEqual(state.lifecycle.at(-1), ['delete-turn', CHAT_A, CHAT_A + '-turn'])
+  assert.equal(renderer.root.findAllByType('TranscriptProbe').length, 0)
+  await act(async () => renderer.unmount())
+})
+
+test('several photos share one message', async () => {
+  reset()
+  const picker = deferred()
+  state.picker = picker
+  const renderer = await mount(CHAT_A)
+  const asset = name => ({ uri: `file:///${name}.heic`, width: 10, height: 10, dataUrl: `data:image/jpeg;base64,${name}` })
+  await act(async () => { state.composer.onPickImage(); picker.resolve({ canceled: false, assets: ['a', 'b', 'c'].map(asset) }); await tick() })
+  assert.deepEqual(state.shrunk.slice(-3).map(({ limit }) => limit), [300_000, 300_000, 300_000])
+  await act(async () => { state.composer.onRemovePhoto(state.composer.photos[1].id); await tick() })
+  await press('onSend')
+  assert.deepEqual(state.streamArgs[1].at(-1).photos, [asset('a').dataUrl, asset('c').dataUrl])
+  await act(async () => renderer.unmount())
+})
+
+test('mentioning a teammate sends to a chat with them and nothing to the model', async () => {
+  reset()
+  const renderer = await mount(CHAT_A)
+  await type('can you pick up the cider?')
+  await act(async () => { state.composer.onAddMention({ type: 'person', id: 'maya', name: 'Maya' }); await tick() })
+  await press('onSend')
+  assert.equal(state.streamArgs, null)
+  assert.deepEqual(state.directMessages, [{ workspaceId: 'workspace-a', input: { principalIds: ['maya'], sourceConversationId: CHAT_A } }])
+  assert.equal(state.roomMessages[0].content, 'can you pick up the cider?')
+  assert.equal(state.routerPushCalls.at(-1), '/dm/dm-1')
+  assert.equal(state.composer.inputValue, '')
   await act(async () => renderer.unmount())
 })

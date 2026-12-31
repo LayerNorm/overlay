@@ -175,8 +175,25 @@ function RootLayoutNav(): React.ReactElement {
         {[
           ['settings', 'More settings'],
           ['automations', 'Automations'],
+          ['automation-model', 'Model'],
+          ['memory-add', 'Add a memory'],
+          ['memory/[id]', 'Memory'],
+          ['work/[id]', ''],
+          ['import-chats', 'Bring in chats'],
+          ['imported/index', 'Imported chats'],
+          ['imported/[id]', ''],
           ['activity', 'Activity'],
           ['voice', 'Voice'],
+          ['computers/index', 'Computers'],
+          ['computers/connect', 'Connect a computer'],
+          ['computers/[id]', ''],
+          ['computers/cloud', ''],
+          ['connections/index', 'Connections'],
+          ['connections/slack', 'Slack'],
+          ['connections/github', 'GitHub'],
+          ['connections/apps', 'Other apps'],
+          ['connections/outside', 'Agents from outside'],
+          ['connections/chats', 'Chat preferences'],
         ].map(([name, title]) => (
           <Stack.Screen key={name} name={name} options={{ ...nativeHeader, title, headerLargeTitle: false }} />
         ))}
@@ -185,6 +202,9 @@ function RootLayoutNav(): React.ReactElement {
         <Stack.Screen name="archived" options={{ ...nativeHeader, title: 'Archived', headerLargeTitle: false }} />
         <Stack.Screen name="workspace" options={{ ...nativeHeader, title: 'Workspace', headerLargeTitle: false }} />
         <Stack.Screen name="chat/index" options={{ ...conversationHeader, title: '' }} />
+        {/* A mini-app is a white page, so the title and clock keep a bar of the app's own color. */}
+        <Stack.Screen name="mini-app/[id]" options={{ ...conversationHeader, title: '' }} />
+        <Stack.Screen name="computer-thread/[id]" options={{ ...conversationHeader, title: '' }} />
         <Stack.Screen
           name="agent-create"
           options={{
@@ -225,6 +245,17 @@ function RootLayoutNav(): React.ReactElement {
             sheetAllowedDetents: [1],
             sheetGrabberVisible: true,
             sheetCornerRadius: 28,
+          }}
+        />
+        <Stack.Screen
+          name="mini-app-edit"
+          options={{
+            ...nativeHeader,
+            title: 'Mini-app',
+            headerLargeTitle: false,
+            headerTransparent: true,
+            // A form sheet is only as tall as what it holds, and this one holds a page that fills it.
+            presentation: 'modal',
           }}
         />
         <Stack.Screen

@@ -56,6 +56,7 @@ import {
   subscribeRoomMessages,
 } from '../../services/collaborationService'
 import { NO_TRANSCRIPT_PAGING, type TranscriptPaging } from '../../lib/transcriptPaging'
+import { billingRefusalCode } from '../../../../src/shared/chat/billing-refusal'
 import { roomSearch, type ThreadSearchMatch } from '../../services/threadSearch'
 import { answerAgentQuestion, decideAgentApproval } from '../../services/agentThreadService'
 import { useAgentDirectory } from '../../hooks/useAgentDirectory'
@@ -68,10 +69,12 @@ import { messageText } from '../../lib/messageText'
 import { outgoingMessage, type OutgoingMessage, type ReplyTarget } from '../../lib/outgoingMessage'
 import { reactionsByMessage } from '../../lib/reactions'
 import { chatTimeLabel, startsNewStretch } from '../../lib/replyBubbles'
+import { messageLink } from '../../lib/messageLink'
+import { AUTH_BASE_URL } from '../../services/appConfig'
 import { roomMessageActions, type RoomAction } from '../../lib/roomMessageActions'
 import type { AgentActions } from '../agents/AgentThreadViews'
 import { useOpenPlans } from '../billing/AppStorePlans'
-import { MemberAvatar } from '../identity/IdentityAvatar'
+import { MemberAvatar, OnlineMark } from '../identity/IdentityAvatar'
 import { DropLine, DropList, DropRow } from '../motion/DropMenu'
 import { showToast } from '../motion/Toast'
 import { ConversationHeader } from '../navigation/nativeHeader'
@@ -371,10 +374,11 @@ function RoomScreenOwner({
   }, [setItems])
   /** What each message on its way holds, so trying again sends exactly the same thing. */
   const outgoing = useRef(new Map<string, OutgoingMessage>())
-  const deliver = useCallback(async (record: RoomMessageRecord) => {
+  /** Sends a message. False when the workspace's plan or balance refused it, so nothing was saved. */
+  const deliver = useCallback(async (record: RoomMessageRecord): Promise<boolean> => {
     const nonce = record.clientNonce!
     const message = outgoing.current.get(nonce)
-    if (!message) return
+    if (!message) return true
     const mark = (delivery: RoomMessageRecord['delivery']) => setState((current) => ({
       ...current,
       messages: current.messages.map((item) => item.clientNonce === nonce ? { ...item, delivery } : item),
@@ -392,9 +396,15 @@ function RoomScreenOwner({
       })
       outgoing.current.delete(nonce)
       mark(undefined)
-    } catch {
+    } catch (reason) {
+      if (billingRefusalCode(reason)) {
+        mark('failed')
+        Alert.alert('Message not sent', reason instanceof Error ? reason.message : undefined)
+        return false
+      }
       mark('failed')
     }
+    return true
   }, [activeParticipants, conversationId, threadRootMessageId])
 
   const handleSend = useCallback(async () => {
@@ -434,9 +444,16 @@ function RoomScreenOwner({
     outgoing.current.set(clientNonce, message)
     setState((current) => ({ ...current, messages: [...current.messages, record] }))
     setSentCount((count) => count + 1)
+    const draft = { items: attachments.items, reply }
     resetComposer()
-    await deliver(record)
-  }, [attachments.items, conversationId, deliver, editingMessageId, input, reply, resetComposer, state.currentPrincipalId, state.messages, threadRootMessageId])
+    if (await deliver(record)) return
+    // Refused: it leaves the thread and goes back in the box, unless something new was written meanwhile.
+    outgoing.current.delete(clientNonce)
+    setState((current) => ({ ...current, messages: current.messages.filter((item) => item.clientNonce !== clientNonce) }))
+    setInput((current) => current || input)
+    setItems((current) => current.length ? current : draft.items)
+    setReply((current) => current ?? draft.reply)
+  }, [attachments.items, conversationId, deliver, editingMessageId, input, reply, resetComposer, setItems, state.currentPrincipalId, state.messages, threadRootMessageId])
 
   // ── Message actions ────────────────────────────────────────────────────────
 
@@ -621,6 +638,11 @@ function RoomScreenOwner({
       void Clipboard.setStringAsync(messageText(message))
       showToast({ text: 'Copied', icon: 'doc.on.doc' })
     }
+    else if (action === 'link') {
+      if (!activeWorkspaceId) return
+      void Clipboard.setStringAsync(messageLink(AUTH_BASE_URL, { workspaceId: activeWorkspaceId, conversationId, messageId: message.id, channel: conversationType === 'channel' }))
+      showToast({ text: 'Link copied', icon: 'link' })
+    }
     else if (action === 'share') void Share.share({ message: messageText(message) }).catch(() => undefined)
     else if (action === 'retry') void deliver(message)
     else if (action === 'edit') startEdit(message)
@@ -700,7 +722,7 @@ function RoomScreenOwner({
   const peer = !isThread && conversationType === 'dm' && others.length === 1 ? others[0]! : null
   const face = (person: ConversationParticipant, size: number) => {
     const agent = agentsById.get(person.principalId)
-    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} />
+    return agent ? <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={size} /> : <OnlineMark online={onlinePrincipalIds.has(person.principalId)} size={size}><MemberAvatar name={person.displayName} photoUrl={person.photoUrl} size={size} /></OnlineMark>
   }
   const me = activeParticipants.find((participant) => participant.principalId === state.currentPrincipalId)
   const muted = me?.notificationLevel === 'muted'

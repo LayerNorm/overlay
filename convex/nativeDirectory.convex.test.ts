@@ -7,6 +7,7 @@ const modules = import.meta.glob('./**/*.ts')
 const fn = {
   workspaces: makeFunctionReference<'query'>('collaboration/directory:workspaces'),
   resolveHandle: makeFunctionReference<'query'>('collaboration/directory:resolveHandle'),
+  decline: makeFunctionReference<'mutation'>('collaboration/directory:declineInvitation'),
   policy: makeFunctionReference<'query'>('collaboration/directory:policy'),
 }
 const now = Date.now()
@@ -65,6 +66,18 @@ test('the directory lists active memberships with counts, the chosen workspace a
   expect(await t.query(fn.workspaces, {})).toBeNull()
 })
 
+test('an invitation can be turned down only by the person it was sent to', async () => {
+  const { t, as } = await fixture()
+  const waiting = async () => (await as('alice').query(fn.workspaces, {}) as Directory).invitations.map(i => i.id)
+  await expect(as('alice').mutation(fn.decline, { invitationId: 'other' })).rejects.toThrow('WORKSPACE_INVITATION_NOT_FOUND')
+  await expect(as('bob').mutation(fn.decline, { invitationId: 'valid' })).rejects.toThrow('WORKSPACE_INVITATION_NOT_FOUND')
+  await expect(t.mutation(fn.decline, { invitationId: 'valid' })).rejects.toThrow('UNAUTHENTICATED')
+  expect(await waiting()).toEqual(['valid'])
+  await as('alice').mutation(fn.decline, { invitationId: 'valid' })
+  await as('alice').mutation(fn.decline, { invitationId: 'valid' })
+  expect(await waiting()).toEqual([])
+})
+
 test('the directory follows renames and lost access live', async () => {
   const { t, as } = await fixture()
   await t.run(async ctx => {
@@ -112,4 +125,22 @@ test('workspaces are listed by when the person last opened them, then personal f
     await ctx.db.patch(row!._id, { activeWorkspaceId: 'alice-personal', recentWorkspaceIds: ['alice-personal', 'gone', 'acme'] })
   })
   expect(await ids()).toEqual(['alice-personal', 'acme'])
+})
+
+test('a workspace waits for its setup or a welcome until that person finishes it', async () => {
+  const { t, as } = await fixture()
+  const setups = async (who: string) => Object.fromEntries(((await as(who).query(fn.workspaces, {})) as { workspaces: Array<{ id: string; setup?: unknown }> }).workspaces.map(w => [w.id, w.setup]))
+  expect(await setups('alice')).toEqual({ acme: undefined, 'alice-personal': undefined })
+  await t.run(async ctx => {
+    for (const row of await ctx.db.query('workspaceMemberships').collect()) {
+      if (row.membershipId === 'm-acme-alice') await ctx.db.patch(row._id, { setupPending: true, invitedByPrincipalId: 'acme-bob' })
+      if (row.membershipId === 'm-acme-bob') await ctx.db.patch(row._id, { setupPending: true })
+    }
+  })
+  expect((await setups('alice')).acme).toEqual({ kind: 'join', invitedBy: 'bob' })
+  expect((await setups('bob')).acme).toEqual({ kind: 'create' })
+  await as('alice').mutation(makeFunctionReference<'mutation'>('collaboration/directory:finishSetup'), { workspaceId: 'acme' })
+  expect((await setups('alice')).acme).toBeUndefined()
+  expect((await setups('bob')).acme).toEqual({ kind: 'create' })
+  await expect(as('carol').mutation(makeFunctionReference<'mutation'>('collaboration/directory:finishSetup'), { workspaceId: 'acme' })).rejects.toThrow()
 })

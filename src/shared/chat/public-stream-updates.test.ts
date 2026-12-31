@@ -54,3 +54,10 @@ test('truncation and continuation flags travel with the snapshot', () => {
   const held = mergePublicStreamUpdates(new Map(), [update(0, 0, ['tail'], { truncatedMarker: '[Additional output omitted]', continuesPrevious: true })])
   expect(held.get('reply')?.snapshot).toMatchObject({ truncatedMarker: '[Additional output omitted]', continuesPrevious: true })
 })
+
+test('thinking that changes before any text reaches the snapshot, and an unchanged read keeps the same map', () => {
+  const first = mergePublicStreamUpdates(new Map(), [update(-1, 0, [], { thinking: 'One' })])
+  const next = mergePublicStreamUpdates(first, [update(-1, 0, [], { thinking: 'One two' })])
+  expect(next.get('reply')?.snapshot).toMatchObject({ text: '', sequence: -1, thinking: 'One two' })
+  expect(mergePublicStreamUpdates(next, [update(-1, 0, [], { thinking: 'One two' })])).toBe(next)
+})

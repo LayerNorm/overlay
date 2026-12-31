@@ -12,7 +12,7 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { Button } from '../../../../packages/overlay-ui/src/primitives'
 import { DelayedTooltip } from '../../../../packages/overlay-ui/src/components/overlays/DelayedTooltip'
 import { PlatformActionsProvider } from '../../../../packages/overlay-ui/src/platform-actions'
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, Play, Reply } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, CornerDownRight, Eye, Play, Reply } from 'lucide-react'
 import { ChatExchange } from '../../../../packages/overlay-chat-react/src/components/transcript/ChatExchange'
 import { ChatTranscript } from '../../../../packages/overlay-chat-react/src/components/transcript/ChatTranscript'
 import type { ChatTranscriptPresentation } from '../../../../packages/overlay-chat-react/src/components/transcript/ChatTranscript'
@@ -54,6 +54,9 @@ interface Props {
   /** The message text size chosen in Settings, in pixels. */
   textSize?: number
   onDragDown?: () => Promise<void>
+  /** What to ask next, under the last reply. */
+  nextQuestions?: readonly string[]
+  onNextQuestion?: (index: number) => Promise<void>
   dom?: DOMProps
 }
 
@@ -311,7 +314,7 @@ function actionTargetIsCurrent(request: NativeTranscriptActionRequest, snapshot:
 }
 
 const nativeActionKinds: readonly NativeTranscriptActionRequest['kind'][] = [
-  'copy', 'download-text', 'open-link', 'reply', 'jump-to-reply', 'open-asset', 'open-source', 'open-citation', 'open-draft', 'keyboard-dismiss',
+  'copy', 'download-text', 'open-link', 'reply', 'open-menu', 'jump-to-reply', 'open-asset', 'open-source', 'open-citation', 'open-draft', 'keyboard-dismiss',
 ]
 
 function actionTargetEpochKey(request: NativeTranscriptActionRequest, snapshot: NativeTranscriptDomSnapshot): string | null {
@@ -538,15 +541,62 @@ function wentUnanswered(exchange: ChatTranscriptExchangeView): boolean {
 function reconcileSelectedResponseIds(
   exchanges: readonly ChatTranscriptExchangeView[],
   previous: Record<string, string>,
+  before: readonly ChatTranscriptExchangeView[] = exchanges,
 ): Record<string, string> {
   const next: Record<string, string> = {}
   for (const exchange of exchanges) {
     const oldId = previous[exchange.id]
+    // Another version just arrived: show it.
+    const versions = before === exchanges ? undefined : before.find((item) => item.id === exchange.id)?.responses.length
+    if (versions && exchange.responses.length > versions) { next[exchange.id] = exchange.responses.at(-1)!.id; continue }
     const retained = oldId && exchange.responses.find((response) => response.id === oldId)
     const selected = retained ?? selectTranscriptResponse(exchange.responses, { selectedIndex: exchange.selectedResponseIndex }).response
     if (selected) next[exchange.id] = selected.id
   }
   return next
+}
+
+/** What to ask next, under a finished reply. Tapping one puts it in the box. */
+function NextQuestions({ questions, onPick }: { questions: readonly string[]; onPick: (index: number) => void }) {
+  return <div role="group" aria-label="Suggested next questions" data-native-next-questions="true" className="flex flex-col">
+    {/* The line is on a box around each one: a button sets its own border color. */}
+    {questions.map((question, index) => <div key={question} className="border-b border-(--border) last:border-b-0">
+      <Button variant="ghost" type="button" onClick={() => onPick(index)}
+        className="h-auto min-h-11 w-full justify-start gap-2.5 rounded-none px-1 py-2.5 text-left text-[15px] leading-5 font-normal whitespace-normal text-(--muted) hover:bg-transparent">
+        <CornerDownRight size={16} strokeWidth={1.75} className="shrink-0" />{question}
+      </Button>
+    </div>)}
+  </div>
+}
+
+const PROMPT_HOLD_MS = 340
+const PROMPT_HOLD_SLOP = 8
+
+/** Holding your own message opens its menu. Holding a reply still selects its words. */
+function PromptHold({ onHold, children }: { onHold?: (at: { x: number; y: number }) => void; children: React.ReactNode }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const start = useRef({ x: 0, y: 0 })
+  const cancel = () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null }
+  useEffect(() => cancel, [])
+  if (!onHold) return children
+  return <div
+    data-native-hold="true"
+    style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
+    onTouchStart={(event) => {
+      cancel()
+      const touch = event.touches[0]
+      if (event.touches.length !== 1 || !touch) return
+      const at = { x: touch.clientX, y: touch.clientY }
+      start.current = at
+      timer.current = setTimeout(() => { timer.current = null; onHold(at) }, PROMPT_HOLD_MS)
+    }}
+    onTouchMove={(event) => {
+      const touch = event.touches[0]
+      if (!touch || Math.hypot(touch.clientX - start.current.x, touch.clientY - start.current.y) > PROMPT_HOLD_SLOP) cancel()
+    }}
+    onTouchEnd={cancel}
+    onTouchCancel={cancel}
+  >{children}</div>
 }
 
 /** A message sent this recently is still on its way into the conversation. */
@@ -634,7 +684,7 @@ export default function NativeSharedTranscript(props: Props) {
   return <ScopedNativeSharedTranscript key={key} {...props} />
 }
 
-function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, onPage, onLoadPicture, onOpenPicture, onDragDown }: Props) {
+function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, onPage, onLoadPicture, onOpenPicture, onDragDown, nextQuestions, onNextQuestion }: Props) {
   const pictureActions = useRef({ onLoadPicture, onOpenPicture })
   useLayoutEffect(() => { pictureActions.current = { onLoadPicture, onOpenPicture } }, [onLoadPicture, onOpenPicture])
   const canLoadPictures = Boolean(onLoadPicture)
@@ -766,7 +816,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
   if (selectionState.exchanges !== snapshot.view.exchanges) {
     setSelectionState({
       exchanges: snapshot.view.exchanges,
-      byExchange: reconcileSelectedResponseIds(snapshot.view.exchanges, selectionState.byExchange),
+      byExchange: reconcileSelectedResponseIds(snapshot.view.exchanges, selectionState.byExchange, selectionState.exchanges),
     })
   }
   const selectedIds = selectionState.byExchange
@@ -1332,6 +1382,9 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
         : userTarget
       void dispatch({ kind: 'reply', ...scope, exchangeId: exchange.id, target }).catch(() => {})
     }
+    const openMenu = (target: Extract<NativeTranscriptActionRequestTarget, { kind: 'user' | 'response' }>, at: { x: number; y: number }) => {
+      void dispatch({ kind: 'open-menu', ...scope, exchangeId: exchange.id, target, at }).catch(() => {})
+    }
     const platformDownload = async (filename: string, text: string) => {
       if (!responseTarget || !response) throw new Error('Action unavailable')
       await dispatch({ kind: 'download-text', ...scope, exchangeId: exchange.id, target: responseTarget, filename, text })
@@ -1364,7 +1417,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
           open={() => { void pictureActions.current.onOpenPicture?.(scope, { exchangeId: exchange.id, key: item.key })?.catch(() => {}) }} />)}
       </div> : null
     }
-    const userPromptExchange = (<>
+    const userPromptExchange = (<PromptHold onHold={supported('open-menu') ? (at) => openMenu(userTarget, at) : undefined}>
       {pictureRow('user')}
       <SentMessage text={exchange.user.text} at={exchange.user.createdAt} copyDisabled={!supported('copy')}>
         <PlatformActionsProvider copyText={copyPrompt}>
@@ -1382,7 +1435,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
           />
         </PlatformActionsProvider>
       </SentMessage>
-    </>)
+    </PromptHold>)
 
     return (<>
       <div key={exchange.id} style={exchange.id === highlighted ? { backgroundColor: 'var(--surface-subtle)', borderRadius: 8 } : undefined} data-native-exchange={exchange.id} data-native-user-id={exchange.user.id} data-native-response-id={mediaPresentation ? '' : response?.id ?? ''} data-native-media={mediaPresentation ? 'true' : 'false'}>
@@ -1432,6 +1485,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
                   errorMessage={response.errorMessage} responseInProgress={['submitted', 'streaming', 'awaiting-approval', 'executing-tool'].includes(selectedStatus)} status={selectedStatus}
                   turnIdForActions={null} modelLabel={publicModelLabelById.get(response.modelId) ?? response.modelId} onDeleteTurn={() => setNotice('Delete unavailable in native transcript')}
                   onReply={() => { if (supported('reply') && responseTarget) void dispatch({ kind: 'reply', ...scope, exchangeId: exchange.id, target: responseTarget }).catch(() => {}) }}
+                  onMore={supported('open-menu') && responseTarget ? (event) => openMenu(responseTarget, { x: event.clientX, y: event.clientY }) : undefined}
                   actionsLocked replyThreadMeta={null} onJumpToReply={jumpToReply} onOpenDraft={openDraft} onCreateAutomationDraft={openDraft}
                   onOpenSources={supported('open-source') || supported('open-citation')
                     ? () => changeSourcePanel({ exchangeId: exchange.id, responseId: response.id })
@@ -1443,6 +1497,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
                 </ArrivingReply>
               </PlatformActionsProvider>
             </div> : null}
+            {nextQuestions?.length && onNextQuestion && exchange.id === snapshot.view.exchanges.at(-1)?.id && !snapshot.paging.gapAfterExchangeId ? <NextQuestions questions={nextQuestions} onPick={onNextQuestion} /> : null}
             {!response && wentUnanswered(exchange) ? <p className="text-sm text-(--muted)" data-native-unanswered="true">No reply came back. Send it again to retry.</p> : null}
             {pictureRow('response')}
             {snapshot.unavailablePreviews.filter((item) => item.exchangeId === exchange.id).map((item, index) => <NativeMediaPlaceholder key={`${exchange.id}-unavailable-${index}`} type="unsupported" supported={false} open={() => {}} asset={{ handle: '', exchangeId: item.exchangeId, label: item.label, resourceKind: 'file' }} />)}
@@ -1455,7 +1510,7 @@ function ScopedNativeSharedTranscript({ snapshot, textSize, onAction, onReady, o
       {exchange.id === gapAfterShownId ? <TranscriptLoader label="Load more messages" loadingLabel="Loading more messages…"
         loading={snapshot.paging.loadingGap} onLoad={() => requestPage({ near: [], load: 'newer' })} /> : null}
     </>)
-  }, [canLoadPictures, changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, highlighted, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
+  }, [canLoadPictures, changeSourcePanel, dispatch, filteredView.exchanges, gapAfterShownId, highlighted, nextQuestions, onNextQuestion, openAsset, publicModelLabelById, rememberPlace, requestPage, scope, selectedIds, setNotice, snapshot, sourcePanel, supported])
 
   const dispatchSourceAction = useCallback((action: SourcePanelAction, exchangeId: string, responseId: string) => {
     const target = { kind: 'response' as const, responseId }

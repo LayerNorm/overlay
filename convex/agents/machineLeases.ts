@@ -782,7 +782,7 @@ export const meterSandboxLeaseDebitByServer = mutation({
               metadataJson: JSON.stringify(charge.metadata),
             },
             createdAt: args.now,
-          })
+          }, payer.spendSubjectKind === 'programmatic' ? payer.spendSubjectId : undefined)
         }
         budgetLow = account.status !== 'active' || await workspaceBudgetLowAfterCharge(ctx, balance._id)
         const after = await ctx.db.get(balance._id)

@@ -1,0 +1,5 @@
+.circle { display: grid; flex: none; width: 28px; height: 28px; place-items: center; overflow: hidden; border-radius: 50%; background: var(--button-primary-bg); color: var(--button-primary-text); animation: rise 420ms cubic-bezier(.3,1.4,.5,1) both; }
+.circle svg { animation: lift 420ms 120ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.6); } }
+@keyframes lift { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .circle, .circle svg { animation: none; } }

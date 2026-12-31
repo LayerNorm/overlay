@@ -291,3 +291,7 @@ export async function answerAgentQuestion(
   )
   if (!result.success) throw new Error('Could not send your reply.')
 }
+
+export async function renameAgentThread(workspaceId: string, agentId: string, conversationId: string, title: string): Promise<void> {
+  await mutateConvex(api.agents.threads.rename, { workspaceId, agentId, conversationId: conversationId as Id<'conversations'>, title })
+}

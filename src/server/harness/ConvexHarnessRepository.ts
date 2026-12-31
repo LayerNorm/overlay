@@ -131,6 +131,19 @@ export class ConvexHarnessRepository extends ConvexHarnessAssignments implements
     return result
   }
 
+  /** Replaces the live thinking shown before a reply has any text. */
+  async publishThinking(input: {
+    actorUserId: string
+    runId: string
+    workflowRunId: string
+    executionGeneration: number
+    receiptId: string
+    modelId: string
+    thinking: string
+  }): Promise<void> {
+    await convex.mutation('harness/runs:publishThinking', { ...input, serverSecret: this.serverSecret }, { throwOnError: true })
+  }
+
   async readPublicStreamState(input: { actorUserId: string; runId: string; afterSequence: number }): Promise<{
     status: string
     workflowRunId: string | null

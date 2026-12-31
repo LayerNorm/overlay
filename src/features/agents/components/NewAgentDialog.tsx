@@ -14,8 +14,10 @@ import type {
 } from '@overlay/workspace-contracts'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { Button, DialogFrame, Input, ListboxSelect, SegmentedControl, Textarea, Toggle, toast } from '@overlay/ui/primitives'
-import { ChatModelPicker } from '@overlay/chat-react'
-import { MODEL_RECOMMENDATIONS, getModelsByIntelligence, getGatewayCatalogRevision } from '@/shared/ai/gateway/model-data'
+import { ModelProviderLogo } from '@overlay/chat-react'
+import { SettingsChoice, SettingsGroup } from '@/components/layout/SettingsList'
+import { modelGroups, WORK_KINDS, workKindOf, type WorkKind } from '@/shared/ai/gateway/model-suggestions'
+import { getModelsByIntelligence, getGatewayCatalogRevision } from '@/shared/ai/gateway/model-data'
 import { NEW_AGENT_DEFAULT_MODEL_ID } from '@/shared/ai/gateway/model-types'
 import { isByokModelId } from '@/shared/ai/gateway/byok-model-conversion'
 import {
@@ -44,6 +46,8 @@ export type NewAgentDraft = {
   computer: boolean
   computerSize: ComputerSize
   modelId: string
+  /** What it will mostly do, once someone says; until then it is read from the name and instructions. */
+  workKind?: WorkKind
   reasoningByModel: Readonly<Record<string, WorkspaceAgentReasoningLevel | undefined>>
   toolGroups: ReadonlySet<string>
 }
@@ -94,14 +98,57 @@ export function resolveDraftModelId(modelId: string, modelIds: readonly string[]
   return modelIds.includes(modelId) ? modelId : (modelIds[0] ?? modelId)
 }
 
-function AdvancedSection({ draft, onChange, modelField }: {
+/** What it will mostly do decides which models are offered: the best few, from the AI connected here first. */
+function ModelSection({ draft, onChange, modelField }: {
   draft: NewAgentDraft
   onChange(patch: Partial<NewAgentDraft>): void
   modelField: AgentModelFieldProps
 }) {
+  const models = modelField.selectableTextModels
+  const kind = draft.workKind ?? workKindOf(`${draft.name} ${draft.instructions}`)
+  const offered = offeredModels(models, kind)
+  const current = models.find((model) => model.id === draft.modelId)
+  const shown = current && !offered.includes(current) ? [current, ...offered].slice(0, 3) : offered
+  return (
+    <div>
+      <FieldLabel>What will it mostly do?</FieldLabel>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="What will it mostly do?">
+        {(Object.keys(WORK_KINDS) as WorkKind[]).map((id) => (
+          // overlay:button-style: Choices with a selected state, like the onboarding choice chips.
+          <Button key={id} variant="outline" size="sm" type="button" aria-pressed={draft.workKind === id}
+            className="rounded-full px-3 text-xs aria-pressed:border-(--muted-light) aria-pressed:bg-(--surface-subtle)"
+            onClick={() => {
+              const best = offeredModels(models, id)[0]
+              onChange({ workKind: id, ...(best ? { modelId: best.id } : {}) })
+            }}>{WORK_KINDS[id].label}</Button>
+        ))}
+      </div>
+      {shown.length ? (
+        <SettingsGroup className="mt-2.5" role="radiogroup" aria-label="Model">
+          {shown.map((model) => (
+            <SettingsChoice key={model.id} leading={<ModelProviderLogo model={model} size={16} />} label={model.name}
+              hint={model.connectionName} selected={model.id === draft.modelId} onClick={() => onChange({ modelId: model.id })} />
+          ))}
+        </SettingsGroup>
+      ) : null}
+      <p className="mt-1.5 text-xs text-(--muted)">Every other model is in the agent’s settings.</p>
+    </div>
+  )
+}
+
+/** Up to three models to choose from: each connected AI's best, then Overlay's. */
+function offeredModels(models: AgentModelFieldProps['selectableTextModels'], kind: WorkKind) {
+  const groups = modelGroups(models, kind)
+  const best = groups.flatMap((group) => group.suggested ?? [])
+  return [...new Set([...best, ...groups.flatMap((group) => group.short)])].slice(0, 3)
+}
+
+function AdvancedSection({ draft, onChange }: {
+  draft: NewAgentDraft
+  onChange(patch: Partial<NewAgentDraft>): void
+}) {
   const [open, setOpen] = useState(false)
   const preset = agentToolPresetFor(draft.toolGroups)
-  const modelLabel = modelField.modelPickerLabel
   const toolsLabel = preset ? PRESET_SUMMARY[preset] : `${[...draft.toolGroups].length} tools`
   const toggleGroup = (id: string) => {
     const next = new Set(draft.toolGroups)
@@ -119,35 +166,12 @@ function AdvancedSection({ draft, onChange, modelField }: {
       >
         <span className="text-xs font-medium">Advanced</span>
         <span className={`min-w-0 flex-1 truncate text-right text-[11px] text-(--muted) ${open ? 'invisible' : ''}`}>
-          {modelLabel} · {toolsLabel}
+          {toolsLabel}
         </span>
         <ChevronDown size={14} className={`shrink-0 text-(--muted) transition-transform ${open ? 'rotate-180' : ''}`} />
       </Button>
       {open ? (
         <div className="space-y-4 px-3 pb-3 pt-0.5">
-          <div>
-            <FieldLabel>Model</FieldLabel>
-            <ChatModelPicker
-              placement='field'
-              modelPickerLabel={modelField.modelPickerLabel}
-              selectableTextModels={modelField.selectableTextModels}
-              selectedActModel={draft.modelId}
-              onToggleTextModel={(modelId) => onChange({ modelId })}
-              reasoning={draft.reasoningByModel[draft.modelId]}
-              onReasoningChange={(level) => onChange({
-                reasoningByModel: { ...draft.reasoningByModel, [draft.modelId]: level ?? 'provider-default' },
-              })}
-              reasoningByModel={draft.reasoningByModel}
-              onModelReasoningChange={(modelId, level) => onChange({
-                reasoningByModel: { ...draft.reasoningByModel, [modelId]: level ?? 'provider-default' },
-              })}
-              favoriteScope={modelField.favoriteScope}
-              modelRecommendations={MODEL_RECOMMENDATIONS}
-              textModelsLoading={modelField.textModelsLoading}
-              generationMode='text'
-              lockedGenerationMode='text'
-            />
-          </div>
           <div>
             <FieldLabel>Tools</FieldLabel>
             <SegmentedControl
@@ -241,8 +265,9 @@ export function NewAgentFields({ draft, onChange, modelField, computersAvailable
           className="min-h-20 resize-none!"
         />
       </div>
+      <ModelSection draft={draft} onChange={onChange} modelField={modelField} />
       {computersAvailable ? <ComputerSection draft={draft} onChange={onChange} /> : null}
-      <AdvancedSection draft={draft} onChange={onChange} modelField={modelField} />
+      <AdvancedSection draft={draft} onChange={onChange} />
     </div>
   )
 }

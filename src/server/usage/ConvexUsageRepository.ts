@@ -23,6 +23,7 @@ export class ConvexUsageRepository implements UsageRepository {
     userId: string
     workspaceId?: string
     programmaticSubjectId?: string
+    harnessRunId?: string
   }): Promise<{ recorded: number; budgetLow: boolean }> {
     const result = await convex.mutation<{ recorded?: number; budgetLow?: boolean }>('platform/usage:recordBatch', {
       events: args.events.map(toConvexEvent),
@@ -31,6 +32,7 @@ export class ConvexUsageRepository implements UsageRepository {
       userId: args.userId,
       workspaceId: args.workspaceId,
       ...(args.programmaticSubjectId ? { programmaticSubjectId: args.programmaticSubjectId } : {}),
+      ...(args.harnessRunId ? { harnessRunId: args.harnessRunId } : {}),
     }, { throwOnError: true })
     if (!result) throw new Error('Failed to record usage batch')
     return { recorded: result.recorded ?? args.events.length, budgetLow: result.budgetLow === true }

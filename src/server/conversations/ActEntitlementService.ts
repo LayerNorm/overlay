@@ -74,13 +74,10 @@ export class ActEntitlementService {
       runtimeEntitlements = autoTopUp.entitlements
     }
 
-    await this.requireExecution({
-      userId: args.userId,
-      workspaceId: args.workspaceId,
-      checkBudget: true,
-    })
-
-    const refreshedEntitlements = await this.getEntitlements(args)
+    const [, refreshedEntitlements] = await Promise.all([
+      this.requireExecution({ userId: args.userId, workspaceId: args.workspaceId, checkBudget: true }),
+      this.getEntitlements(args),
+    ])
 
     if (!refreshedEntitlements) {
       serviceError(

@@ -24,9 +24,11 @@ export class WorkspaceExecutionPolicy {
   }) {}
 
   async inspect(args: { userId: string; workspaceId?: string; checkBudget?: boolean }) {
-    const workspace = await this.deps.workspaces.resolveActiveWorkspace(args.userId, args.workspaceId)
+    const [workspace, billingEnabled] = await Promise.all([
+      this.deps.workspaces.resolveActiveWorkspace(args.userId, args.workspaceId),
+      this.deps.billingEnabled(),
+    ])
     const canManage = canManageWorkspace(workspace.membership.role)
-    const billingEnabled = await this.deps.billingEnabled()
     if (!billingEnabled) return { billingEnabled, access: workspaceExecutionAccess({ billingEnabled, remainingCents: 0 }), canManage, workspaceId: workspace.workspace.id }
     const account = await this.deps.billing.getWorkspaceBillingAccountByWorkspaceIdByServer({ workspaceId: workspace.workspace.id })
     const [subscription, entitlements] = account ? await Promise.all([

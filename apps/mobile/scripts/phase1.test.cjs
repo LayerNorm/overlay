@@ -212,6 +212,7 @@ function fixture() {
   const position = load('../../src/shared/chat/message-position.ts')
   const paged = {
     '../lib/transcriptPaging': load('lib/transcriptPaging.ts'),
+    '../../../src/shared/chat/read-whole-thread': load('../../src/shared/chat/read-whole-thread.ts'),
     '../../../src/shared/chat/transcript-limits': load('../../src/shared/chat/transcript-limits.ts'),
     './messageWindow': load('services/messageWindow.ts', {
       './convexClient': convex,
@@ -284,6 +285,9 @@ test('search and notifications resolve personal chats, rooms and threads without
     await routing.openConversationDestination(router, 'chat-1')
     if (type === 'unavailable') { assert.equal(alerts.length, 1); assert.equal(routes.length, 0); continue }
     assert.equal(routes[0].pathname, '/' + (type === 'personal' ? 'chat' : type) + '/[id]')
+    assert.deepEqual({ ...routes[0].params }, { id: 'chat-1' })
+    await routing.openConversationDestination(router, 'chat-1', undefined, undefined, 'match-1')
+    assert.deepEqual({ ...routes.at(-1).params }, { id: 'chat-1', message: 'match-1' })
     if (type !== 'personal') {
       await routing.openNotificationDestination(router, { conversationId: 'chat-1', threadRootMessageId: 'root-1' })
       assert.equal(routes.at(-1).pathname, '/thread/[id]')

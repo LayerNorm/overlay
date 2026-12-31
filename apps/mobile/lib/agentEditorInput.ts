@@ -23,6 +23,7 @@ export function buildWorkspaceAgentInput(args: {
   description: string
   instructions: string
   modelId: string
+  reasoning?: WorkspaceAgentCreateInput['reasoning']
   avatarColor: string
   avatarShape: WorkspaceAgentCreatureShape
   enabledToolGroups: ReadonlySet<string>
@@ -34,6 +35,7 @@ export function buildWorkspaceAgentInput(args: {
     instructions: args.instructions.trim(),
     harness: 'overlay',
     modelId: args.modelId.trim(),
+    ...(args.reasoning ? { reasoning: args.reasoning } : {}),
     avatarColor: args.avatarColor,
     avatarShape: args.avatarShape,
     allowedToolIds: toolIdsForEnabledGroups(args.enabledToolGroups),

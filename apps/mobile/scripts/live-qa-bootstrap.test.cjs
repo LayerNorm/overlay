@@ -54,6 +54,7 @@ function session() {
   const api = load('contexts/AppSessionContext.tsx', {
     react: hook.react,
     '@overlay/app-core': { CANONICAL_APP_DESTINATIONS: [], deriveOverlayCapabilities: () => ({}) },
+    '../../../src/shared/ai/gateway/model-data': { modelSupportsZeroDataRetention: () => false },
     './AuthContext': { useAuth: () => ({ user, isAuthenticated: !!user, isLoading: authLoading }) },
     '../services/workspaceSetup': load('services/workspaceSetup.ts', {}),
     '../services/bootstrapService': {
@@ -133,6 +134,7 @@ test('Work waits for native authentication and detaches subscriptions when authe
   const hook = hooks(), calls = []
   let ready = false
   const api = load('hooks/useWork.ts', {
+    '../lib/errorText': load('lib/errorText.ts', {}),
     react: hook.react,
     '../contexts/ConvexAuthProvider': { useNativeDataReady: () => ready },
     '../services/workService': {

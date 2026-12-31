@@ -1,17 +1,17 @@
-import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubMode } from '@/shared/ai/gateway/model-types'
-import { DEFAULT_MODEL_ID, isRetiredHostedModelId } from '@/shared/ai/gateway/model-types'
+import type { ChatModel, ImageModel, ModelReasoningOption, VideoModel, VideoSubMode } from './model-types'
+import { DEFAULT_MODEL_ID, isRetiredHostedModelId } from './model-types'
 import {
   gatewayCatalogModelCanChat,
   gatewayCatalogModelToChatModel,
   gatewayCatalogModelToImageModel,
   gatewayCatalogModelToVideoModel,
   type GatewayCatalogModel,
-} from '@/shared/ai/gateway/gateway-catalog'
+} from './gateway-catalog'
 import {
   byokConnectionsToChatModels,
   isByokModelId,
   type ByokConnectionRow,
-} from '@/shared/ai/gateway/byok-model-conversion'
+} from './byok-model-conversion'
 
 const REASONING_DEFAULT: readonly ModelReasoningOption[] = [
   { value: 'provider-default', label: 'Default' },
@@ -189,7 +189,7 @@ export function registerGatewayCatalogModels(models: readonly GatewayCatalogMode
       chatModel.supportsVision = chatModel.supportsVision || curated.supportsVision
       chatModel.supportsReasoning = chatModel.supportsReasoning || curated.supportsReasoning
       chatModel.speedTier = curated.speedTier
-      chatModel.reasoningLevels = curated.reasoningLevels
+      chatModel.reasoningLevels = curated.reasoningLevels ?? chatModel.reasoningLevels
       chatModel.supportsSearch = chatModel.supportsSearch || curated.supportsSearch
       if (chatModel.cost === 1 && curated.cost !== 1) chatModel.cost = curated.cost
       if (!chatModel.description && curated.description) chatModel.description = curated.description

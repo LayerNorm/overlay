@@ -37,7 +37,7 @@ import {
   type ArchivedCategoryFilter,
   type ArchivedItem,
   type ArchivedItemKind,
-} from '../lib/archived-items'
+} from '@/shared/archive/archived-items'
 import { deleteArchivedItem, restoreArchivedItem, runBulk } from '../lib/archived-actions'
 import { useLiveArchivedItems } from '../lib/use-live-archived'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'

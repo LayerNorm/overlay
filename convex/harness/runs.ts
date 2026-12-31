@@ -1,4 +1,5 @@
 import { paginationOptsValidator } from 'convex/server'
+import { MAX_LIVE_THINKING_CHARS } from '@/shared/chat/live-thinking'
 import { schedulePush } from '../lib/mobilePush'
 import { mutation, query, type MutationCtx, type QueryCtx } from '../_generated/server'
 import type { Doc, Id } from '../_generated/dataModel'
@@ -60,7 +61,7 @@ import type {
   HarnessTranscriptStep,
 } from '../../packages/overlay-agent-runtime/src/harness-store'
 import { appendHarnessDiagnosticIndex, persistHarnessToolFailure } from './diagnosticIndex'
-import { ConvexError, v } from 'convex/values'
+import { ConvexError, v, type ObjectType } from 'convex/values'
 
 const MAX_ID_LENGTH = 256
 const MAX_EVIDENCE_ID_LENGTH = 512
@@ -2083,109 +2084,119 @@ async function clearPublicStreamSegments(ctx: MutationCtx, runId: string) {
   for (const row of rows) await ctx.db.delete(row._id)
 }
 
+const publicStreamWriter = {
+  actorUserId: v.string(),
+  runId: v.string(),
+  workflowRunId: v.string(),
+  executionGeneration: v.number(),
+  receiptId: v.string(),
+  modelId: v.string(),
+  serverSecret: v.string(),
+}
+
+/**
+ * The live stream row of the model call that is running now, opened if this is the call's first write. Refuses anything
+ * but the run's current call writing to its own unfinished reply.
+ */
+async function openPublicStream(ctx: MutationCtx, args: ObjectType<typeof publicStreamWriter>) {
+  requireHarnessServerSecret(args.serverSecret)
+  const invocationMatch = /^model:(0|[1-9]\d*)$/.exec(args.receiptId)
+  if (!args.actorUserId.trim() || args.actorUserId.length > MAX_ID_LENGTH
+    || !args.runId.trim() || args.runId.length > MAX_ID_LENGTH
+    || !args.workflowRunId.trim() || args.workflowRunId.length > MAX_ID_LENGTH
+    || !args.modelId.trim() || args.modelId.length > MAX_ID_LENGTH || args.receiptId.length > MAX_ID_LENGTH
+    || !invocationMatch || !Number.isSafeInteger(Number(invocationMatch[1])) || !Number.isSafeInteger(args.executionGeneration)
+    || args.executionGeneration < 0) {
+    throw new Error('Invalid public stream batch.')
+  }
+  const run = await findRun(ctx, args.runId)
+  if (!run || run.actorUserId !== args.actorUserId || run.rootRunId !== run.runId || run.parentRunId) {
+    throw new Error('HARNESS_PUBLIC_STREAM_ACCESS_DENIED')
+  }
+  const lineage = await loadLineage(ctx, run, args.actorUserId, args.serverSecret)
+  const metadata = lineage[0]!.metadata
+  const invocation = Number(invocationMatch[1])
+  const reservation = metadata.modelReservation
+  if (metadata.policy.publicStreamVersion !== 1 || metadata.status !== 'running'
+    || metadata.workflowRunId !== args.workflowRunId
+    || (metadata.executionGeneration ?? 0) !== args.executionGeneration
+    || reservation?.id !== args.receiptId || reservation.dispatch?.modelId !== args.modelId) {
+    throw new Error('HARNESS_PUBLIC_STREAM_EXECUTION_NOT_OWNED')
+  }
+  const source = parseJson<HarnessSource>(run.sourceJson)
+  if (!('conversationId' in source) || typeof source.conversationId !== 'string') {
+    throw new Error('HARNESS_PUBLIC_STREAM_ACCESS_DENIED')
+  }
+  const conversationId = ctx.db.normalizeId('conversations', source.conversationId)
+  const deliveryId = run.deliveryAgentRunId
+    ? ctx.db.normalizeId('conversationAgentRuns', run.deliveryAgentRunId) : null
+  const delivery = deliveryId ? await ctx.db.get(deliveryId) : null
+  if (!conversationId || !delivery || delivery.conversationId !== conversationId
+    || delivery.status !== 'running' || delivery.userId !== args.actorUserId
+    || delivery.harnessRunId !== run.runId || delivery.workflowRunId !== args.workflowRunId
+    || delivery.executionEngine !== 'overlay_harness' || delivery.runner !== 'workflow') {
+    throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
+  }
+  const conversation = await ctx.db.get(conversationId)
+  if (!conversation || conversation.deletedAt !== undefined) throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
+  if (delivery.mode !== 'room' && delivery.mode !== 'work' && conversation.userId !== args.actorUserId) {
+    throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
+  }
+  const deliveryAssistantMessageId = delivery.assistantMessageId
+  if (!deliveryAssistantMessageId) throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
+  const assistantMessageId = ctx.db.normalizeId('conversationMessages', deliveryAssistantMessageId)
+  if (!assistantMessageId) throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
+  const message = assistantMessageId ? await ctx.db.get(assistantMessageId) : null
+  if (!message || message.deletedAt !== undefined || message.conversationId !== conversationId || message.role !== 'assistant'
+    || message.status !== 'generating' || message.turnId !== delivery.turnId
+    || (message.nativeRunId !== undefined && message.nativeRunId !== delivery._id)
+    || ((delivery.mode === 'room' || delivery.mode === 'work')
+      ? (!delivery.agentPrincipalId || message.authorKind !== 'agent' || message.authorPrincipalId !== delivery.agentPrincipalId)
+      : (message.userId !== args.actorUserId || message.authorKind === 'agent' || message.authorPrincipalId !== undefined))) {
+    throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
+  }
+
+  let active = await ctx.db.query('harnessPublicStreams')
+    .withIndex('by_runId', q => q.eq('runId', run.runId)).unique()
+  const startsInvocation = !active || args.executionGeneration > active.executionGeneration
+    || (args.executionGeneration === active.executionGeneration && invocation > active.invocation)
+  if (active && (args.executionGeneration < active.executionGeneration
+    || (args.executionGeneration === active.executionGeneration && invocation < active.invocation))) {
+    throw new Error('HARNESS_PUBLIC_STREAM_STALE')
+  }
+  if (startsInvocation) {
+    if (active) {
+      await clearPublicStreamSegments(ctx, run.runId)
+      await ctx.db.delete(active._id)
+    }
+    const streamId = await ctx.db.insert('harnessPublicStreams', {
+      runId: run.runId, workflowRunId: args.workflowRunId,
+      executionGeneration: args.executionGeneration, receiptId: args.receiptId, invocation,
+      conversationId, assistantMessageId, nextSequence: 0, lastSequence: -1, lastText: '',
+      nextSegmentIndex: 0, visibleCharacters: 0, truncated: false, active: true, updatedAt: Date.now(),
+    })
+    active = await ctx.db.get(streamId)
+    if (!active) throw new Error('HARNESS_PUBLIC_STREAM_UNAVAILABLE')
+  } else {
+    if (!active) throw new Error('HARNESS_PUBLIC_STREAM_UNAVAILABLE')
+    if (active.receiptId !== args.receiptId || active.workflowRunId !== args.workflowRunId
+      || active.assistantMessageId !== assistantMessageId || !active.active) {
+      throw new Error('HARNESS_PUBLIC_STREAM_EXECUTION_NOT_OWNED')
+    }
+  }
+
+  if (!active) throw new Error('HARNESS_PUBLIC_STREAM_UNAVAILABLE')
+  return active
+}
+
 export const appendPublicStream = mutation({
-  args: {
-    actorUserId: v.string(),
-    runId: v.string(),
-    workflowRunId: v.string(),
-    executionGeneration: v.number(),
-    receiptId: v.string(),
-    modelId: v.string(),
-    sequence: v.number(),
-    text: v.string(),
-    serverSecret: v.string(),
-  },
+  args: { ...publicStreamWriter, sequence: v.number(), text: v.string() },
   handler: async (ctx, args) => {
-    requireHarnessServerSecret(args.serverSecret)
-    const invocationMatch = /^model:(0|[1-9]\d*)$/.exec(args.receiptId)
-    if (!args.actorUserId.trim() || args.actorUserId.length > MAX_ID_LENGTH
-      || !args.runId.trim() || args.runId.length > MAX_ID_LENGTH
-      || !args.workflowRunId.trim() || args.workflowRunId.length > MAX_ID_LENGTH
-      || !args.modelId.trim() || args.modelId.length > MAX_ID_LENGTH || args.receiptId.length > MAX_ID_LENGTH
-      || !invocationMatch || !Number.isSafeInteger(Number(invocationMatch[1])) || !Number.isSafeInteger(args.executionGeneration)
-      || args.executionGeneration < 0 || !Number.isSafeInteger(args.sequence) || args.sequence < 0
+    if (!Number.isSafeInteger(args.sequence) || args.sequence < 0
       || !args.text || publicStreamByteLength(args.text) > MAX_PUBLIC_STREAM_SEGMENT_BYTES) {
       throw new Error('Invalid public stream batch.')
     }
-    const run = await findRun(ctx, args.runId)
-    if (!run || run.actorUserId !== args.actorUserId || run.rootRunId !== run.runId || run.parentRunId) {
-      throw new Error('HARNESS_PUBLIC_STREAM_ACCESS_DENIED')
-    }
-    const lineage = await loadLineage(ctx, run, args.actorUserId, args.serverSecret)
-    const metadata = lineage[0]!.metadata
-    const invocation = Number(invocationMatch[1])
-    const reservation = metadata.modelReservation
-    if (metadata.policy.publicStreamVersion !== 1 || metadata.status !== 'running'
-      || metadata.workflowRunId !== args.workflowRunId
-      || (metadata.executionGeneration ?? 0) !== args.executionGeneration
-      || reservation?.id !== args.receiptId || reservation.dispatch?.modelId !== args.modelId) {
-      throw new Error('HARNESS_PUBLIC_STREAM_EXECUTION_NOT_OWNED')
-    }
-    const source = parseJson<HarnessSource>(run.sourceJson)
-    if (!('conversationId' in source) || typeof source.conversationId !== 'string') {
-      throw new Error('HARNESS_PUBLIC_STREAM_ACCESS_DENIED')
-    }
-    const conversationId = ctx.db.normalizeId('conversations', source.conversationId)
-    const deliveryId = run.deliveryAgentRunId
-      ? ctx.db.normalizeId('conversationAgentRuns', run.deliveryAgentRunId) : null
-    const delivery = deliveryId ? await ctx.db.get(deliveryId) : null
-    if (!conversationId || !delivery || delivery.conversationId !== conversationId
-      || delivery.status !== 'running' || delivery.userId !== args.actorUserId
-      || delivery.harnessRunId !== run.runId || delivery.workflowRunId !== args.workflowRunId
-      || delivery.executionEngine !== 'overlay_harness' || delivery.runner !== 'workflow') {
-      throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
-    }
-    const conversation = await ctx.db.get(conversationId)
-    if (!conversation || conversation.deletedAt !== undefined) throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
-    if (delivery.mode !== 'room' && delivery.mode !== 'work' && conversation.userId !== args.actorUserId) {
-      throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
-    }
-    const deliveryAssistantMessageId = delivery.assistantMessageId
-    if (!deliveryAssistantMessageId) throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
-    const assistantMessageId = ctx.db.normalizeId('conversationMessages', deliveryAssistantMessageId)
-    if (!assistantMessageId) throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
-    const message = assistantMessageId ? await ctx.db.get(assistantMessageId) : null
-    if (!message || message.deletedAt !== undefined || message.conversationId !== conversationId || message.role !== 'assistant'
-      || message.status !== 'generating' || message.turnId !== delivery.turnId
-      || (message.nativeRunId !== undefined && message.nativeRunId !== delivery._id)
-      || ((delivery.mode === 'room' || delivery.mode === 'work')
-        ? (!delivery.agentPrincipalId || message.authorKind !== 'agent' || message.authorPrincipalId !== delivery.agentPrincipalId)
-        : (message.userId !== args.actorUserId || message.authorKind === 'agent' || message.authorPrincipalId !== undefined))) {
-      throw new Error('HARNESS_PUBLIC_STREAM_DELIVERY_DENIED')
-    }
-
-    let active = await ctx.db.query('harnessPublicStreams')
-      .withIndex('by_runId', q => q.eq('runId', run.runId)).unique()
-    const startsInvocation = !active || args.executionGeneration > active.executionGeneration
-      || (args.executionGeneration === active.executionGeneration && invocation > active.invocation)
-    if (active && (args.executionGeneration < active.executionGeneration
-      || (args.executionGeneration === active.executionGeneration && invocation < active.invocation))) {
-      throw new Error('HARNESS_PUBLIC_STREAM_STALE')
-    }
-    if (startsInvocation) {
-      if (args.sequence !== 0) throw new Error('HARNESS_PUBLIC_STREAM_SEQUENCE_GAP')
-      if (active) {
-        await clearPublicStreamSegments(ctx, run.runId)
-        await ctx.db.delete(active._id)
-      }
-      const streamId = await ctx.db.insert('harnessPublicStreams', {
-        runId: run.runId, workflowRunId: args.workflowRunId,
-        executionGeneration: args.executionGeneration, receiptId: args.receiptId, invocation,
-        conversationId, assistantMessageId, nextSequence: 0, lastSequence: -1, lastText: '',
-        nextSegmentIndex: 0, visibleCharacters: 0, truncated: false, active: true, updatedAt: Date.now(),
-      })
-      active = await ctx.db.get(streamId)
-      if (!active) throw new Error('HARNESS_PUBLIC_STREAM_UNAVAILABLE')
-    } else {
-      if (!active) throw new Error('HARNESS_PUBLIC_STREAM_UNAVAILABLE')
-      if (active.receiptId !== args.receiptId || active.workflowRunId !== args.workflowRunId
-        || active.assistantMessageId !== assistantMessageId || !active.active) {
-        throw new Error('HARNESS_PUBLIC_STREAM_EXECUTION_NOT_OWNED')
-      }
-    }
-
-    if (!active) throw new Error('HARNESS_PUBLIC_STREAM_UNAVAILABLE')
-    const current = active
+    const current = await openPublicStream(ctx, args)
     if (args.sequence === current.lastSequence) {
       if (current.lastText !== args.text) throw new Error('HARNESS_PUBLIC_STREAM_SEQUENCE_CONFLICT')
       return { accepted: true, duplicate: true, truncated: current.truncated }
@@ -2209,7 +2220,7 @@ export const appendPublicStream = mutation({
     let remainder = visible
     let tail = segmentIndex > 0
       ? await ctx.db.query('harnessPublicStreamSegments').withIndex('by_runId_receiptId_segmentIndex', q =>
-        q.eq('runId', run.runId).eq('receiptId', current.receiptId).eq('segmentIndex', segmentIndex - 1)).unique()
+        q.eq('runId', args.runId).eq('receiptId', current.receiptId).eq('segmentIndex', segmentIndex - 1)).unique()
       : null
     while (remainder) {
       const available = MAX_PUBLIC_STREAM_SEGMENT_BYTES - (tail ? publicStreamByteLength(tail.text) : 0)
@@ -2231,7 +2242,7 @@ export const appendPublicStream = mutation({
         })
       } else {
         await ctx.db.insert('harnessPublicStreamSegments', {
-          runId: run.runId, workflowRunId: args.workflowRunId,
+          runId: args.runId, workflowRunId: args.workflowRunId,
           executionGeneration: args.executionGeneration, receiptId: args.receiptId,
           segmentIndex, firstSequence: args.sequence, lastSequence: args.sequence,
           text: chunk.prefix,
@@ -2246,13 +2257,13 @@ export const appendPublicStream = mutation({
     if (truncated) {
       const last = segmentIndex > 0
         ? await ctx.db.query('harnessPublicStreamSegments').withIndex('by_runId_receiptId_segmentIndex', q =>
-          q.eq('runId', run.runId).eq('receiptId', active!.receiptId).eq('segmentIndex', segmentIndex - 1)).unique()
+          q.eq('runId', args.runId).eq('receiptId', current.receiptId).eq('segmentIndex', segmentIndex - 1)).unique()
         : null
       if (last) {
         if (!last.truncatedMarker) await ctx.db.patch(last._id, { truncatedMarker: PUBLIC_STREAM_TRUNCATION_MARKER })
       } else {
         await ctx.db.insert('harnessPublicStreamSegments', {
-          runId: run.runId, workflowRunId: args.workflowRunId,
+          runId: args.runId, workflowRunId: args.workflowRunId,
           executionGeneration: args.executionGeneration, receiptId: args.receiptId,
           segmentIndex, firstSequence: args.sequence, lastSequence: args.sequence,
           text: '', truncatedMarker: PUBLIC_STREAM_TRUNCATION_MARKER,
@@ -2269,6 +2280,19 @@ export const appendPublicStream = mutation({
       updatedAt: Date.now(),
     })
     return { accepted: true, duplicate: false, truncated: current.truncated || truncated }
+  },
+})
+
+/**
+ * Replaces the thinking shown while a call has written no text yet. Kept apart from `appendPublicStream` so a failed
+ * write never costs the reply any text.
+ */
+export const publishThinking = mutation({
+  args: { ...publicStreamWriter, thinking: v.string() },
+  handler: async (ctx, args) => {
+    if (!args.thinking.trim() || args.thinking.length > MAX_LIVE_THINKING_CHARS) throw new Error('Invalid live thinking.')
+    const stream = await openPublicStream(ctx, args)
+    await ctx.db.patch(stream._id, { thinking: args.thinking, updatedAt: Date.now() })
   },
 })
 

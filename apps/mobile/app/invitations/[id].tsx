@@ -15,6 +15,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { acceptWorkspaceInvitation } from '../../services/workspaceManagementService'
 import { OverlayApiError } from '../../services/appApi'
+import { errorText } from '../../lib/errorText'
 
 export default function InvitationScreen(): React.ReactElement {
   const { theme, isDark } = useTheme()
@@ -41,7 +42,7 @@ export default function InvitationScreen(): React.ReactElement {
       router.replace('/chat')
     } catch (cause) {
       if (cause instanceof OverlayApiError && cause.status === 401) setRequiresSignIn(true)
-      setError(cause instanceof Error ? cause.message : 'Could not accept this invitation.')
+      setError(errorText(cause, 'Could not accept this invitation.'))
     } finally {
       setAccepting(false)
     }

@@ -1,6 +1,7 @@
 import React from 'react'
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown'
 import type { Theme } from '../../constants/theme'
+import { openLink } from '../../lib/openLink'
 import { markdownBlockStyles, markdownSource } from '../../lib/markdownBlocks'
 
 /** Markdown at reading size, as notes and documents show it. */
@@ -13,6 +14,7 @@ export function DocumentMarkdown({
 }) {
   return (
     <EnrichedMarkdownText
+      onLinkPress={({ url }) => void openLink(url).catch(() => undefined)}
       {...markdownSource(text)}
       markdownStyle={{
         ...markdownBlockStyles(theme),

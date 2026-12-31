@@ -249,3 +249,21 @@ test('MiniMax M3.1 Flash is selectable with zero-price vision metadata', () => {
   assert.equal(modelUsesAiGatewayTransport(modelId), true)
   assert.equal(pickBestModelForAct([modelId, 'overlay-free']), modelId)
 })
+
+test('a new model offers the effort levels its gateway row publishes, and only those', () => {
+  const row = (id: string, efforts?: string[]) => ({ id, gatewayId: id, name: id, type: 'language' as const, provider: 'example', tags: ['tool-use', 'reasoning'], pricing: {}, ...(efforts ? { efforts } : {}) })
+  registerGatewayCatalogModels([
+    row('example/full', ['none', 'low', 'medium', 'high', 'xhigh', 'max']),
+    row('example/three', ['low', 'high', 'max']),
+    row('example/one', ['high']),
+    row('example/silent'),
+    row('openai/gpt-6.1-sol', ['none', 'high']),
+  ])
+  const levels = (id: string) => AVAILABLE_MODELS.find((model) => model.id === id)?.reasoningLevels?.map((level) => level.label)
+  assert.deepEqual(levels('example/full'), ['Default', 'None', 'Low', 'Medium', 'High', 'Max'])
+  assert.deepEqual(levels('example/three'), ['Default', 'Low', 'High', 'Max'])
+  assert.equal(levels('example/one'), undefined)
+  assert.equal(levels('example/silent'), undefined)
+  // Levels we checked by hand win over the published ones.
+  assert.deepEqual(levels('openai/gpt-6.1-sol'), ['Default', 'Low', 'Medium', 'High', 'Max'])
+})

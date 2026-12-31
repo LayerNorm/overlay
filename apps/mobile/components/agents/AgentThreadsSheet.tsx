@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, Text, View } from 'react-native'
 import { Image } from 'expo-image'
+import { useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Check, CircleAlert, LoaderCircle, MessageCircleQuestion, Square } from 'lucide-react-native'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticSelect } from '../../lib/haptics'
@@ -12,8 +14,15 @@ import type { AgentRecord, ThreadActivity, ThreadBundle } from '../../services/a
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { MemberAvatar } from '../identity/IdentityAvatar'
 import { SkeletonRows } from '../ui/Skeleton'
-
-type Thread = NonNullable<ThreadBundle>['threads'][number]
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useLiveResource } from '../../hooks/useLiveResource'
+import { useNow } from '../../hooks/useNow'
+import type { ComputerThread } from '../../lib/syncedThread'
+import { api } from '../../services/convexClient'
+import { HoldMenu } from '../motion/HoldMenu'
+import { activeThreads, threadActions, type AgentThread as Thread } from './threadActions'
+import { Group, GroupRow } from '../ui/Grouped'
+import { SheetGrip, SheetModal } from '../ui/SheetModal'
 
 const ICONS = { working: LoaderCircle, needs_input: MessageCircleQuestion, ready: Check, failed: CircleAlert, cancelled: Square }
 
@@ -58,7 +67,8 @@ function relativeTime(at: number, now: number): string {
 
 /**
  * An agent's threads, as web lists them under the agent in the sidebar: the
- * newest first, with live status, and archived threads folded at the end.
+ * pinned ones first and then the newest, with live status, and archived threads folded at the end. Hold one for its
+ * actions.
  */
 export function AgentThreadsSheet({
   visible,
@@ -85,21 +95,34 @@ export function AgentThreadsSheet({
     () => new Map((activity ?? []).map((item) => [item.conversationId, item.status])),
     [activity],
   )
+  const router = useRouter()
+  const { activeWorkspaceId } = useWorkspace()
+  const copies = useLiveResource(api.agents.localThreadCopies.list, visible && activeWorkspaceId ? { workspaceId: activeWorkspaceId } : null)
+  const onComputers = (copies.data ?? []).filter((copy: ComputerThread) => copy.agentId === agent.id)
+  const openCopy = (copyId: string) => {
+    onClose()
+    // The page opens once the sheet has started to leave.
+    setTimeout(() => router.push({ pathname: '/computer-thread/[id]', params: { id: copyId } }), 320)
+  }
   const threads = bundle?.threads ?? []
-  const active = threads.filter((thread) => !thread.archivedAt)
+  const active = activeThreads(threads)
   const archived = threads.filter((thread) => thread.archivedAt)
-  const [now, setNow] = useState(() => Date.now())
+  const now = useNow()
+  const { top } = useSafeAreaInsets()
+  const actions = threadActions(activeWorkspaceId, agent.id, statuses)
   const row = (thread: Thread, index: number) => {
     const status = statuses.get(thread.conversationId)
     const current = thread.conversationId === currentId
     return (
       <View key={thread.conversationId}>
         {index ? <View style={{ height: 0.5, marginLeft: 16, backgroundColor: theme.border }} /> : null}
+        <HoldMenu groups={() => actions(thread)} background={theme.surfaceSubtle as string} radius={18}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: current }}
           accessibilityLabel={[
             thread.title,
+            thread.pinnedAt ? 'pinned' : null,
             status && status !== 'idle' && status !== 'completed' ? THREAD_ACTIVITY_LABELS[status] : null,
             thread.startedBy ? `started by ${thread.startedBy.displayName}` : null,
           ].filter(Boolean).join(', ')}
@@ -127,6 +150,7 @@ export function AgentThreadsSheet({
           >
             {thread.title || 'Untitled thread'}
           </Text>
+          {thread.pinnedAt && !thread.archivedAt ? <Image alt="" source="sf:pin.fill" style={{ width: 11, height: 11 }} contentFit="contain" tintColor={theme.mutedLight as string} /> : null}
           <ThreadStatus status={status} />
           {/* Someone else's shared thread shows who started it. */}
           {thread.startedBy ? <MemberAvatar name={thread.startedBy.displayName} photoUrl={thread.startedBy.photoUrl} size={18} /> : null}
@@ -135,14 +159,18 @@ export function AgentThreadsSheet({
           </Text>
           {current ? <Image source="sf:checkmark" style={{ width: 13, height: 13 }} tintColor={theme.foreground as string} /> : null}
         </Pressable>
+        </HoldMenu>
       </View>
     )
   }
   const card = { borderRadius: 18, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle, overflow: 'hidden' } as const
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={() => setNow(Date.now())} onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: theme.background }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 }}>
+    // Not a system page sheet: the menu over a held thread is placed by where the thread is in the window.
+    <SheetModal visible={visible} onRequestClose={onClose}>
+      <Pressable accessibilityLabel="Close" style={{ height: top + 12 }} onPress={onClose} />
+      <View style={{ flex: 1, borderTopLeftRadius: 34, borderTopRightRadius: 34, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: theme.background }}>
+        <SheetGrip>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16, paddingTop: 8 }}>
           <SheetButton symbol="xmark" label="Close" onPress={onClose} />
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <AgentAvatar agent={agent} dark={isDark} foreground={theme.foreground} size={24} />
@@ -150,6 +178,7 @@ export function AgentThreadsSheet({
           </View>
           <SheetButton symbol="square.and.pencil" label="New thread" onPress={onNewThread} />
         </View>
+        </SheetGrip>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40, gap: 22 }}>
           {bundle === undefined ? (
             <View style={[card, { padding: 16 }]}>
@@ -162,6 +191,14 @@ export function AgentThreadsSheet({
               No threads yet.
             </Text>
           )}
+          {onComputers.length ? (
+            <Group label="On your computers" hint="These stay on your computer. Read them here, or continue them.">
+              {onComputers.map((copy) => (
+                <GroupRow key={copy.copyId} symbol="laptopcomputer" title={copy.title || 'Untitled thread'} onPress={() => openCopy(copy.copyId)}
+                  detail={[copy.computerName ?? 'Your computer', copy.folderName].filter(Boolean).join(' · ')} />
+              ))}
+            </Group>
+          ) : null}
           {archived.length ? (
             <View style={{ gap: 8 }}>
               <Pressable
@@ -185,7 +222,7 @@ export function AgentThreadsSheet({
           ) : null}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   )
 }
 

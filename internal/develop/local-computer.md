@@ -64,7 +64,7 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   refuses larger files, so part of a file is never treated as all of it.
 - **Host features.** Edits need `file_replace`, typed input needs
   `terminal_input` and choosing how much output to return needs `exec_output`, browser
-  debugging needs `browser_debug`, `computer_ui` needs `desktop_ui` and its `screenshot` and `click_at` need `desktop_ui_window`; the server checks before sending anything. The server
+  debugging needs `browser_debug`, `computer_ui` needs `desktop_ui` and its `screenshot`, `click_at`, `scroll_at`, `drag_at`, `type_in` and `press_in` need `desktop_ui_window`; the server checks before sending anything. The server
   rejects all of a host's local tools if it reports an unknown feature. New
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.
@@ -120,13 +120,28 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   `desktop_ui` only on a Mac where it found the binary. Since agent-desktop 1.4.1, snapshots and refs also
   reach windows on another desktop (Space).
   Checked on a real Mac (2026-12-02): System Settings toggles and Finder snapshots work by name. Older hosts get `desktop_ui_unsupported` before anything is sent.
-- **Windows that only draw a picture** (`computer_ui` `screenshot` and `click_at`; feature `desktop_ui_window`). Games,
+- **Windows that only draw a picture** (`computer_ui` `screenshot` and the `_at` and `_in` actions; feature `desktop_ui_window`). Games,
   canvases and mirrored or remote screens have no controls to read. `screenshot` captures one window, even behind others.
   `click_at` takes a point in that picture, and agent-desktop sends the click to the app without moving the pointer or
   raising the window. The host remembers each window's latest picture and refuses a click if the window changed size. A
   point on a control named like sending or deleting is held as usual; a pure picture has no names, so the agent must pass
-  `confirm: true` itself. macOS can do neither for a window on another desktop: the agent gets
-  `window_on_another_desktop` and asks the person once. A click is also refused where another window covers the point.
+  `confirm: true` itself. A window on another desktop (Space) works too: `screencapture`
+  refuses it, so the host pictures it with the private call window switchers use (`windowImage`). Only a minimized window or
+  one Stage Manager set aside does not: the agent gets `window_hidden` and asks the person once. agent-desktop presses the control under
+  a point through accessibility, even in a covered window. Where there is none it refuses if a menu or dialog might open
+  or if any window is on top, and it counts the Dock's clear full-display window (vercel-labs/agent-desktop#1076). After
+  such a refusal, which sends nothing, the host posts the click to the window's app itself (`macWindowInput`), so covered
+  windows work too. Around the click it tells that app alone that it is active and the window is its key one, because
+  some apps ignore clicks otherwise; the front app and the keyboard don't change. A control that may open a menu or dialog is left alone: the agent gets `would_interrupt`.
+  `scroll_at`, `drag_at`, `type_in` and `press_in` always go through `macWindowInput`, to that app alone.
+  Keys are sent as US key presses plus the character, because a mirrored screen reads the key and most apps read the
+  character. Typing and keys ask for approval like `type` and `press`, a drag from or onto a control named like deleting
+  is held, and shortcuts with Cmd+Q are refused. Every event sets its own modifier keys, so ones the person holds don't
+  leak in. Requests go to `osascript` on stdin, never in arguments.
+  Checked on a real Mac (2026-12-30): all of them in a test window that only draws. In iPhone Mirroring on a hidden desktop,
+  with another app in full screen: pictures, `click_at`, `type_in`, `press_in` and swiping pages with `scroll_at`. A swipe
+  sometimes leaves the phone between two pages until the next scroll. `drag_at` does nothing there, and scrolling a list
+  up and down is unproven.
 - **One agent-desktop session per host.** Private turns share it (`SharedDesktopUi`), so refs survive an approval, which
   continues in a new turn. A new host ends sessions a killed one left open; each keeps a cursor process running.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,

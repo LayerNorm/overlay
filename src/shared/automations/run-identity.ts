@@ -5,7 +5,7 @@
 
 export const AUTOMATION_THREAD_RUN_OWNER_PREFIX = 'automation-thread:'
 
-const AUTOMATION_RUN_TURN_PREFIX = 'automation-run:'
+export const AUTOMATION_RUN_TURN_PREFIX = 'automation-run:'
 
 /** The one turn ID an automation run may use. */
 export function automationRunTurnId(runId: string): string {

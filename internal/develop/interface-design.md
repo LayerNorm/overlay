@@ -109,6 +109,10 @@ While onboarding hides navigation, the desktop double-sidebar shell uses equal 8
 
 New accounts on web, desktop and the Chrome side panel get onboarding flow 5 (`src/app/_components/onboarding/story/`, `internal/plans/ONBOARDING_STORY_PLAN.md`) instead of the conversation below: Overlay texts them, and each answer sits right under its question. One question per full page was tried in December 2026 and the owner rejected it, so don't bring it back. Back and Skip setup float over the conversation. Overlay's messages stay on the left and everything the person answers with (fields, choices, lists, buttons) keeps to the right, with the main button last. Lists are soft gray groups of rows with logo tiles and pill buttons (`StoryList.tsx`), never outlined cards. On the tour the app's rail appears at its real 60px width, never expanded (`StoryRail.tsx`), and each place flies into it and is named in the app's tooltip beside the icon; Files, Extensions and Automations land in More's open menu, so keep `RAIL` and `TOUR` matching the real rail. The real sidebar stays hidden until setup ends. It ends on Work through `useLeaveToAgents` (which reaches any page it is given) with a toast, not on the Overlay thread, and doesn't wait for a handoff. Signing in uses `Stage` (`src/components/stage/`); use that for any other full-page question.
 
+Creating or joining a workspace after the first gets a shorter conversation in the same style (`src/app/_components/onboarding/workspace/`), without what the account already answered. `workspaceMemberships.setupPending` says who still needs it, the directory returns it as `setup` (`create` or `join`, with who invited them), and `WorkspaceSetupHost` shows it. The creator is asked for the workspace's name, purpose, AI, agents, apps, first task and plan; an invited person gets a welcome with who is there, their apps and a first task. AI is never carried over from another workspace. Progress is kept in this browser. What is skipped stays in the sidebar checklist, "Set up <workspace>" (`checklistItems('owner' | 'member')`). The account and workspace conversations share `StoryStage`, `useConversation`, `StoryProviders` and `StoryApps`; the last shows five apps and a plus for the rest, in every flow.
+
+An agent's Model page (`AgentModelPages`) lists the person's connected AI first, then Overlay's models, with suggestions from `model-suggestions.ts` by the kind of work the agent does. Effort is a small button on the chosen model's own row, showing only the levels that model has. Search and every other model are on All models.
+
 Chats primary navigation opens an unsaved chat in the current mode, not the most recent conversation. Onboarding payment controls stay mounted across task-save revisions and pending actions so checkout consent is preserved. Only the intentional checkout redirect suppresses unload guards, after task preparation succeeds. Completion stores the completed response, deactivates setup and navigates to the first task's thread on the Agents page (`?agent=…&id=…`): Personal scope for the personal chief, Workspace scope for Overlay. If no task started, it opens the onboarding conversation, the workspace Overlay agent's main thread. The Agents page redirects to the agent's real scope if it differs. The first task stays in Work. Skipping setup opens Agents. Finishing and skipping both use `useLeaveToAgents`: the page revealed underneath first rewrites its own address, which cancels a pending navigation, so the hook repeats the move until that page is open, checking each second for up to eight, and stops if the person goes elsewhere. `OnboardingHandoff` lays out route content behind an opaque retained onboarding surface, rather than using `display: none`. Only the Agents page with that conversation verified (or a settled unavailable state) can finish the handoff, and it retains onboarding through one more paint before revealing the chat. If navigation lands on another conversation, it restores the intended URL first. Onboarding starts on the workspace chief (`agentRole: 'workspace_chief'`) when the member can see it, falling back to the default Overlay agent. It does not launch a navigation tour, and later navigation cannot reactivate the retained session.
 
 The guided onboarding conversation shares live room read markers with Chats. Room query arguments and the optimistic notification-read mutation retain their identities across live updates, so acknowledging a read cannot restart its own effect or repeatedly reload the sidebar conversation directory.
@@ -363,8 +367,7 @@ hover card mounted while that select is open: Radix pointer locking emits a
 synthetic mouse leave to Window, which must not dismiss the owning card.
 
 For a menu-to-dialog handoff, the menu row may unmount. Pass an explicit
-`DialogFrame.onCloseAutoFocus` callback pointing to the surviving trigger, as
-WorkspaceSwitcher does for CreateWorkspaceDialog. Run
+`DialogFrame.onCloseAutoFocus` callback pointing to the surviving trigger. Run
 `node scripts/qa/menu-interactions.mjs` for the shared and product-picker
 interaction checks; authenticated current-head preview QA remains required.
 
@@ -883,7 +886,8 @@ Render streamed text as complete formatted chunks. Markdown defaults to paragrap
 blocks plus a shimmed in-flight tail, paced by whole words, never by character, with no
 spans. Room/agent transcripts suppress inline markers. A live response shows one working orb: on the
 running tool's row while a tool works, otherwise on one line at the bottom ("Thinking", "Writing the
-reply") with the seconds it has run.
+reply") with the seconds it has run. Thinking that comes before the answer shows as it arrives, in the
+reasoning block, in place of that line; the block closes to "Thought" when the answer starts.
 
 Every block of a response (text, tool rows, the assignment row, the action buttons) sits the same
 distance apart: the assignment row has no top margin and an 8px bottom margin. Date lines are the date
@@ -979,6 +983,20 @@ modes show a notice and stay in the composer.
 Steering does not use the AI SDK's `experimental_createSteering`. Runs execute in
 the durable Workflow harness, and SDK steering cannot yet reach that loop from
 another request.
+
+## iPhone app
+
+- Tabs are Work, Agents, Chats and Files. A page's title is top left; search, + and the profile are top right. In a
+  conversation, a pill names who you talk to and opens its settings.
+- In dark mode, main buttons and chosen filters use `theme.mainButton`, a dark gray, never white.
+- Cards are soft groups with a 22px radius and no border (`components/ui/Grouped.tsx`, `SettingsPage.tsx`).
+- Archiving an open item goes back and shows a toast with Undo. Permanent deletion always asks first.
+- A page that fills its sheet uses `presentation: 'modal'`. A `formSheet` is only as tall as its content, so a page with
+  `flex: 1` inside one comes up empty.
+- Mini-apps and web pages show on white under a header in the app's own color.
+- Search lists groups with a full match in a title first.
+- Errors shown to people go through `errorText(reason, fallback)`, never a raw `error.message`.
+- Fields for code use `lib/plainTyping.ts`, because iOS turns typed quotes curly.
 
 ## Questions and reviews come to the person
 

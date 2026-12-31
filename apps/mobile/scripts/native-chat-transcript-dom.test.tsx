@@ -3463,6 +3463,9 @@ test('shared transcript retains response selection, search context, action scope
   assert.match(JSON.stringify(renderer.toJSON()), /Variant A/)
   await runAct(async () => { renderer.update(<NativeSharedTranscript snapshot={snapshot(makeView(), { query: 'Variant B search context' })} onAction={onAction} onReady={() => { ready += 1 }} />) })
   assert.match(JSON.stringify(renderer.toJSON()), /User context/)
+  // A version that arrives while you watch is shown, and the earlier one is a tap away.
+  assert.match(JSON.stringify(renderer.toJSON()), /Variant B search context/)
+  await runAct(async () => { renderer.root.findByProps({ 'aria-label': 'Previous response' }).props.onClick() })
   assert.match(JSON.stringify(renderer.toJSON()), /Variant A/)
 
   const reply = renderer.root.findByProps({ 'aria-label': 'Reply' })

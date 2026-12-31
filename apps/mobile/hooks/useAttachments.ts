@@ -3,11 +3,9 @@ import { Alert, Linking } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
 import type { Attachment } from '../lib/outgoingMessage'
-import { MESSAGE_PHOTO_BUDGET } from '../lib/photoFit'
+import { MAX_ATTACHMENTS, MESSAGE_PHOTO_BUDGET } from '../lib/photoFit'
 import { shrinkPhoto, type PhotoSource } from '../lib/shrinkPhoto'
 import { uploadDocument } from '../services/aiService'
-
-export const MAX_ATTACHMENTS = 5
 
 /** The photos and files being added to a message: picking, preparing, uploading and removing them. */
 export function useAttachments(workspaceId: string | null) {

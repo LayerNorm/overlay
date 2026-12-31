@@ -6,6 +6,7 @@ import type { ChannelVisibility } from '@overlay/workspace-contracts'
 import { useTheme } from '../../hooks/useTheme'
 import { useAgentDirectory } from '../../hooks/useAgentDirectory'
 import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { useMode } from '../../contexts/ModeContext'
 import { errorText } from '../../lib/errorText'
 import { hapticSelect } from '../../lib/haptics'
 import { getRequestWorkspaceId } from '../../services/appApi'
@@ -16,7 +17,8 @@ import {
   searchWorkspacePrincipals,
   type RoomPrincipalOption,
 } from '../../services/collaborationService'
-import { agentRoleLine } from '../agents/AgentDirectory'
+import { agentRoleLine } from '../../lib/agentRoleLine'
+import { agentsForMode } from '../../../../src/shared/agents/last-agent-by-workspace'
 import { MemberAvatar } from '../identity/IdentityAvatar'
 import { AgentAvatar } from '../shell/AgentAvatar'
 import { T } from '../shell/primitives'
@@ -120,6 +122,15 @@ function PeoplePicker({ options, selected, onToggle, empty = 'Nobody else is in 
   )
 }
 
+/** Every agent that may join a channel only you are in: your own ones and the workspace's. */
+function usePersonalAgents(workspaceId: string | null): RoomPrincipalOption[] | null {
+  const { agents, viewerPrincipalId } = useAgentDirectory(workspaceId)
+  return useMemo(() => agents === undefined ? null : [...new Map(
+    [...agentsForMode(agents ?? [], viewerPrincipalId, 'personal'), ...agentsForMode(agents ?? [], viewerPrincipalId, 'workspace')]
+      .map((agent) => [agent.principalId, { principalId: agent.principalId, principalType: 'agent' as const, name: agent.name, description: agent.description }]),
+  ).values()], [agents, viewerPrincipalId])
+}
+
 function toggled(values: readonly string[], id: string) {
   return values.includes(id) ? values.filter((value) => value !== id) : [...values, id]
 }
@@ -130,7 +141,7 @@ function toggled(values: readonly string[], id: string) {
  */
 export function NewMessageScreen() {
   const router = useRouter()
-  const params = useLocalSearchParams<{ add?: string; type?: string; exclude?: string; source?: string }>()
+  const params = useLocalSearchParams<{ add?: string; type?: string; exclude?: string; source?: string; agents?: string }>()
   const { activeWorkspaceId: workspaceId } = useWorkspace()
   const excluded = useMemo(() => (params.exclude ? params.exclude.split(',') : []), [params.exclude])
   const principals = usePrincipals(workspaceId)
@@ -138,6 +149,9 @@ export function NewMessageScreen() {
     () => principals.options?.filter((option) => !excluded.includes(option.principalId)) ?? null,
     [principals.options, excluded],
   )
+  // A channel in Personal holds only you and agents.
+  const ownAgents = usePersonalAgents(params.agents ? workspaceId : null)
+  const choices = params.agents ? ownAgents?.filter((option) => !excluded.includes(option.principalId)) ?? null : options
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -171,34 +185,38 @@ export function NewMessageScreen() {
   return (
     <FormSheet title={title} error={error ?? principals.error} done={{ label: 'Done', disabled: busy || !selected.length, onPress: () => void submit() }}>
       {params.add ? (addingToChannel ? null : <Hint>This starts a new group with everyone in it.</Hint>) : <Hint>Pick one, or several for a group.</Hint>}
-      <PeoplePicker options={options} empty={params.add ? 'Everyone in this workspace is already here.' : undefined} selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} />
+      <PeoplePicker options={choices} empty={params.agents ? 'All your agents are already here.' : params.add ? 'Everyone in this workspace is already here.' : undefined} selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} />
     </FormSheet>
   )
 }
 
-/** `/new-channel` — name, topic, who can see it, and members for private channels. */
+/** `/new-channel` — name, topic, who can see it, and members for private channels. In Personal: a name and your agents. */
 export function NewChannelScreen() {
   const router = useRouter()
   const { activeWorkspaceId: workspaceId } = useWorkspace()
   const [name, setName] = useState('')
   const [topic, setTopic] = useState('')
+  const personal = useMode().mode === 'personal'
   const [visibility, setVisibility] = useState<ChannelVisibility>('public')
   const [selected, setSelected] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const principals = usePrincipals(visibility === 'private' ? workspaceId : null)
+  const principals = usePrincipals(!personal && visibility === 'private' ? workspaceId : null)
+  const ownAgents = usePersonalAgents(personal ? workspaceId : null)
+  const ready = Boolean(name.trim()) && !(personal && !selected.length)
 
   async function submit() {
     const trimmed = name.trim().replace(/^#/, '')
-    if (!workspaceId || busy || !trimmed) return
+    if (!workspaceId || busy || !trimmed || !ready) return
     setBusy(true)
     setError(null)
     try {
       const channel = await createChannel(workspaceId, {
         name: trimmed,
         ...(topic.trim() ? { topic: topic.trim() } : {}),
-        visibility,
-        ...(visibility === 'private' && selected.length ? { principalIds: selected } : {}),
+        ...(personal
+          ? { scope: 'personal' as const, visibility: 'private' as const, principalIds: selected }
+          : { visibility, ...(visibility === 'private' && selected.length ? { principalIds: selected } : {}) }),
       })
       if (!channel || getRequestWorkspaceId() !== workspaceId) return
       router.back()
@@ -211,15 +229,17 @@ export function NewChannelScreen() {
   }
 
   return (
-    <FormSheet title="New channel" error={error ?? principals.error} done={{ label: 'Create', disabled: busy || !name.trim(), onPress: () => void submit() }}>
+    <FormSheet title="New channel" error={error ?? principals.error} done={{ label: 'Create', disabled: busy || !ready, onPress: () => void submit() }}>
       <Field symbol="number" placeholder="Name" accessibilityLabel="Channel name" autoCapitalize="none" autoCorrect={false} autoFocus maxLength={80} onChangeText={setName} />
       <Field placeholder="What it’s about (optional)" accessibilityLabel="Topic" maxLength={200} onChangeText={setTopic} />
       <View style={{ height: 4 }} />
-      <Group label="Who can see it" inset={16}>
+      {personal ? <Hint>Choose the agents who should be in it. Only you can see it.</Hint> : <Group label="Who can see it" inset={16}>
         <GroupRow title="Everyone in the workspace" chosen={visibility === 'public'} chevron={false} onPress={() => setVisibility('public')} />
         <GroupRow title="Only people you add" chosen={visibility === 'private'} chevron={false} onPress={() => setVisibility('private')} />
-      </Group>
-      {visibility === 'private' ? <PeoplePicker options={principals.options} selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} /> : null}
+      </Group>}
+      {personal ? <PeoplePicker options={ownAgents} empty="Make an agent first, in Agents." selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} /> : null}
+      {!personal && visibility === 'private' ? <Hint>Choose people and agents. Just agents is fine too.</Hint> : null}
+      {!personal && visibility === 'private' ? <PeoplePicker options={principals.options} selected={selected} onToggle={(id) => setSelected((values) => toggled(values, id))} /> : null}
     </FormSheet>
   )
 }

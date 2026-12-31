@@ -542,6 +542,12 @@ export const deleteUserAccountByServer = mutation({
     )
     await deleteIndexed(() =>
       ctx.db
+        .query('usageSourceDays')
+        .withIndex('by_userId', (q) => q.eq('userId', userId))
+        .collect(),
+    )
+    await deleteIndexed(() =>
+      ctx.db
         .query('administrativePrincipals')
         .withIndex('by_userId', (q) => q.eq('userId', userId))
         .collect(),

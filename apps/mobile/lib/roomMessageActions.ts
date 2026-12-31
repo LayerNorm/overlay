@@ -1,6 +1,6 @@
 import type { MenuAction } from '../components/motion/HoldMenu'
 
-export type RoomAction = 'reply' | 'thread' | 'copy' | 'share' | 'pin' | 'save' | 'unread' | 'edit' | 'delete' | 'report' | 'retry'
+export type RoomAction = 'reply' | 'thread' | 'copy' | 'link' | 'share' | 'pin' | 'save' | 'unread' | 'edit' | 'delete' | 'report' | 'retry'
 
 /** The rows under a held message in a direct message, channel or reply thread. Only its author can change it. */
 export function roomMessageActions({ mine, failed = false, inThread, pinned, saved, hasText, run }: {
@@ -20,7 +20,9 @@ export function roomMessageActions({ mine, failed = false, inThread, pinned, sav
     [
       row('reply', 'Reply', 'arrowshape.turn.up.left'),
       ...(inThread ? [] : [row('thread', 'Start a thread', 'bubble.left.and.bubble.right')]),
-      ...(hasText ? [row('copy', 'Copy', 'doc.on.doc'), row('share', 'Share', 'square.and.arrow.up')] : []),
+      ...(hasText ? [row('copy', 'Copy', 'doc.on.doc')] : []),
+      row('link', 'Copy link', 'link'),
+      ...(hasText ? [row('share', 'Share', 'square.and.arrow.up')] : []),
     ],
     [
       row('pin', pinned ? 'Unpin' : 'Pin', pinned ? 'pin.slash' : 'pin'),

@@ -13,6 +13,8 @@ export const progress = query({
   args: { workspaceId: v.string() },
   returns: v.union(v.null(), v.object({ firstTask: v.boolean(), invite: v.boolean(), memories: v.boolean(), chats: v.boolean(),
     waitingFor: v.union(v.null(), v.literal('chatgpt'), v.literal('claude'), v.literal('gemini')),
+    /** For a workspace's own checklist: it has an agent besides Overlay, and this person gave an agent a task here. */
+    agents: v.optional(v.boolean()), task: v.optional(v.boolean()),
   })),
   handler: async (ctx, { workspaceId }) => {
     let viewer
@@ -39,7 +41,16 @@ export const progress = query({
       .withIndex('by_owner_source', q => q.eq('workspaceId', workspaceId).eq('userId', viewer.userId)).collect()
     const requests = await ctx.db.query('chatExportRequests')
       .withIndex('by_owner_source', q => q.eq('workspaceId', workspaceId).eq('userId', viewer.userId)).collect()
+    const agent = await ctx.db.query('workspaceAgentDefinitions')
+      .withIndex('by_workspaceId', q => q.eq('workspaceId', workspaceId))
+      .filter(q => q.and(q.neq(q.field('isDefault'), true), q.eq(q.field('archivedAt'), undefined)))
+      .first()
+    const task = await ctx.db.query('workItems')
+      .withIndex('by_workspaceId_userId_archivedAt', q => q.eq('workspaceId', workspaceId).eq('userId', viewer.userId))
+      .filter(q => q.neq(q.field('assignmentExecution'), undefined))
+      .first()
     return {
+      agents: agent !== null, task: task !== null,
       chats: imported.some(row => row.chats > 0), waitingFor: requests.find(row => row.doneAt === undefined)?.source ?? null,
       firstTask: sent !== null, invite: invitation !== null || members.length > 1, memories: memory !== null,
     }

@@ -1,5 +1,6 @@
 import { File as CacheFile } from 'expo-file-system'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
+import { sizeWithin } from '../lib/photoFit'
 import { writeCacheFile } from '../lib/cachedFile'
 import { appRequest } from './appApi'
 import { AUTH_BASE_URL } from './appConfig'
@@ -47,7 +48,7 @@ async function preview(uri: string): Promise<string> {
   const original = await ImageManipulator.manipulate(uri).renderAsync()
   const context = ImageManipulator.manipulate(uri)
   if (Math.max(original.width, original.height) > PREVIEW_EDGE) {
-    context.resize(original.width >= original.height ? { width: PREVIEW_EDGE } : { height: PREVIEW_EDGE })
+    context.resize(sizeWithin(original, PREVIEW_EDGE))
   }
   // WebP keeps transparent backgrounds, which JPEG would turn black.
   const saved = await (await context.renderAsync()).saveAsync({ base64: true, compress: 0.8, format: SaveFormat.WEBP })

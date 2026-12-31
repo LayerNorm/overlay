@@ -2,7 +2,12 @@ import React, { useState } from 'react'
 import { ActivityIndicator, Alert, FlatList, Pressable, View } from 'react-native'
 import { Image } from 'expo-image'
 import type { IntegrationSummary } from '@overlay/app-core'
-import { useAppCatalog } from '../../hooks/useAppCatalog'
+import { APP_KINDS, useAppCatalog, useWorkspaceApp } from '../../hooks/useAppCatalog'
+import { useCanCreate } from '../../hooks/useExtensions'
+import { useMode } from '../../contexts/ModeContext'
+import { useWorkspace } from '../../contexts/WorkspaceContext'
+import { errorText } from '../../lib/errorText'
+import { isSoloWorkspace } from '../../../../src/shared/workspaces/solo-workspace'
 import { useTheme } from '../../hooks/useTheme'
 import { hapticSelect } from '../../lib/haptics'
 import type { IntegrationRequestScope } from '../../services/integrationsService'
@@ -10,7 +15,9 @@ import { PillButton } from '../creatures/PillButton'
 import { ResourceState } from '../knowledge/ResourceViews'
 import { T } from '../shell/primitives'
 import { ChoiceSheet } from '../ui/ChoiceSheet'
+import { Chips } from '../ui/Chips'
 import { Field } from '../ui/Field'
+import { Group, GroupRow } from '../ui/Grouped'
 import { SkeletonRows } from '../ui/Skeleton'
 
 /** What an app does, without its name again ("Gmail is Google's email service" → "Google's email service"). */
@@ -33,12 +40,15 @@ function AppLogo({ item, size }: { item: IntegrationSummary; size: number }) {
   )
 }
 
-/** Every app to connect, with one search field over it. */
+const KINDS = [{ value: 'all', label: 'All' }, ...APP_KINDS.map(({ id, title }) => ({ value: id, label: title }))]
+
+/** Every app to connect, by kind, with one search field over it. */
 export function AppCatalog({ scope, header }: { scope: IntegrationRequestScope; header: React.ReactNode }) {
   const { theme, isDark } = useTheme()
   const [query, setQuery] = useState('')
   const [chosen, setChosen] = useState<IntegrationSummary | null>(null)
-  const catalog = useAppCatalog(scope, query)
+  const [kind, setKind] = useState('all')
+  const catalog = useAppCatalog(scope, query, kind === 'all' ? null : kind)
   const open = catalog.apps.find(({ item }) => item.providerKey === chosen?.providerKey)
   const working = Boolean(chosen && catalog.busy === chosen.providerKey)
 
@@ -49,7 +59,7 @@ export function AppCatalog({ scope, header }: { scope: IntegrationRequestScope; 
       hapticSelect()
       setChosen(null)
     } catch (error) {
-      Alert.alert(connected ? `${item.name} is still connected` : `${item.name} did not connect`, error instanceof Error ? error.message : 'Try again in a moment.')
+      Alert.alert(connected ? `${item.name} is still connected` : `${item.name} did not connect`, errorText(error, 'Try again in a moment.'))
     }
   }
 
@@ -67,12 +77,13 @@ export function AppCatalog({ scope, header }: { scope: IntegrationRequestScope; 
           <View style={{ gap: 14, paddingTop: 8, paddingBottom: 8 }}>
             {header}
             <Field symbol="magnifyingglass" accessibilityLabel="Find an app" placeholder="Find an app" value={query} onChangeText={setQuery} autoCapitalize="none" autoCorrect={false} returnKeyType="search" clearButtonMode="while-editing" />
+            {query.trim() ? null : <Chips options={KINDS} value={kind} onChange={setKind} />}
           </View>
         }
         ListEmptyComponent={
           catalog.failed ? <ResourceState theme={theme} error="Could not load apps." onRetry={() => void catalog.reload()} />
             : catalog.loading ? <View style={{ paddingTop: 14 }}><SkeletonRows rows={8} avatar /></View>
-              : <ResourceState theme={theme} empty={`No app called “${query.trim()}”.`} />
+              : <ResourceState theme={theme} empty={query.trim() ? `No app called “${query.trim()}”.` : 'No apps here yet.'} />
         }
         renderItem={({ item: { item, connected } }) => (
           <Pressable
@@ -107,6 +118,7 @@ export function AppCatalog({ scope, header }: { scope: IntegrationRequestScope; 
               <AppLogo item={open.item} size={56} />
               <T style={{ flex: 1, color: theme.muted, fontSize: 16, lineHeight: 23 }}>{about(open.item) || `Let Overlay work with ${open.item.name}.`}</T>
             </View>
+            {open.connected && scope.scope === 'personal' ? <ShareWithWorkspace workspaceId={scope.workspaceId} item={open.item} /> : null}
             {!open.connected || catalog.canDisconnect(open.item) ? (
               <PillButton
                 label={open.connected ? 'Disconnect' : 'Connect'}
@@ -124,5 +136,28 @@ export function AppCatalog({ scope, header }: { scope: IntegrationRequestScope; 
         ) : null}
       </ChoiceSheet>
     </>
+  )
+}
+
+/** Lets everyone in the workspace use an app you connected: the workspace signs in to an account of its own. */
+function ShareWithWorkspace({ workspaceId, item }: { workspaceId: string; item: IntegrationSummary }) {
+  const { activeWorkspace } = useWorkspace()
+  const { canSwitch } = useMode()
+  const canCreate = useCanCreate()
+  const allowed = canSwitch && !isSoloWorkspace(activeWorkspace) && canCreate('extension', 'workspace')
+  const { state, busy, change } = useWorkspaceApp(workspaceId, allowed ? item.providerKey : null)
+  if (!allowed || !state) return null
+  const name = activeWorkspace?.name || 'your workspace'
+  return (
+    <Group inset={16} hint={state.on
+      ? state.canTurnOff ? `Agents there use the account the workspace signed in to.` : 'Only an admin or the person who turned this on can turn it off.'
+      : 'You’ll sign in again and choose the account everyone uses.'}>
+      <GroupRow
+        title={`Everyone in ${name} can use it`}
+        on={state.on}
+        disabled={busy || (state.on && !state.canTurnOff)}
+        onToggle={(on) => void change(on).catch((reason: unknown) => Alert.alert('Not changed', errorText(reason, 'Check your connection and try again.')))}
+      />
+    </Group>
   )
 }

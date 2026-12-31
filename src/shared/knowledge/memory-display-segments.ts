@@ -1,4 +1,4 @@
-import { isAgentMemoryOwnerId } from '@/shared/agents/agent-memory'
+import { isAgentMemoryOwnerId } from '../agents/agent-memory'
 
 /**
  * Paragraph and sentence aware splitting (~300 characters) for long text that is read without a model

@@ -20,6 +20,7 @@ import { signOutToHome } from './sidebar/appSidebarNav'
 import { useNeedsYouStatus } from '@/hooks/use-needs-you-count'
 import { rememberPanelScope } from '@/hooks/use-panel-scope'
 import { useWorkspaceScopeAvailable } from '@/hooks/use-workspace-scope'
+import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { useOptionalAppSettings } from '@/components/providers/AppSettingsProvider'
 import { useAppSidebarState } from './sidebar/useAppSidebarState'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
@@ -29,6 +30,7 @@ import type { InlineNavItem } from '@overlay/shell-react'
 import { MARKETING_DOCS_URL } from '@/shared/marketing/marketing'
 import { AccountMenuActions } from './sidebar/AccountMenuActions'
 import { BugReportDialog } from './sidebar/BugReportDialog'
+import { UpgradeArrow } from './sidebar/UpgradeArrow'
 import { OnboardingChecklist } from '@/app/_components/onboarding/OnboardingChecklist'
 
 const GlobalSearchDialog = dynamic(() => import('./GlobalSearchDialog').then((mod) => ({ default: mod.GlobalSearchDialog })))
@@ -113,6 +115,7 @@ export default function AppSidebar({
   // Workspace mode is Teams-only: without it there is nothing to switch to.
   const workspaceScopeAvailable = useWorkspaceScopeAvailable()
   const appSettings = useOptionalAppSettings()
+  const workspaceContext = useOptionalWorkspace()
   const [bugReportOpen, setBugReportOpen] = useState(false)
   const classicLayout = appSettings?.settings.useSecondarySidebar !== false
   const railExpanded = !classicLayout && !s.sidebarCollapsed
@@ -196,6 +199,7 @@ export default function AppSidebar({
   const onboardingChecklist = (
     <OnboardingChecklist
       workspaceId={s.activeWorkspaceId ?? null}
+      workspaceName={workspaceContext?.activeWorkspace?.name}
       expanded={railExpanded}
       buildHref={(href) => (s.activeWorkspaceId ? s.buildWorkspaceHref(s.activeWorkspaceId, href) : href)}
       navigate={(href) => s.router.push(href)}
@@ -305,7 +309,7 @@ export default function AppSidebar({
           }}
           onSearch={() => s.openGlobalSearch(null)}
           account={desktopAccountSlot}
-          setup={onboardingChecklist}
+          setup={<>{onboardingChecklist}<UpgradeArrow expanded={railExpanded} /></>}
           className={classicLayout ? 'hidden md:flex' : `hidden h-full md:flex ${s.hideTemporaryChatChrome ? 'w-0 opacity-0 pointer-events-none' : 'opacity-100'}`}
         >
           {panelChildren}

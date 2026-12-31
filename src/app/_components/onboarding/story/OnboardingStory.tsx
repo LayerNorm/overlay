@@ -1,34 +1,36 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import type { Capability } from '@overlay/desktop-bridge'
 import type { WorkspaceBillingSummaryResponse } from '@overlay/workspace-contracts'
-import { OverlayMark } from '@/components/brand/OverlayMark'
 import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
 import { isDesktopShell } from '@/components/desktop/desktop-bridge-loader'
 import { Creature } from '@/components/orb/Creature'
 import { useAuth } from '@/contexts/AuthContext'
-import { plural } from '@/features/chat-import/lib/apps'
+import { plural } from '@/shared/chat-import/apps'
 import { useAddMemories, useRecentImports } from '@/features/knowledge/hooks/useMemoryImports'
-import { memoryCount } from '@/features/knowledge/lib/memory-topics'
+import { memoryCount } from '@/shared/knowledge/memory-list'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { PLAN_TIER_MIN_AMOUNT_CENTS, type PaidPlanTier } from '@/shared/billing/billing-pricing'
 import { currentLegalAcceptancePayload } from '@/shared/legal/legal-documents'
-import { ONBOARDING_TOOL_LABELS, onboardingChoices, type OnboardingAction, type OnboardingSession, type OnboardingSessionResponse } from '@/shared/onboarding/session'
+import { onboardingChoices, type OnboardingAction, type OnboardingSession, type OnboardingSessionResponse } from '@/shared/onboarding/session'
 import { firstName as nameToUse } from '@/shared/workspaces/default-name'
 import { onboardingRequestInit, requestOnboarding } from '../onboarding-client'
 import { OnboardingContext } from '../OnboardingContext'
 import { OnboardingPaymentState } from '../OnboardingPayment'
-import { useOnboardingConnections } from '../OnboardingTools'
+import type { ToolSlug } from '../OnboardingTools'
+import { useAppConnections } from '../useAppConnections'
 import { navigateToOnboardingCheckout } from '../checkout-navigation'
 import { trackOnboarding } from '../onboarding-analytics'
-import { CREW, exportsTalk, IN_MORE, lastScreen, listNames, RAIL, readInvites, resumeScreen, screensFor, stepOf, STOP, STORY_APPS, TOUR, writeInvites, type Control, type Ending, type Plan, type Screen } from './story-content'
-import { StoryApps, StoryPlans } from './StoryControls'
+import { CREW, exportsTalk, IN_MORE, lastScreen, listNames, RAIL, readInvites, resumeScreen, screensFor, stepOf, STOP, STORY_APPS, TOUR, writeInvites, type Answers, type Control, type Ending, type Plan, type Screen } from './story-content'
+import { StoryApps } from './StoryApps'
+import { StoryPlans } from './StoryControls'
 import { StoryComputer } from './StoryDesktop'
 import { flyCard, flyIcon } from './story-flights'
-import { StoryRail, type Sidebar } from './StoryRail'
+import type { Sidebar } from './StoryRail'
+import { StoryStage } from './StoryStage'
 import { NameForm, RoleForm, TaskForm, UsesForm } from './StoryForms'
 import { PILL } from './StoryList'
 import { StoryAgentContext, StoryExports } from './StoryImports'
@@ -54,7 +56,7 @@ type Props = {
 type StepAction =
   | { action: 'answer'; value: string }
   | { action: 'back' }
-  | { action: 'advance'; broughtMemories?: boolean; connectedTools?: typeof STORY_APPS }
+  | { action: 'advance'; broughtMemories?: boolean; connectedTools?: ToolSlug[] }
 
 const isCheckoutReturn = () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('onboarding_billing')
 const messageOf = (failure: unknown) => (failure instanceof Error ? failure.message : 'Something went wrong. Your progress is saved.')
@@ -87,10 +89,10 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan>(personal ? 'personal' : 'teams')
-  const connections = useOnboardingConnections(session, { allApps: true })
+  const connections = useAppConnections({ workspaceId: session.workspaceId, scope: 'personal' })
   const addMemories = useAddMemories(session.workspaceId)
   const imports = useRecentImports(session.workspaceId)
-  const { items, leaving, scroller, reduce, sleep, say, reply, clear, ask, answer, dropControl, stop, restart } = useConversation()
+  const { items, leaving, scroller, reduce, sleep, say, reply, clear, ask, answer, dropControl, stop, restart } = useConversation<Answers>()
 
   const stage = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLDivElement>(null)
@@ -100,8 +102,8 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   const taskCard = useRef<HTMLDivElement>(null)
   const latest = useRef(session)
   // The script outlives renders, so it reads what changes under it through a ref.
-  const live = useRef({ billing: billingSummary, apps: connections.apps, desktop, screens, imports })
-  useEffect(() => { live.current = { billing: billingSummary, apps: connections.apps, desktop, screens, imports } })
+  const live = useRef({ billing: billingSummary, apps: connections.connected, desktop, screens, imports })
+  useEffect(() => { live.current = { billing: billingSummary, apps: connections.connected, desktop, screens, imports } })
   useEffect(() => { latest.current = session }, [session])
 
   /** Whether this is Overlay Desktop and its version can do all of these. Its bridge may still be answering after a reload. */
@@ -311,12 +313,12 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       await clear()
       await say('Last thing before I show you around.')
       await say('Connect your apps, and I’ll know what you’re working on.')
-      await ask('apps')
+      const names = await ask('apps')
       const { apps } = live.current
-      const connectedTools = STORY_APPS.filter((slug) => apps instanceof Set && apps.has(slug))
-      reply(connectedTools.length ? `Connected ${listNames(connectedTools.map((slug) => ONBOARDING_TOOL_LABELS[slug]))}` : 'Skip for now')
+      const connectedTools = STORY_APPS.map((app) => app.key).filter((key) => apps instanceof Set && apps.has(key))
+      reply(names.length ? `Connected ${listNames(names)}` : 'Skip for now')
       await insist(() => move({ action: 'advance', connectedTools }))
-      await say(connectedTools.length ? 'Thanks, that helps a lot.' : 'No problem. You can connect them anytime in Extensions.')
+      await say(names.length ? 'Thanks, that helps a lot.' : 'No problem. You can connect them anytime in Extensions.')
       await sleep(600)
     },
     tour: async () => {
@@ -428,7 +430,7 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
       case 'exports': return <StoryExports workspaceId={workspaceId} onAnswer={(value) => answer('exports', value)} />
       case 'import': return <StoryAgentContext workspaceId={workspaceId} onAnswer={(value) => answer('import', value)} />
       case 'computer': return <StoryComputer workspaceId={workspaceId} onAnswer={(connected) => answer('computer', connected)} />
-      case 'apps': return <StoryApps connections={connections} onAnswer={() => answer('apps', undefined)} />
+      case 'apps': return <StoryApps apps={STORY_APPS} connections={connections} workspaceId={workspaceId} scope="personal" onAnswer={(names) => answer('apps', names)} />
       case 'show': return <Button variant="primary" size="sm" className={PILL} onClick={() => answer('show', undefined)}>Show me<ArrowRight className="size-3.5" /></Button>
       case 'retry': return <Button variant="secondary" size="sm" className={PILL} onClick={() => answer('retry', undefined)}>Try again</Button>
       case 'task': return <TaskForm initial={session.taskDraft ?? ''} suggestions={session.suggestions} busy={busy} card={taskCard} onAnswer={(value) => answer('task', value)} />
@@ -446,30 +448,11 @@ export function OnboardingStory({ session, billingSummary, workspaceName, person
   }
 
   return (
-    <div ref={stage} className={styles.stage} data-rail={sidebar.shown} data-menu={sidebar.menu.length > 0} data-gone={gone}>
-      <StoryRail sidebar={sidebar} landing={landing} slots={slots} initial={(session.profile.name || accountName || '?').slice(0, 1).toUpperCase()} />
-      <div ref={main} className={styles.main}>
-        {index > 0 && !ending ? <Button variant="ghost" size="icon" className={styles.back} aria-label="Back" disabled={busy} onClick={() => void goTo(screens[index - 1]!)}><ArrowLeft size={17} /></Button> : null}
-        {ending ? null : <Button variant="ghost" size="sm" className={styles.skip} disabled={busy} onClick={onSkip}>Skip setup</Button>}
-        <div ref={scroller} className={styles.scroll}>
-          <div className={styles.column} data-leaving={leaving} aria-live="polite">
-            <div className={styles.hero} data-size={hero}><OverlayMark size={112} motion="look" /></div>
-            {items.map((item) => item.kind === 'typing'
-              ? <div key={item.id} className={`${styles.bubble} ${styles.overlay} ${styles.typing}`} role="img" aria-label="Overlay is typing"><i /><i /><i /></div>
-              : item.kind === 'control'
-                ? <div key={item.id} ref={holdFocus} tabIndex={-1} data-control className={styles.control}>{control(item.control)}</div>
-                : <div key={item.id} data-said={item.kind} className={`${styles.bubble} ${item.kind === 'user' ? styles.user : styles.overlay}`}>{item.body}</div>)}
-            {error ? <p role="alert" className={styles.problem}>{error}</p> : null}
-          </div>
-        </div>
-      </div>
+    <StoryStage stage={stage} main={main} scroller={scroller} layer={layer} sidebar={sidebar} landing={landing} slots={slots}
+      initial={session.profile.name || accountName} hero={hero} leaving={leaving} gone={gone} items={items} error={error} control={control}
+      onBack={index > 0 && !ending ? () => void goTo(screens[index - 1]!) : undefined} busy={busy}
+      leave={ending ? null : <Button variant="ghost" size="sm" className={styles.skip} disabled={busy} onClick={onSkip}>Skip setup</Button>}>
       <div ref={icons} hidden>{TOUR.map(({ key, Icon }) => <span key={key} data-icon={key}><Icon size={36} /></span>)}</div>
-      <div ref={layer} className={styles.layer} aria-hidden />
-    </div>
+    </StoryStage>
   )
-}
-
-/** Answering removes what had the keyboard's focus, so the next control takes it, unless a field in it already did. */
-function holdFocus(node: HTMLDivElement | null) {
-  if (node && (!document.activeElement || document.activeElement === document.body)) node.focus({ preventScroll: true })
 }

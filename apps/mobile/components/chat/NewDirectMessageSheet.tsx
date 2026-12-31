@@ -177,15 +177,15 @@ export function NewDirectMessageSheet({
         style={[
           styles.submitButton,
           {
-            backgroundColor: theme.foreground,
+            backgroundColor: theme.mainButton,
             opacity: busy || selected.length === 0 ? 0.45 : 1,
           },
         ]}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={theme.background} />
+          <ActivityIndicator size="small" color={theme.mainButtonText} />
         ) : (
-          <Text style={[styles.submitText, { color: theme.background }]}>
+          <Text style={[styles.submitText, { color: theme.mainButtonText }]}>
             {addToConversationId
               ? addToConversationType === 'dm'
                 ? 'Start group DM'

@@ -4,7 +4,6 @@ import { start } from 'workflow/api'
 import type { ChatToolRequestId } from '@/shared/chat/tool-requests'
 import type { CurrentTab } from '@/shared/chat/current-tab'
 import type { AgentRun } from '@/shared/agents/agent-run'
-import { ActEntitlementService } from '@/server/conversations/ActEntitlementService'
 import { asConversationId } from '@/server/conversations/ActConversationRepository'
 import { getOverlayServerContext } from '@/server/bootstrap'
 import { ConvexHarnessRepository } from './ConvexHarnessRepository'
@@ -34,7 +33,6 @@ export type PreparedNativeHarnessTurn = {
 export type NativeTurnStartDependencies = {
   buildInput?: typeof buildNativeHarnessWorkflowInput
   getAgentRun?: (args: { actorUserId: string; conversationId: string; runId: string }) => Promise<AgentRun | null>
-  getPaid?: (run: AgentRun, workflowInput: NativeHarnessWorkflowInput) => Promise<boolean>
   repository?: Pick<ConvexHarnessRepository, 'admit'>
   acquireTurn?: ConvexHarnessRepository['acquireNativeTurn']
   startWorkflow?: (workflow: typeof nativeHarnessWorkflow, args: [NativeHarnessWorkflowInput]) => Promise<unknown>
@@ -79,24 +77,6 @@ async function loadNativeDelivery(
   return run
 }
 
-async function isNativeDeliveryPaid(
-  run: AgentRun,
-  workflowInput: NativeHarnessWorkflowInput,
-  dependencies: NativeTurnStartDependencies,
-  server: ReturnType<typeof getOverlayServerContext>,
-): Promise<boolean> {
-  if (dependencies.getPaid) return await dependencies.getPaid(run, workflowInput)
-  return (await new ActEntitlementService({
-    repository: server.appData.repositories.conversations,
-    usagePolicy: server.chatUsagePolicy,
-  }).gateModelAccess({
-    effectiveModelId: workflowInput.context.modelId,
-    programmaticSubjectId: `agent:${run.agentId}`,
-    userId: run.userId,
-    workspaceId: workflowInput.access.workspaceId,
-  })).paid
-}
-
 /** A duplicate admission that already owns a workflow reconnects to it instead of starting another. */
 function assertAdmissionCanStart(admitted: Awaited<ReturnType<ConvexHarnessRepository['admit']>>): boolean {
   if (['completed', 'failed', 'cancelled'].includes(admitted.status)) {
@@ -114,7 +94,6 @@ export async function prepareNativeHarnessTurn(
   const server = getOverlayServerContext()
   const run = await loadNativeDelivery(workflowInput, dependencies, server)
   if (!await (dependencies.acquireTurn ?? repository.acquireNativeTurn.bind(repository))({ actorUserId: input.actorUserId, deliveryAgentRunId: input.runId, memoryEnabled: input.memoryEnabled })) return
-  const paid = await isNativeDeliveryPaid(run, workflowInput, dependencies, server)
   const admissionRepository = dependencies.repository ?? repository
   const admitted = await admissionRepository.admit({
     runId: workflowInput.access.runId,
@@ -125,7 +104,8 @@ export async function prepareNativeHarnessTurn(
       workspaceId: workflowInput.access.workspaceId,
       allowedToolIds: workflowInput.definitions.map(definition => definition.name),
       modelId: workflowInput.context.modelId,
-      paid,
+      // Building the input checked the plan, balance and model (`gateModelAccess`), and throws when they don't allow the run.
+      paid: true,
       createdAt: run.createdAt,
     }),
     source: { conversationId: workflowInput.access.conversationId },

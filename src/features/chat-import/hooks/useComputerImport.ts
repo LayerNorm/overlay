@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { toast } from '@overlay/ui/primitives'
 import { MAX_LOCAL_CHATS_PER_IMPORT } from '@overlay/desktop-bridge'
-import { plural } from '../lib/apps'
+import { plural } from '@/shared/chat-import/apps'
 import { importedToast } from './useExportImport'
 import { useLocalChatScan } from './useImports'
 

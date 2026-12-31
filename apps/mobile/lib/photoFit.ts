@@ -4,6 +4,9 @@
  */
 export const MESSAGE_PHOTO_BUDGET = 900_000
 
+/** The most photos and files one message takes. */
+export const MAX_ATTACHMENTS = 5
+
 /** From sharp enough to read a page of text, down to what always fits when a message holds the most photos. */
 export const PHOTO_SIZES = [
   { edge: 1568, quality: 0.72 },
@@ -13,6 +16,15 @@ export const PHOTO_SIZES = [
   { edge: 640, quality: 0.4 },
   { edge: 480, quality: 0.3 },
 ] as const
+
+/**
+ * A picture's size when its longer side is `edge`. Both sides are whole pixels: given only one side, iOS works out a
+ * fraction for the other and leaves a pale line along that edge of the copy.
+ */
+export function sizeWithin({ width, height }: { width: number; height: number }, edge: number): { width: number; height: number } {
+  const scale = Math.min(1, edge / Math.max(width, height))
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
 
 /** The first size whose result is within `limit`; the smallest one if none is. */
 export async function fitPhoto<T extends { dataUrl: string }>(
