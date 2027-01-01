@@ -11,7 +11,8 @@ export function Fold({ open, children }: { open: boolean; children: React.ReactN
   const [height, setHeight] = useState(0)
   const amount = useSharedValue(open ? 1 : 0)
   if (open && !mounted) setMounted(true)
-  // While it moves, the content floats so its own height can be measured. At rest it is laid out normally again.
+  // While it moves, the box has a set height and the content keeps its own. At rest the box takes the content's height.
+  // The same views stay in place throughout: rebuilding them would drop the content's state and flash its text.
   if (!open && settled) setSettled(false)
   useEffect(() => {
     if (!mounted || (open && !height)) return
@@ -22,17 +23,17 @@ export function Fold({ open, children }: { open: boolean; children: React.ReactN
       else scheduleOnRN(setMounted, false)
     }))
   }, [amount, height, mounted, open])
-  const box = useAnimatedStyle(() => ({ height: height * Math.max(0, amount.get()), opacity: amount.get() }))
+  const box = useAnimatedStyle(() => (settled
+    ? { height: 'auto' as const, opacity: 1 }
+    : { height: height * Math.max(0, amount.get()), opacity: amount.get() }), [height, settled])
   if (!mounted) return null
-  if (settled) return <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
   return (
-    <Animated.View style={[styles.clip, box]}>
-      <View style={styles.measure} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
+    <Animated.View style={[{ overflow: settled ? 'visible' : 'hidden' }, box]}>
+      <View style={styles.content} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
-  clip: { overflow: 'hidden' },
-  measure: { position: 'absolute', top: 0, left: 0, right: 0 },
+  content: { flexShrink: 0 },
 })
