@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Free in the desktop app now uses an AI you had already connected. Agents, chats and automations kept asking you to connect one, and a chat with a model you picked was refused when you sent it.
 - Free now works on your computer: in the desktop app, agents, chats and automations run there with your own AI, with nothing to subscribe to first. Opening an agent no longer fails with "Couldn't start a thread on this computer".
 - Automations can run on your computer instead of the cloud. They run while it is awake and Overlay is open, and a run you missed happens once when you're back.
 - When a plan, budget or AI is missing, agents, chats and automations now show the same message with the same buttons. Each page used to word it differently.

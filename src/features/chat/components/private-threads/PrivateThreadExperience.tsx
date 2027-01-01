@@ -44,7 +44,7 @@ import { PrivateThreadMenu } from './PrivateThreadMenu'
 import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
-import { usePrivateModel } from './usePrivateModel'
+import { usePrivateModel } from '@/components/desktop/usePrivateModel'
 import { localModelNotice } from './LocalModelNotice'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 

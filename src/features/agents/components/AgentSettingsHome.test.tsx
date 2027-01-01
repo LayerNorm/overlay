@@ -4,6 +4,9 @@ import { expect, test, vi } from 'vitest'
 import type { useAgentEditorController } from './AgentEditorPage'
 
 vi.mock('@/contexts/WorkspaceContext', () => ({ useOptionalWorkspace: () => ({ activeWorkspaceId: 'workspace' }) }))
+const own = vi.hoisted(() => ({ bridge: null as object | null }))
+vi.mock('@/components/desktop/useLocalThreads', () => ({ useLocalThreadsBridge: () => own.bridge }))
+vi.mock('@/components/desktop/usePrivateModel', () => ({ useOwnModels: () => ({ runs: () => 'byok/c1/sol', nameOf: () => 'GPT 6.1 Sol' }) }))
 vi.mock('@/hooks/use-memories', () => ({ useMemories: () => [{}, {}] }))
 vi.mock('@/hooks/use-file-tree', () => ({ useConversationFiles: () => [] }))
 vi.mock('./AgentCheckInSetting', () => ({ useAgentCheckIn: () => ({ state: { enabled: true }, summary: '9:00 AM' }) }))
@@ -35,6 +38,12 @@ test('an editor sees every setting with its current value, then this thread', ()
     'Cloud computer|None', 'Access|Workspace', 'This thread', 'Files|None', 'Changes|', 'Progress|None', 'Assignments|None', 'Archive Atlas']) {
     expect(text).toContain(part)
   }
+})
+
+test('in the desktop app on Free, it names the model of theirs that really runs', () => {
+  own.bridge = {}
+  expect(rows()).toContain('Model|GPT 6.1 Sol')
+  own.bridge = null
 })
 
 test('someone who cannot edit the agent sees no controls', () => {

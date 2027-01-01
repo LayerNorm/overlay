@@ -97,6 +97,9 @@ Overlay, `private_auto<automation id>` is an automation's thread, and anything e
 - **One prompt.** `useBillingBlock` is the only notice for a plan or balance that can't run the work, and
   `localModelNotice` the only one for a missing AI on this computer. Both draw `ComposerNotice`. `openConnectAi` opens
   the one dialog for connecting an AI, which also moves the agent, chat or automation that asked onto one of its models.
+- **Their own AI stands in.** On Free, work set to a model Free can't run uses the model the person chose for this
+  computer (`useLocalChatModel`), or the best of their connected ones (`ownModelInstead`). Nothing is saved on the agent,
+  because a workspace agent can't be saved on one person's AI. Menus show the model that really runs.
 - **Chats** use the model in `useLocalChatModel`, kept per workspace on this computer. Paid workspaces choose This
   computer or Cloud under the message box (`NewWorkPlaceMenu`).
 
@@ -425,7 +428,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   (`anthropic/claude-sonnet-4-6`, `overlay/anthropic/claude-sonnet-4.6`, `overlay/byok/<connection>/<model>`).
 - **Connections are the cloud's connections.** There is no second sign-in on the computer (owner decision, 2026-11-29,
   replacing the bundled CLIProxyAPI, which never reached customers). Credentials stay in Overlay Vault. Each call checks
-  plan access first, then that the model is the agent's own saved model and the person can still see the agent, then the
+  plan access first, then that the agent may use the model (`agentConnectionScope`) and the person can still see the agent, then the
   same connection rules as cloud turns: a workspace agent may use only the workspace's connections, except in a workspace with one person (every Free or Personal workspace), where nobody else can read and it may use that person's own. The provider bills
   the call, so the workspace is never charged. A paid workspace still needs at least 2% of its budget left, like cloud
   turns.
@@ -439,7 +442,9 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   `privateModelAccess` (`model-relay-runtime.ts`), used by `model-access`, renewal and every call.
 - **Every relay call passes the cloud's checks** (Overlay's models and connections): the `models.use` permission and
   model grants, the "only zero data retention models" setting (which refuses connections, as in the cloud), a paid
-  workspace with at least 2% left (or Free with only this person, for a connection), and the agent's own saved model. Overlay models that support zero data retention use
+  workspace with at least 2% left (or Free with only this person, for a connection), and a model the token may call: the
+  agent's own saved model; any connection of the person's when they are alone in the workspace; or, for the Overlay agent,
+  any model they may use, because it also runs their chats and automations, which have their own. Overlay models that support zero data retention use
   it.
 - **The server rebuilds each call** (`relay-call-options.ts`), because the token holder can send anything. It keeps
   messages, function tools and ordinary settings, and always sets an output limit (32,000 tokens, or the model's own if

@@ -20,7 +20,7 @@ import { useNewAutomationComposer } from '@/features/automations/components/Auto
 import { useAutomationPlace } from '@/features/automations/components/useAutomationPlace'
 import { LocalAutomation } from './private-threads/LocalAutomation'
 import { useNewAutomationBox, useNewAutomationPlace } from './private-threads/useNewAutomationPlace'
-import { useOwnModels } from './private-threads/usePrivateModel'
+import { useOwnModels } from '@/components/desktop/usePrivateModel'
 import { useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
 import { NewWorkPlaceMenu } from './NewWorkPlaceMenu'
 import { useLiveAutomation } from '@/hooks/use-live-automations'

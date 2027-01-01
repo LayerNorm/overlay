@@ -4,15 +4,15 @@ import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys } from '@overlay/desktop-bridge'
 import { useThreadDesktop } from '@/components/desktop/DesktopProvider'
 import { keyModelLists, useLocalModelKeys } from '@/components/desktop/useLocalThreads'
+import { useLocalChatModel } from '@/components/desktop/local-chat-model'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { useGatewayModelCatalog } from '@/components/providers/useGatewayModelCatalog'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { isSoloWorkspace } from '@/shared/workspaces/solo-workspace'
-import { modelsForKeys } from '@/shared/agents/connected-ai'
+import { modelsForKeys, ownModelInstead } from '@/shared/agents/connected-ai'
 import { byokConnectionsToChatModels } from '@/shared/ai/gateway/byok-model-conversion'
 import { getModel, getModelsByIntelligence } from '@/shared/ai/gateway/model-data'
-import { isSubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
 import { privateModelIdentity, resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
 import { PRIVATE_MODEL_PROVIDERS, PRIVATE_PROVIDER_NAMES, type PrivateModelProvider } from '@/shared/agents/private-threads'
 
@@ -96,22 +96,33 @@ function useOwnAiAccess(workspaceId: string) {
 }
 
 /** Every model the AI the person connected can run on this computer: their plans and providers, then keys here. */
+function useConnectedModels(lists: ProviderModelList[] | undefined, usable: boolean) {
+  const { connections, isLoading } = useByokModels()
+  const { revision } = useGatewayModelCatalog({ enabled: true })
+  const models = useMemo(() => [
+    ...(usable ? byokConnectionsToChatModels(connections) : []),
+    // The catalog is read from a registry, which `revision` follows.
+    ...(lists?.length && revision >= 0 ? modelsForKeys(getModelsByIntelligence(), lists) : []),
+  ], [connections, lists, revision, usable])
+  return { models, loading: usable && isLoading }
+}
+
+/** The models to choose from on this computer, and which one a saved choice really runs on. */
 export function useOwnModels(bridge: DesktopBridge | null, workspaceId: string) {
   const { keys } = useLocalModelKeys()
   const keyModels = useKeyModels(bridge, keys)
   const { unpaid, connections: usable } = useOwnAiAccess(workspaceId)
-  const { connections } = useByokModels()
-  useGatewayModelCatalog({ enabled: true })
-  const lists = keyModels?.lists
-  const connected = usable ? connections.flatMap((connection) => byokConnectionsToChatModels([connection])
-    .map(({ id, name }) => ({ id, name, included: isSubscriptionConnection(connection) }))) : []
-  const keyed = lists?.length ? modelsForKeys(getModelsByIntelligence(), lists).map(({ id, name }) => ({ id, name, included: false })) : []
-  const models = [...connected, ...keyed]
+  const { models } = useConnectedModels(keyModels?.lists, usable)
+  const [chosenId] = useLocalChatModel(workspaceId)
+  const runs = (modelId: string) => (unpaid ? ownModelInstead(modelId, models, chosenId)?.id : null) ?? modelId
   return {
-    models,
+    models: models.map(({ id, name, subscription }) => ({ id, name, included: Boolean(subscription) })),
     free: unpaid,
-    nameOf: (modelId: string) => models.find(({ id }) => id === modelId)?.name ?? getModel(modelId)?.name
-      ?? (privateModelIdentity(modelId, undefined).name || 'Model'),
+    runs,
+    nameOf: (modelId: string) => {
+      const id = runs(modelId)
+      return models.find((model) => model.id === id)?.name ?? getModel(id)?.name ?? (privateModelIdentity(id, undefined).name || 'Model')
+    },
   }
 }
 
@@ -119,7 +130,7 @@ export function useOwnModels(bridge: DesktopBridge | null, workspaceId: string) 
  * Where the agent's own model runs (src/shared/agents/private-model.ts): its provider connection, a key on this
  * computer, or Overlay's models. `resolved` is null when none can run it.
  */
-export function usePrivateModel(
+function useSavedModel(
   bridge: DesktopBridge | null,
   keys: LocalModelKeys | null,
   agentModelId: string,
@@ -151,5 +162,21 @@ export function usePrivateModel(
     keyProblem: Boolean(problem && !resolved),
     modelName: catalog?.name ?? (name || agentModelId),
     notice: problem && !resolved ? keyProblemNotice(problem) : missingModelNotice(provider, relay && unpaid ? upgrade : null),
+    lists: keyModels?.lists ?? [],
+    connections,
+    /** On Free, another model may run instead, unless a key we couldn't reach may have this one. */
+    replaceable: unpaid && !resolved && problem?.problem !== 'unreachable',
   }
+}
+
+/** What runs work on this computer: its saved model, or on Free one of the person's own (`ownModelInstead`). */
+export function usePrivateModel(bridge: DesktopBridge | null, keys: LocalModelKeys | null, modelId: string, workspaceId: string) {
+  const { lists, connections, replaceable, ...saved } = useSavedModel(bridge, keys, modelId, workspaceId)
+  const own = useConnectedModels(lists, connections)
+  const [chosenId] = useLocalChatModel(workspaceId)
+  if (!replaceable) return saved
+  const loading = saved.loading || own.loading
+  const model = loading ? null : ownModelInstead(modelId, own.models, chosenId)
+  const resolved = model && resolvePrivateModel(model.id, model.provider, lists, { connections, models: false })
+  return model && resolved ? { ...saved, resolved, keyProblem: false, modelName: model.name } : { ...saved, loading }
 }

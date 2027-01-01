@@ -27,7 +27,7 @@ import { openConnectAi } from '@/components/desktop/connect-ai'
 export const AUTOMATION_PANEL_WIDTH = 380
 
 /** What the AI the person connected can run on this computer. */
-export type OwnModels = { models: readonly { id: string; name: string; included: boolean }[]; nameOf(modelId: string): string }
+export type OwnModels = { models: readonly { id: string; name: string; included: boolean }[]; nameOf(modelId: string): string; runs(modelId: string): string }
 
 export type AutomationModelField = {
   own: OwnModels
@@ -49,14 +49,14 @@ type AutomationPage = 'schedule' | 'timezone' | 'place' | 'model'
 const PAGE_TITLES: Record<AutomationPage, string> = { schedule: 'Schedule', timezone: 'Time zone', place: 'Runs on', model: 'Model' }
 
 /** The models the person's own AI gives an automation on this computer. */
-function OwnModelPage({ automation, own: { models }, onDone }: { automation: AutomationDetail; own: OwnModels; onDone: () => void }) {
+function OwnModelPage({ automation, own: { models, runs }, onDone }: { automation: AutomationDetail; own: OwnModels; onDone: () => void }) {
   const save = (modelId: string) => void patchAutomation({ automationId: automation._id, modelId }, 'Could not save the model.')
   return (
     <>
       {models.length ? (
         <SettingsGroup>
           {models.map(({ id, name, included }) => (
-            <SettingsChoice key={id} label={name} hint={included ? 'Included' : 'Your key'} selected={id === automation.modelId}
+            <SettingsChoice key={id} label={name} hint={included ? 'Included' : 'Your key'} selected={id === (automation.modelId && runs(automation.modelId))}
               onClick={() => { save(id); onDone() }} />
           ))}
         </SettingsGroup>

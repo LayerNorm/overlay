@@ -12,7 +12,7 @@ import { newItemScope } from '@/shared/workspaces/panel-scope'
 import { NewWorkPlaceMenu } from '../NewWorkPlaceMenu'
 import { localModelNotice } from './LocalModelNotice'
 import { OwnModelMenu } from './OwnModelMenu'
-import { usePrivateModel } from './usePrivateModel'
+import { usePrivateModel } from '@/components/desktop/usePrivateModel'
 
 /** Where a new automation will run: this computer, which Free starts with in the desktop app, or the cloud. */
 export function useNewAutomationPlace(cloudModelId: string) {

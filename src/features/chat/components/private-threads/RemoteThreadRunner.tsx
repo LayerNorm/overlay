@@ -10,7 +10,7 @@ import { uploadLocalThread } from './local-thread-upload'
 import { privateApprovalMode } from './private-thread-view'
 import { privateTurnSettings, usePrivateThreadFeatures } from './private-turn'
 import { resumeRemoteTurn, runRemoteTurn, stopRemoteTurn, type RemoteCommand, type RemoteTurnDeps } from './remote-turn'
-import { usePrivateModel } from './usePrivateModel'
+import { usePrivateModel } from '@/components/desktop/usePrivateModel'
 
 /** Commands this page already took up. Turns outlive the component, so switching workspaces doesn't end them. */
 const taken = new Set<string>()

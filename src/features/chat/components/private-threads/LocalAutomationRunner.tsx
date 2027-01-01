@@ -12,7 +12,7 @@ import { localAutomationThreadId } from '@/shared/agents/private-threads'
 import { runLocalAutomation, settleLocalAutomation, type LocalAutomationDeps } from './local-automation-run'
 import { privateApprovalMode } from './private-thread-view'
 import { privateTurnSettings, usePrivateThreadFeatures } from './private-turn'
-import { usePrivateModel } from './usePrivateModel'
+import { usePrivateModel } from '@/components/desktop/usePrivateModel'
 
 type Automation = FunctionReturnType<typeof api.automations.local.waiting>[number]
 type Due = { key: string; automation: Automation; runId?: Id<'automationRuns'> }

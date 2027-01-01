@@ -208,6 +208,14 @@ test('a token reaches only its agent’s own connection, and workspace agents on
   assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace' }, modelId, true), { workspaceOnly: false })
   assert.equal(agentConnectionScope({ modelId, visibility: 'creator' }, 'byok/other/claude-opus-5-5'), null)
   assert.equal(agentConnectionScope(null, modelId), null)
+  // Alone in the workspace, any connection of theirs may stand in, but not another Overlay model.
+  const other = 'byok/other/claude-opus-5-5'
+  assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace' }, other, true), { workspaceOnly: false })
+  assert.equal(agentConnectionScope({ modelId }, 'openai/gpt-6-astra', true), null)
+  assert.equal(agentConnectionScope({ modelId, visibility: 'workspace' }, other), null)
+  // The Overlay agent also runs chats and automations, which have a model of their own.
+  assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace', isDefault: true }, other), { workspaceOnly: false })
+  assert.deepEqual(agentConnectionScope({ modelId, visibility: 'workspace', isDefault: true }, modelId), { workspaceOnly: true })
 })
 
 /** A model whose stream waits for `release` before it reports usage; records whether it was stopped. */

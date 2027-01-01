@@ -20,7 +20,7 @@ const bodySchema = z.object({
  * agent's provider connection
  * (internal/develop/private-threads.md): a one-hour token for `/api/private-threads/model` naming this person,
  * workspace and agent, and the context window of the agent's model when the catalog lists it. Paid workspaces, or
- * Free with only this person when the agent runs on their provider connection (never Overlay's models on Free). Every
+ * Free with only this person, for their provider connections (never Overlay's models on Free). Every
  * model call is checked again. Nothing about the conversation is sent.
  */
 export async function POST(_request: NextRequest, context: AppApiRouteContext) {
@@ -32,7 +32,9 @@ export async function POST(_request: NextRequest, context: AppApiRouteContext) {
     const server = getOverlayServerContext()
     const agent = await server.workspaceAgentService.get({ actorUserId: userId, workspaceId, agentId }).catch((_error) => null)
     if (!agent) return NextResponse.json({ error: 'Agent not found', code: 'not_found' }, { status: 404, headers: NO_STORE })
-    const access = await privateModelAccess({ userId, workspaceId }, agent.modelId)
+    // The turn may use another model than the agent's (a chat's own, or the person's on Free), so Overlay's models are
+    // refused on Free when one is called, not here.
+    const access = await privateModelAccess({ userId, workspaceId }, true)
     const tier = access.ok && access.free ? 'free_model' : 'model'
     const refused = (renewal && await privateThreadRenewalRefusal({ renewal, userId, workspaceId, tier }))
       ?? (access.ok ? null : access)

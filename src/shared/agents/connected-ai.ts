@@ -12,6 +12,15 @@ export function modelsForKeys(catalog: readonly ChatModel[], lists: readonly Pro
 }
 
 /**
+ * What runs work on Free that is set to a model Free can't run: the one the person chose for this computer, or the
+ * best of their own. Null when nothing of theirs can, or the model is already one of theirs.
+ */
+export function ownModelInstead(modelId: string, models: readonly ChatModel[], chosenId: string | null): ChatModel | null {
+  if (isByokModelId(modelId) || models.some(({ id }) => id === modelId)) return null
+  return models.find(({ id }) => id === chosenId) ?? suggestedModel(models, 'general')
+}
+
+/**
  * Which agents switch to an AI the person just connected, and the model each gets. The agent they connected it for
  * always does. On Free, so does every other agent still on one of Overlay's models, which Free can't run.
  */

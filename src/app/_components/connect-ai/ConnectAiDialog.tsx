@@ -6,6 +6,7 @@ import { ProviderLogo } from '@overlay/ui/ai'
 import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Input, toast } from '@overlay/ui/primitives'
 import { SettingsChoice, SettingsGroup, SettingsRow } from '@/components/layout/SettingsList'
 import type { ConnectAiRequest } from '@/components/desktop/connect-ai'
+import { useLocalChatModel } from '@/components/desktop/local-chat-model'
 import { useLocalModelKeys, useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
 import { useByokModels } from '@/components/providers/useByokModels'
 import { useGatewayModelCatalog } from '@/components/providers/useGatewayModelCatalog'
@@ -29,13 +30,18 @@ const PLANS = [{ id: 'codex', label: 'ChatGPT' }, { id: 'claude', label: 'Claude
 function useSwitchModels(request: ConnectAiRequest, workspaceId: string, hasKeys: boolean) {
   const { agents } = useAgentDirectory()
   const free = useWorkspacePlanTier(workspaceId) === 'free'
+  const [, chooseHere] = useLocalChatModel(workspaceId)
   return async (models: readonly ChatModel[]) => {
     const best = suggestedModel(models, 'general')
     if (!best) throw new Error('None of its models can be used here. Choose another AI.')
+    // On Free this is also what runs everything here that is still on one of Overlay's models.
+    if (free) chooseHere(best.id)
     request.onModel?.(best.id)
     // With a key here, Overlay's catalog models may already run on it, so those agents keep their choice.
     const changes = agentsToSwitch(agents ?? [], models, { agentId: request.agentId, others: free && !hasKeys })
-    await Promise.all(changes.map(({ id, modelId }) => overlayAppClient.agents.update(workspaceId, id, { modelId })))
+    const saves = changes.map(({ id, modelId }) => overlayAppClient.agents.update(workspaceId, id, { modelId }))
+    // A workspace agent can't be saved on one person's AI. On Free it runs on it here all the same.
+    await (free ? Promise.allSettled(saves) : Promise.all(saves))
   }
 }
 
