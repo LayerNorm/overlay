@@ -51,6 +51,7 @@ import { ConversationGestures, MessageRow } from '../chat/MessageRow'
 import type { MenuGroups } from '../motion/HoldMenu'
 import { Fold } from '../motion/Fold'
 import { liveLabel } from '../../lib/liveLabel'
+import { liveSegments, thinkingIndex } from '../../lib/liveSegments'
 import { SavedCards } from '../chat/SavedCard'
 import { FOLDER_SAVES_PART, readFolderSaves } from '../../../../src/shared/agents/folder-saves'
 import { UserMessageBody } from '../chat/UserMessageBody'
@@ -328,8 +329,11 @@ export const AgentReply = memo(function AgentReply({
   foldWork?: boolean
 }) {
   const projection = useMemo(() => agentMessageProjection(message), [message])
-  const segments = useMemo(() => buildAssistantVisualSegments(projection.blocks), [projection.blocks])
   const settled = message.status !== 'generating'
+  const segments = useMemo(() => {
+    const built = buildAssistantVisualSegments(projection.blocks)
+    return settled ? built : liveSegments(built)
+  }, [projection.blocks, settled])
   const collapse = useMemo(
     () => settled ? planAssistantWorkCollapse(segments, { foldTextBeforeLastWork: foldWork }) : null,
     [segments, settled, foldWork],
@@ -343,9 +347,8 @@ export const AgentReply = memo(function AgentReply({
     !projection.remoteRequest
   const guest = author && author.id !== agent.id ? author : undefined
   const writer = guest ?? agent
-  const last = segments.at(-1)
   // Thinking shows as it happens, even while other work is folded away.
-  const thinking = working && last?.kind === 'reasoning' && last.block.text.trim() ? segments.length - 1 : -1
+  const thinking = working ? thinkingIndex(segments) : -1
   const hidden = (segment: AssistantVisualSegment, index: number) =>
     !workOpen && index !== thinking && (settled ? collapsed.has(index) : foldWork && isWork(segment))
   const steps = segments.some((segment, index) => isWork(segment) && index !== thinking)
