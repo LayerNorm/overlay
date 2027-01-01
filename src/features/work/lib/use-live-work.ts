@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from 'convex/react'
 import type { OptimisticLocalStore } from 'convex/browser'
 import type { FunctionArgs } from 'convex/server'
@@ -47,10 +47,33 @@ export function useLiveWork(listView: PanelScope | undefined) {
   }
 }
 
-export function useLiveAssignments(listView: PanelScope | undefined) {
+export function useLiveAssignments(listView: PanelScope | undefined, archived = false) {
   const workspaceId = useWorkWorkspace()
-  return usePaginatedQuery(api.work.browse.assignments,
-    workspaceId ? { workspaceId, ...(listView ? { view: listView } : {}) } : 'skip', { initialNumItems: 25 })
+  const live = usePaginatedQuery(api.work.browse.assignments,
+    workspaceId ? { workspaceId, ...(archived ? { archived } : {}), ...(listView ? { view: listView } : {}) } : 'skip', { initialNumItems: 25 })
+  // Hidden rows can fill an entire page, even before the list group mounts.
+  useEffect(() => {
+    if (!live.results.length && live.status === 'CanLoadMore') live.loadMore(25)
+  }, [live])
+  return live
+}
+
+export function useAssignmentArchive(view: PanelScope) {
+  const workspaceId = useWorkWorkspace()
+  const mutate = useMutation(api.work.browse.setAssignmentArchive)
+  return async (assignmentId: string | null, archived: boolean) => {
+    if (!workspaceId) throw new Error('Workspace unavailable')
+    if (assignmentId !== null) return (await mutate({ workspaceId, view, target: { assignmentId, archived } })).changed
+    if (!archived) throw new Error('Select an assignment to restore')
+    let cursor: string | null = null
+    let count = 0
+    do {
+      const page: { changed: number; cursor: string | null } = await mutate({ workspaceId, view, target: { cursor } })
+      count += page.changed
+      cursor = page.cursor
+    } while (cursor !== null)
+    return count
+  }
 }
 
 /** One task, live, wherever it is (another scope, archived, past the list window). Null when gone or hidden. */

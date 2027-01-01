@@ -1,13 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { ListChecks } from 'lucide-react'
 import type { WorkItem } from '@overlay/app-core'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
-import { Button, HeaderSearch } from '@overlay/ui/primitives'
+import { Button, HeaderSearch, toast } from '@overlay/ui/primitives'
 import { useOverlayCapabilities } from '@/components/providers/CapabilitiesProvider'
 import { requireShortcutHotkey } from '@/shared/shortcuts/shortcut-registry'
 import { toWorkDate } from '@/shared/work/dates'
@@ -26,7 +26,7 @@ import { WorkTimeline } from './WorkTimeline'
 import { WORK_LIST_COLUMN, WorkBodySkeleton } from './WorkSkeletons'
 import { Travel } from '@/components/motion/Travel'
 import { WorkAssignmentGroup, WorkAssignmentPeek } from './WorkAssignments'
-import { useLiveAssignments } from '../lib/use-live-work'
+import { useAssignmentArchive, useLiveAssignments } from '../lib/use-live-work'
 import { matchesAssignmentQuery } from '@/shared/work/assignment-state'
 import type { AssignmentExecution } from '@/shared/work/assignment-execution'
 
@@ -44,6 +44,9 @@ function EmptyState({ title, description, action }: { title: string; description
 }
 
 type AssignmentsSlot = {
+  archived?: boolean
+  busy?: boolean
+  onArchive?: (id: string | null) => void
   items: AssignmentExecution[]
   selectedId: string | null
   onOpen: (id: string) => void
@@ -87,8 +90,9 @@ export function WorkBody({
     )
   }
   const assignmentGroup = view === 'list' ? (
-    <WorkAssignmentGroup items={assignments.items} selectedId={assignments.selectedId} onOpen={assignments.onOpen} canLoadMore={assignments.canLoadMore} onLoadMore={assignments.onLoadMore} />
+    <WorkAssignmentGroup {...assignments} />
   ) : null
+  if (view === 'list' && assignments.archived && !filtering && !assignments.items.length) return <EmptyState title="No archived assignments" description="Assignments you archive in this scope appear here." />
   if (!filtering && items.length === 0 && assignments.items.length === 0) {
     return (
       <EmptyState
@@ -135,7 +139,22 @@ function WorkScreen() {
   const { scope, view, solo, listView } = useWorkRoute()
   const { taskId, assignmentId, openTask, closeTask, openAssignment, closeAssignment } = useWorkUrlState()
   const { state, items, byId, viewer, truncated } = useWorkData()
-  const assignments = useLiveAssignments(listView)
+  const [showArchive, setShowArchive] = useState(false)
+  const archived = view === 'list' && showArchive
+  const assignments = useLiveAssignments(listView, archived)
+  const changeArchive = useAssignmentArchive(listView)
+  const [busy, setBusy] = useState(false)
+  async function archive(id: string | null) {
+    if (busy || (id === null && !window.confirm(`Archive all ${scope} assignments for you? Runs and chats will not change.`))) return
+    setBusy(true)
+    try {
+      const count = await changeArchive(id, !archived)
+      if (assignmentId && (!id || assignmentId === id)) closeAssignment()
+      toast.success(`${archived ? 'Restored' : 'Archived'} ${count} assignment${count === 1 ? '' : 's'}`)
+    } catch {
+      toast.error('Could not finish updating assignments. Check the list and try again.')
+    } finally { setBusy(false) }
+  }
   const [query, setQuery] = useState('')
   const quickAdd = useRef<WorkTaskComposerHandle>(null)
   const today = useMemo(() => toWorkDate(new Date()), [])
@@ -145,7 +164,10 @@ function WorkScreen() {
 
   const visible = useMemo(() => filterWork(items, { filter: 'all', query, viewer }), [items, query, viewer])
   const assignmentItems = useMemo(() => assignments.results.filter((item) => matchesAssignmentQuery(item, query)), [assignments.results, query])
-  const title = WORK_VIEW_LABELS[view]
+  useEffect(() => {
+    if (view === 'list' && query.trim() && assignments.results.length && !assignmentItems.length && assignments.status === 'CanLoadMore') assignments.loadMore(25)
+  }, [assignmentItems.length, assignments, query, view])
+  const title = archived ? 'Archived assignments' : WORK_VIEW_LABELS[view]
   // Read from every task, not the ones a search leaves, so searching never sends rows flying.
   const order = useMemo(() => items.map((item) => `${item.id}:${item.status}:${item.rank}`).join(), [items])
   const homes = useMemo(() => new Map(items.map((item) => [item.id, item.status])), [items])
@@ -170,7 +192,17 @@ function WorkScreen() {
           views
           float
           metadata={loaded ? `${countOpen(items)} open` : undefined}
-          actions={<WaitingButton />}
+          actions={<>
+            {loaded && view === 'list' ? <>
+              {!archived && !query.trim() && assignmentItems.length > 0 ? (
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => void archive(null)}>Archive all assignments</Button>
+              ) : null}
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => { closeAssignment(); setQuery(''); setShowArchive(!archived) }}>
+                {archived ? 'Back to list' : 'Archived assignments'}
+              </Button>
+            </> : null}
+            <WaitingButton />
+          </>}
           search={<HeaderSearch value={query} onChange={setQuery} label="Search tasks" placeholder="Search tasks" />}
         />
       )}
@@ -183,15 +215,15 @@ function WorkScreen() {
             view={view}
             scope={scope}
             solo={solo}
-            visible={visible}
+            visible={archived ? [] : visible}
             filtering={query.trim() !== ''}
             today={today}
             selectedId={taskId}
             onOpen={openTask}
-            assignments={{ items: assignmentItems, selectedId: assignmentId, onOpen: openAssignment, canLoadMore: assignments.status === 'CanLoadMore', onLoadMore: () => assignments.loadMore(25) }}
+            assignments={{ archived, busy, onArchive: archive, items: assignmentItems, selectedId: assignmentId, onOpen: openAssignment, canLoadMore: assignments.status === 'CanLoadMore', onLoadMore: () => assignments.loadMore(25) }}
           />
         </Travel>
-        <WorkTaskComposer ref={quickAdd} disabled={!loaded} />
+        {!archived ? <WorkTaskComposer ref={quickAdd} disabled={!loaded} /> : null}
       </AppScreenBody>
     </AppScreenShell>
   )

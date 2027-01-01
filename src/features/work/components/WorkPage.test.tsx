@@ -45,6 +45,13 @@ test('assignment-only lists do not place the task empty state above the group', 
   }
 })
 
+test('assignment list exposes archive, restore and a distinct empty archive', () => {
+  const assignments = { items: [assignment], selectedId: null, onOpen: () => {}, canLoadMore: false, onLoadMore: () => {}, onArchive: () => {} }
+  assert.match(render({ assignments }), /Archive Research the launch/)
+  assert.match(render({ assignments: { ...assignments, archived: true } }), /Restore Research the launch/)
+  assert.match(render({ assignments: { ...assignments, archived: true, items: [] } }), /No archived assignments/)
+})
+
 test('true empty states preserve workspace, personal and solo onboarding copy without a search', () => {
   assert.match(render(), /No tasks yet.*Tasks added to the workspace are shared with its members\./)
   assert.match(render({ scope: 'personal' }), /No tasks yet.*Describe a task below\. It lands in Todo\./)

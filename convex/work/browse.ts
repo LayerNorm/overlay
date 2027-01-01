@@ -1,4 +1,5 @@
 import { v } from 'convex/values'
+import type { Doc } from '../_generated/dataModel'
 import { paginationOptsValidator } from 'convex/server'
 import { mutation, query, type QueryCtx } from '../_generated/server'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
@@ -48,9 +49,51 @@ export const list = query({
   },
 })
 
+async function assignmentInWork(ctx: QueryCtx, viewer: Awaited<ReturnType<typeof workViewer>>, assignment: Doc<'agentAssignments'>, archived: boolean, view?: 'personal' | 'workspace') {
+  const marker = await ctx.db.query('workAssignmentArchives').withIndex('by_assignment_user', q =>
+    q.eq('assignment', assignment._id).eq('userId', viewer.userId)).unique()
+  if (Boolean(marker) !== archived) return null
+  const participant = await ctx.db.query('conversationParticipants').withIndex('by_conversationId_principalId', q =>
+    q.eq('conversationId', assignment.conversationId).eq('principalId', viewer.principal.principalId)).unique()
+  if (participant?.archivedAt !== undefined) return null
+  const execution = await assignmentExecutionForViewer(ctx, viewer, assignment)
+  return execution && (!view || execution.scope === view) ? { execution, marker } : null
+}
+
+const assignmentScope = v.union(v.literal('personal'), v.literal('workspace'))
+
+/** Archive one row or a stable page in the selected scope. Only explicit rows can be restored. */
+export const setAssignmentArchive = mutation({
+  args: {
+    workspaceId: v.string(), view: assignmentScope,
+    target: v.union(v.object({ assignmentId: v.string(), archived: v.boolean() }), v.object({ cursor: v.union(v.null(), v.string()) })),
+  },
+  handler: async (ctx, { workspaceId, view, target }) => {
+    const viewer = await workViewer(ctx, workspaceId)
+    await requireNativeCapability(ctx, viewer.userId, 'conversations.read')
+    async function change(row: Doc<'agentAssignments'>, archived: boolean) {
+      const match = await assignmentInWork(ctx, viewer, row, !archived, view)
+      if (!match) return false
+      if (match.marker) await ctx.db.delete(match.marker._id)
+      else await ctx.db.insert('workAssignmentArchives', { assignment: row._id, userId: viewer.userId, archivedAt: Date.now() })
+      return true
+    }
+    if ('assignmentId' in target) {
+      const row = await ctx.db.query('agentAssignments').withIndex('by_assignmentId', q => q.eq('assignmentId', target.assignmentId)).unique()
+      if (!row || row.workspaceId !== workspaceId || !await change(row, target.archived)) throw new Error('Assignment unavailable')
+      return { cursor: null, changed: 1 }
+    }
+    const batch = await ctx.db.query('agentAssignments').withIndex('by_workspaceId_createdAt', q => q.eq('workspaceId', workspaceId))
+      .order('desc').paginate({ cursor: target.cursor, numItems: 25 })
+    let changed = 0
+    for (const row of batch.page) if (await change(row, true)) changed++
+    return { cursor: batch.isDone ? null : batch.continueCursor, changed }
+  },
+})
+
 export const assignments = query({
-  args: { workspaceId: v.string(), view: v.optional(v.union(v.literal('personal'), v.literal('workspace'))), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { workspaceId, view, paginationOpts }) => {
+  args: { workspaceId: v.string(), view: v.optional(assignmentScope), archived: v.optional(v.boolean()), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { workspaceId, view, archived = false, paginationOpts }) => {
     const viewer = await workViewerOrNull(ctx, workspaceId)
     if (!viewer) return { page: [], isDone: true, continueCursor: '' }
     try { await requireNativeCapability(ctx, viewer.userId, 'conversations.read') }
@@ -59,11 +102,8 @@ export const assignments = query({
       .order('desc').paginate(paginationOpts)
     const page: AssignmentExecution[] = []
     for (const assignment of batch.page) {
-      const participant = await ctx.db.query('conversationParticipants').withIndex('by_conversationId_principalId', q =>
-        q.eq('conversationId', assignment.conversationId).eq('principalId', viewer.principal.principalId)).unique()
-      if (participant?.archivedAt !== undefined) continue
-      const execution = await assignmentExecutionForViewer(ctx, viewer, assignment)
-      if (execution && (!view || execution.scope === view)) page.push(execution)
+      const match = await assignmentInWork(ctx, viewer, assignment, archived, view)
+      if (match) page.push(match.execution)
     }
     return { ...batch, page }
   },

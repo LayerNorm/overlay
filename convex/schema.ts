@@ -1690,6 +1690,13 @@ export default defineSchema({
     .index('by_assistantMessageId', ['assistantMessageId'])
     .index('by_turn_variant', ['conversationId', 'turnId', 'variantIndex']),
 
+  // Work visibility only. Never changes chat membership or an assignment's execution state.
+  workAssignmentArchives: defineTable({
+    assignment: v.id('agentAssignments'),
+    userId: v.string(),
+    archivedAt: v.number(),
+  }).index('by_assignment_user', ['assignment', 'userId']),
+
   agentAssignments: defineTable({
     workspaceId: v.string(),
     assignmentId: v.string(),
