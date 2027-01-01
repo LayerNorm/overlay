@@ -992,6 +992,9 @@ another request.
 - Archiving an open item goes back and shows a toast with Undo. Permanent deletion always asks first.
 - A page that fills its sheet uses `presentation: 'modal'`. A `formSheet` is only as tall as its content, so a page with
   `flex: 1` inside one comes up empty.
+- An agent's thinking is open while it thinks, above the one "Thinking" line, even when finished work folds away. It is at
+  most 240px tall and follows the newest line. It closes to a "Thought" row, or folds with the rest, when the answer starts.
+  Finished cloud replies don't save thinking, so it isn't listed under "Worked for".
 - Mini-apps and web pages show on white under a header in the app's own color.
 - Search lists groups with a full match in a title first.
 - Errors shown to people go through `errorText(reason, fallback)`, never a raw `error.message`.

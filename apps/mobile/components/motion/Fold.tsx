@@ -11,7 +11,8 @@ export function Fold({ open, children }: { open: boolean; children: React.ReactN
   const [height, setHeight] = useState(0)
   const amount = useSharedValue(open ? 1 : 0)
   if (open && !mounted) setMounted(true)
-  // While it moves, the content floats so its own height can be measured. At rest it is laid out normally again.
+  // The box takes the content's measured height, moving or at rest. The content floats, because inside a closed box it
+  // would measure as 0. The same views stay in place throughout: rebuilding them would flash their old text.
   if (!open && settled) setSettled(false)
   useEffect(() => {
     if (!mounted || (open && !height)) return
@@ -22,17 +23,19 @@ export function Fold({ open, children }: { open: boolean; children: React.ReactN
       else scheduleOnRN(setMounted, false)
     }))
   }, [amount, height, mounted, open])
-  const box = useAnimatedStyle(() => ({ height: height * Math.max(0, amount.get()), opacity: amount.get() }))
+  const box = useAnimatedStyle(() => {
+    const shown = Math.max(0, amount.get())
+    // Open from the start and not measured yet: let the content set the height.
+    return height || !shown ? { height: height * shown, opacity: shown } : { opacity: shown }
+  }, [height])
   if (!mounted) return null
-  if (settled) return <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
   return (
-    <Animated.View style={[styles.clip, box]}>
-      <View style={styles.measure} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
+    <Animated.View style={[{ overflow: settled ? 'visible' : 'hidden' }, box]}>
+      <View style={height || !settled ? styles.floating : undefined} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>{children}</View>
     </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
-  clip: { overflow: 'hidden' },
-  measure: { position: 'absolute', top: 0, left: 0, right: 0 },
+  floating: { position: 'absolute', top: 0, left: 0, right: 0 },
 })
