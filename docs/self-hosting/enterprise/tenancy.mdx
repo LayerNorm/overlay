@@ -92,6 +92,7 @@ These user-owned tables intentionally do **not** have `tenantId` today because t
 | `apps` | `userId` | Deployment boundary | Add `tenantId`; list, read and page-serving queries must include tenant context. |
 | `automations` | `userId` | Deployment boundary | Add `tenantId`; scheduling and runner queries must not cross tenants. |
 | `workItems` | `userId` | Deployment boundary | Add `tenantId`; task lists, board ordering, and dependency checks are already workspace-scoped and must also be tenant-scoped. |
+| `workAssignmentArchives` | `userId` | Deployment boundary | Add `tenantId`; each person's archived assignments in Work must be read per tenant and person. |
 | `automationRuns` | `userId` | Deployment boundary | Add `tenantId`; run history and scheduler claims must be tenant-scoped. |
 | `mcpServers` | `userId` | Deployment boundary | Add `tenantId`; connector credentials and enabled indexes must be tenant-scoped. |
 | `mcpToolExecutions` | `userId` | Deployment boundary | Add `tenantId`; connector execution audit, authorization, and usage records must be tenant-scoped. |

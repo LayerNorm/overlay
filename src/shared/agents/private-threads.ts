@@ -8,10 +8,28 @@ export function isPrivateThreadId(id: string | null | undefined): id is string {
   return typeof id === 'string' && id.startsWith(PRIVATE_THREAD_PREFIX) && /^private_[a-z0-9]{8,64}$/.test(id)
 }
 
+const randomHex = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+
 export function newPrivateThreadId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(12))
-  return `${PRIVATE_THREAD_PREFIX}${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+  return `${PRIVATE_THREAD_PREFIX}${randomHex()}`
 }
+
+/**
+ * A chat or automation on this computer is a local thread with the Overlay agent that is listed on its own page, not
+ * under an agent. Its id says which it is: an agent thread's id is hex, so it never starts with these words.
+ */
+const LOCAL_CHAT_PREFIX = `${PRIVATE_THREAD_PREFIX}chat`
+const LOCAL_AUTOMATION_PREFIX = `${PRIVATE_THREAD_PREFIX}auto`
+
+export const isLocalChatId = (id: string | null | undefined): id is string => isPrivateThreadId(id) && id.startsWith(LOCAL_CHAT_PREFIX)
+export const isLocalAutomationThreadId = (id: string | null | undefined): id is string => isPrivateThreadId(id) && id.startsWith(LOCAL_AUTOMATION_PREFIX)
+/** A thread on a computer that is listed under its agent. */
+export const isLocalAgentThreadId = (id: string | null | undefined): id is string =>
+  isPrivateThreadId(id) && !isLocalChatId(id) && !isLocalAutomationThreadId(id)
+
+export const newLocalChatId = () => `${LOCAL_CHAT_PREFIX}${randomHex()}`
+/** An automation has one thread on each computer it runs on. */
+export const localAutomationThreadId = (automationId: string) => `${LOCAL_AUTOMATION_PREFIX}${automationId}`
 
 export const PRIVATE_MODEL_PROVIDERS = ['anthropic', 'openai', 'google', 'openrouter'] as const
 export type PrivateModelProvider = (typeof PRIVATE_MODEL_PROVIDERS)[number]

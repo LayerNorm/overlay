@@ -22,7 +22,7 @@ import { privateThreadSearch } from './search-private-thread'
 import { undoConfirmText, undoResultText, usePrivateThreadUndo } from './usePrivateThreadUndo'
 
 /** The header menu of a thread on this computer, and what its items open. */
-export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, canUndo, canSearch, openMessage }: {
+export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, canUndo, canSearch, openMessage, leaveHref, canMoveToCloud = true }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
   thread: LocalThread
@@ -32,6 +32,9 @@ export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, c
   canSearch: boolean
   /** Shows a message, loading it first. False when it is no longer in the thread. */
   openMessage(messageId: string): Promise<boolean>
+  /** The page to show once the thread is archived or deleted. Its agent's when unset. */
+  leaveHref?: string
+  canMoveToCloud?: boolean
 }) {
   const router = useRouter()
   const threadId = thread.id
@@ -49,14 +52,14 @@ export function PrivateThreadMenu({ bridge, owner, thread, agentName, running, c
     }, (error: unknown) => toast.error(error instanceof Error ? error.message : 'Couldn’t open that message. Try again.'))
   }
 
-  const leaveThread = () => router.replace(`${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
+  const leaveThread = () => router.replace(leaveHref ?? `${window.location.pathname}?agent=${encodeURIComponent(thread.agentId)}`)
   const menu = () => conversationMenu({
     onFind: canSearch ? () => setSearchOpen(true) : undefined,
     onUndoFiles: undo.checkpoint ? { disabled: running, run: () => setUndoing(true) } : undefined,
     onRename: local ? () => renameItem(thread.title, (name) => void local.rename(threadId, name)) : undefined,
     pinned: threadId in pins,
     onPin: (pinned) => setPinned(threadId, pinned),
-    onMoveToCloud: () => moveToCloudRequest.ask(threadId),
+    onMoveToCloud: !canMoveToCloud ? undefined : () => moveToCloudRequest.ask(threadId),
     onArchive: () => {
       setArchived(threadId, true)
       announceArchived({ name: thread.title, undo: async () => setArchived(threadId, false) })

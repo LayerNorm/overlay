@@ -33,6 +33,8 @@ export function buildChatExperienceViewProps(
   renderExportMenu: () => React.ReactNode,
   renderAttachmentViewer: (args: { preview: AttachmentPreview; headerRight: React.ReactNode }) => React.ReactNode,
   shell: ShellPanels,
+  /** In place of the message box while the workspace's plan can't run it. */
+  planNotice: React.ReactNode,
 ) {
   // An automation link whose automation is gone or unreadable has no thread to show.
   const automationNotFound = c.hasAutomationContext && !c.selectedAutomationLoading && !c.selectedAutomation
@@ -251,7 +253,7 @@ export function buildChatExperienceViewProps(
                 isBudgetExhaustedPaid: c.isBudgetExhaustedPaid,
                 premiumModelBlocked: c.premiumModelBlocked,
               }) ? (
-                <UsageExhaustedNotice />
+                planNotice ?? <UsageExhaustedNotice />
               ) : null,
             },
             inputState: {

@@ -5,6 +5,10 @@ import { useEffect, useState, useSyncExternalStore, type ComponentProps } from '
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import ChatExperience from './ChatExperience'
+import { useNewWorkPlace } from '@/components/desktop/useNewAgentThread'
+import { useDesktopBridge } from '@/components/desktop/DesktopProvider'
+import { runsLocalThreads } from '@/components/desktop/useLocalAgentEntry'
+import { isLocalChatId, isPrivateThreadId } from '@/shared/agents/private-threads'
 import { ChatSurfaceEmptyState } from './ChatSurfaceEmptyState'
 import { ChatRouteSkeleton, ConversationRouteSkeleton } from './ChatSkeletons'
 import { useConvex } from 'convex/react'
@@ -33,6 +37,12 @@ import {
 const DirectMessageExperience = dynamic(
   () => import('./DirectMessageExperience').then((module) => ({ default: module.DirectMessageExperience })),
   { loading: () => <ConversationRouteSkeleton /> },
+)
+
+// Chats on this computer run only in the desktop app; their code loads on first use.
+const LocalChat = dynamic(
+  () => import('./private-threads/LocalChat').then((module) => ({ default: module.LocalChat })),
+  { loading: () => <ChatRouteSkeleton /> },
 )
 
 const ImportedPages = dynamic(
@@ -87,7 +97,9 @@ function ConversationContent({ view, conversationId, draft, draftTitle, workspac
 }) {
   if (view === 'imported') return <ImportedPages workspaceId={workspaceId} />
   const channel = isChannelView(view)
-  if (view !== 'dms' && !channel) return <ChatExperience {...chat} />
+  if (view !== 'dms' && !channel) {
+    return <PersonalChat conversationId={conversationId} workspaceId={workspaceId} chat={chat} />
+  }
   if (!conversationId) return <CollaborationViewEmptyState view={channel ? 'channels' : 'dms'} />
   return (
     <DirectMessageExperience
@@ -98,6 +110,25 @@ function ConversationContent({ view, conversationId, draft, draftTitle, workspac
       draftTitle={draftTitle}
     />
   )
+}
+
+/** The person's own chat. On Free in the desktop app a new one runs on this computer, with the AI they connected. */
+function PersonalChat({ conversationId, workspaceId, chat }: {
+  conversationId: string | null
+  workspaceId: string | null | undefined
+  chat: ComponentProps<typeof ChatExperience>
+}) {
+  const router = useRouter()
+  const buildWorkspaceHref = useWorkspaceHref()
+  const desktop = useDesktopBridge()
+  const defaultPlace = useNewWorkPlace(workspaceId)
+  const [chosen, setChosen] = useState<'computer' | 'cloud' | null>(null)
+  const place = defaultPlace === 'cloud' ? chosen ?? defaultPlace : defaultPlace
+  const local = isLocalChatId(conversationId) || (!conversationId && place === 'computer')
+  if (local && workspaceId) return <LocalChat conversationId={conversationId} workspaceId={workspaceId} firstName={chat.firstName}
+    onCloud={() => { setChosen('cloud'); router.push(buildWorkspaceHref(workspaceId, '/app/chat')) }} />
+  if (local || (!conversationId && place === null)) return <ChatRouteSkeleton hideHeader={chat.hideHeader} />
+  return <ChatExperience {...chat} onThisComputer={runsLocalThreads(desktop?.info) ? () => setChosen('computer') : undefined} />
 }
 
 function CollaborationViewEmptyState({ view }: { view: 'dms' | 'channels' }) {
@@ -144,8 +175,8 @@ export function ConversationExperienceRouter(props: ComponentProps<typeof ChatEx
 
   const resourceRouteKey = conversationDetailRouteKey({
     pathScope,
-    conversationId,
-
+    // A chat on this computer isn't in Convex, so there is nothing to check there.
+    conversationId: isPrivateThreadId(conversationId) ? null : conversationId,
   })
   const personalChat = usePersonalChatDirectory()
   const convex = useConvex()

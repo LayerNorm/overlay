@@ -96,6 +96,8 @@ export interface AutomationSummary extends ScopedResourceFields {
   schedule?: AutomationSchedule
   timezone?: string
   nextRunAt?: number
+  /** Runs on this computer of its owner instead of the cloud. Its thread and replies stay there. */
+  localEnvironmentId?: string
   lastRunAt?: number
   lastRunStatus?: string
   lastError?: string
@@ -134,6 +136,10 @@ export interface AutomationRunSummary {
   finishedAt?: number
   conversationId?: string
   turnId?: string
+  /** The computer the run belongs to, when it isn't a cloud run. */
+  localEnvironmentId?: string
+  /** `asked_owner`: a run on a computer that stopped to ask its owner something. */
+  stage?: string
   /** The user message this run posted into its automation's thread. */
   messageId?: string
   /** A running run whose thread turn waits for the owner's answer or approval; it does not hold the schedule. */
@@ -162,7 +168,6 @@ export interface AutomationRunDetail extends AutomationRunSummary {
   promptSnapshot?: string
   readinessState?: string
   requestId?: string
-  stage?: string
 }
 
 // ---------------------------------------------------------------------------

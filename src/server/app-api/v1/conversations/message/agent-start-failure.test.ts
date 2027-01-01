@@ -24,7 +24,7 @@ test('a computer that is gone says so and says what to do', async () => {
 
 test('billing refusals say which billing problem stopped the agent and who can fix it', async () => {
   const { agentStartFailureClass, agentStartFailureMessage, agentStartFailureReason } = await import('./agent-start-failure')
-  const refusal = (code: string, recovery: string) => Object.assign(new Error('Subscribe to this workspace before starting work.'), {
+  const refusal = (code: string, recovery: string) => Object.assign(new Error('Working in the cloud needs a paid plan.'), {
     name: 'WorkspaceExecutionError', payload: { code, recovery },
   })
   assert.equal(agentStartFailureClass(refusal('subscription_required', 'billing')), 'billing')

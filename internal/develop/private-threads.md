@@ -87,6 +87,34 @@ the Agent Host package. Overlay Desktop ships the host from npm (`agent-host-bun
 `@layernorm/overlay-agent-host`), so a host change reaches the app only after the package is published and the pin is
 bumped.
 
+## Free, chats and automations
+
+Free works on the person's own computer with their own AI, and never in the cloud. In the desktop app, agents, chats and
+automations in a Free workspace open and start here. A thread's id says what it is: `private_chat…` is a chat with
+Overlay, `private_auto<automation id>` is an automation's thread, and anything else belongs to an agent
+(`src/shared/agents/private-threads.ts`).
+
+- **One prompt.** `useBillingBlock` is the only notice for a plan or balance that can't run the work, and
+  `localModelNotice` the only one for a missing AI on this computer. Both draw `ComposerNotice`. `openConnectAi` opens
+  the one dialog for connecting an AI, which also moves the agent, chat or automation that asked onto one of its models.
+- **Chats** use the model in `useLocalChatModel`, kept per workspace on this computer. Paid workspaces choose This
+  computer or Cloud under the message box (`NewWorkPlaceMenu`).
+
+### Automations on a computer
+
+An automation with `localEnvironmentId` runs on that computer. Only its owner's own connected computer is accepted, and
+never for a workspace automation. Event-triggered automations stay in the cloud.
+
+- Its next run is `localNextRunAt`. The cloud scheduler reads only `nextRunAt`, so it can never start one. Readers get a
+  single `nextRunAt` from `withNextRun`.
+- `LocalAutomationRunner` (in the desktop app's window, for the open workspace) reads `automations/local.waiting`, takes a run with `claim`, sends the
+  instructions to the automation's thread and reports with `finish`. What it said never leaves the computer.
+- `claim` is atomic, so two windows can't run the same one. The next run is counted from now, so several missed runs
+  happen once. Run now from another device waits for the computer, and fails after a day.
+- A run left open by a reload or a quit is settled from its thread (`settleLocalAutomation`). A run that stopped to ask
+  something completes with `stage: 'asked_owner'`.
+- A computer can't wake itself: the Mac has to be awake, with Overlay open on that workspace.
+
 ## Moving a thread
 
 In the desktop agent view, changing **Runs on** replaces only the thread ID in browser history.

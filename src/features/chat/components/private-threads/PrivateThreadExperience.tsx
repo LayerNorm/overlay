@@ -4,13 +4,12 @@ import { AttachmentPreviewDialog } from '@overlay/chat-react'
 import { useChatPanels } from '../chat/useChatPanels'
 import { useChatShellPanels } from '../chat/useChatShellPanels'
 import { AttachmentViewer } from '../DirectMessageExperience.parts'
-import { openSettings } from '@/shared/app/settings-location'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useChat } from '@ai-sdk/react'
-import { CloudOff, KeyRound } from 'lucide-react'
+import { CloudOff } from 'lucide-react'
 import { Button, toast } from '@overlay/ui/primitives'
-import { AppScreenBody, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
+import { AppScreenBody, AppScreenHeader, AppScreenShell, type AppScreenShellProps } from '@overlay/modules-react/shell'
 import type { WorkspaceAgentLike } from './private-thread-types'
 import { AgentCreature } from '@/components/orb/Creature'
 import { FLOATING_BAR_INSET } from '@/components/layout/FloatingBar'
@@ -46,6 +45,7 @@ import { usePrivateThreadScroll } from './usePrivateThreadScroll'
 import { useShortenedMessages } from './useShortenedMessages'
 import { readPrivateThread, usePrivateThreadWindow, type LoadedThread } from './usePrivateThreadWindow'
 import { usePrivateModel } from './usePrivateModel'
+import { localModelNotice } from './LocalModelNotice'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
 
 const NOOP = () => {}
@@ -53,11 +53,36 @@ const NOOP = () => {}
 /** The agent's panel beside the thread, the same one synced agent threads have. */
 export type PrivateThreadPanel = Pick<AppScreenShellProps, 'rightPanel' | 'rightPanelWidth' | 'onRightPanelClose' | 'onRightPanelResize'>
 
+/** A chat or automation on this computer: the same thread without an agent of its own to show. */
+export type PrivateThreadSurface = {
+  /** "This chat", as its notices say it. */
+  subject: string
+  /** Instead of the thread's own title, such as an automation's name. */
+  title?: string
+  /** The name until its first message. */
+  emptyTitle: string
+  greeting: string
+  /** Its model menu. */
+  controls: ReactNode
+  /** Saves another model for it. Left out when it runs as an agent, which has its own. */
+  onModel?(modelId: string): void
+  /** Where archiving or deleting it goes. */
+  leaveHref: string
+  /** In place of the thread's ⋯ menu. */
+  headerActions?: ReactNode
+  /** What choosing Cloud does, when it isn't moving the thread there. */
+  onCloud?(): void
+  /** The same, only until something was said in it. */
+  onCloudBlank?(): void
+}
+
+const SUGGESTED_TEXT = { write: 'Help me write or edit ', lookup: 'Look up ', image: '' } as const
+
 /**
  * A thread that runs and is stored only on this computer (internal/develop/private-threads.md). It uses the same
  * header, transcript blocks and composer as a synced agent thread; the agent loop runs in the desktop app.
  */
-export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAgent, permissionDraft, agentPanel, panel }: {
+export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAgent, permissionDraft, agentPanel, panel, surface }: {
   threadId: string
   workspaceId: string
   agent: WorkspaceAgentLike
@@ -65,6 +90,7 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
   permissionDraft: { dirty: boolean; permissionMode: 'ask' | 'auto' }
   agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
+  surface?: PrivateThreadSurface
 }) {
   const agent = withUnsavedAsk(savedAgent, permissionDraft)
   const bridge = useLocalThreadsBridge()
@@ -89,7 +115,7 @@ export function PrivateThreadExperience({ threadId, workspaceId, agent: savedAge
     )
   }
   if (!loaded) return null
-  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} agentPanel={agentPanel} panel={panel} />
+  return <PrivateThreadView key={threadId} bridge={bridge} owner={owner} paged={paged} agent={agent} initial={loaded} agentPanel={agentPanel} panel={panel} surface={surface} />
 }
 
 function PrivateNotice({ title, body }: { title: string; body: string }) {
@@ -116,7 +142,28 @@ function usePrivateThreadPanels(panel?: PrivateThreadPanel) {
   return { previews, activePanel, dialogOpen: Boolean(previews.attachmentPreview && previews.attachmentPreviewMode === 'dialog') }
 }
 
-function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, panel }: {
+function PrivateThreadHeader({ surface, agentPanel, title, started, working, menu }: {
+  surface?: PrivateThreadSurface
+  agentPanel: AgentPanelControl
+  title: string
+  started: boolean
+  working: boolean
+  menu: ReactNode
+}) {
+  if (!surface) return <AgentThreadHeader {...agentPanel} title={title} working={working} actions={menu} />
+  return <AppScreenHeader title={surface.title ?? (started ? title : surface.emptyTitle)} actions={surface.headerActions ?? menu} />
+}
+
+/** Why nothing can be sent. An agent with no model at all says so itself. */
+function blockedNotice(model: ReturnType<typeof usePrivateModel>, agent: WorkspaceAgentLike, agentPanel: AgentPanelControl, surface?: PrivateThreadSurface) {
+  return agentPanel.blocked
+    ?? localModelNotice(model, surface?.subject ?? agent.name, surface?.onModel ? { onModel: surface.onModel } : { agentId: agent.id })
+}
+
+/** What choosing Cloud under the message box does, when it isn't moving the thread there. */
+const cloudChoice = (surface: PrivateThreadSurface | undefined, started: boolean) => surface?.onCloud ?? (started ? undefined : surface?.onCloudBlank)
+
+function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, panel, surface }: {
   bridge: DesktopBridge
   owner: LocalThreadOwner
   /** The desktop app reads threads in pages. */
@@ -125,6 +172,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
   initial: LoadedThread
   agentPanel: AgentPanelControl
   panel?: PrivateThreadPanel
+  surface?: PrivateThreadSurface
 }) {
   const router = useRouter()
   const { capabilities } = useOverlayCapabilities()
@@ -139,6 +187,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
   const sync = useLocalThreadSync({ bridge, owner, thread, environmentId, enabled: paged })
   const model = usePrivateModel(bridge, keys, agent.modelId, owner.workspaceId)
   const resolvedModel = model.resolved
+  const blocked = blockedNotice(model, agent, agentPanel, surface)
   const approvalMode = privateApprovalMode(agent)
   const turnSettings = useMemo(
     () => privateTurnSettings({ model: resolvedModel, agent, approvalMode, chromeLocal, localMcp, questions, memoryOff: fullComposer && !memoryEnabled }),
@@ -211,7 +260,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
     return () => { offThreads(); offTurn() }
   }, [bridge, owner, paged, refresh, threadId, transport])
 
-  const { input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, actions, restoreUnsent, replyContext, setReplyContext, quote } = usePrivateComposer({
+  const { input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, actions, restoreUnsent, replyContext, setReplyContext, quote, insertText } = usePrivateComposer({
     bridge, owner, threadId, paged, chat, running, hostRunning, turnSettings, attachments, refresh, showLatest,
   })
   useEffect(() => {
@@ -255,6 +304,11 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
     [previews.openAttachmentPreview, quote])
   const composer = privateComposer({ previews, full: fullComposer, attachments, input, memoryEnabled, capabilities })
   const drop = usePrivateFileDrop(fullComposer, attachments)
+  const greeting = Boolean(surface?.greeting) && !started
+  const menu = (
+    <PrivateThreadMenu bridge={bridge} owner={owner} thread={thread} agentName={agent.name} running={running} leaveHref={surface?.leaveHref}
+      canMoveToCloud={!surface?.onCloud} canUndo={canUndo} canSearch={paged && started} openMessage={openMessage} />
+  )
   const footer = (
     <PrivateThreadFooter
       draft={input}
@@ -264,6 +318,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
       canChangeFolder={canChangeTurns}
       busy={running}
       sync={sync}
+      onCloud={cloudChoice(surface, started)}
       {...folders}
     />
   )
@@ -285,17 +340,9 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
     >
       <div className="relative flex min-h-0 w-full min-w-0 flex-1 flex-col" {...drop.dropZoneProps}>
         {drop.dragging ? <ChatDropOverlay /> : null}
-        <AgentThreadHeader
-          {...agentPanel}
-          title={thread.title}
-          working={running}
-          actions={(
-            <PrivateThreadMenu bridge={bridge} owner={owner} thread={thread} agentName={agent.name} running={running}
-              canUndo={canUndo} canSearch={paged && started} openMessage={openMessage} />
-          )}
-        />
+        <PrivateThreadHeader surface={surface} agentPanel={agentPanel} title={thread.title} started={started} working={running} menu={menu} />
         <AppScreenBody padding="none" maxWidth="none" scroll="hidden" className="flex min-h-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
+          <div className={greeting ? 'hidden' : 'relative min-h-0 flex-1'}>
             {hasContentBelow || hasGap ? (
               <Button
                 variant="ghost"
@@ -307,11 +354,11 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
               </Button>
             ) : null}
             <div ref={listRef} onScroll={onScroll} onClickCapture={(event) => openLocalFileLink(event, openFiles ? bridge : null)}
-              className={`h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${FLOATING_BAR_INSET}`}>
+              className={`h-full overflow-y-auto overflow-x-hidden px-3 sm:px-4 ${surface ? '' : FLOATING_BAR_INSET}`}>
               <div className={`mx-auto flex min-h-full w-full max-w-4xl flex-col gap-4 pb-6 pt-2 ${started ? '' : 'justify-center'}`}>
                 <EarlierPart workspaceId={owner.workspaceId} continues={thread.continues} hidden={hasOlder} agent={agent}
                   computerName={thisComputer.name} folder={thread.folder} synced={sync.synced} />
-                {started ? null : (
+                {started || surface ? null : (
                   <ConversationEmptyHero
                     avatar={<AgentCreature agent={agent} isDefault={agent.isDefault} size={64} animated />}
                     title={agent.name}
@@ -354,16 +401,15 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
               </div>
             </div>
           </div>
-          <ModelNotice name={agent.name} model={model} hidden={Boolean(agentPanel.blocked)} />
           <ChatComposer
             mode="chat"
-            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?', mentionCategories }}
-            emptyState={{ showCenteredEmptyChat: false, greetingLine: '' }}
+            surface={{ hideModeMenu: true, hideGenerationModes: true, textOnly: !fullComposer, placeholder: 'What do you want to get done?', mentionCategories, composerControls: surface?.controls }}
+            emptyState={{ showCenteredEmptyChat: greeting, greetingLine: surface?.greeting ?? '' }}
             attachments={composer.attachments}
             runtime={{
               followUp: !running && status === 'ready' ? completedReply(messages.at(-1)) : undefined,
-              composerNotice: null, isSendBlocked: !turnSettings || Boolean(agentPanel.blocked), isActiveLoading: running, isTemporaryChat: false,
-              blockedComposerContent: agentPanel.blocked, afterComposerContent: footer,
+              composerNotice: null, isSendBlocked: !turnSettings || Boolean(blocked), isActiveLoading: running, isTemporaryChat: false,
+              blockedComposerContent: blocked, afterComposerContent: footer,
             }}
             inputState={{
               replyContext, setReplyContext, textareaRef, input, inputRevision,
@@ -381,7 +427,7 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
               setShowModeMenu: NOOP, modeMenuRef: { current: null }, onNavigateMode: NOOP,
             }}
             queue={controls}
-            actions={actions}
+            actions={{ ...actions, onEmptySuggestion: (id) => insertText(SUGGESTED_TEXT[id]) }}
           />
         </AppScreenBody>
       </div>
@@ -427,23 +473,5 @@ function EarlierPart({ workspaceId, continues, hidden, agent, computerName, fold
   return (
     <EarlierForLocalThread workspaceId={workspaceId} continues={continues} agent={agent}
       moved={movedToComputerText({ computerName, folderName: folder ? folderName(folder) : null, synced })} />
-  )
-}
-
-/** Why this computer can't run the agent's model, unless the agent has no model at all and says so itself. */
-function ModelNotice({ name, model, hidden }: { name: string; model: ReturnType<typeof usePrivateModel>; hidden: boolean }) {
-  if (hidden || model.loading || model.resolved) return null
-  return <AddKeyNotice text={`${name} uses ${model.modelName}. ${model.notice}`} />
-}
-
-function AddKeyNotice({ text }: { text: string }) {
-  return (
-    <div className="mx-auto w-full max-w-[896px] px-3 lg:px-0">
-      <div role="note" className="mx-3 mb-1 flex items-center gap-3 rounded-xl border border-(--border) bg-(--surface-subtle) px-3 py-2 sm:mx-4">
-        <KeyRound size={14} strokeWidth={1.75} className="shrink-0 text-(--muted)" />
-        <p className="min-w-0 flex-1 text-xs leading-relaxed text-(--muted)">{text}</p>
-        <Button variant="ghost" size="xs" className="shrink-0 text-xs" onClick={() => openSettings('/app/settings?section=desktop')}>Set up</Button>
-      </div>
-    </div>
   )
 }

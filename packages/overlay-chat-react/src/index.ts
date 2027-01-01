@@ -2,7 +2,7 @@ export * from './components/BrandMark'
 export * from './components/AttachmentPreviewShell'
 export * from './components/AttachmentTray'
 export * from './components/BudgetTopUpComposerPrompt'
-export * from './components/UsageExhaustedNotice'
+export * from './components/ComposerNotice'
 export {
   ChatExperienceHeader,
   ChatModelControls,

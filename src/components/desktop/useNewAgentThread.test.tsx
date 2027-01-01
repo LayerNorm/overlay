@@ -9,8 +9,10 @@ const call = vi.fn()
 const desktop = { info: { capabilities: ['localThreads', 'localComputer'] }, bridge: { call } }
 vi.mock('convex/react', () => ({ useMutation: () => cloud }))
 vi.mock('./DesktopProvider', () => ({ useDesktopBridge: () => desktop }))
+let tier: 'free' | 'paid' = 'paid'
+vi.mock('@/hooks/use-workspace-scope', () => ({ useWorkspacePlanTier: () => tier }))
 vi.mock('./useLocalThreads', () => ({ useLocalThreadOwner: (workspaceId: string) => ({ workspaceId, userId: 'viewer' }) }))
-afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
+afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); tier = 'paid' })
 
 const agent = { id: 'a', allowedToolIds: ['capability:local_computer'] } as Parameters<ReturnType<typeof useNewAgentThread>>[0]
 
@@ -43,5 +45,23 @@ test.each(['cloud', 'private_abcdefgh', 'denied', 'failure'])('direct creation: 
       expect(call).toHaveBeenCalledWith('localThreads.create', { owner: { userId: 'viewer', workspaceId: scenario }, threadId: conversationId, agentId: 'a', folder: null })
       expect(cloud).not.toHaveBeenCalled()
     }
+  } finally { await act(() => view.unmount()) }
+})
+
+test('on Free a new thread starts on this computer, even after one in the cloud', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  tier = 'free'
+  let start!: ReturnType<typeof useNewAgentThread>
+  function Probe() {
+    useRememberThreadPlace('free', 'cloud')
+    const open = useNewAgentThread('free')
+    React.useEffect(() => { start = open }, [open])
+    return null
+  }
+  let view: ReturnType<typeof create>
+  await act(() => { view = create(<Probe />) })
+  try {
+    expect((await start(agent)).conversationId).toMatch(/^private_/)
+    expect(cloud).not.toHaveBeenCalled()
   } finally { await act(() => view.unmount()) }
 })

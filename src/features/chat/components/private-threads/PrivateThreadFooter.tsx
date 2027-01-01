@@ -23,7 +23,7 @@ const NOOP = () => {}
  * (internal/develop/private-threads.md, "Moving a thread"), and so can its folder and Sync. The folder menu has the same
  * folders as a cloud thread that uses a computer: those on this computer and those in Overlay Files.
  */
-export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, busy, sync, onFolder, onFilesFolder, draft }: {
+export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, busy, sync, onFolder, onFilesFolder, draft, onCloud }: {
   bridge: DesktopBridge
   thread: LocalThread
   started: boolean
@@ -35,6 +35,8 @@ export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, 
   /** A folder in Overlay Files, which is copied to this computer first. */
   onFilesFolder(folderId: string, environmentId: string): Promise<void>
   draft: string
+  /** What choosing Cloud does instead of moving the thread, such as for an automation. */
+  onCloud?(): void
 }) {
   const thisComputer = useThisComputer(thread.workspaceId)
   const switcher = usePrivateThreadSwitch(thread.workspaceId, draft)
@@ -61,6 +63,10 @@ export function PrivateThreadFooter({ bridge, thread, started, canChangeFolder, 
     // Free runs threads on the person's computer only.
     if (cloudAllowed === false) {
       openSettings(UPGRADE_SETTINGS)
+      return
+    }
+    if (onCloud) {
+      onCloud()
       return
     }
     if (!started) {

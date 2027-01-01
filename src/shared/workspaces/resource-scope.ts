@@ -167,6 +167,7 @@ export function scopeErrorMessage(reason: string): string {
     case 'connector_reconnect_for_workspace': return 'A connected account stays yours. Connect a workspace account instead.'
     case 'automation_agent_personal': return 'Its agent is only visible to you. Move the agent to the workspace too.'
     case 'automation_agent_not_yours': return 'Its agent is only visible to the person who made it, so this automation cannot move to the workspace.'
+    case 'automation_on_computer': return 'This automation runs on your computer. Choose Cloud in its details to share it with the workspace.'
     case 'automation_agent_chief': return 'Your Chief stays in Personal. Choose a workspace agent for this automation first.'
     case 'automation_agent_missing': return 'Its agent no longer exists. Choose another agent first.'
     case 'not_creator': return 'Only the person who created this can move it.'

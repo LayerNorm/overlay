@@ -59,11 +59,16 @@ function runTone(status: AutomationRunSummary['status']): RunTone {
 
 const RUN_LABELS: Record<Exclude<RunTone, 'failed'>, string> = { completed: 'Completed', running: 'Running', other: 'Skipped' }
 
+/** Later than this, a run on a computer waited for it to be awake. */
+const LATE_MS = 5 * 60_000
+
 export function RunRow({ run, onRetry }: { run: AutomationRunSummary; onRetry: () => void }) {
   const tone = runTone(run.status)
   const spinning = tone === 'running' && !run.waitingForOwner
   const Icon = tone === 'failed' ? CircleAlert : run.waitingForOwner ? CircleDot : spinning ? LoaderCircle : Check
-  const label = run.waitingForOwner ? 'Waiting for you' : run.status === 'cancelled' ? 'Cancelled' : tone === 'failed' ? null : RUN_LABELS[tone]
+  const scheduled = !run.triggerSource
+  const late = scheduled && run.localEnvironmentId && run.startedAt && run.startedAt - run.scheduledFor > LATE_MS
+  const label = run.localEnvironmentId && run.status === 'queued' ? 'Waiting for your computer' : run.stage === 'asked_owner' ? 'Asked you something' : run.waitingForOwner ? 'Waiting for you' : run.status === 'cancelled' ? 'Cancelled' : tone === 'failed' ? null : RUN_LABELS[tone]
   const error = tone === 'failed' ? formatAutomationRunError(run.errorMessage ?? run.error) : null
   return (
     <SettingsRow
@@ -73,6 +78,7 @@ export function RunRow({ run, onRetry }: { run: AutomationRunSummary; onRetry: (
           <Icon size={15} aria-hidden className={spinning ? 'animate-spin motion-reduce:animate-none' : undefined} />
         </span>
       )}
+      hint={late ? 'Ran late, your computer was asleep' : undefined}
       label={formatRunTime(run.startedAt ?? run.scheduledFor ?? run.createdAt)}
       value={label ?? undefined}
       trailing={label === null ? <Button type="button" variant="ghost" size="sm" onClick={onRetry} className="rounded-full text-(--muted)">Retry</Button> : undefined}

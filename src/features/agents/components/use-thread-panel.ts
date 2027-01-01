@@ -77,11 +77,12 @@ export function useThreadPanel({ agentId, threadId, threadOpen, panels }: {
     return () => window.removeEventListener('keydown', onKey)
   }, [hasFiles, threadOpen])
 
-  // "Agent settings" in the sidebar's menu.
+  // "Agent settings" in the sidebar's menu, or "Choose a model" in place of the message box.
   useEffect(() => {
     if (!agentId) return
     const take = () => {
-      if (agentSettingsRequest.take(agentId)) setPanel((current) => ({ ...current, open: true, pages: [] }))
+      const request = agentSettingsRequest.take(agentId)
+      if (request) setPanel((current) => ({ ...current, open: true, pages: request.page ? [{ kind: request.page }] : [] }))
     }
     queueMicrotask(take)
     return agentSettingsRequest.listen(take)

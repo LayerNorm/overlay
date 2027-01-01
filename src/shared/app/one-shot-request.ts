@@ -23,8 +23,8 @@ export function oneShotRequest<T>(isFor: (request: T, id: string) => boolean) {
   }
 }
 
-/** Shows an agent's settings beside its thread, by agent id. */
-export const agentSettingsRequest = oneShotRequest<string>((agentId, id) => agentId === id)
+/** Shows an agent's settings beside its thread, or its Model page. */
+export const agentSettingsRequest = oneShotRequest<{ agentId: string; page?: 'model' }>(({ agentId }, id) => agentId === id)
 
 /** Starts moving a thread on this computer to the cloud, by thread id. */
 export const moveToCloudRequest = oneShotRequest<string>((threadId, id) => threadId === id)

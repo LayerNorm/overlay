@@ -17,6 +17,7 @@ import { HandoffCount, ThreadHandoffs, type ThreadSubagent } from '@/features/ch
 import { NewAgentDialog, replaceThreadAddress } from './AgentConversationWorkspace.lazy'
 import { KeepAgentDialog } from './KeepAgentDialog'
 import { useAgentNeedsModelNotice } from './AgentNeedsModel'
+import { useLocalAgentEntry } from '@/components/desktop/useLocalAgentEntry'
 import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { ChatFilesProvider, useChatFilesHost, type ChatFilesHost } from '@overlay/chat-react'
 import {
@@ -36,7 +37,7 @@ import { useAgentThreadScope } from '../lib/use-agent-thread-scope'
 import { usePanelScope } from '@/hooks/use-panel-scope'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
-import { requestedAgentScope, threadAgentIdentity, AgentDirectoryScreen, AgentEditorPanel, AgentSettingsButton } from './AgentConversationWorkspace.parts'
+import { requestedAgentScope, threadAgentIdentity, useRequestedAgentScopeRedirect, AgentDirectoryScreen, AgentEditorPanel, AgentSettingsButton } from './AgentConversationWorkspace.parts'
 import { useAgentDirectory, useEnsurePersonalChief } from '@/hooks/use-agent-directory'
 import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import type { PrivateThreadPanel } from '@/features/chat/components/private-threads/PrivateThreadExperience'
@@ -69,6 +70,7 @@ function useAgentWorkspaceActions(args: {
 }) {
   const { activeWorkspaceId, buildHref, agentId, scope, router, onEditorModeChange, onError, onRetry } = args
   const resolveMainThread = useMutation(api.agents.threads.resolveMain)
+  const openHere = useLocalAgentEntry(activeWorkspaceId)
 
   const openCreatedAgent = useCallback(
     async (agent: WorkspaceAgentDirectoryItem) => {
@@ -83,17 +85,17 @@ function useAgentWorkspaceActions(args: {
           // A new agent belongs to the mode its visibility puts it in.
           scope: agent.visibility === 'workspace' ? 'workspace' : 'personal',
           buildHref,
-          resolveAgentThread: resolveMainThread,
+          resolveAgentThread: async (thread) => await openHere(agent) ?? await resolveMainThread(thread),
           push: (href) => router.push(href),
         })
-        if (conversationId && activeWorkspaceId && !agent.instructions.trim()) {
+        if (conversationId && !isPrivateThreadId(conversationId) && activeWorkspaceId && !agent.instructions.trim()) {
           await sendAgentGreeting({ workspaceId: activeWorkspaceId, conversationId, agentId: agent.id })
         }
       } catch (chatError) {
         onError(chatError instanceof Error ? chatError.message : 'Could not open the new agent.')
       }
     },
-    [activeWorkspaceId, buildHref, resolveMainThread, router, onEditorModeChange, onError],
+    [activeWorkspaceId, buildHref, openHere, resolveMainThread, router, onEditorModeChange, onError],
   )
 
   const handleArchived = useCallback(() => {
@@ -145,6 +147,7 @@ function useAgentAutoOpen(args: {
   } = args
   const attemptedAgentRef = useRef<string | null>(null)
   const resolveLatestActivity = useMutation(api.agents.threads.resolveLatestActivity)
+  const openHere = useLocalAgentEntry(activeWorkspaceId)
 
   useEffect(() => {
     attemptedAgentRef.current = null
@@ -171,7 +174,7 @@ function useAgentAutoOpen(args: {
           surface: 'agents',
           scope,
           buildHref,
-          resolveAgentThread: resolveLatestActivity,
+          resolveAgentThread: async (thread) => await openHere(target) ?? await resolveLatestActivity(thread),
           push: (href) => { if (!cancelled && intentIsCurrent()) replaceThreadAddress(router, href) },
         })
       } catch (chatError) {
@@ -181,25 +184,7 @@ function useAgentAutoOpen(args: {
       }
     })()
     return () => { cancelled = true; attemptedAgentRef.current = null; onResolvingChange(false) }
-  }, [conversationId, activeWorkspaceId, agentId, directory, viewerPrincipalId, scope, buildHref, retryCount, resolveLatestActivity, router, onResolvingChange, onError])
-}
-
-function useRequestedAgentScopeRedirect(args: {
-  agentId: string | null
-  requestedAgent: WorkspaceAgentDirectoryItem | null
-  scope: PanelScope
-  requestedScope: PanelScope | null
-  pathname: string
-  search: string
-  buildHref: ReturnType<typeof useWorkspaceHref>
-  router: ReturnType<typeof useRouter>
-}) {
-  const { agentId, requestedAgent, scope, requestedScope, pathname, search, buildHref, router } = args
-  useEffect(() => {
-    if (!agentId || !requestedAgent || !requestedScope || requestedAgent.archivedAt || requestedScope === scope) return
-    const current = `${pathname}${search ? `?${search}` : ''}${window.location.hash}`
-    router.replace(buildHref(null, current, requestedScope))
-  }, [agentId, buildHref, pathname, requestedAgent, requestedScope, router, scope, search])
+  }, [conversationId, activeWorkspaceId, agentId, directory, viewerPrincipalId, scope, buildHref, retryCount, openHere, resolveLatestActivity, router, onResolvingChange, onError])
 }
 
 /** A private thread lives only in the desktop app; its id never reaches a Convex query. */

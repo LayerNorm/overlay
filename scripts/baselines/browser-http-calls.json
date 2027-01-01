@@ -25,6 +25,7 @@
   ],
   "agents.update": [
     "src/app/_components/agent-model-choice/AgentModelChoiceDialog.tsx",
+    "src/app/_components/connect-ai/ConnectAiDialog.tsx",
     "src/app/_components/onboarding/workspace/setup-requests.ts",
     "src/features/agents/components/use-agent-computer.ts",
     "src/features/agents/components/use-agent-editor-actions.ts",

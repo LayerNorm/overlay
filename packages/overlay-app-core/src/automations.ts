@@ -9,7 +9,10 @@ import type {
 import { AUTOMATION_GRAPH_VERSION } from './contracts'
 
 
-export type AutomationDetail = AutomationSummary
+export type AutomationDetail = AutomationSummary & {
+  /** The computer it runs on, as it is connected now; null when it was removed. */
+  computer?: { environmentId: string; name: string } | null
+}
 export type AutomationDetailTab = 'chat' | 'edit'
 export type AutomationSaveState = 'idle' | 'saving' | 'saved' | 'error'
 export type AutomationTestState = 'idle' | 'running' | 'success' | 'error'
@@ -61,6 +64,8 @@ export interface CreateAutomationRequest {
   agentId?: string
   /** Defaults to personal. */
   scope?: 'personal' | 'workspace'
+  /** Runs it on this computer of the person's, with their own AI, instead of the cloud. Personal only. */
+  localEnvironmentId?: string
 }
 
 export interface CreateAutomationResponse {
@@ -87,6 +92,8 @@ export interface UpdateAutomationRequest {
   concurrencyPolicy?: 'skip' | 'queue'
   /** Refuse the save when the automation changed since the form loaded this version. */
   expectedUpdatedAt?: number
+  /** Moves it to this computer of the person's, or with null to the cloud. */
+  localEnvironmentId?: string | null
 }
 
 export interface DeleteAutomationResponse {
@@ -108,6 +115,8 @@ export interface AutomationRunResponse {
   workflowRunId?: string
   durable?: boolean
   runId?: string
+  /** The run waits for Overlay on the automation's computer, which has its thread. */
+  onComputer?: boolean
 }
 
 export interface AutomationTestRequest {

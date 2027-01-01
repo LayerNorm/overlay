@@ -48,6 +48,11 @@ export function usePrivateComposer({
     setReplyContext(next)
     textareaRef.current?.focus()
   }, [])
+  const insertText = useCallback((text: string) => {
+    setInput(text)
+    setInputRevision((value) => value + 1)
+    textareaRef.current?.focus()
+  }, [])
   useSlashFocusesComposer(textareaRef)
   useFocusComposerOnOpen(textareaRef, threadId)
   const { attachedImages, pendingChatDocuments, clearAttachments } = attachments
@@ -146,7 +151,7 @@ export function usePrivateComposer({
 
   return {
     input, inputRevision, textareaRef, setInput, handleMentionsChange, mentionCategories, controls, restoreUnsent,
-    replyContext, setReplyContext, quote,
+    replyContext, setReplyContext, quote, insertText,
     actions: {
       onStop: () => { queue.pause(); stopTurn() },
       onSend: send,

@@ -188,14 +188,21 @@ type ComposerEditor = { getPlainText(): string; clear(): void; getMentions?(): r
  * The new-automation composer: Schedule and Agent beside the model control, and a send that creates the automation
  * with the composer's model, runs it once and opens its thread. Null outside a new automation.
  */
-export function useNewAutomationComposer({ enabled, modelId, textareaRef, onInputChange, attachmentCount }: {
+export function useNewAutomationComposer({ enabled, modelId, textareaRef, onInputChange, attachmentCount, computer }: {
   enabled: boolean
+  /** It will run on this computer, on a model of the person's own, instead of the cloud. */
+  computer: { modelId: string; environmentId(): Promise<string> } | null
   modelId: string
   /** Images and documents in the composer. Instructions are plain text, so they cannot be carried into an automation. */
   attachmentCount: number
   textareaRef: RefObject<ComposerEditor | null>
   onInputChange: (text: string) => void
-}): { composerControls: ReactNode; onSend: () => Promise<void>; placeholder: string } | null {
+}): {
+  composerControls: ReactNode
+  onSend: () => Promise<void>
+  placeholder: string
+  agent: WorkspaceAgentDirectoryItem | null
+} | null {
   const router = useRouter()
   const panelScope = usePanelScope()
   const agents = useAutomationAgents(panelScope)
@@ -204,8 +211,8 @@ export function useNewAutomationComposer({ enabled, modelId, textareaRef, onInpu
   // A ref, not state: two quick presses of Enter both see state as false and would create two automations.
   const creatingRef = useRef(false)
   const [timeZone] = useState(browserTimeZone)
-  if (!enabled) return null
   const agent = agents.find((entry) => entry.id === agentId) ?? null
+  if (!enabled) return null
 
   const onSend = async () => {
     const instructions = textareaRef.current?.getPlainText().trim() ?? ''
@@ -223,7 +230,8 @@ export function useNewAutomationComposer({ enabled, modelId, textareaRef, onInpu
         schedule: scheduleFromDraft(schedule),
         timezone: timeZone,
         // An agent automation runs on the agent's own model, so only a chat automation saves the composer's model.
-        ...(agent ? {} : { modelId }),
+        ...(agent ? {} : { modelId: computer?.modelId ?? modelId }),
+        ...(computer ? { localEnvironmentId: await computer.environmentId() } : {}),
         enabled: true,
         scope: newItemScope(panelScope),
         ...(agent ? { agentId: agent.id } : {}),
@@ -234,7 +242,7 @@ export function useNewAutomationComposer({ enabled, modelId, textareaRef, onInpu
       setSchedule(DEFAULT_SCHEDULE_DRAFT)
       setAgentId(null)
       const run = await overlayAppClient.automations.runDurable(created.id).catch(() => null)
-      if (!run?.conversationId) toast.error('The automation was created, but its first run did not start.')
+      if (!run?.conversationId && !run?.onComputer) toast.error('The automation was created, but its first run did not start.')
       router.push(automationHref({ _id: created.id, conversationId: run?.conversationId }))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not create the automation.')
@@ -246,6 +254,7 @@ export function useNewAutomationComposer({ enabled, modelId, textareaRef, onInpu
   return {
     placeholder: 'What should run on a schedule?',
     onSend,
+    agent,
     composerControls: (
       <>
         <ComposerPicker tooltip="Schedule" label={scheduleLabel(schedule)} icon={<Clock size={14} className="shrink-0" />} width="w-64">

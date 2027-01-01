@@ -31,6 +31,7 @@ import { AppBreadcrumbProvider } from '@/components/layout/AppBreadcrumbProvider
 import { SettingsDialogHost } from '@/app/_components/settings/SettingsDialog'
 import { CollaborationRealtimeProvider } from '@/features/chat/components/collaboration/CollaborationRealtimeProvider'
 import { AgentModelChoiceHost } from './agent-model-choice/AgentModelChoiceHost'
+import { ConnectAiHost } from './connect-ai/ConnectAiHost'
 import { NeedsYouBoundary, NeedsYouHost } from '@/features/attention/NeedsYouHost'
 import { PersonalChatProvider } from '@/components/providers/PersonalChatProvider'
 
@@ -115,7 +116,7 @@ async function AppShellContent({
                         <OnboardingShell sidebar={<AppShellSidebar />}>
                           <Suspense fallback={<AppMainFallback />}>
                             <WorkspaceScopedContentBoundary fallback={<AppMainFallback />}>
-                              <AppBreadcrumbProvider><ChatFilesHostProvider><ConnectorActionsProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard></ConnectorActionsProvider><SettingsDialogHost /><AgentModelChoiceHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
+                              <AppBreadcrumbProvider><ChatFilesHostProvider><ConnectorActionsProvider><AuthorizationRouteGuard>{children}</AuthorizationRouteGuard></ConnectorActionsProvider><SettingsDialogHost /><AgentModelChoiceHost /><ConnectAiHost /></ChatFilesHostProvider></AppBreadcrumbProvider>
                             </WorkspaceScopedContentBoundary>
                           </Suspense>
                         </OnboardingShell>

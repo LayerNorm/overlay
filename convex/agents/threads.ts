@@ -129,7 +129,8 @@ export const rename = mutation({
 /**
  * Discards a thread nobody has written in, for the This computer / Cloud switch. Unlike `remove` it refuses a thread
  * with any message or an automation bound to it, so a client that judges "empty" before history has loaded can never
- * delete real work. Returns false when refused; the caller then keeps the thread.
+ * delete real work. Returns false when refused; the caller then keeps the thread. The agent's only thread may go too: a
+ * new workspace starts with one, and a thread on the computer takes its place.
  */
 export const discardEmpty = mutation({
   args: { ...agentArgs, conversationId: v.id('conversations') },
@@ -144,7 +145,7 @@ export const discardEmpty = mutation({
       .withIndex('by_conversationId_deletedAt', q => q.eq('conversationId', args.conversationId).eq('deletedAt', undefined))
       .first()
     if (message || automation) return false
-    await deleteAgentThread(ctx, { ...args, userId: viewer.userId })
+    await deleteAgentThread(ctx, { ...args, userId: viewer.userId, replaced: true })
     return true
   },
 })

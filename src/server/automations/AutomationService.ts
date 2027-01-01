@@ -43,6 +43,9 @@ export type AutomationThreadRunStarted = {
   agentId?: string
 }
 
+/** The run waits for Overlay on the automation's computer, which has its thread. */
+export type AutomationComputerRunQueued = { ok: true; runId: string; onComputer: true }
+
 export type AutomationThreadRunSettlement = {
   ok: true
   runId: string
@@ -92,6 +95,8 @@ type CreateAutomationBody = {
   scope?: 'personal' | 'workspace'
   byAgent?: boolean
   agentId?: string
+  /** Runs it on this computer of the person's instead of the cloud. */
+  localEnvironmentId?: string
 }
 
 type UpdateAutomationBody = {
@@ -112,9 +117,12 @@ type UpdateAutomationBody = {
   sourceConversationId?: string
   concurrencyPolicy?: 'skip' | 'queue'
   expectedUpdatedAt?: number
+  /** Moves it to this computer of the person's, or with null to the cloud. */
+  localEnvironmentId?: string | null
 }
 
 const AUTOMATION_CONFLICT_MESSAGE = 'This automation changed elsewhere. Reload it before saving your edits.'
+const COMPUTER_MISSING_MESSAGE = 'This computer isn’t connected to the workspace. Open Overlay on it and try again.'
 const AUTOMATION_ARCHIVED_MESSAGE = 'This automation is archived. Restore it before turning it on.'
 
 function serviceError(payload: Record<string, unknown>, statusCode: number): never {
@@ -146,6 +154,24 @@ function normalizeScheduleValue(schedule: unknown): AutomationSchedule {
     }
   }
   return schedule as AutomationSchedule
+}
+
+/** Where the automation runs after this update, and whether the update turns runs on there. */
+function updatedPlace(body: UpdateAutomationBody, existing: { enabled?: boolean; localEnvironmentId?: string } | null) {
+  const moved = body.localEnvironmentId
+  const movesToCloud = moved === null && body.enabled !== false && existing?.enabled !== false
+  return {
+    local: Boolean(moved === undefined ? existing?.localEnvironmentId : moved),
+    turnsOn: body.action === 'resume' || body.enabled === true || movesToCloud,
+  }
+}
+
+function throwUpdateError(error: unknown): never {
+  const message = error instanceof Error ? error.message : ''
+  if (message.includes('AUTOMATION_CONFLICT')) serviceError({ error: AUTOMATION_CONFLICT_MESSAGE, conflict: true }, 409)
+  if (message.includes('COMPUTER_NOT_FOUND')) serviceError({ error: COMPUTER_MISSING_MESSAGE }, 409)
+  if (message.includes('AUTOMATION_ARCHIVED')) serviceError({ error: AUTOMATION_ARCHIVED_MESSAGE }, 409)
+  throw error
 }
 
 export class AutomationService {
@@ -201,8 +227,9 @@ export class AutomationService {
     const name = body.name?.trim() || automationNameFromInstructions(instructions)
     const schedule = normalizeScheduleValue(body.schedule)
     this.assertScheduleAllowed(schedule)
+    const localEnvironmentId = body.localEnvironmentId?.trim() || undefined
     if (body.enabled !== false) {
-      await this.assertCanEnable(args.userId, args.workspaceId)
+      await this.assertCanEnable(args.userId, args.workspaceId, Boolean(localEnvironmentId))
     }
 
     const id = await this.deps.repository.createAutomation({
@@ -222,7 +249,9 @@ export class AutomationService {
       ...(body.scope === 'workspace' || body.scope === 'personal' ? { scope: body.scope } : {}),
       ...(body.byAgent === true ? { byAgent: true } : {}),
       ...(body.agentId?.trim() ? { agentId: body.agentId.trim() } : {}),
+      ...(localEnvironmentId ? { localEnvironmentId } : {}),
     }).catch((error: unknown) => {
+      if (error instanceof Error && error.message.includes('COMPUTER_NOT_FOUND')) serviceError({ error: COMPUTER_MISSING_MESSAGE }, 409)
       // The chosen agent is missing, archived, in another workspace, or not visible to this person.
       if (error instanceof Error && error.message.includes('AGENT_NOT_FOUND')) serviceError({ error: 'Agent not found' }, 404)
       throw error
@@ -260,13 +289,11 @@ export class AutomationService {
     }
     const schedule = body.schedule ? normalizeScheduleValue(body.schedule) : body.schedule
     this.assertScheduleAllowed(schedule)
-    if (body.action === 'resume' || body.enabled === true) {
-      await this.assertCanEnable(args.userId, args.workspaceId)
-    }
-
     const automationId = body.automationId
     const idArgs = { automationId, userId: args.userId, workspaceId: args.workspaceId }
     const existingAutomation = await this.deps.repository.getAutomation(idArgs)
+    const { local, turnsOn } = updatedPlace(body, existingAutomation)
+    if (turnsOn) await this.assertCanEnable(args.userId, args.workspaceId, local)
     // A form loaded from an older version must not overwrite a newer one; refuse before any side effect.
     if (typeof body.expectedUpdatedAt === 'number' && existingAutomation && existingAutomation.updatedAt !== body.expectedUpdatedAt) {
       serviceError({ error: AUTOMATION_CONFLICT_MESSAGE, conflict: true }, 409)
@@ -291,15 +318,10 @@ export class AutomationService {
           graph: body.graph,
           sourceConversationId: body.sourceConversationId,
           concurrencyPolicy: body.concurrencyPolicy,
+          ...(body.localEnvironmentId === undefined ? {} : { localEnvironmentId: body.localEnvironmentId }),
         })
       } catch (error) {
-        if (error instanceof Error && error.message.includes('AUTOMATION_CONFLICT')) {
-          serviceError({ error: AUTOMATION_CONFLICT_MESSAGE, conflict: true }, 409)
-        }
-        if (error instanceof Error && error.message.includes('AUTOMATION_ARCHIVED')) {
-          serviceError({ error: AUTOMATION_ARCHIVED_MESSAGE }, 409)
-        }
-        throw error
+        throwUpdateError(error)
       }
     }
     return { success: true }
@@ -367,7 +389,7 @@ export class AutomationService {
     userId: string
     workspaceId: string
     routeContext: AppApiRouteContext
-  }): Promise<AutomationThreadRunStarted> {
+  }): Promise<AutomationThreadRunStarted | AutomationComputerRunQueued> {
     if (!args.automationId) serviceError({ error: 'automationId required' }, 400)
     const automation = await this.deps.repository.getAutomation({
       automationId: args.automationId,
@@ -387,6 +409,7 @@ export class AutomationService {
       scheduledFor: this.clock.now(),
     })
     if (!runId) serviceError({ error: 'Failed to create automation run' }, 500)
+    if (automation.localEnvironmentId) return { ok: true, runId, onComputer: true }
     const payload = await this.deps.repository.getRunForExecution({ runId })
     if (!payload) serviceError({ error: 'Failed to create automation run' }, 500)
     return await this.startThreadRun(payload, args.routeContext)
@@ -654,11 +677,11 @@ export class AutomationService {
     }
   }
 
-  private async assertCanEnable(userId: string, workspaceId?: string): Promise<void> {
+  private async assertCanEnable(userId: string, workspaceId: string | undefined, local: boolean): Promise<void> {
     const existing = await this.deps.repository.listAutomations({ userId })
     const enabledCount = existing.filter((item) => item.enabled !== false).length
     try {
-      await this.deps.entitlementPolicy.assertCanEnable({ enabledCount, userId, workspaceId })
+      await this.deps.entitlementPolicy.assertCanEnable({ enabledCount, userId, workspaceId, ...(local ? { local } : {}) })
     } catch (error) {
       if (error instanceof AutomationEntitlementError) {
         serviceError({ error: error.publicMessage }, 403)

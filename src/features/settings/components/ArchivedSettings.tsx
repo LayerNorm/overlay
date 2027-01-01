@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Button, Input, ListboxSelect, toast } from '@overlay/ui/primitives'
 import { useLocalThreadDirectory } from '@/components/desktop/useLocalThreadArchive'
+import { isLocalChatId } from '@/shared/agents/private-threads'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { usePersonalChatDirectory } from '@/components/providers/PersonalChatProvider'
 import { ScopeTag } from '@/components/layout/ScopeTag'
@@ -121,7 +122,7 @@ export function ArchivedSettings() {
       const id = thread.conversationId
       const key = 'agent-thread:' + id
       byKey.set(key, {
-        key, id, kind: 'agent-thread', category: 'agents', name: thread.title, scope: null,
+        key, id, ...(isLocalChatId(id) ? { kind: 'chat', category: 'chats' } as const : { kind: 'agent-thread', category: 'agents' } as const), name: thread.title, scope: null,
         archivedAt: thread.archivedAt, detail: 'Archived on this device',
         restoreLocal: () => setArchived(id, false),
       })

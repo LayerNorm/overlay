@@ -3,30 +3,34 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { DesktopBridge, LocalModelKeys } from '@overlay/desktop-bridge'
 import { useThreadDesktop } from '@/components/desktop/DesktopProvider'
+import { keyModelLists, useLocalModelKeys } from '@/components/desktop/useLocalThreads'
+import { useByokModels } from '@/components/providers/useByokModels'
+import { useGatewayModelCatalog } from '@/components/providers/useGatewayModelCatalog'
 import { useLiveWorkspaceBilling } from '@/hooks/use-billing'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
 import { isSoloWorkspace } from '@/shared/workspaces/solo-workspace'
-import { getModel } from '@/shared/ai/gateway/model-data'
+import { modelsForKeys } from '@/shared/agents/connected-ai'
+import { byokConnectionsToChatModels } from '@/shared/ai/gateway/byok-model-conversion'
+import { getModel, getModelsByIntelligence } from '@/shared/ai/gateway/model-data'
+import { isSubscriptionConnection } from '@/shared/ai/gateway/subscription-providers'
 import { privateModelIdentity, resolvePrivateModel, type ProviderModelList } from '@/shared/agents/private-model'
 import { PRIVATE_MODEL_PROVIDERS, PRIVATE_PROVIDER_NAMES, type PrivateModelProvider } from '@/shared/agents/private-threads'
-
-const cache = new Map<PrivateModelProvider, Promise<{ id: string; name: string }[]>>()
 
 type KeyProblem = 'rejected' | 'unreachable'
 
 /** The models each key on this computer can use, and why a key's models couldn't be listed. */
-function useKeyModels(bridge: DesktopBridge, keys: LocalModelKeys | null) {
+function useKeyModels(bridge: DesktopBridge | null, keys: LocalModelKeys | null) {
   const [result, setResult] = useState<{ lists: ProviderModelList[]; problems: Partial<Record<PrivateModelProvider, KeyProblem>> } | null>(null)
   const sources = useMemo(() => keys ? PRIVATE_MODEL_PROVIDERS.filter((provider) => keys[provider]) : null, [keys])
   useEffect(() => {
-    if (!sources) return
+    if (!sources || !bridge) return
     let live = true
     void Promise.all(sources.map(async (provider) => {
-      let models = cache.get(provider)
+      let models = keyModelLists.get(provider)
       if (!models) {
         models = bridge.call('localThreads.models', { provider }).then((response) => response.models)
-        cache.set(provider, models)
-        models.catch(() => cache.delete(provider))
+        keyModelLists.set(provider, models)
+        models.catch(() => keyModelLists.delete(provider))
       }
       return await models.then(
         (found) => ({ provider, models: found, problem: undefined }),
@@ -76,23 +80,10 @@ function missingModelNotice(provider: string | undefined, upgrade: 'connection' 
     ? 'A paid plan can use your connected provider here.' : 'A paid plan can also use Overlay’s models.'}`
 }
 
-/**
- * Where the agent's own model runs (src/shared/agents/private-model.ts): its provider connection, a key on this
- * computer, or Overlay's models. `resolved` is null when none can run it.
- */
-export function usePrivateModel(
-  bridge: DesktopBridge,
-  keys: LocalModelKeys | null,
-  agentModelId: string,
-  workspaceId: string,
-) {
-  const keyModels = useKeyModels(bridge, keys)
+/** Whether the workspace has a plan, and whether the person's provider connections can run threads here. */
+function useOwnAiAccess(workspaceId: string) {
   const billing = useLiveWorkspaceBilling(workspaceId)
   const relay = useThreadDesktop()?.info.capabilities.includes('modelRelay') ?? false
-  const catalog = getModel(agentModelId)
-  const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
-  // The catalog also holds the person's own connections, which Overlay's models can't run.
-  const hosted = Boolean(catalog) && !connection
   // Only a workspace without a plan counts as unpaid (Free). One that is paid but low on budget, or has a billing
   // problem, still goes through Overlay's servers, which say what to do: it never moves to a key here instead.
   const unpaid = billing?.executionAccess?.state === 'subscription_required'
@@ -101,7 +92,45 @@ export function usePrivateModel(
   // people can't use the relay at all.
   const workspace = useOptionalWorkspace()?.activeWorkspace
   const solo = workspace?.id === workspaceId && isSoloWorkspace(workspace)
-  const connections = relay && (!unpaid || solo)
+  return { billing, relay, unpaid, connections: relay && (!unpaid || solo) }
+}
+
+/** Every model the AI the person connected can run on this computer: their plans and providers, then keys here. */
+export function useOwnModels(bridge: DesktopBridge | null, workspaceId: string) {
+  const { keys } = useLocalModelKeys()
+  const keyModels = useKeyModels(bridge, keys)
+  const { unpaid, connections: usable } = useOwnAiAccess(workspaceId)
+  const { connections } = useByokModels()
+  useGatewayModelCatalog({ enabled: true })
+  const lists = keyModels?.lists
+  const connected = usable ? connections.flatMap((connection) => byokConnectionsToChatModels([connection])
+    .map(({ id, name }) => ({ id, name, included: isSubscriptionConnection(connection) }))) : []
+  const keyed = lists?.length ? modelsForKeys(getModelsByIntelligence(), lists).map(({ id, name }) => ({ id, name, included: false })) : []
+  const models = [...connected, ...keyed]
+  return {
+    models,
+    free: unpaid,
+    nameOf: (modelId: string) => models.find(({ id }) => id === modelId)?.name ?? getModel(modelId)?.name
+      ?? (privateModelIdentity(modelId, undefined).name || 'Model'),
+  }
+}
+
+/**
+ * Where the agent's own model runs (src/shared/agents/private-model.ts): its provider connection, a key on this
+ * computer, or Overlay's models. `resolved` is null when none can run it.
+ */
+export function usePrivateModel(
+  bridge: DesktopBridge | null,
+  keys: LocalModelKeys | null,
+  agentModelId: string,
+  workspaceId: string,
+) {
+  const keyModels = useKeyModels(bridge, keys)
+  const { billing, relay, unpaid, connections } = useOwnAiAccess(workspaceId)
+  const catalog = getModel(agentModelId)
+  const { connection, name, provider } = privateModelIdentity(agentModelId, catalog?.provider)
+  // The catalog also holds the person's own connections, which Overlay's models can't run.
+  const hosted = Boolean(catalog) && !connection
   const models = relay && !unpaid && hosted
   // Nothing is chosen until billing is known, so a connection's thread never starts on a key by accident.
   const chosen = keyModels && billing !== undefined
@@ -116,6 +145,10 @@ export function usePrivateModel(
   return {
     loading: !keyModels || billing === undefined,
     resolved,
+    /** The workspace has no plan. */
+    free: unpaid,
+    /** A key here may have this model, but it was refused or couldn’t be checked. */
+    keyProblem: Boolean(problem && !resolved),
     modelName: catalog?.name ?? (name || agentModelId),
     notice: problem && !resolved ? keyProblemNotice(problem) : missingModelNotice(provider, relay && unpaid ? upgrade : null),
   }

@@ -40,7 +40,7 @@ const TRIES = 3
 /** Threads with a turn from a browser, and whether it was stopped before it began. */
 const active = new Map<string, { stopped: boolean }>()
 
-async function retry(work: () => Promise<unknown>, wait = 1_000): Promise<boolean> {
+export async function retry(work: () => Promise<unknown>, wait = 1_000): Promise<boolean> {
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     try {
       await work()
@@ -83,7 +83,7 @@ function publisher(send: (bodies: string[]) => Promise<unknown>) {
 }
 
 /** Waits for a turn of this thread to end; the error it ended with, if any. */
-function turnEnd(bridge: DesktopBridge, threadId: string, turnId?: string) {
+export function turnEnd(bridge: DesktopBridge, threadId: string, turnId?: string) {
   let off = () => {}
   const ended = new Promise<string | undefined>((resolve) => {
     off = bridge.on('localThreads.turn', (event) => {

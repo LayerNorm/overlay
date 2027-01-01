@@ -176,7 +176,7 @@ test('act entitlement service maps workspace execution refusals without allowing
       assert.deepEqual((error as ActConversationServiceError).payload, {
         error: 'subscription_required',
         code: 'subscription_required',
-        message: 'Subscribe to this workspace before starting work.',
+        message: 'Working in the cloud needs a paid plan.',
         recovery: 'billing',
       })
       return true

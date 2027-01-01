@@ -20,6 +20,9 @@ import { useThisComputer } from './useThisComputer'
 const RemoteThreadRunner = dynamic(() => import('@/features/chat/components/private-threads/RemoteThreadRunner')
   .then((module) => module.RemoteThreadRunner), { ssr: false })
 
+const LocalAutomationRunner = dynamic(() => import('@/features/chat/components/private-threads/LocalAutomationRunner')
+  .then((module) => module.LocalAutomationRunner), { ssr: false })
+
 /** Someone passing through a workspace doesn't move the connection. */
 const STAY_MS = 5_000
 const RETRY_MS = 60_000
@@ -48,8 +51,13 @@ function DesktopLink({ workspaceId, userId }: { workspaceId: string; userId: str
   const canRunRemote = useLocalThreadPages() !== null
   useConnectionHere(thisComputer, workspaceId, userId)
   useReportOpen(workspaceId, userId, canRunRemote ? thisComputer.environmentId : null)
-  return canRunRemote && thisComputer.environmentId
-    ? <RemoteThreadRunner workspaceId={workspaceId} environmentId={thisComputer.environmentId} /> : null
+  if (!canRunRemote || !thisComputer.environmentId) return null
+  return (
+    <>
+      <RemoteThreadRunner workspaceId={workspaceId} environmentId={thisComputer.environmentId} />
+      <LocalAutomationRunner key={thisComputer.environmentId} workspaceId={workspaceId} environmentId={thisComputer.environmentId} />
+    </>
+  )
 }
 
 /** Moves the app's connection to the workspace on screen when this computer was already connected there. */

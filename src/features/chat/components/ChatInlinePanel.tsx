@@ -47,6 +47,8 @@ import { useAuth, type AuthUser } from '@/contexts/AuthContext'
 import { NewDirectMessageDialog } from './NewDirectMessageDialog'
 import { NewChannelDialog } from './NewChannelDialog'
 import { useChatMenu } from './useChatMenu'
+import { useLocalChats } from '@/components/desktop/useLocalChats'
+import { isLocalChatId } from '@/shared/agents/private-threads'
 import {
   chatViewScope,
   isSameChatSurface,
@@ -446,11 +448,13 @@ function useChatRename({
   chats,
   getNativeSummary,
   renameNative,
+  renameLocal,
   setChats,
 }: {
   chats: Conversation[]
   getNativeSummary: (chatId: string) => PersonalChatSummary | undefined
   renameNative: (chatId: string, title: string) => Promise<void>
+  renameLocal?: (chatId: string, title: string) => Promise<void>
   setChats: Dispatch<SetStateAction<Conversation[]>>
 }) {
   const [editingChatId, setEditingChatId] = useState<string | null>(null)
@@ -473,6 +477,10 @@ function useChatRename({
     cancelRename()
     if (nextTitle === previousTitle) return
 
+    if (isLocalChatId(chatId)) {
+      await renameLocal?.(chatId, nextTitle)
+      return
+    }
     const nativeSummary = getNativeSummary(chatId)
     if (nativeSummary) {
       try {
@@ -515,12 +523,14 @@ function useChatArchive({
   getNativeSummary,
   navigateAwayFromArchivedChat,
   setNativeArchived,
+  setLocalArchived,
   setEditingChatId,
 }: {
   activeChatId: string | null
   getNativeSummary: (chatId: string) => PersonalChatSummary | undefined
   navigateAwayFromArchivedChat: (chatId: string) => void
   setNativeArchived: (summary: PersonalChatSummary, archived: boolean) => Promise<void>
+  setLocalArchived: (chatId: string, archived: boolean) => void
   setEditingChatId: Dispatch<SetStateAction<string | null>>
 }) {
   const [pendingArchiveChat, setPendingArchiveChat] = useState<Conversation | null>(null)
@@ -542,6 +552,12 @@ function useChatArchive({
   }
 
   async function archiveChat(chat: Conversation, scope: 'self' | 'everyone') {
+    if (isLocalChatId(chat._id)) {
+      if (activeChatId === chat._id) navigateAwayFromArchivedChat(chat._id)
+      setLocalArchived(chat._id, true)
+      announceArchived({ name: chat.title, undo: async () => setLocalArchived(chat._id, false) })
+      return
+    }
     setArchiveBusy(true)
     setArchiveError(null)
     const nativeSummary = scope === 'self' ? getNativeSummary(chat._id) : undefined
@@ -628,7 +644,7 @@ function ChatListRow({
   const canRename = chat.conversationType !== 'dm' && chat.conversationType !== 'channel'
   const prefetch = useTranscriptPrefetchIntent()
   const intendOpen = () => {
-    if (active || isDeleting) return
+    if (active || isDeleting || isLocalChatId(chat._id)) return
     prefetch.intend({ kind: canRename ? 'personal' : 'room', conversationId: chat._id })
   }
   const hoverAction = 'top-1.5 md:opacity-0 group-hover/menu-sub-item:opacity-100 group-focus-within/menu-sub-item:opacity-100'
@@ -1037,7 +1053,8 @@ export function ChatInlinePanel({
     ? excludeNativePersonalChats(legacyChats, workspaceId)
       .filter((chat) => !chat.workspaceId || chat.workspaceId === (nativePersonalOwner ? nativePersonal.workspaceId : workspaceId))
     : [], [legacyChats, nativePersonal.workspaceId, nativePersonalOwner, nativeWorkspaceReady, workspaceId])
-  const chats: Conversation[] = useMemo(() => !nativeWorkspaceReady
+  const localChats = useLocalChats(workspaceId ?? null)
+  const cloudChats: Conversation[] = useMemo(() => !nativeWorkspaceReady
     ? []
     : nativePersonalRelevant
       ? nativePersonalView
@@ -1051,6 +1068,11 @@ export function ChatInlinePanel({
     nativeWorkspaceReady,
     roomChats,
   ])
+  // Chats on this computer belong to no mode, so the person's AI chats list them in either one.
+  const chats = useMemo(() => nativePersonalRelevant && localChats.chats.length
+    ? [...cloudChats, ...localChats.chats.map((chat) => ({ ...chat, scope: chatView === 'workspace-chats' ? 'workspace' as const : 'personal' as const }))]
+      .sort((a, b) => b.lastModified - a.lastModified)
+    : cloudChats, [chatView, cloudChats, localChats.chats, nativePersonalRelevant])
   const listLoading = !nativeWorkspaceReady || (nativePersonalView
     ? nativePersonal.active.status === 'loading'
     : loading || (nativePersonalRelevant && nativePersonal.active.status === 'loading'))
@@ -1097,6 +1119,7 @@ export function ChatInlinePanel({
     chats,
     getNativeSummary,
     renameNative: nativePersonal.rename,
+    renameLocal: localChats.rename,
     setChats,
   })
   const navigateAwayFromArchivedChat = useCallback((archivedId: string) => {
@@ -1143,11 +1166,12 @@ export function ChatInlinePanel({
     getNativeSummary,
     navigateAwayFromArchivedChat,
     setNativeArchived: nativePersonal.setArchived,
+    setLocalArchived: localChats.setArchived,
     setEditingChatId,
   })
 
   const menu = useChatMenu({
-    workspaceId, hrefFor: chatHref, getNativeSummary, activeId, beginRename, requestArchive, navigateAway: navigateAwayFromArchivedChat,
+    workspaceId, hrefFor: chatHref, getNativeSummary, beginRename, requestArchive, navigateAway: navigateAwayFromArchivedChat, localChats,
   })
 
   useEffect(() => {

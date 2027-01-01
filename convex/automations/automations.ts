@@ -20,6 +20,7 @@ import { isWaitingForOwner, threadAgentRunFor } from '../lib/automationThreadRun
 import { principalIdForUser } from '../lib/workItems'
 import { moveAgentToWorkspace } from '../lib/agentVisibility'
 import { DEFAULT_MODEL_ID } from '../../src/shared/ai/gateway/model-types'
+import { currentEnvironment, isRemoved } from '../lib/connectedComputers'
 
 const automationSchedule = v.object({
   kind: v.union(
@@ -46,9 +47,11 @@ const viewArg = v.optional(v.union(v.literal('personal'), v.literal('workspace')
 
 // An archived automation stops running (the scheduler only picks up enabled ones); restoring leaves it paused.
 export const { setScope, archive, restore } = scopeMutations('automations', 'content', {
-  onArchive: { enabled: false, nextRunAt: undefined },
+  onArchive: { enabled: false, nextRunAt: undefined, localNextRunAt: undefined },
   beforeMove: async (ctx, { row, userId, withAgent, now }) => {
     const automation = row as unknown as Doc<'automations'>
+    // Its computer, models and thread are one person's.
+    if (automation.localEnvironmentId) return { ok: false, reason: 'automation_on_computer' }
     return await moveAutomationAgentAlong(ctx, { automation, userId, withAgent: withAgent === true, now })
   },
 })
@@ -152,6 +155,27 @@ export async function workspaceIsPaid(ctx: AutomationPolicyCtx, userId: string, 
   return Boolean(await paidWorkspaceAccountFor(ctx, userId, workspaceId))
 }
 
+/** A computer an automation can run on: its owner's own, in the automation's workspace. */
+async function assertAutomationComputer(
+  ctx: MutationCtx,
+  args: { environmentId: string; workspaceId: string | undefined; userId: string; scope: 'personal' | 'workspace' | undefined },
+): Promise<void> {
+  const environment = await currentEnvironment(ctx, args.environmentId)
+  if (args.scope === 'workspace' || !args.workspaceId || !environment || environment.kind !== 'local'
+    || environment.workspaceId !== args.workspaceId || environment.approvedByUserId !== args.userId || isRemoved(environment)) {
+    throw new Error('COMPUTER_NOT_FOUND')
+  }
+}
+
+/** When the next run is, kept where the scheduler that owns it looks. */
+const nextRun = (local: boolean, at: number | undefined) => ({
+  nextRunAt: local ? undefined : at, localNextRunAt: local ? at : undefined,
+})
+
+/** Readers see one next run, wherever the automation runs. */
+export const withNextRun = (row: Doc<'automations'>): Doc<'automations'> =>
+  row.localEnvironmentId ? { ...row, nextRunAt: row.localNextRunAt } : row
+
 async function countEnabledAutomations(
   ctx: AutomationPolicyCtx,
   userId: string,
@@ -174,12 +198,14 @@ async function enforceAutomationPolicy(
     enabled: boolean
     schedule: AutomationSchedule
     automationId?: Id<'automations'>
+    /** Runs on the person's computer with their own AI, which Free includes. */
+    local: boolean
   },
 ): Promise<void> {
   assertSchedulePolicy(params.schedule)
   if (!params.enabled) return
 
-  if (!(await workspaceIsPaid(ctx, params.userId, params.workspaceId))) {
+  if (!params.local && !(await workspaceIsPaid(ctx, params.userId, params.workspaceId))) {
     throw new Error(AUTOMATION_POLICY_ERRORS.paidPlanRequired)
   }
 
@@ -189,7 +215,7 @@ async function enforceAutomationPolicy(
   }
 }
 
-async function getAutomationRunPolicyViolation(
+export async function getAutomationRunPolicyViolation(
   ctx: MutationCtx,
   automation: Doc<'automations'>,
 ): Promise<string | null> {
@@ -197,7 +223,7 @@ async function getAutomationRunPolicyViolation(
   if (schedule.kind === 'interval' && (schedule.intervalMinutes ?? 60) < MIN_INTERVAL_MINUTES) {
     return `Automation paused because interval automations must run at least ${MIN_INTERVAL_MINUTES} minutes apart.`
   }
-  if (!(await workspaceIsPaid(ctx, automation.userId, automation.workspaceId))) {
+  if (!automation.localEnvironmentId && !(await workspaceIsPaid(ctx, automation.userId, automation.workspaceId))) {
     return 'Automation paused because enabled automations require a paid plan.'
   }
   if (
@@ -227,7 +253,7 @@ export async function listWorkspaceAutomations(
       .withIndex('by_workspaceId_userId', (q) => q.eq('workspaceId', workspaceId).eq('userId', userId)).collect(),
     fetchShared: async (ws) => await ctx.db.query('automations')
       .withIndex('by_workspaceId_scope_archivedAt', (q) => q.eq('workspaceId', ws).eq('scope', 'workspace')).collect(),
-  })).filter((row) => !row.checkInAgentId)
+  })).filter((row) => !row.checkInAgentId).map(withNextRun)
 }
 
 export const list = query({
@@ -280,6 +306,7 @@ export const list = query({
       // agent-owned automations live as threads under their agent.
       .filter((row) => (excludeAgentBound ? !row.agentId : true))
       .slice(0, pageLimit)
+      .map(withNextRun)
     )
   },
 })
@@ -300,7 +327,7 @@ export const get = query({
       return null
     }
     const automation = await getReadableRow(ctx, { row: await ctx.db.get(automationId), userId, workspaceId })
-    return automation && !automation.deletedAt ? automation : null
+    return automation && !automation.deletedAt ? withNextRun(automation) : null
   },
 })
 
@@ -325,6 +352,8 @@ export const create = mutation({
     byAgent: v.optional(v.boolean()),
     /** Runs the automation as this workspace agent, in a thread with it. */
     agentId: v.optional(v.string()),
+    /** Runs it on this computer of the person's instead of the cloud. */
+    localEnvironmentId: v.optional(v.string()),
   },
   returns: v.id('automations'),
   handler: async (ctx, args) => {
@@ -345,6 +374,10 @@ export const create = mutation({
     if (agentId) {
       await assertAutomationAgent(ctx, { agentId, workspaceId: args.workspaceId, userId: args.userId, scope })
     }
+    const local = args.localEnvironmentId !== undefined
+    if (args.localEnvironmentId !== undefined) {
+      await assertAutomationComputer(ctx, { environmentId: args.localEnvironmentId, workspaceId: args.workspaceId, userId: args.userId, scope })
+    }
     const now = Date.now()
     const enabled = args.enabled ?? true
     await enforceAutomationPolicy(ctx, {
@@ -352,6 +385,7 @@ export const create = mutation({
       workspaceId: args.workspaceId,
       enabled,
       schedule: args.schedule,
+      local,
     })
     const timezone = args.timezone?.trim() || 'UTC'
     const schedule = withUtcFields(args.schedule, timezone, now)
@@ -365,7 +399,8 @@ export const create = mutation({
       enabled,
       schedule,
       timezone,
-      nextRunAt: enabled ? computeNextRunAt(schedule, now, timezone) : undefined,
+      localEnvironmentId: args.localEnvironmentId,
+      ...nextRun(local, enabled ? computeNextRunAt(schedule, now, timezone) : undefined),
       modelId: args.modelId?.trim() || undefined,
       graphSource: args.graphSource?.trim() || undefined,
       graph: args.graph ?? undefined,
@@ -377,9 +412,9 @@ export const create = mutation({
       updatedAt: now,
     })
     // Every automation is a schedule on one thread: bind it now so the
-    // thread is listed in the sidebar before the first run.
+    // thread is listed in the sidebar before the first run. One on a computer has its thread there.
     const created = await ctx.db.get(automationId)
-    if (created?.workspaceId) await bindAutomationThread(ctx, created)
+    if (created?.workspaceId && !local) await bindAutomationThread(ctx, created)
     return automationId
   },
 })
@@ -404,6 +439,8 @@ export const update = mutation({
     concurrencyPolicy: v.optional(v.union(v.literal('skip'), v.literal('queue'))),
     /** Refuse the update when the automation changed since the editor loaded this version. */
     expectedUpdatedAt: v.optional(v.number()),
+    /** Moves it to this computer of the person's, or with null to the cloud. */
+    localEnvironmentId: v.optional(v.union(v.string(), v.null())),
   },
   returns: v.null(),
   handler: async (ctx, { automationId, userId, workspaceId, accessToken, serverSecret, expectedUpdatedAt, ...updates }) => {
@@ -428,6 +465,12 @@ export const update = mutation({
     const patch: Partial<Doc<'automations'>> = { updatedAt: now }
     const nextEnabled = (updates.enabled ?? automation.enabled) !== false
     const nextSchedule = updates.schedule ?? automation.schedule ?? DEFAULT_SCHEDULE
+    const moveTo = updates.localEnvironmentId
+    const local = moveTo === undefined ? automation.localEnvironmentId !== undefined : moveTo !== null
+    if (moveTo) {
+      if (automation.userId !== userId) throw new Error('Unauthorized')
+      await assertAutomationComputer(ctx, { environmentId: moveTo, workspaceId: automation.workspaceId, userId, scope: automation.scope })
+    }
     if (updates.schedule !== undefined || nextEnabled) {
       await enforceAutomationPolicy(ctx, {
         userId,
@@ -435,6 +478,7 @@ export const update = mutation({
         enabled: nextEnabled,
         schedule: nextSchedule,
         automationId,
+        local,
       })
     }
     if (updates.name !== undefined) patch.name = updates.name.trim() || automation.name
@@ -446,6 +490,7 @@ export const update = mutation({
     if (updates.graph !== undefined) patch.graph = updates.graph ?? undefined
     if (updates.sourceConversationId !== undefined) patch.sourceConversationId = updates.sourceConversationId
     if (updates.concurrencyPolicy !== undefined) patch.concurrencyPolicy = updates.concurrencyPolicy
+    if (moveTo !== undefined) patch.localEnvironmentId = moveTo ?? undefined
     const timezone = patch.timezone ?? automation.timezone
     if (updates.schedule !== undefined || updates.timezone !== undefined) {
       const schedule = withUtcFields(updates.schedule ?? automation.schedule ?? DEFAULT_SCHEDULE, timezone, now)
@@ -460,7 +505,19 @@ export const update = mutation({
         patch.nextRunAt = computeNextRunAt(patch.schedule ?? automation.schedule ?? DEFAULT_SCHEDULE, now, timezone)
       }
     }
+    if (moveTo !== undefined && patch.nextRunAt === undefined && nextEnabled) {
+      patch.nextRunAt = computeNextRunAt(patch.schedule ?? automation.schedule ?? DEFAULT_SCHEDULE, now, timezone)
+    }
+    if (moveTo !== undefined || 'nextRunAt' in patch) Object.assign(patch, nextRun(local, patch.nextRunAt))
     await ctx.db.patch(automationId, patch)
+    if (moveTo === null && automation.localEnvironmentId) {
+      // What still waited for the computer never runs there now.
+      const queued = await ctx.db.query('automationRuns')
+        .withIndex('by_automationId_status', (q) => q.eq('automationId', automationId).eq('status', 'queued')).take(50)
+      for (const run of queued) if (run.localEnvironmentId) await ctx.db.patch(run._id, { status: 'cancelled', completedAt: now, updatedAt: now })
+      const moved = await ctx.db.get(automationId)
+      if (moved?.workspaceId) await bindAutomationThread(ctx, moved)
+    }
     return null
   },
 })
@@ -482,7 +539,7 @@ export const pause = mutation({
     }
     await ctx.db.patch(args.automationId, {
       enabled: false,
-      nextRunAt: undefined,
+      ...nextRun(false, undefined),
       updatedAt: Date.now(),
     })
     return null
@@ -511,10 +568,11 @@ export const resume = mutation({
       enabled: true,
       schedule: automation.schedule ?? DEFAULT_SCHEDULE,
       automationId: args.automationId,
+      local: automation.localEnvironmentId !== undefined,
     })
     await ctx.db.patch(args.automationId, {
       enabled: true,
-      nextRunAt: computeNextRunAt(automation.schedule ?? DEFAULT_SCHEDULE, now, automation.timezone),
+      ...nextRun(automation.localEnvironmentId !== undefined, computeNextRunAt(automation.schedule ?? DEFAULT_SCHEDULE, now, automation.timezone)),
       updatedAt: now,
     })
     return null
@@ -538,7 +596,7 @@ export const remove = mutation({
     }
     await ctx.db.patch(args.automationId, {
       enabled: false,
-      nextRunAt: undefined,
+      ...nextRun(false, undefined),
       deletedAt: Date.now(),
       updatedAt: Date.now(),
     })
@@ -607,8 +665,11 @@ export const retryRunByServer = mutation({
       return { runId: null }
     }
     const now = Date.now()
+    const automation = await ctx.db.get(source.automationId)
+    if (!automation || automation.deletedAt) return { runId: null }
     const runId = await ctx.db.insert('automationRuns', {
       automationId: source.automationId,
+      localEnvironmentId: automation.localEnvironmentId,
       createdAt: now,
       retryOfRunId: source._id,
       scheduledFor: now,
@@ -617,7 +678,8 @@ export const retryRunByServer = mutation({
       updatedAt: now,
       userId: args.userId,
     })
-    await ctx.scheduler.runAfter(0, internal.automations.automationRunner.runAutomation, { runId })
+    // The automation's computer picks up its own runs.
+    if (!automation.localEnvironmentId) await ctx.scheduler.runAfter(0, internal.automations.automationRunner.runAutomation, { runId })
     return { runId }
   },
 })
@@ -642,6 +704,7 @@ export const createManualRun = mutation({
       automationId: args.automationId,
       userId: args.userId,
       status: 'queued',
+      localEnvironmentId: automation.localEnvironmentId,
       scheduledFor: args.scheduledFor,
       triggerSource: 'manual',
       createdAt: now,
@@ -1038,6 +1101,8 @@ export const listSettleableThreadRuns = internalQuery({
   handler: async (ctx, args) => {
     const running = await ctx.db.query('automationRuns')
       .withIndex('by_status_scheduledFor', q => q.eq('status', 'running'))
+      // A computer settles its own runs, and may sleep for days with one open.
+      .filter(q => q.eq(q.field('localEnvironmentId'), undefined))
       .take(clampInteger(args.limit ?? 100, 1, 200, 100))
     const settleable: Array<{ runId: Id<'automationRuns'>; userId: string }> = []
     for (const run of running) {
@@ -1074,7 +1139,7 @@ export const updateRunWorkflowRunIdByServer = mutation({
   },
 })
 
-async function hasQueuedOrRunningRun(ctx: MutationCtx, automationId: Id<'automations'>, now: number) {
+export async function hasQueuedOrRunningRun(ctx: MutationCtx, automationId: Id<'automations'>, now: number) {
   const queued = await ctx.db
     .query('automationRuns')
     .withIndex('by_automationId_status', (q) => q.eq('automationId', automationId).eq('status', 'queued'))

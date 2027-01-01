@@ -1,4 +1,10 @@
-# Overlay Free model routing
+# Overlay Free
+
+Overlay doesn't pay for cloud work on Free. Agents, chats and automations run on the person's computer with their own AI
+(`private-threads.md`, "Free, chats and automations"); in a browser, Free can read and choose a plan. Web search, file
+storage, sync and word search over memories stay included.
+
+## Model routing
 
 Onboarding does not call this router. Its questions, employee suggestions, and
 starter tasks are scripted, so every user gets the same flow for the same answers.

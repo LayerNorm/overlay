@@ -52,9 +52,13 @@ export type CreateAutomationInput = {
   byAgent?: boolean
   /** Runs the automation as this workspace agent, in a thread with it. */
   agentId?: string
+  /** Runs it on this computer of the person's instead of the cloud. */
+  localEnvironmentId?: string
 }
 
-export type UpdateAutomationInput = Partial<Omit<CreateAutomationInput, 'userId' | 'byAgent' | 'agentId'>> & {
+export type UpdateAutomationInput = Partial<Omit<CreateAutomationInput, 'userId' | 'byAgent' | 'agentId' | 'localEnvironmentId'>> & {
+  /** Moves it to this computer of the person's, or with null to the cloud. */
+  localEnvironmentId?: string | null
   automationId: string
   userId: string
   /** Refuse the update when the automation changed since this version was read. */

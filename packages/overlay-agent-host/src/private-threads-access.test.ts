@@ -119,7 +119,7 @@ test('requests that need a new token together share one renewal', async () => {
 
 test('a refused renewal ends access at once, even while the old token still works', async () => {
   for (const reason of ['You signed out.', 'You switched accounts.', 'You no longer have access to this workspace.',
-    'Agent not found', 'Subscribe to this workspace before starting work.', 'Your workspace has less than 2% of its budget left.']) {
+    'Agent not found', 'Working in the cloud needs a paid plan.', 'Your workspace has less than 2% of its budget left.']) {
     const w = world({ renew: () => new AccessRefusedError(reason) })
     w.pass(HOUR - 1_000)
     await assert.rejects(w.call('x'), { message: reason })

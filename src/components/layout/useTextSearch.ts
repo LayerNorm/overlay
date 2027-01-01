@@ -6,6 +6,7 @@ import type { FunctionReturnType } from 'convex/server'
 import { api } from '../../../convex/_generated/api'
 import { useLocalThreadDirectory } from '@/components/desktop/useLocalThreadArchive'
 import { useLocalThreadOwner, useLocalThreadPages } from '@/components/desktop/useLocalThreads'
+import { isLocalAutomationThreadId, isLocalChatId } from '@/shared/agents/private-threads'
 import { answers, type SearchResult } from './global-search'
 
 const SEARCH_AFTER_MS = 150
@@ -23,6 +24,10 @@ const placeOf = (row: Omit<Thread, 'lastModified'>): SearchResult => ({
   detail: row.agentName, agentId: row.agentId, scope: row.scope, room: row.kind === 'room',
 })
 
+/** A thread on a computer, under its agent, or a chat there. */
+const localPlace = ({ conversationId: id, title, agentId }: { conversationId: string; title: string; agentId: string }) =>
+  isLocalChatId(id) ? { kind: 'chat' as const, id, title } : { kind: 'thread' as const, id, title, agentId }
+
 const fromMatch = (match: Match): SearchResult => ({
   ...placeOf(match), at: match.createdAt,
   // A personal chat opens at a turn, everything else at a message.
@@ -37,7 +42,9 @@ export function useTextSearch({ open, workspaceId, query }: { open: boolean; wor
   const convex = useConvex()
   const bridge = useLocalThreadPages()
   const owner = useLocalThreadOwner(workspaceId)
-  const { threads: localThreads } = useLocalThreadDirectory(open ? workspaceId : null)
+  const { threads } = useLocalThreadDirectory(open ? workspaceId : null)
+  const localThreads = threads.filter((thread) => !thread.archivedAt && !isLocalAutomationThreadId(thread.conversationId)
+    && (thread.started || !isLocalChatId(thread.conversationId)))
   const [found, setFound] = useState<Texts | null>(null)
   const [recent, setRecent] = useState<{ workspaceId: string; results: SearchResult[] } | null>(null)
   const words = query.trim()
@@ -54,11 +61,11 @@ export function useTextSearch({ open, workspaceId, query }: { open: boolean; wor
 
   const searchLocal = useEffectEvent(async (add: (results: SearchResult[]) => void, live: () => boolean) => {
     if (!bridge || !owner) return
-    for (const thread of localThreads.filter(({ archivedAt }) => !archivedAt).slice(0, LOCAL_THREADS)) {
+    for (const thread of localThreads.slice(0, LOCAL_THREADS)) {
       if (!live()) return
       const { results } = await bridge.call('localThreads.search', { owner, threadId: thread.conversationId, words }).catch(() => ({ results: [] }))
       add(results.length ? [{
-        kind: 'thread', id: thread.conversationId, title: thread.title, agentId: thread.agentId, detail: 'This computer', at: thread.lastModified,
+        ...localPlace(thread), detail: 'This computer', at: thread.lastModified,
         passages: results.map(({ messageId, excerpt }) => ({ id: messageId, text: excerpt })),
       }] : [])
     }
@@ -98,8 +105,8 @@ export function useTextSearch({ open, workspaceId, query }: { open: boolean; wor
     }
   }, [convex, key, open, words, workspaceId])
 
-  const local: SearchResult[] = localThreads.filter(({ archivedAt }) => !archivedAt).map(thread => ({
-    kind: 'thread', id: thread.conversationId, title: thread.title, agentId: thread.agentId, detail: 'Runs on a computer', at: thread.lastModified,
+  const local: SearchResult[] = localThreads.map(thread => ({
+    ...localPlace(thread), detail: 'Runs on a computer', at: thread.lastModified,
   }))
   const shown = found?.key === key ? found : null
   return {
