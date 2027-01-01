@@ -315,37 +315,45 @@ class Call {
     }
     const { name: _name, role: _role, ...rest } = action
     void _name; void _role
-    const send = async () => await this.owner.ask('act', {
-      ...(this.window ? { window: this.window.id } : { display: this.input.display ?? 1 }), real: this.real, ...(more ? { more } : {}), action: { ...rest, ...(ref ? { ref } : {}) },
-    }) as unknown as Act
-    let result: Act
-    try { result = await send() } catch (error) {
-      if (!(error instanceof LocalToolFailure) || error.code !== 'person_active') throw error
-      const back = await this.owner.resumed(this.signal)
-      throw new LocalToolFailure('person_active', back
-        ? 'The person used their mouse or keyboard, then let go. Look at the state below and go on from there.'
-        : 'The person is using their computer. Call again in a moment to go on.')
-    }
+    const sent = { ...rest, ...(ref ? { ref } : {}) }
+    let result = await this.send(sent, more)
     if (action.do === 'read') return result.text ? `\n${result.text}` : 'it has no text.'
-    // An app that ignores events sent to its window, such as many games, only reacts to the real pointer and keyboard.
-    if (result.method === 'window' && action.do !== 'scroll' && action.do !== 'move') {
-      this.task.ignored = result.changed ? 0 : this.task.ignored + 1
-      if (this.task.ignored >= 2 && this.task.full !== 'denied') {
-        this.task.ignored = 0
-        await this.owner.requireFull(this.task, this.window!.app, this.signal)
-        this.real = true
-        await this.announce()
-        result = await send()
-        if (result.changed) await this.owner.rememberPointerApp(this.window!.bundle)
-      }
-    }
+    if (result.method === 'window' && action.do !== 'scroll' && action.do !== 'move') result = await this.retryForReal(result, sent, more)
     if (result.focus) {
       this.use(await this.owner.ask('find', { window: result.focus }) as unknown as Window)
       this.moved = true
       await this.announce()
       return `done. It opened "${this.window!.title}".`
     }
-    return result.changed ? 'done.' : action.do === 'move' ? 'done.' : 'done, but nothing visible changed.'
+    return result.changed || action.do === 'move' ? 'done.' : 'done, but nothing visible changed.'
+  }
+
+  /** What the helper looks at or acts on: this window, or a display. */
+  private get target(): Record<string, unknown> { return this.window ? { window: this.window.id } : { display: this.input.display ?? 1 } }
+
+  private async send(action: Record<string, unknown>, more: boolean): Promise<Act> {
+    try {
+      return await this.owner.ask('act', { ...this.target, real: this.real, ...(more ? { more } : {}), action }) as unknown as Act
+    } catch (error) {
+      if (!(error instanceof LocalToolFailure) || error.code !== 'person_active') throw error
+      const back = await this.owner.resumed(this.signal)
+      throw new LocalToolFailure('person_active', back
+        ? 'The person used their mouse or keyboard, then let go. Look at the state below and go on from there.'
+        : 'The person is using their computer. Call again in a moment to go on.')
+    }
+  }
+
+  /** An app that ignores events sent to its window, such as many games, only reacts to the real pointer and keyboard. */
+  private async retryForReal(result: Act, action: Record<string, unknown>, more: boolean): Promise<Act> {
+    this.task.ignored = result.changed ? 0 : this.task.ignored + 1
+    if (this.task.ignored < 2 || this.task.full === 'denied') return result
+    this.task.ignored = 0
+    await this.owner.requireFull(this.task, this.window!.app, this.signal)
+    this.real = true
+    await this.announce()
+    const again = await this.send(action, more)
+    if (again.changed) await this.owner.rememberPointerApp(this.window!.bundle)
+    return again
   }
 
   /** In Ask mode a control named like sending or deleting needs `confirm`, which shows the person what it is about. */
@@ -356,7 +364,7 @@ class Call {
   }
 
   private async look(options: { controls?: boolean; picture?: boolean }): Promise<Look> {
-    return await this.owner.ask('look', { ...(this.window ? { window: this.window.id } : { display: this.input.display ?? 1 }), ...options }) as Look
+    return await this.owner.ask('look', { ...this.target, ...options }) as Look
   }
 
   /** The ref of a control by its name, waiting for one that is about to appear. */
@@ -394,37 +402,50 @@ class Call {
 
   /** What happened, and what the window shows now. */
   private async report(count: number, failure: LocalToolFailure | null): Promise<Record<string, unknown>> {
-    let look: Look = {}, trouble = ''
+    const { look, trouble } = await this.lookAfter(count)
+    if (look.window) this.use(look.window)
+    const { picture } = look
+    return {
+      success: !failure, ...(failure ? { error: failure.code } : {}),
+      app: this.screen ? 'the screen' : this.window?.app, text: this.words(look, trouble, count === 0),
+      ...(picture ? { width: picture.width, height: picture.height, mediaType: picture.mediaType, imageBase64: picture.imageBase64 } : {}),
+    }
+  }
+
+  private async lookAfter(count: number): Promise<{ look: Look; trouble: string }> {
     try {
       const picture = this.screen || this.input.picture === true || this.usedPoints
-      look = await this.look(this.screen ? { picture } : { controls: true, picture })
+      const look = await this.look(this.screen ? { picture } : { controls: true, picture })
       const few = (look.nodes ?? []).filter(node => node.ref || node.role === 'text').length < SPARSE
-      if (!picture && few) look = { ...look, picture: (await this.look({ picture: true }).catch(() => null))?.picture }
+      if (picture || !few) return { look, trouble: '' }
+      return { look: { ...look, picture: (await this.look({ picture: true }).catch(() => null))?.picture }, trouble: '' }
     } catch (error) {
       this.signal?.throwIfAborted()
-      if (!(error instanceof LocalToolFailure)) throw error
-      if (!count) throw error
+      if (!(error instanceof LocalToolFailure) || !count) throw error
+      if (error.code !== 'window_closed') return { look: {}, trouble: error.message }
       // The last action may have closed the window, which is often what it was for.
-      trouble = error.code === 'window_closed' ? 'That window is closed now. Name the app to go on.' : error.message
-      if (error.code === 'window_closed') this.task.window = undefined
+      this.task.window = undefined
+      return { look: {}, trouble: 'That window is closed now. Name the app to go on.' }
     }
-    if (look.window) this.use(look.window)
-    const { text, whole } = this.state(look, count === 0)
-    const shown = this.screen ? 'The whole screen.' : this.window && !trouble
-      ? `"${this.window.title}" in ${this.window.app}, window ${this.window.id}${this.window.onScreen ? '' : ', not visible on this desktop'}.` : ''
-    const others = (this.window?.others ?? []).slice(0, 8)
-    const out = [
-      ...this.notes, ...(this.notes.length ? [''] : []), shown, trouble,
-      others.length && whole ? `Other windows: ${others.map(window => `"${window.title}" (window ${window.id})`).join(', ')}.` : '',
+  }
+
+  private words(look: Look, trouble: string, all: boolean): string {
+    const { text, whole } = this.state(look, all)
+    const others = whole ? (this.window?.others ?? []).slice(0, 8) : []
+    const parts = [
+      trouble || this.place(),
+      others.length ? `Other windows: ${others.map(window => `"${window.title}" (window ${window.id})`).join(', ')}.` : '',
       look.hiddenWindow ? 'No picture: the window is minimized or set aside. Its controls still work.' : '',
       look.picture ? `The picture is ${look.picture.width} by ${look.picture.height} pixels.` : '',
       text,
-    ].filter((part, index) => part || index < this.notes.length + 1).join('\n').trim()
-    return {
-      success: !failure, ...(failure ? { error: failure.code } : {}),
-      app: this.screen ? 'the screen' : this.window?.app, text: out.slice(0, MAX_TEXT),
-      ...(look.picture ? { width: look.picture.width, height: look.picture.height, mediaType: look.picture.mediaType, imageBase64: look.picture.imageBase64 } : {}),
-    }
+    ].filter(Boolean)
+    return [...this.notes, ...(this.notes.length ? [''] : []), ...parts].join('\n').trim().slice(0, MAX_TEXT)
+  }
+
+  private place(): string {
+    if (this.screen) return 'The whole screen.'
+    const { window } = this
+    return window ? `"${window.title}" in ${window.app}, window ${window.id}${window.onScreen ? '' : ', not visible on this desktop'}.` : ''
   }
 
   /** The window's controls, or only the lines that changed since the agent last read them. */
