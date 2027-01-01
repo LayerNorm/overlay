@@ -4,6 +4,7 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Free no longer stops at 500 memories. Keeping and searching them costs next to nothing, and imports the limit had paused now finish by themselves.
 - A message an agent can't take, because the workspace has no plan or is out of budget, is no longer sent. The message box says why and how to fix it, instead of posting the message and failing the reply.
 - When a model thinks before it answers, you now see its thinking as it happens on the web, and in private threads from the next desktop release. Replies used to look stuck until the first word.
 - Claude through a connected subscription now shows its thinking too, and uses the effort you choose. Both settings were being dropped before they reached Claude, so every reply ran at its default effort.

@@ -16,8 +16,8 @@ const TRUST = [
 ] as const
 
 const FAQ = [
-  ['What can I do on the Free plan?', `Everything in Overlay Desktop. Agents work on your computer with your own ChatGPT or Claude subscription or an API key. Free includes ${FREE_PLAN_LIMIT_LABELS.storage} of cloud storage, ${FREE_PLAN_LIMIT_LABELS.memories} memories, ${FREE_PLAN_LIMIT_LABELS.syncedThreads} threads synced to the cloud and ${FREE_PLAN_LIMIT_LABELS.webSearches} web searches a month. Hosted models and Overlay Cloud computers need a paid plan.`],
-  ['What happens when I reach a Free limit?', 'Nothing is deleted. Overlay keeps working on your computer, and new files, memories or synced threads wait until you free up space or move to Personal.'],
+  ['What can I do on the Free plan?', `Everything in Overlay Desktop. Agents work on your computer with your own ChatGPT or Claude subscription or an API key. Free includes ${FREE_PLAN_LIMIT_LABELS.storage} of cloud storage, unlimited memories, ${FREE_PLAN_LIMIT_LABELS.syncedThreads} threads synced to the cloud and ${FREE_PLAN_LIMIT_LABELS.webSearches} web searches a month. Hosted models and Overlay Cloud computers need a paid plan.`],
+  ['What happens when I reach a Free limit?', 'Nothing is deleted. Overlay keeps working on your computer, and new files or synced threads wait until you free up space or move to Personal.'],
   ['How do Personal and Teams differ?', 'Personal is for one person and has only the personal scope. Teams adds a workspace scope, where everyone you invite shares agents, channels, files and memories. Each member of a team still has their own personal scope.'],
   ['Is Teams priced per seat?', 'No. A team pays one monthly amount, from $50, that becomes shared usage credit. Invite as many people as you like.'],
   ['Can I pay more than $8 or $50?', 'Yes. Choose any monthly amount at or above your plan’s starting price, up to $500. It all becomes usage credit, and you can change it any time.'],
@@ -47,7 +47,7 @@ const COMPARE: Array<[group: string, rows: Array<[label: string, free: Cell, per
     ['Web search', `${FREE_PLAN_LIMIT_LABELS.webSearches} a month`, 'From credit', 'From credit', true],
     ['Cloud browser tasks', false, 'From credit', 'From credit', true],
     ['Cloud storage', FREE_PLAN_LIMIT_LABELS.storage, '10 GB per $8', '10 GB per $8', 'Your cloud'],
-    ['Memories', FREE_PLAN_LIMIT_LABELS.memories, 'Unlimited', 'Unlimited', 'Unlimited'],
+    ['Memories', 'Unlimited', 'Unlimited', 'Unlimited', 'Unlimited'],
     ['Synced threads', FREE_PLAN_LIMIT_LABELS.syncedThreads, 'Unlimited', 'Unlimited', 'Unlimited'],
   ]],
   ['Working together', [

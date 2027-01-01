@@ -3,7 +3,6 @@ import { Alert, Linking, TextInput, View } from 'react-native'
 import * as DocumentPicker from 'expo-document-picker'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { MEMORY_APPS, memoryImportStatus, type MemoryApp } from '../../../../src/shared/knowledge/memory-list'
-import { useWorkspace } from '../../contexts/WorkspaceContext'
 import { useLiveWorkspaceId } from '../../hooks/useExtensions'
 import { useLiveResource } from '../../hooks/useLiveResource'
 import { useTheme } from '../../hooks/useTheme'
@@ -11,7 +10,6 @@ import { errorText } from '../../lib/errorText'
 import { hapticNotify } from '../../lib/haptics'
 import { api } from '../../services/convexClient'
 import { addMemories, copyMemoryPrompt, dismissImport, readMemoryFile, undoImport } from '../../services/memoryService'
-import { useOpenPlans } from '../billing/AppStorePlans'
 import { PillButton } from '../creatures/PillButton'
 import { showToast } from '../motion/Toast'
 import { NativeSegmented } from '../navigation/NativeSegmented'
@@ -114,11 +112,9 @@ export function AddMemoriesScreen() {
 function Progress({ workspaceId, requestId, onUndone }: { workspaceId: string; requestId: string; onUndone: () => void }) {
   const { theme } = useTheme()
   const router = useRouter()
-  const openPlans = useOpenPlans()
-  const { activeWorkspace } = useWorkspace()
   const [now] = useState(() => Date.now())
   const row = useLiveResource(api.knowledge.memoryImports.recent, { workspaceId }).data?.find(item => item.requestId === requestId)
-  const over = row?.state === 'done' || row?.state === 'full'
+  const over = row?.state === 'done'
   const status = row && row.state !== 'receiving' ? memoryImportStatus(row, now) : { title: 'Reading what you added', detail: 'You can leave this page. It keeps going.' }
   const act = (failed: string, run: () => Promise<unknown>, after: () => void) => void run().then(after, (reason: unknown) => Alert.alert(failed, errorText(reason, 'Check your connection and try again.')))
   return (
@@ -126,9 +122,7 @@ function Progress({ workspaceId, requestId, onUndone }: { workspaceId: string; r
       <Hero symbol={over && row.added ? 'checkmark' : 'brain'} title={status.title} detail={status.detail ?? (row?.added ? 'Agents can use them from now on.' : undefined)} />
       {over ? (
         <View style={{ gap: 10 }}>
-          {row.state === 'full' ? <PillButton label="See plans" onPress={() => openPlans(workspaceId, activeWorkspace?.name)} /> : null}
-          {/* One waiting for room keeps its card on the Memories page. */}
-          <PillButton label="Done" variant={row.state === 'full' ? 'secondary' : 'primary'} onPress={() => row.state === 'full' ? router.back() : act('Not finished', () => dismissImport(row.importId), router.back)} />
+          <PillButton label="Done" variant="primary" onPress={() => act('Not finished', () => dismissImport(row.importId), router.back)} />
           {row.added ? <PillButton label="Undo" variant="plain" onPress={() => act('Not undone', () => undoImport(row.importId), onUndone)} /> : null}
         </View>
       ) : (

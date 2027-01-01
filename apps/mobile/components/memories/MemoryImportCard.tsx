@@ -16,14 +16,13 @@ function SmallButton({ label, onPress }: { label: string; onPress: () => void })
 }
 
 /** How an import is going. It runs on the server, so this only shows it. */
-export function MemoryImportCard({ row, viewing, onView, onUndo, onDismiss, onUpgrade }: {
+export function MemoryImportCard({ row, viewing, onView, onUndo, onDismiss }: {
   row: MemoryImport
   /** The list shows only what this import added. */
   viewing: boolean
   onView: () => void
   onUndo: () => void
   onDismiss: () => void
-  onUpgrade: () => void
 }) {
   const { theme } = useTheme()
   const [now, setNow] = useState(() => Date.now())
@@ -34,7 +33,7 @@ export function MemoryImportCard({ row, viewing, onView, onUndo, onDismiss, onUp
     return () => clearInterval(timer)
   }, [waiting])
   const { title, detail } = memoryImportStatus(row, now)
-  const over = row.state === 'done' || row.state === 'full'
+  const over = row.state === 'done'
   return (
     <View style={{ borderRadius: 22, borderCurve: 'continuous', backgroundColor: theme.surfaceSubtle, padding: 16, gap: 12 }}>
       <View accessible accessibilityLiveRegion="polite">
@@ -43,7 +42,7 @@ export function MemoryImportCard({ row, viewing, onView, onUndo, onDismiss, onUp
       </View>
       {over ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {row.state === 'full' ? <SmallButton label="Upgrade" onPress={onUpgrade} /> : row.added ? <SmallButton label={viewing ? 'Show all' : 'View'} onPress={onView} /> : null}
+          {row.added ? <SmallButton label={viewing ? 'Show all' : 'View'} onPress={onView} /> : null}
           {row.added ? <SmallButton label="Undo" onPress={onUndo} /> : null}
           <SmallButton label="Dismiss" onPress={onDismiss} />
         </View>

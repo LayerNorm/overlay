@@ -2,12 +2,10 @@ import { ConvexError, v } from 'convex/values'
 import { internal } from '../_generated/api'
 import { internalMutation, internalQuery, mutation, query, type MutationCtx } from '../_generated/server'
 import type { Doc, Id } from '../_generated/dataModel'
-import { workspacePlanTierFor } from '../billing/planTier'
 import { requireServerSecret } from '../lib/auth'
 import { mayUseNativeModel, requireNativeCapability } from '../lib/nativeCapabilities'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { findSameMemory } from '../lib/sameMemory'
-import { FREE_PLAN_MEMORY_LIMIT } from '../../src/shared/billing/billing-pricing'
 import { cutText, MEMORY_IMPORT_PART_CHARS, MEMORY_IMPORT_PIECE_CHARS, memoryContentKey } from '../../src/shared/knowledge/memory-import'
 
 /**
@@ -17,7 +15,7 @@ import { cutText, MEMORY_IMPORT_PART_CHARS, MEMORY_IMPORT_PIECE_CHARS, memoryCon
  * `PIECES_PER_HOUR` an hour, and the rest waits its turn.
  */
 
-const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
+const MINUTE = 60_000, HOUR = 60 * MINUTE
 /** About a million characters an hour for one person. */
 const PIECES_PER_HOUR = 250
 const PIECES_AT_ONCE = 4
@@ -44,7 +42,7 @@ const start = (ctx: MutationCtx, importId: Id<'memoryImports'>, delay = 0) =>
 /** Pieces this person still has to be read, in every workspace. Too many unfinished imports to count is over the limit. */
 async function waitingPieces(ctx: MutationCtx, userId: string): Promise<number> {
   let waiting = 0
-  for (const state of ['receiving', 'working', 'waiting', 'full'] as const) {
+  for (const state of ['receiving', 'working', 'waiting'] as const) {
     const rows = await ctx.db.query('memoryImports').withIndex('by_userId_state', q => q.eq('userId', userId).eq('state', state)).take(MAX_UNFINISHED)
     if (rows.length === MAX_UNFINISHED) return Infinity
     for (const row of rows) waiting += row.pieces - row.piecesDone
@@ -121,14 +119,12 @@ export const recent = query({
   },
 })
 
-/** Hides a finished import. One stopped at the Free limit also gives up the text it had left. */
+/** Hides a finished import. */
 export const dismiss = mutation({
   args: { importId: v.id('memoryImports') },
   handler: async (ctx, { importId }) => {
     const row = await ownImport(ctx, importId)
-    if (row.state !== 'done' && row.state !== 'full') return
-    await ctx.db.patch(importId, { state: 'done', dismissedAt: Date.now() })
-    if (row.state === 'full') await ctx.scheduler.runAfter(0, internal.knowledge.memoryImports.dropPieces, { importId })
+    if (row.state === 'done') await ctx.db.patch(importId, { dismissedAt: Date.now() })
   },
 })
 
@@ -217,16 +213,7 @@ export const mayUseModel = internalQuery({
   handler: async (ctx, { userId, modelId }) => await mayUseNativeModel(ctx, userId, modelId),
 })
 
-/** How many more memories a Free workspace holds; no limit on a paid plan. */
-async function roomIn(ctx: Pick<MutationCtx, 'db'>, workspaceId: string): Promise<number> {
-  if (await workspacePlanTierFor(ctx, workspaceId) !== 'free') return Infinity
-  const live = await ctx.db.query('memories')
-    .withIndex('by_workspaceId_live', q => q.eq('workspaceId', workspaceId).eq('deletedAt', undefined).eq('supersededAt', undefined))
-    .take(FREE_PLAN_MEMORY_LIMIT)
-  return FREE_PLAN_MEMORY_LIMIT - live.length
-}
-
-/** Saves what one piece held and deletes the piece, together. What the Free plan has no room for stays in the piece. */
+/** Saves what one piece held and deletes the piece, together. */
 export const save = internalMutation({
   args: {
     importId: v.id('memoryImports'), pieceId: v.id('memoryImportPieces'),
@@ -234,31 +221,21 @@ export const save = internalMutation({
   },
   handler: async (ctx, { importId, pieceId, facts }) => {
     const [row, piece] = await Promise.all([ctx.db.get(importId), ctx.db.get(pieceId)])
-    if (!row || !piece || (row.state !== 'working' && row.state !== 'full')) return
+    if (!row || !piece || row.state !== 'working') return
     const owner = { workspaceId: row.workspaceId, userId: row.userId }
-    let room = await roomIn(ctx, row.workspaceId)
     let added = 0, skipped = 0
-    const left: string[] = []
     const now = Date.now()
     for (const { content, type, importance } of facts) {
       if (await findSameMemory(ctx, owner, content)) { skipped++; continue }
-      if (room <= 0) { left.push(content.replace(/\s*\n\s*/g, ' ')); continue }
       const memoryId = await ctx.db.insert('memories', {
         ...owner, content, contentKey: memoryContentKey(content), type, importance, source: 'manual', actor: 'user',
         visibility: 'owner', sourceCount: 1, importId, importedFrom: row.from, createdAt: now, updatedAt: now,
       })
       await ctx.scheduler.runAfter(0, internal.knowledge.knowledge.reindexMemoryInternal, { memoryId })
-      room--
       added++
     }
-    const totals = { added: row.added + added, skipped: row.skipped + skipped, updatedAt: now }
-    if (left.length) {
-      await ctx.db.patch(pieceId, { text: left.join('\n'), attempts: 0 })
-      await ctx.db.patch(importId, { ...totals, state: 'full', runner: undefined, leaseUntil: undefined })
-      return
-    }
     await ctx.db.delete(pieceId)
-    await ctx.db.patch(importId, { ...totals, piecesDone: row.piecesDone + 1 })
+    await ctx.db.patch(importId, { added: row.added + added, skipped: row.skipped + skipped, piecesDone: row.piecesDone + 1, updatedAt: now })
   },
 })
 
@@ -285,8 +262,7 @@ export const resume = internalMutation({
 })
 
 /**
- * Every five minutes: goes on with imports whose run died, whose hour is over, whose last part never came, or that a paid
- * plan or a deleted memory now has room for. Text waiting for room is kept 30 days.
+ * Every five minutes: goes on with imports whose run died, whose hour is over, or whose last part never came.
  */
 export const sweep = internalMutation({
   args: {},
@@ -297,14 +273,8 @@ export const sweep = internalMutation({
     for (const row of await oldest('working', now - LEASE_MS)) if ((row.leaseUntil ?? 0) < now) await goOn(ctx, row)
     for (const row of await oldest('waiting', now - MINUTE)) if ((row.resumeAt ?? 0) < now - MINUTE) await goOn(ctx, row)
     for (const row of await oldest('receiving', now - 10 * MINUTE)) await goOn(ctx, row)
-    for (const row of await oldest('full', now)) {
-      if (row.createdAt < now - 30 * DAY) {
-        await ctx.db.patch(row._id, { state: 'done', dismissedAt: now, updatedAt: now })
-        await ctx.scheduler.runAfter(0, internal.knowledge.memoryImports.dropPieces, { importId: row._id })
-      } else if (await roomIn(ctx, row.workspaceId) > 0) await goOn(ctx, row)
-      // Looked at: the next sweep starts with the ones it hasn't reached.
-      else await ctx.db.patch(row._id, { updatedAt: now })
-    }
+    // Imports that stopped at the memory limit Free used to have.
+    for (const row of await oldest('full', now)) await goOn(ctx, row)
   },
 })
 

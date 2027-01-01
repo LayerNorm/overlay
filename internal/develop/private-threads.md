@@ -515,7 +515,7 @@ or `private-thread-limits.ts` (web), and has a next page, part or batch.
   turn. Unpaid workspace with only this person: the free tier (`src/shared/billing/private-thread-allowance.ts`),
   memory, files and notes, tasks, skills and web search; memory and file search match words only, because without
   budget for embeddings `convex/knowledge/knowledge.ts` stores chunks without them and searches by text; storage is the person's free amount
-  (`FREE_PLAN_STORAGE_BYTES`, 1 GB) and memories stop at 500 (`FREE_MEMORY_LIMIT`); web searches (each query of a batch, each deep search or page fetch) count
+  (`FREE_PLAN_STORAGE_BYTES`, 1 GB) and memories are unlimited; web searches (each query of a batch, each deep search or page fetch) count
   against 50 a month per person in `privateThreadAllowances`, counted before they run, and the tool says so plainly
   at the limit. Unpaid workspace with other people: no Overlay tools.
 - **The person's own Chrome.** The same `chrome_browser` tool and channel as a cloud thread (`src/server/mcp/private-thread-browser.ts`),

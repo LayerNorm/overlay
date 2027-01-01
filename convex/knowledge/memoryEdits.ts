@@ -3,11 +3,9 @@ import { internal } from '../_generated/api'
 import type { Doc, Id } from '../_generated/dataModel'
 import { mutation, type MutationCtx } from '../_generated/server'
 import { visibleRow } from '../agents/directory'
-import { workspacePlanTierFor } from '../billing/planTier'
 import { requireNativeCapability } from '../lib/nativeCapabilities'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { agentIdFromMemoryOwnerId } from '../../src/shared/agents/agent-memory'
-import { FREE_PLAN_MEMORY_LIMIT } from '../../src/shared/billing/billing-pricing'
 import { memoryContentKey } from '../../src/shared/knowledge/memory-import'
 
 /** Settings → Memories: changing the words, deleting, and taking a delete back. */
@@ -69,18 +67,12 @@ export const removeMany = mutation({
   },
 })
 
-/** Brings back memories deleted moments ago, as far as the Free plan has room. */
+/** Brings back memories deleted moments ago. */
 export const restoreMany = mutation({
   args,
   returns: v.number(),
   handler: async (ctx, { workspaceId, memoryIds }) => {
-    let rows = (await deletable(ctx, workspaceId, memoryIds)).filter(memory => memory.deletedAt)
-    if (await workspacePlanTierFor(ctx, workspaceId) === 'free') {
-      const live = await ctx.db.query('memories')
-        .withIndex('by_workspaceId_live', q => q.eq('workspaceId', workspaceId).eq('deletedAt', undefined).eq('supersededAt', undefined))
-        .take(FREE_PLAN_MEMORY_LIMIT)
-      rows = rows.slice(0, FREE_PLAN_MEMORY_LIMIT - live.length)
-    }
+    const rows = (await deletable(ctx, workspaceId, memoryIds)).filter(memory => memory.deletedAt)
     const now = Date.now()
     for (const memory of rows) {
       await ctx.db.patch(memory._id, { deletedAt: undefined, updatedAt: now })

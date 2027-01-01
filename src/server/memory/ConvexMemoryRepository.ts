@@ -62,7 +62,6 @@ export class ConvexMemoryRepository implements MemoryRepository {
   }
 
   async create(args: MemoryWrite): Promise<MemoryRecord> {
-    // Throws, so the Free plan's memory limit (`FREE_MEMORY_LIMIT`) reaches MemoryService with its code.
     const memoryId = await convex.mutation<string>('knowledge/memories:add', {
       ...args,
       serverSecret: this.serverSecret,

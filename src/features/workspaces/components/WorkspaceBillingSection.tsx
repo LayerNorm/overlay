@@ -235,7 +235,7 @@ function WalletSetupCard({
         <div>
           <p className="text-sm font-medium text-(--foreground)">Free</p>
           <p className="mt-1 max-w-xl text-xs leading-5 text-(--muted)">
-            Overlay Desktop with your own models, {FREE_PLAN_LIMIT_LABELS.storage} of storage, {FREE_PLAN_LIMIT_LABELS.memories} memories and {FREE_PLAN_LIMIT_LABELS.syncedThreads} synced threads. Personal adds hosted models and Overlay Cloud from $8 a month. Teams adds your team and a shared workspace from $50.
+            Overlay Desktop with your own models, {FREE_PLAN_LIMIT_LABELS.storage} of storage, unlimited memories and {FREE_PLAN_LIMIT_LABELS.syncedThreads} synced threads. Personal adds hosted models and Overlay Cloud from $8 a month. Teams adds your team and a shared workspace from $50.
           </p>
         </div>
         {summary.canManage ? (

@@ -15,8 +15,7 @@ export async function forgetMemories(workspaceId: string, items: readonly Memory
     const gone = await removeMemories(workspaceId, ids)
     showToast({
       text: gone.length === 1 ? 'Forgotten' : `${memoryCount(gone.length)} deleted`,
-      undo: () => void restoreMemories(workspaceId, gone).then(
-        back => { if (back < gone.length) Alert.alert('Not all of them came back', 'Free holds 500 memories.') },
+      undo: () => void restoreMemories(workspaceId, gone).catch(
         (reason: unknown) => Alert.alert('They did not come back', errorText(reason, 'Check your connection and try again.')),
       ),
     })
