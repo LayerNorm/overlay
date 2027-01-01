@@ -107,6 +107,8 @@ export function useComposerAlertToasts(
     if (composerNotice) toast.warning(composerNotice, { id: 'composer-notice' })
     else toast.dismiss('composer-notice')
   }, [composerNotice])
+  // It is about this message box, so it doesn't stay on the next page.
+  useEffect(() => () => { toast.dismiss('composer-notice') }, [])
 
   useEffect(() => {
     if (attachmentError) toast.error(attachmentError, { id: 'composer-attachment-error' })

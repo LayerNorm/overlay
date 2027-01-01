@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { DesktopBridge } from '@overlay/desktop-bridge'
-import { runLocalAutomation, settleLocalAutomation } from './local-automation-run'
+import { ensureAutomationThread, runLocalAutomation, settleLocalAutomation } from './local-automation-run'
 
 const owner = { userId: 'sam', workspaceId: 'ws' }
 const settings = { model: { provider: 'openai', modelId: 'm' }, agent: { name: 'Overlay' }, approvalMode: 'ask' } as never
@@ -78,4 +78,22 @@ test('a run left open is settled from its thread', async () => {
   const done = world({ messages: [reply] })
   await settleLocalAutomation('automation1', 'run1', done.deps)
   assert.deepEqual(done.finished, [{}])
+})
+
+test('its thread is started again when the desktop app was too busy, and a lasting failure says why', async () => {
+  const busy = (refusals: number) => {
+    let calls = 0
+    let exists = false
+    const bridge = {
+      async call(method: string) {
+        if (calls++ < refusals) throw new Error('Too many desktop operations.')
+        if (method === 'localThreads.create') exists = true
+        else if (!exists) throw new Error('gone')
+        return {}
+      },
+    } as unknown as DesktopBridge
+    return ensureAutomationThread({ bridge, owner }, automation, 0)
+  }
+  assert.equal(await busy(3), 'private_autoautomation1')
+  await assert.rejects(busy(Infinity), /Too many desktop operations/)
 })

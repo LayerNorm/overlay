@@ -22,8 +22,28 @@ export type LocalAutomationDeps = {
 const readThread = (deps: Pick<LocalAutomationDeps, 'bridge' | 'owner'>, threadId: string) =>
   deps.bridge.call('localThreads.get', { owner: deps.owner, threadId, page: {} }).catch(() => null)
 
-/** The automation's thread on this computer, started the first time. */
+/**
+ * The automation's thread on this computer, started the first time. It tries again after a failure, because the desktop
+ * app refuses a call while it is busy with others, as when a page has just opened.
+ */
 export async function ensureAutomationThread(
+  deps: Pick<LocalAutomationDeps, 'bridge' | 'owner'>, automation: Pick<LocalAutomation, 'id' | 'agentId'>, wait?: number,
+): Promise<string> {
+  let threadId = ''
+  let failure: unknown
+  const started = await retry(async () => {
+    try {
+      threadId = await startAutomationThread(deps, automation)
+    } catch (error) {
+      failure = error
+      throw error
+    }
+  }, wait)
+  if (!started) throw failure
+  return threadId
+}
+
+async function startAutomationThread(
   { bridge, owner }: Pick<LocalAutomationDeps, 'bridge' | 'owner'>, automation: Pick<LocalAutomation, 'id' | 'agentId'>,
 ): Promise<string> {
   const threadId = localAutomationThreadId(automation.id)

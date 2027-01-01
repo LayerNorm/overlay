@@ -43,7 +43,10 @@ export function LocalAutomation({ automation, place, onModel, headerActions, pan
     if (!here || !bridge || !owner || !agentId || state !== 'loading') return
     let live = true
     ensureAutomationThread({ bridge, owner }, { id: automation._id, agentId })
-      .then(() => { if (live) setState('ready') }, () => { if (live) setState('failed') })
+      .then(() => { if (live) setState('ready') }, (error: unknown) => {
+        console.error('An automation’s thread didn’t open on this computer.', error)
+        if (live) setState('failed')
+      })
     return () => { live = false }
   }, [agentId, automation._id, bridge, here, owner, state])
 

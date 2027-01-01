@@ -4,6 +4,9 @@ import { EXECUTION_ACCESS_MESSAGES } from '@/shared/billing/execution-access'
 export const CONNECTION_UNAVAILABLE_NOTICE =
   'This model connection is unavailable. Reconnect it in Settings > Providers or choose another model. No fallback has been selected.'
 
+/** Passes in a moment, so it keeps a message from being sent but is never shown as a warning. */
+export const CHECKING_ACCESS_NOTICE = 'Checking workspace access...'
+
 const BUDGET_EXHAUSTED_NOTICE =
   'Budget exhausted. Add credit to continue model execution.'
 
@@ -18,7 +21,7 @@ export function getBillingAccessNotice({
 }): string | null {
   if (!billingEnabled || hasEntitlements) return null
   return loading
-    ? 'Checking workspace access...'
+    ? CHECKING_ACCESS_NOTICE
     : 'Workspace access could not be verified. Reload to try again.'
 }
 

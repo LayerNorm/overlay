@@ -248,14 +248,18 @@ function PrivateThreadView({ bridge, owner, paged, agent, initial, agentPanel, p
       if (changed.userId !== owner.userId || changed.workspaceId !== owner.workspaceId || changed.deletedThreadId) return
       void readPrivateThread(bridge, { owner, threadId }, paged).then((result) => setThread(result.thread)).catch(NOOP)
     })
+    let reading: Promise<void> = Promise.resolve()
     const offTurn = bridge.on('localThreads.turn', (event) => {
       if (event.threadId !== threadId) return
       if (event.state === 'running') {
         setHostRunning(true)
+        // Sent by an automation or from a browser: show its message while the reply is being written.
+        if (!transport.reads(event.turnId)) reading = refresh().then(NOOP, NOOP)
         return
       }
       const upToDate = transport.reads(event.turnId) && (!paged || event.state === 'finished')
-      void (upToDate ? Promise.resolve() : refresh().then(NOOP, NOOP)).then(() => setHostRunning(false))
+      // After the read above, so an older one never replaces the finished reply.
+      void (upToDate ? Promise.resolve() : reading.then(refresh).then(NOOP, NOOP)).then(() => setHostRunning(false))
     })
     return () => { offThreads(); offTurn() }
   }, [bridge, owner, paged, refresh, threadId, transport])

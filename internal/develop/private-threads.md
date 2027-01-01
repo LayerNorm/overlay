@@ -114,6 +114,8 @@ never for a workspace automation. Event-triggered automations stay in the cloud.
   instructions to the automation's thread and reports with `finish`. What it said never leaves the computer.
 - `claim` is atomic, so two windows can't run the same one. The next run is counted from now, so several missed runs
   happen once. Run now from another device waits for the computer, and fails after a day.
+- Its page and its run may both start its thread, and the desktop app refuses calls while eight are under way, so
+  `ensureAutomationThread` tries again before it gives up. The page reads the message from disk when the run starts.
 - A run left open by a reload or a quit is settled from its thread (`settleLocalAutomation`). A run that stopped to ask
   something completes with `stage: 'asked_owner'`.
 - A computer can't wake itself: the Mac has to be awake, with Overlay open on that workspace.
