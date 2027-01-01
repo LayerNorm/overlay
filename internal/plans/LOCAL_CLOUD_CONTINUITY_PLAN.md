@@ -42,7 +42,7 @@ the laptop (local dictation models are unaffected).
 2. **The user's Mac is a Computer.** Add a provider-neutral execution
    target interface whose implementations are the cloud Computer (Box) driver and
    a local Agent Host. Local tools reuse the existing Computer tool contracts
-   (`computer_terminal`, `computer_browser`, `computer_input`, screenshots, file
+   (`computer_terminal`, `computer_browser`, `computer_use`, file
    reads and writes) so agents, approvals, takeover, risky-click confirmation and
    tool rows behave identically. The agent or user picks a target; the tool
    surface does not change.

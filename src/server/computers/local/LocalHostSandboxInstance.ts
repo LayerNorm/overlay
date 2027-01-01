@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { isBrowserDebugAction, isComputerUiWindowAction } from '@layernorm/overlay-agent-bridge-protocol'
+import { isBrowserDebugAction } from '@layernorm/overlay-agent-bridge-protocol'
 import type { ComputerFileRead, LocalDriverCommand, LocalExecResult, LocalListFilesResult, LocalReadFileResult, LocalToolRequest } from '@layernorm/overlay-agent-bridge-protocol'
 import type {
   SandboxCapabilities,
@@ -13,6 +13,8 @@ import { LocalComputerError, type LocalComputer, type LocalComputerService } fro
 
 const READ_MAX_BYTES = 512 * 1024
 const DRIVER_ACTION_TIMEOUT_MS = 45_000
+/** A whole list of actions, and the time a person gets to answer a request on their screen. */
+const USE_TIMEOUT_MS = 100_000
 
 function unsupported(operation: string): never {
   throw new Error(`${operation} is not available on a local computer`)
@@ -44,7 +46,7 @@ export class LocalHostSandboxInstance implements SandboxInstance {
     this.capabilities = {
       commandStreaming: false, files: features.has('files'), environmentVariables: false, ports: false, snapshots: false,
       persistence: true, networkPolicy: false, networkPolicyUpdates: false, credentialBrokering: false, hardTimeout: true,
-      idleStop: false, usage: false, desktop: features.has('screenshot') || features.has('input') || features.has('browser'),
+      idleStop: false, usage: false, desktop: features.has('computer_use') || features.has('browser'),
     }
   }
 
@@ -66,15 +68,11 @@ export class LocalHostSandboxInstance implements SandboxInstance {
         `${this.name} can't type into commands yet. Ask the user to update Overlay Desktop on it. Commands that need no input still work.`)
     }
     if (command === 'browser') this.assertBrowserAction(args.action)
-    if (command === 'ui' && !this.computer.capability.features.includes('desktop_ui')) {
-      throw new LocalComputerError('desktop_ui_unsupported',
-        `${this.name} can't use apps through their accessibility tree yet. Ask the user to update Overlay Desktop on it. Until then, use computer_screenshot and computer_input.`)
+    if (command === 'use' && !this.computer.capability.features.includes('computer_use')) {
+      throw new LocalComputerError('computer_use_unsupported',
+        `Apps on ${this.name} can't be used from here yet. Ask the user to update Overlay Desktop on it. Commands, files and the browser still work.`)
     }
-    if (command === 'ui' && isComputerUiWindowAction(args.action) && !this.computer.capability.features.includes('desktop_ui_window')) {
-      throw new LocalComputerError('desktop_ui_window_unsupported',
-        `${this.name} can't take pictures of one window or click in it yet. Ask the user to update Overlay Desktop on it. Other computer_ui actions still work.`)
-    }
-    return await this.send({ kind: 'driver', command, args }, DRIVER_ACTION_TIMEOUT_MS)
+    return await this.send({ kind: 'driver', command, args }, command === 'use' ? USE_TIMEOUT_MS : DRIVER_ACTION_TIMEOUT_MS)
   }
 
   /** Throws before anything is sent when this computer's host is too old for a browser action. */

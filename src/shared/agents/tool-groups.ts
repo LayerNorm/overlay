@@ -250,10 +250,10 @@ const LATER_GROUP_MEMBERS: ReadonlyArray<{ grantedBy: readonly string[]; adds: r
   { grantedBy: ['list_skills', 'draft_skill_from_chat'], adds: ['find_skills', 'load_skill', 'search_skill_registries', 'save_skill'] },
   {
     grantedBy: ['computer_exec', 'computer_read_file', 'computer_write_file', 'computer_list_files', 'computer_open_url'],
-    adds: ['computer_screenshot', 'computer_input', 'computer_browser', 'computer_terminal', 'computer_publish_file', 'computer_recording', 'computer_edit_file', 'computer_view_image'],
+    adds: ['computer_browser', 'computer_terminal', 'computer_publish_file', 'computer_recording', 'computer_edit_file', 'computer_view_image'],
   },
-  // Using Mac apps through the accessibility tree joined the computer groups.
-  { grantedBy: ['computer_exec', 'computer_read_file', 'computer_write_file', 'computer_list_files', 'computer_open_url'], adds: ['computer_ui'] },
+  // `computer_use` replaced the three screen tools (computer_screenshot, computer_input and computer_ui).
+  { grantedBy: ['computer_exec', 'computer_read_file', 'computer_write_file', 'computer_list_files', 'computer_open_url'], adds: ['computer_use'] },
   // Preserve later-added grants for saved full-toolbox agents, using the retired browser id only as a migration marker.
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_agents', 'ask_agent', 'read_agent_reply', 'resolve_assignment', 'post_message'] },
   { grantedBy: ['ask_agent'], adds: ['resolve_assignment', 'read_agent_reply'] },
@@ -262,6 +262,11 @@ const LATER_GROUP_MEMBERS: ReadonlyArray<{ grantedBy: readonly string[]; adds: r
   // Extensions > Apps arrived after these agents were saved.
   { grantedBy: ['create_automation', 'generate_video', 'interactive_browser_session'], adds: ['list_apps', 'get_app', 'save_app', 'update_app'] },
 ]
+
+/** Ids that saved agents may still hold, for tools that no longer exist. */
+const RETIRED_TOOL_IDS: ReadonlySet<string> = new Set([
+  'interactive_browser_session', 'browser_run_task', 'computer_screenshot', 'computer_input', 'computer_ui',
+])
 
 export function normalizeAgentToolGrant(allowedToolIds: readonly string[]): string[] {
   const granted = new Set(allowedToolIds)
@@ -275,7 +280,7 @@ export function normalizeAgentToolGrant(allowedToolIds: readonly string[]): stri
   if (!granted.has(CODE_MODE_OFF) && hasPreviousDefaults(granted)) {
     granted.add(agentToolCapabilityGrantId('code_mode'))
   }
-  return [...granted].filter(id => id !== 'interactive_browser_session' && id !== 'browser_run_task')
+  return [...granted].filter(id => !RETIRED_TOOL_IDS.has(id))
 }
 
 /** Which groups are fully granted by the given tool-id allow-list. */

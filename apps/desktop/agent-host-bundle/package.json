@@ -1,10 +1,9 @@
 {
   "name": "overlay-desktop-agent-host-bundle",
   "private": true,
-  "description": "Pins the Agent Host that Overlay Desktop ships, and the agent-desktop binary it runs for computer use. Keep the host version in step with OVERLAY_AGENT_HOST_PACKAGE_VERSION in overlay-web, and agent-desktop with the host's own pin.",
+  "description": "Pins the Agent Host that Overlay Desktop ships. Keep its version in step with OVERLAY_AGENT_HOST_PACKAGE_VERSION in overlay-web.",
   "dependencies": {
-    "@layernorm/overlay-agent-host": "0.16.0",
-    "agent-desktop": "1.4.1"
+    "@layernorm/overlay-agent-host": "0.16.0"
   },
   "overrides": {
     "cross-spawn": "7.1.2"

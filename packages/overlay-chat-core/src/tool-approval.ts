@@ -44,33 +44,33 @@ function valueText(key: string, value: unknown): string {
 }
 
 const INPUT_TITLES: Record<string, string> = {
-  type: 'Type', key: 'Press keys', press: 'Press keys', click: 'Click', click_at: 'Click', drag_at: 'Drag', type_in: 'Type', press_in: 'Press keys', double_click: 'Double-click',
-  right_click: 'Right-click', select: 'Choose an option', set_value: 'Change a value', toggle: 'Switch',
+  type: 'Type', press: 'Press keys', click: 'Click', double_click: 'Double-click', select: 'Choose an option',
   drag: 'Drag and drop', upload_file: 'Upload a file',
 }
 
-const MAC_ACTIONS: Record<string, string> = {
-  apps: 'List open apps', windows: 'List app windows', snapshot: 'Inspect an app window',
-  find: 'Find a control in an app', expand: 'Expand a control', collapse: 'Collapse a control',
-  scroll: 'Scroll in an app', scroll_at: 'Scroll in an app', screenshot: 'Take a picture of an app window',
-}
-
 const PLACES: Record<string, string> = {
-  computer_input: 'on the computer',
-  computer_ui: 'in an app on your Mac',
   computer_browser: 'in the agent’s browser',
   chrome_browser: 'in your Chrome',
 }
 
-/** The title, and the inputs it already says, which are left out of the details. */
-function macActionTitle(action: string, input: Record<string, unknown>) {
-  if (action === 'launch' || action === 'focus') {
-    const app = typeof input.app === 'string' && input.app.trim() && input.app.length <= 80 && !/[\r\n\t]/.test(input.app)
-      ? visibleText(input.app) : 'an app'
-    return { title: `${action === 'launch' ? 'Open' : 'Switch to'} ${app} on your Mac`, said: ['action'] }
-  }
-  if (Object.hasOwn(MAC_ACTIONS, action)) return { title: `${MAC_ACTIONS[action]} on your Mac`, said: ['action'] }
-  return { title: 'Interact with an app on your Mac', said: [] }
+/** One yes covers the rest of the task, so the title says so. A marked action is asked about by itself. */
+function computerUseTitle(input: Record<string, unknown>) {
+  const named = typeof input.app === 'string' && input.app.trim() && input.app.length <= 80 && !/[\r\n\t]/.test(input.app)
+  const app = named ? visibleText(input.app as string) : undefined
+  const said = ['confirm', ...(app ? ['app'] : [])]
+  const where = app === 'screen' ? 'the screen' : app
+  if (input.confirm === true) return { title: where ? `Do this in ${where}` : 'Do this on the computer', said }
+  return { title: `Use apps on the computer for this task${where ? `, starting with ${where}` : ''}`, said }
+}
+
+/** Every step as the agent wrote it, one per line. */
+function computerUseSteps(actions: readonly unknown[]): string {
+  return actions.map((action, index) => {
+    if (!action || typeof action !== 'object' || Array.isArray(action)) return `${index + 1}. ${valueText('', action)}`
+    const { do: name, ...rest } = action as Record<string, unknown>
+    const inputs = Object.entries(rest).map(([key, value]) => `${labelFor(key).toLowerCase()} ${visibleText(JSON.stringify(value))}`)
+    return `${index + 1}. ${visibleText(String(name))}${inputs.length ? `: ${inputs.join(', ')}` : ''}`
+  }).join('\n')
 }
 
 function gmailApproval(input: Record<string, unknown>) {
@@ -100,7 +100,7 @@ function titleFor(toolName: string, input: Record<string, unknown>): { title: st
   if (Object.hasOwn(PLACES, toolName) && Object.hasOwn(INPUT_TITLES, action)) {
     return { title: `${INPUT_TITLES[action]} ${PLACES[toolName]}`, said: ['action', 'confirm'] }
   }
-  if (toolName === 'computer_ui') return macActionTitle(action, input)
+  if (toolName === 'computer_use') return computerUseTitle(input)
   if (toolName === 'call_mcp_tool') return { title: 'Use an MCP tool', said: [] }
   if (toolName === 'EXECUTOR_EXECUTE_TOOL') return { title: 'Use a connected app', said: [] }
   // A local MCP server's tool is named `server__tool`.
@@ -131,9 +131,10 @@ export function describeToolApproval(toolName: string, toolInput: unknown): Tool
       .filter(([key]) => !program || (key !== 'source' && key !== 'language'))
       .filter(([key, value]) => value !== undefined && !said.includes(key) && !(key === 'command' && code !== undefined))
       .map(([key, value]) => ({
-        label: labelFor(key),
+        label: toolName === 'computer_use' && key === 'actions' ? 'Steps' : labelFor(key),
         // Quoted, so every new line typed into a terminal, even one at the end, can be seen.
-        value: toolName === 'computer_terminal' && key === 'text' ? visibleText(JSON.stringify(value)) : valueText(key, value),
+        value: toolName === 'computer_terminal' && key === 'text' ? visibleText(JSON.stringify(value)) 
+          : toolName === 'computer_use' && key === 'actions' && Array.isArray(value) ? computerUseSteps(value) : valueText(key, value),
       })),
   }
 }

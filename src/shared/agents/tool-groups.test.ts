@@ -94,15 +94,13 @@ test('the computer group maps to all computer tool ids', () => {
     'computer_browser',
     'computer_edit_file',
     'computer_exec',
-    'computer_input',
     'computer_list_files',
     'computer_open_url',
     'computer_publish_file',
     'computer_read_file',
     'computer_recording',
-    'computer_screenshot',
     'computer_terminal',
-    'computer_ui',
+    'computer_use',
     'computer_view_image',
     'computer_write_file',
   ])
@@ -155,8 +153,11 @@ test('grants saved before a group grew still hold the tools that joined it', () 
     'computer_list_files',
     'computer_open_url',
   ]
-  assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_screenshot'))
-  assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_input'))
+  assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_use'))
+  // The three screen tools it replaced are gone from agents that still hold them.
+  const beforeComputerUse = [...savedComputerGrant, 'computer_screenshot', 'computer_input', 'computer_ui']
+  assert.deepEqual(normalizeAgentToolGrant(beforeComputerUse).filter(id => ['computer_screenshot', 'computer_input', 'computer_ui'].includes(id)), [])
+  assert.ok(normalizeAgentToolGrant(beforeComputerUse).includes('computer_use'))
   assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_browser'))
   assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_terminal'))
   assert.ok(normalizeAgentToolGrant(savedComputerGrant).includes('computer_publish_file'))

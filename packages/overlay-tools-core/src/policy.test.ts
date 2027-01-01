@@ -4,25 +4,19 @@ import { computerActionRequiresApproval, toolRequiresApproval } from './policy'
 
 test('computer approval policy requires approval only for consequential input actions', () => {
   const cases: Array<[string, unknown, boolean]> = [
-    ['computer_input', { action: 'type', text: 'hello' }, true],
-    ['computer_input', { action: 'key', keys: 'ctrl+l' }, true],
-    ...['click', 'double_click', 'right_click']
-      .map((action) => ['computer_input', { action, confirm: true }, true] as [string, unknown, boolean]),
-    ...['click', 'double_click', 'right_click']
-      .map((action) => ['computer_input', { action, confirm: false }, false] as [string, unknown, boolean]),
+    ['computer_use', { app: 'Mail', actions: [{ do: 'type', text: 'hello' }] }, true],
+    ['computer_use', { app: 'Mail', actions: [{ do: 'scroll', direction: 'down' }] }, false],
+    ['computer_use', { app: 'Mail' }, false],
     ['computer_browser', { action: 'type', ref: 'r1', text: 'hello' }, true],
     ['computer_browser', { action: 'type', ref: 'r1', text: 'hello', submit: true }, true],
     ['computer_browser', { action: 'type', ref: 'r1', text: 'hello', submit: false }, true],
     ['computer_browser', { action: 'press', keys: 'Enter' }, true],
     ['computer_browser', { action: 'click', ref: 'r1', confirm: true }, true],
     ['computer_browser', { action: 'click', ref: 'r1' }, false],
-    ...['click', 'double_click', 'right_click', 'move', 'drag', 'scroll', 'wait']
-      .map((action) => ['computer_input', { action }, false] as [string, unknown, boolean]),
     ...['snapshot', 'tabs', 'navigate', 'back', 'forward', 'reload', 'scroll', 'click', 'switch_tab', 'new_tab']
       .map((action) => ['computer_browser', { action }, false] as [string, unknown, boolean]),
-    ['computer_screenshot', {}, false],
     ['unrelated_tool', { action: 'type' }, false],
-    ['computer_input', null, false],
+    ['computer_use', null, false],
   ]
 
   for (const [toolName, input, expected] of cases) {
@@ -54,7 +48,7 @@ test('Ask requires approval for command starts and Executor actions that are ris
 
 test('Auto does not require approval for native actions or Executor calls', () => {
   const cases: Array<[string, unknown, Parameters<typeof toolRequiresApproval>[2]]> = [
-    ['computer_input', { action: 'type', text: 'hello' }, {}],
+    ['computer_use', { actions: [{ do: 'type', text: 'hello' }] }, {}],
     ['computer_exec', { command: 'rm file' }, {}],
     ['computer_terminal', { action: 'start', command: 'make' }, {}],
     ['EXECUTOR_EXECUTE_TOOL', { toolAddress: 'unknown.address' }, {}],
@@ -71,14 +65,4 @@ test('screen recordings only need approval when stop makes them public', () => {
   assert.equal(toolRequiresApproval('computer_recording', { action: 'stop', id: 'r-000000000000' }), false)
   assert.equal(toolRequiresApproval('computer_recording', { action: 'stop', id: 'r-000000000000', public: true }), true)
   assert.equal(toolRequiresApproval('computer_recording', { action: 'stop', id: 'r-000000000000', public: true }, { approvalMode: 'auto' }), false)
-})
-
-test('apps on the Mac ask before typing, keys and confirmed clicks', () => {
-  const ref = '@s1:e2'
-  assert.equal(toolRequiresApproval('computer_ui', { action: 'snapshot', app: 'Finder' }), false)
-  assert.equal(toolRequiresApproval('computer_ui', { action: 'click', ref }), false)
-  assert.equal(toolRequiresApproval('computer_ui', { action: 'click', ref, confirm: true }), true)
-  assert.equal(toolRequiresApproval('computer_ui', { action: 'type', ref, text: 'x' }), true)
-  assert.equal(toolRequiresApproval('computer_ui', { action: 'press', keys: 'return' }), true)
-  assert.equal(toolRequiresApproval('computer_ui', { action: 'press', keys: 'return' }, { approvalMode: 'auto' }), false)
 })

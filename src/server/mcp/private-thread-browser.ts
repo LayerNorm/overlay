@@ -17,7 +17,7 @@ export const BROWSER_NEEDS_NEWER_DESKTOP =
   'Do not retry, and do not use another browser or the screen instead. Tell them to update Overlay Desktop, or to do this step themselves in the tab you opened.'
 
 export const PRIVATE_THREAD_BROWSER_NOTE =
-  'For the person\'s own Chrome use chrome_browser, never computer_browser, computer_ui or computer_input: those open a separate browser without their sign-ins, or take over their screen. ' +
+  'For the person\'s own Chrome use chrome_browser, never computer_browser or computer_use: those open a separate browser without their sign-ins, or take over their screen. ' +
   'If chrome_browser says it is unavailable, tell them what its result says and stop there. ' +
   'If you also have OverlayChrome__chrome_browser, use that one: it is the same browser, reached directly.'
 

@@ -42,6 +42,9 @@ const VERBS = {
   savedNote: tense('Saving note', 'Saved note'),
   generated: tense('Generating', 'Generated'),
   saved: tense('Saving', 'Saved'),
+  used: tense('Using', 'Used'),
+  pressed: tense('Pressing', 'Pressed'),
+  scrolled: tense('Scrolling', 'Scrolled'),
   clicked: tense('Clicking', 'Clicked'),
   dragged: tense('Dragging', 'Dragged'),
   uploaded: tense('Uploading', 'Uploaded'),
@@ -293,6 +296,25 @@ function describeChromeBrowser(call: CallContext): ToolCallDescription | null {
   return null
 }
 
+const USE_VERBS: Record<string, Tense> = {
+  click: VERBS.clicked, type: VERBS.typed, set: VERBS.typed, key: VERBS.pressed, select: VERBS.chose, menu: VERBS.chose,
+  scroll: VERBS.scrolled, drag: VERBS.dragged, read: VERBS.read, wait: VERBS.waited,
+}
+
+/** One action names what it did; several are summed up by what the agent said it was doing. */
+function describeComputerUse(call: CallContext): ToolCallDescription | null {
+  const actions = Array.isArray(call.input?.actions) ? call.input.actions.map(record).filter(action => action !== undefined) : []
+  const used = typeof call.output?.app === 'string' ? call.output.app : inputString(call, 'app')
+  const app = !used || used === 'screen' ? 'the screen' : clip(used, 40)
+  const intent = inputString(call, 'intent'), detail = intent ? { detail: clip(intent, 60) } : {}
+  if (actions.length === 0) return call.make(VERBS.viewed, { target: app, ...detail })
+  const only = actions.length === 1 ? actions[0]! : undefined
+  const verb = only ? USE_VERBS[String(only.do)] : undefined
+  const what = only?.name ?? only?.option ?? (Array.isArray(only?.menu) ? only.menu.at(-1) : undefined) ?? only?.keys
+  if (!verb || typeof what !== 'string') return call.make(VERBS.used, { target: app, ...detail })
+  return call.make(verb, { target: `“${clip(what, 48)}”`, detail: `in ${app}` })
+}
+
 const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription | null> = {
   search_apis: (call) => {
     const query = inputString(call, 'query')
@@ -356,7 +378,7 @@ const TOOL_DESCRIBERS: Record<string, (call: CallContext) => ToolCallDescription
     const url = inputString(call, 'url')
     return url ? call.make(VERBS.opened, { target: target(url.replace(/^https?:\/\//, '').replace(/\/$/, '')), title: url }) : null
   },
-  computer_screenshot: call => call.make(VERBS.screenshot),
+  computer_use: describeComputerUse,
   chrome_browser: describeChromeBrowser,
   computer_recording: (call) => {
     const action = inputString(call, 'action')

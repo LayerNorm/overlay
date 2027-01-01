@@ -19,8 +19,7 @@ import { LocalBrowser } from './local-tools-browser.js'
 import { LocalToolFailure } from './local-tools-errors.js'
 import { listLocalFiles, readLocalFile, replaceLocalFile, runLocalExec, writeLocalFile } from './local-tools-exec.js'
 import { isCommandOutputLog, keepCommandLogsPruned, localCommandOutputDirectory } from './local-tools-output.js'
-import { SharedDesktopUi, type AgentDesktopPaths, type LocalDesktopUi, type MacWindows } from './local-tools-desktop-ui.js'
-import { macDesktopCapabilities, macInput, macScreenshot } from './local-tools-macos.js'
+import { sharedComputerUse, type ComputerUse } from './computer-use.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
 import { resolveLocalToolPath } from './local-tools-paths.js'
 import { agentCommandEnvironment, searchTools, type SearchTools } from './search-tools.js'
@@ -45,12 +44,8 @@ export type LocalToolsOptions = {
   browser?: LocalBrowser
   /** Where the full logs of shortened commands are saved. A private thread has its own, deleted with it. */
   outputDirectory?: string
-  /** The agent-desktop binary for `computer_ui`; found beside the host or in its package when left out. Tests pass a fake. */
-  agentDesktop?: AgentDesktopPaths | null
-  /** Tests replace pictures of a window and clicks in it. */
-  macWindows?: MacWindows
-  /** `computer_ui` shared by several executors, which leave it running. Refs and window pictures then outlive one of them. */
-  desktopUi?: SharedDesktopUi
+  /** What `computer_use` runs on; found beside the host when left out. Tests pass one with a fake helper. */
+  computerUse?: ComputerUse | null
   /**
    * Downloads the pinned rg and fd into the state folder and adds them to the end of PATH for agent commands
    * (`search-tools.ts`). The host's own commands turn it on; tests leave it off so they never download.
@@ -64,22 +59,23 @@ export class LocalToolExecutor {
   readonly terminals: LocalTerminals
   private readonly outputDirectory: string
   private readonly browser: LocalBrowser
+  /** Null where there is no Mac helper. */
+  readonly computerUse: ComputerUse | null
 
   private lastGrantRefresh = 0
-  private ownDesktopUi?: SharedDesktopUi
 
   constructor(private readonly options: LocalToolsOptions) {
     this.platform = options.platform ?? process.platform
     this.outputDirectory = options.outputDirectory ?? localCommandOutputDirectory(options.stateDirectory)
     this.terminals = new LocalTerminals(localTerminalsRoot(options.stateDirectory), () => this.commandEnvironment())
     this.browser = options.browser ?? new LocalBrowser(join(options.stateDirectory, 'local-tools', 'browser-profile'))
+    this.computerUse = options.computerUse === undefined ? sharedComputerUse(options.stateDirectory, this.platform) : options.computerUse
   }
 
   async capability(): Promise<LocalToolsCapability> {
     const features: LocalToolFeature[] = ['exec', 'files', 'terminal', 'file_replace', 'exec_output']
     if (this.platform !== 'win32') features.push('terminal_input')
-    if (this.platform === 'darwin') features.push('screenshot', 'input')
-    if (await this.ui()) features.push('desktop_ui', 'desktop_ui_window')
+    if (this.computerUse) features.push('computer_use')
     if (await LocalBrowser.findBinary()) features.push('browser', 'browser_debug')
     return {
       version: LOCAL_TOOLS_VERSION,
@@ -164,34 +160,11 @@ export class LocalToolExecutor {
     return isCommandOutputLog(this.outputDirectory, path) ? { mode: 'selected_roots', roots: [this.outputDirectory] } : grant
   }
 
-  private requireMac(): void {
-    if (this.platform !== 'darwin') throw new LocalToolFailure('desktop_unsupported', 'Screen control is available on macOS only.')
-  }
-
-  /** agent-desktop on a Mac, or null where there is none. */
-  private ui(): Promise<LocalDesktopUi | null> {
-    if (this.options.desktopUi) return this.options.desktopUi.get()
-    this.ownDesktopUi ??= new SharedDesktopUi(this.options.stateDirectory, this.platform, this.options.agentDesktop, this.options.macWindows)
-    return this.ownDesktopUi.get()
-  }
-
   private async driver(command: string, args: Record<string, unknown>, grant: FilesystemGrant, signal?: AbortSignal): Promise<Record<string, unknown>> {
     switch (command) {
-      case 'capabilities': this.requireMac(); return await macDesktopCapabilities()
-      case 'screenshot': this.requireMac(); return await macScreenshot()
-      case 'wait': {
-        const ms = typeof args.ms === 'number' ? Math.min(Math.max(0, args.ms), 10_000) : 0
-        await new Promise((resolvePromise) => setTimeout(resolvePromise, ms))
-        return { success: true }
-      }
-      case 'click': case 'move': case 'drag': case 'type': case 'key': case 'scroll':
-        this.requireMac()
-        return await macInput(command, args)
-      case 'ui': {
-        const ui = await this.ui()
-        if (!ui) throw new LocalToolFailure('desktop_unsupported', 'Using apps through the accessibility tree is available on macOS only. Use computer_screenshot and computer_input.')
-        return await ui.run(args, signal)
-      }
+      case 'use':
+        if (!this.computerUse) throw new LocalToolFailure('desktop_unsupported', 'Using apps on this computer needs the Overlay desktop app on a Mac.')
+        return await this.computerUse.run(args, signal)
       case 'browser_ensure': return await this.browser.ensure()
       case 'browser': return await this.browser.run(args)
       case 'open_url': return await this.openUrl(args.url)
@@ -224,7 +197,7 @@ export class LocalToolExecutor {
   }
 
   async shutdown(): Promise<void> {
-    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug(), this.ownDesktopUi?.stop()])
+    await Promise.all([this.terminals.stopAll(), this.browser.stopDebug()])
   }
 }
 

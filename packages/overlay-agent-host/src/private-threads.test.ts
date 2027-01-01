@@ -9,9 +9,9 @@ import { generateText, tool } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { z } from 'zod'
 import { PrivateThreadService } from './private-threads'
-import { withoutToolImages } from './private-threads-images'
+import { PICTURE_NOT_KEPT, withoutToolImages } from './private-threads-images'
 import { withImageRecovery } from './private-threads-turn-model'
-import { IMAGE_NOT_KEPT, privateComputerTools, SCREENSHOT_NOT_KEPT } from './private-threads-tools'
+import { IMAGE_NOT_KEPT, privateComputerTools } from './private-threads-tools'
 import { LocalMcpServers } from './private-threads-local-mcp'
 import { LocalToolExecutor } from './local-tools'
 import { cleanTitle } from './private-threads-title'
@@ -400,21 +400,17 @@ test('a thread survives quitting mid-turn and reopening, up to its last finished
   } finally { await rm(f.base, { recursive: true, force: true }) }
 })
 
-test('screenshot images of finished turns are not kept or sent again', () => {
-  const shot = { type: 'tool-computer_screenshot', toolCallId: 's1', state: 'output-available', input: {},
-    output: { width: 10, height: 10, mediaType: 'image/jpeg', imageBase64: 'AAAA' } }
-  const turn = (id: string): PrivateUIMessage => ({ id, role: 'assistant', parts: [shot as never] })
+test('pictures of finished turns are not kept or sent again', () => {
+  const look = { type: 'tool-computer_use', toolCallId: 's1', state: 'output-available', input: { app: 'Preview' },
+    output: { success: true, text: 'button "Open" e1', width: 10, height: 10, mediaType: 'image/jpeg', imageBase64: 'AAAA' } }
+  const turn = (id: string): PrivateUIMessage => ({ id, role: 'assistant', parts: [look as never] })
   const messages = [f_user('look'), turn('a1'), f_user('again'), turn('a2')]
   const stripped = withoutToolImages(messages, { keepLast: true })
-  assert.deepEqual((stripped[1]!.parts[0] as { output: object }).output, { width: 10, height: 10, mediaType: 'image/jpeg', message: SCREENSHOT_NOT_KEPT })
+  // The model keeps what it read, and isn't left thinking the picture failed.
+  assert.deepEqual((stripped[1]!.parts[0] as { output: object }).output,
+    { success: true, text: `button "Open" e1\n${PICTURE_NOT_KEPT}`, width: 10, height: 10, mediaType: 'image/jpeg' })
   assert.equal(stripped[3], messages[3], 'a turn that is continuing keeps its images')
   assert.ok(!JSON.stringify(withoutToolImages(messages, { keepLast: false })).includes('AAAA'))
-  // Without this the model takes the note for a failed screenshot and takes back what it said.
-  const window = { type: 'tool-computer_ui', toolCallId: 'w1', state: 'output-available', input: { action: 'screenshot', app: 'Preview' },
-    output: { success: true, action: 'screenshot', text: 'Preview: 10 by 10 pixels.', mediaType: 'image/jpeg', imageBase64: 'BBBB' } }
-  const output = (withoutToolImages([{ id: 'a3', role: 'assistant', parts: [window as never] }], { keepLast: false })[0]!.parts[0] as { output: { text: string } }).output
-  assert.match(output.text, /^You saw a picture of this window here\. .*still stands/)
-  assert.ok(!('imageBase64' in output))
 })
 
 function f_user(text: string): PrivateUIMessage {
@@ -423,30 +419,37 @@ function f_user(text: string): PrivateUIMessage {
 
 test('computer tools follow the platform and the shared approval rules', async () => {
   const executor = {} as LocalToolExecutor
+  const mine = { computerUse: {} } as LocalToolExecutor
   const tools = (platform: NodeJS.Platform, approvalMode: 'ask' | 'auto' = 'ask') =>
-    privateComputerTools({ executor, approvalMode, abortSignal: new AbortController().signal, platform })
+    privateComputerTools({ executor: platform === 'darwin' ? mine : executor, approvalMode, abortSignal: new AbortController().signal, platform })
   const base = ['computer_check', 'computer_edit_file', 'computer_exec', 'computer_list_files', 'computer_read_file', 'computer_search', 'computer_terminal', 'computer_view_image', 'computer_write_file', 'harness_wait']
   for (const platform of ['win32', 'linux'] as const) assert.deepEqual(Object.keys(tools(platform)).sort(), [...base, 'computer_browser', 'computer_open_url'].sort())
   assert.match(tools('win32').computer_exec!.description as string, /PowerShell/)
   assert.doesNotMatch(tools('linux').computer_exec!.description as string, /PowerShell/)
   assert.deepEqual(Object.keys(tools('darwin')).sort(),
-    [...base, 'computer_browser', 'computer_input', 'computer_open_url', 'computer_screenshot', 'computer_ui'].sort())
-  const asks = async (set: ReturnType<typeof tools>, name: string, input: unknown) => {
+    [...base, 'computer_browser', 'computer_open_url', 'computer_use'].sort())
+  const asks = async (set: ReturnType<typeof tools>, name: string, input: unknown, messages: unknown[] = []) => {
     const needsApproval = set[name]!.needsApproval
     return typeof needsApproval === 'function'
-      ? await needsApproval(input as never, { toolCallId: 'x', messages: [] } as never)
+      ? await needsApproval(input as never, { toolCallId: 'x', messages } as never)
       : Boolean(needsApproval)
   }
   const mac = tools('darwin')
   assert.equal(await asks(mac, 'computer_browser', { action: 'snapshot' }), false)
   assert.equal(await asks(mac, 'computer_browser', { action: 'type', ref: 'e1', text: 'hi' }), true)
-  assert.equal(await asks(mac, 'computer_input', { action: 'click', x: 1, y: 1 }), false)
-  assert.equal(await asks(mac, 'computer_input', { action: 'click', x: 1, y: 1, confirm: true }), true)
-  assert.equal(await asks(mac, 'computer_ui', { action: 'snapshot', app: 'Finder' }), false)
-  assert.equal(await asks(mac, 'computer_ui', { action: 'click', ref: '@s1:e1' }), false)
-  assert.equal(await asks(mac, 'computer_ui', { action: 'click', ref: '@s1:e1', confirm: true }), true)
-  assert.equal(await asks(mac, 'computer_ui', { action: 'type', ref: '@s1:e1', text: 'hi' }), true)
-  assert.equal(await asks(tools('darwin', 'auto'), 'computer_ui', { action: 'press', keys: 'return' }), false)
+  const click = { app: 'Mail', actions: [{ do: 'click', ref: 'e1' }] }
+  assert.equal(await asks(mac, 'computer_use', { app: 'Mail', actions: [{ do: 'scroll', direction: 'down' }] }), false)
+  assert.equal(await asks(mac, 'computer_use', click), true)
+  // One yes covers the task, until the person's next message. Sending still asks.
+  const said = { role: 'user', content: 'Reply to them' }
+  const ran = [said, { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'c1', toolName: 'computer_use', input: click }] },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'c1', toolName: 'computer_use', output: { type: 'text', value: 'done' } }] }]
+  assert.equal(await asks(mac, 'computer_use', click, ran), false)
+  assert.equal(await asks(mac, 'computer_use', { ...click, confirm: true }, ran), true)
+  assert.equal(await asks(mac, 'computer_use', click, [...ran, said]), true)
+  const denied = [...ran.slice(0, 2), { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'c1', toolName: 'computer_use', output: { type: 'execution-denied' } }] }]
+  assert.equal(await asks(mac, 'computer_use', click, denied), true)
+  assert.equal(await asks(tools('darwin', 'auto'), 'computer_use', { ...click, confirm: true }), false)
   assert.equal(await asks(mac, 'computer_terminal', { action: 'read', id: 't-0123456789ab' }), false)
   assert.equal(await asks(mac, 'computer_exec', { command: 'ls' }), true)
   // Search only reads; checking runs project code, like a command.

@@ -11,7 +11,7 @@ beforeEach(() => { vi.resetAllMocks() })
 const screenshotHistory: LanguageModelV4CallOptions = {
   maxOutputTokens: 1_000,
   prompt: [{ role: 'tool', content: [{
-    type: 'tool-result', toolCallId: 'c1', toolName: 'computer_screenshot', output: { type: 'content', value: [
+    type: 'tool-result', toolCallId: 'c1', toolName: 'computer_use', output: { type: 'content', value: [
       { type: 'text', text: 'Screenshot captured at 1280 by 720 pixels.' },
       { type: 'file', data: { type: 'data', data: new Uint8Array(2_048) }, mediaType: 'image/png' },
     ] },

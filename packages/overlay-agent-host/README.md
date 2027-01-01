@@ -21,13 +21,11 @@ It does not need an inbound port.
 ## Local tools: this machine as an Overlay Computer
 
 Add `--local-tools` to let Overlay's own agents use this machine's shell, files, terminal sessions,
-screen, input and an Overlay Chrome profile, within the folders you approve. With no `--adapter`, the
+and an Overlay Chrome profile, within the folders you approve. With no `--adapter`, the
 host starts no third-party agent at all; `config.json` then has `"localTools": true` and `"adapters": []`.
-On macOS, screenshots and input need the Screen Recording and Accessibility permissions of the app or
-terminal that starts the host. Overlay Desktop does this from Settings → Desktop → This computer.
-On macOS, agents also use apps through their accessibility tree with
-[agent-desktop](https://github.com/vercel-labs/agent-desktop) (Apache-2.0), which this package pins; it needs the same
-Accessibility permission. Its install script never needs to run: the host calls the prebuilt binary directly.
+
+Using apps on a Mac (`computer_use`) needs the helper in `native/`, which Overlay Desktop builds, signs and ships beside
+the host. It uses Desktop's Accessibility and Screen Recording permissions. The host from npm alone doesn't offer it.
 
 Browser enrollment writes a restartable `config.json` beside the private connection state. The
 credential remains in the mode-0600 connection store rather than the JSON file:

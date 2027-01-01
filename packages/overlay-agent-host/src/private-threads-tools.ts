@@ -14,20 +14,16 @@ import {
   COMPUTER_EDIT_FILE_DESCRIPTION,
   COMPUTER_TERMINAL_INPUT_DESCRIPTION,
   COMPUTER_VIEW_IMAGE_DESCRIPTION,
-  COMPUTER_UI_DESCRIPTION,
-  computerUiFields,
-  computerUiText,
-  computerUiVariants,
-  type ComputerUiAction,
+  COMPUTER_USE_DESCRIPTION,
+  computerUseAsks,
+  computerUseSchema,
+  computerUseText,
   browserActionText,
   COMPUTER_BROWSER_DEBUG_DESCRIPTION,
   computerBrowserFields,
   computerBrowserUrlSchema,
   computerBrowserVariants,
   computerEditFileFields,
-  computerInputDriverCommand,
-  computerInputFields,
-  computerInputVariants,
   computerReadFileFields,
   computerTerminalDriverArgs,
   HARNESS_COMMAND_OUTPUT_DEFAULT_CHARS,
@@ -41,7 +37,6 @@ import {
   viewComputerImageFile,
   type ComputerBrowserAction,
   type ComputerFileAccess,
-  type ComputerInputAction,
   type LocalReadFileResult,
   type LocalToolCall,
   type LocalToolRequest,
@@ -66,14 +61,15 @@ export function privateTurnTools(options: Parameters<typeof privateComputerTools
  * protocol (`computer-tools.ts`), which the cloud tools use too, so tool rows and approval cards look the same; the
  * calls run in this process through the same LocalToolExecutor that serves synced threads on this computer.
  *
- * Screen control (screenshots and input) is macOS only, like the host's driver; the browser needs Chrome, Chromium,
- * Brave or Edge.
+ * `computer_use` needs the Mac helper that ships in Overlay Desktop; the browser needs Chrome, Chromium, Brave or Edge.
  */
 export function privateComputerTools(options: {
   executor: LocalToolExecutor
   approvalMode: 'ask' | 'auto'
   abortSignal: AbortSignal
   platform?: NodeJS.Platform
+  /** The task `computer_use` works on: the thread, so an approval in between continues the same one. */
+  task?: string
   /** Told about each terminal session these tools start, so its thread can stop it later. */
   onTerminalStarted?: (id: string) => void
   /** Saves a copy of each file before the turn first changes it, so the person can undo the turn. */
@@ -294,7 +290,7 @@ export function privateComputerTools(options: {
         'take a snapshot, then act using its element refs. Typing, focus and navigation can replace page elements; take a fresh ' +
         'snapshot after page changes and before reusing refs. If stale_browser_ref is returned, no action occurred: take a new ' +
         'snapshot and choose the current target. For a potentially consequential click, call click with confirm: true so the ' +
-        'person can approve it. ' + COMPUTER_BROWSER_DEBUG_DESCRIPTION.trim() + (platform === 'darwin' ? ' Use computer_ui for other apps.' : ''),
+        'person can approve it. ' + COMPUTER_BROWSER_DEBUG_DESCRIPTION.trim() + (options.executor.computerUse ? ' Use computer_use for other apps.' : ''),
       inputSchema: computerToolInputSchema(computerBrowserFields, computerBrowserVariants),
       needsApproval: needsApproval('computer_browser'),
       execute: async (input) => {
@@ -314,70 +310,24 @@ export function privateComputerTools(options: {
     })
   }
 
-  if (platform === 'darwin') {
-    tools.computer_screenshot = tool({
-      description: 'Capture the visible screen on this computer and return it as an image.',
-      inputSchema: z.object({}).strict(),
-      execute: async () => await driver('screenshot'),
+  if (options.executor.computerUse) {
+    tools.computer_use = tool({
+      description: COMPUTER_USE_DESCRIPTION.trim(),
+      inputSchema: computerUseSchema,
+      needsApproval: (input, { messages }) => options.approvalMode === 'ask' && computerUseAsks(input, messages),
+      execute: async (input) => await driver('use', {
+        ...input, ask: options.approvalMode === 'ask', ...(options.task ? { task: options.task } : {}),
+      }),
       toModelOutput: ({ output }) => {
-        if (typeof output?.imageBase64 !== 'string') {
-          return { type: 'text', value: typeof output?.message === 'string' ? output.message : SCREENSHOT_NOT_KEPT }
-        }
-        return {
+        const text = computerUseText(output ?? {})
+        return typeof output?.imageBase64 === 'string' ? {
           type: 'content',
           value: [
-            { type: 'text', text: `Screenshot captured at ${String(output.width)} by ${String(output.height)} pixels.` },
-            {
-              type: 'file',
-              data: { type: 'data', data: output.imageBase64 },
-              mediaType: typeof output.mediaType === 'string' ? output.mediaType : 'image/jpeg',
-            },
+            { type: 'text', text },
+            { type: 'file', data: { type: 'data', data: output.imageBase64 }, mediaType: 'image/jpeg' },
           ],
-        }
+        } : { type: 'text', value: text }
       },
-    })
-    tools.computer_input = tool({
-      description:
-        'Interact with the visible screen using coordinates from the latest computer_screenshot. ' +
-        'Take a screenshot before choosing coordinates and after each action to verify the result. ' +
-        'Risky coordinate clicks require confirm: true so the person can approve them. ' +
-        'click, double_click, right_click and move require x and y; drag requires from and to; ' +
-        'type requires text; key requires keys; scroll requires direction and amount with optional x and y; wait requires ms.',
-      inputSchema: computerToolInputSchema(computerInputFields, computerInputVariants),
-      needsApproval: needsApproval('computer_input'),
-      execute: async (input) => {
-        const action = computerInputVariants.parse(input) as ComputerInputAction
-        const { command, args } = computerInputDriverCommand(action)
-        const result = await driver(command, args)
-        if (typeof result.error === 'string') return result
-        return { success: true, acknowledgement: `${action.action.replace('_', ' ')} completed.` }
-      },
-    })
-    tools.computer_ui = tool({
-      description: COMPUTER_UI_DESCRIPTION.trim(),
-      inputSchema: computerToolInputSchema(computerUiFields, computerUiVariants),
-      needsApproval: needsApproval('computer_ui'),
-      execute: async (input) => {
-        const action = computerUiVariants.parse(input) as ComputerUiAction
-        const result = await driver('ui', action)
-        if (typeof result.error === 'string') return result
-        return {
-          success: true, action: action.action, text: computerUiText(action.action, result),
-          ...(typeof result.imageBase64 === 'string' ? { imageBase64: result.imageBase64, mediaType: 'image/jpeg' } : {}),
-        }
-      },
-      toModelOutput: ({ output }) => typeof output?.imageBase64 === 'string' ? {
-        type: 'content',
-        value: [
-          { type: 'text', text: String(output.text) },
-          { type: 'file', data: { type: 'data', data: output.imageBase64 }, mediaType: 'image/jpeg' },
-        ],
-      } : ({
-        type: 'text',
-        value: typeof output?.text === 'string' ? output.text
-          : typeof output?.message === 'string' ? output.message
-            : typeof output?.error === 'string' ? output.error : 'The action failed.',
-      }),
     })
   }
 
@@ -385,4 +335,3 @@ export function privateComputerTools(options: {
 }
 
 export const IMAGE_NOT_KEPT = 'You saw this image here. It was removed later to save space, so what you said about it then still stands. View the file again to see it.'
-export const SCREENSHOT_NOT_KEPT = 'You saw a screenshot here. It was removed later to save space, so what you said about it then still stands. Take a new one to see the screen now.'

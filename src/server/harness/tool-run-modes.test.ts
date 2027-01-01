@@ -71,11 +71,11 @@ test('terminal reads share the computer while starts lock it; desktop actions se
   expect(harnessRunModesConflict(read, start)).toBe(true)
   expect(harnessRunModesConflict(
     harnessToolRunMode('computer_browser', { action: 'click' }),
-    harnessToolRunMode('computer_screenshot', {}),
+    harnessToolRunMode('computer_use', {}),
   )).toBe(true)
   expect(harnessRunModesConflict(
-    harnessToolRunMode('computer_screenshot', {}),
-    harnessToolRunMode('computer_screenshot', {}),
+    harnessToolRunMode('computer_use', {}),
+    harnessToolRunMode('computer_use', {}),
   )).toBe(true)
   expect(harnessRunModesConflict(
     harnessToolRunMode('computer_browser', { action: 'snapshot' }),

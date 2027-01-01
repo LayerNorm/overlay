@@ -59,37 +59,23 @@ test('present_generated_ui still validates variant-specific required fields', as
   }).success, false)
 })
 
-test('computer screenshot returns image content and computer input validates action variants', () => {
+test('computer use returns a picture beside its text, and the browser says how to recover', () => {
   const tools = buildOverlayToolSet({
     userId: 'user-test',
     serverSecret: 'secret-test',
     baseUrl: 'http://localhost:3000',
     memoryEnabled: true,
   })
-  const screenshot = tools.computer_screenshot as unknown as {
-    toModelOutput(args: {
-      output: { success: boolean; width?: number; height?: number; image?: Uint8Array; error?: string }
-    }): unknown
-  }
+  const use = tools.computer_use as unknown as { toModelOutput(args: { output: Record<string, unknown> }): unknown }
   const image = new Uint8Array([137, 80, 78, 71])
-  assert.deepEqual(screenshot.toModelOutput({
-    output: { success: true, width: 640, height: 360, image },
-  }), {
+  assert.deepEqual(use.toModelOutput({ output: { success: true, text: 'The screen.', image, mediaType: 'image/png' } }), {
     type: 'content',
     value: [
-      { type: 'text', text: 'Screenshot captured at 640 by 360 pixels.' },
+      { type: 'text', text: 'The screen.' },
       { type: 'file', data: { type: 'data', data: image }, mediaType: 'image/png' },
     ],
   })
-
-  const inputSchema = tools.computer_input.inputSchema as {
-    safeParse(input: unknown): { success: boolean }
-  }
-  assert.equal(inputSchema.safeParse({ action: 'click', x: 10, y: 20 }).success, true)
-  assert.equal(inputSchema.safeParse({ action: 'click', x: 10, y: 20, confirm: true }).success, true)
-  assert.equal(inputSchema.safeParse({ action: 'double_click', x: 10, y: 20, confirm: true }).success, true)
-  assert.equal(inputSchema.safeParse({ action: 'right_click', x: 10, y: 20, confirm: true }).success, true)
-  assert.equal(inputSchema.safeParse({ action: 'type' }).success, false)
+  assert.deepEqual(use.toModelOutput({ output: { success: false, error: 'offline' } }), { type: 'text', value: 'offline' })
 
   const browser = tools.computer_browser as unknown as {
     description: string
@@ -252,18 +238,18 @@ test('copying a file from Files to a computer needs the read_file grant and exac
   assert.equal((await run(writeOnly, { path: '/a', fileId: 'f' })).error, 'Pass contents.')
 })
 
-test('computer input fails closed before operate for typing while scroll still operates', async () => {
+test('computer use fails closed before operate for typing while scroll still operates', async () => {
   const tools = buildOverlayToolSet({
     userId: 'user-test',
     baseUrl: 'http://localhost:3000',
-    allowedToolIds: ['computer_input'],
+    allowedToolIds: ['computer_use'],
   })
-  const computerInput = tools.computer_input as unknown as {
+  const computerUse = tools.computer_use as unknown as {
     execute: (input: unknown, options: unknown) => Promise<unknown>
     needsApproval?: unknown
   }
-  assert.equal(computerInput.needsApproval, undefined)
-  assert.deepEqual(await computerInput.execute({ action: 'type', text: 'hello' }, {}), {
+  assert.equal(computerUse.needsApproval, undefined)
+  assert.deepEqual(await computerUse.execute({ actions: [{ do: 'type', text: 'hello' }] }, {}), {
     success: false,
     error: 'approval_required',
     message: "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto.",
@@ -277,8 +263,8 @@ test('computer input fails closed before operate for typing while scroll still o
 
   const typing = await executeComputerActionWithApproval(
     {},
-    'computer_input',
-    { action: 'type', text: 'hello' },
+    'computer_use',
+    { actions: [{ do: 'type', text: 'hello' }] },
     operate,
   )
   assert.deepEqual(typing, {
@@ -290,8 +276,8 @@ test('computer input fails closed before operate for typing while scroll still o
 
   const scrolling = await executeComputerActionWithApproval(
     {},
-    'computer_input',
-    { action: 'scroll', direction: 'down', amount: 2 },
+    'computer_use',
+    { actions: [{ do: 'scroll', direction: 'down' }] },
     operate,
   )
   assert.deepEqual(scrolling, { success: true })
@@ -306,10 +292,10 @@ test('Auto automation runs computer typing and exec without approval_required', 
   const calls: string[] = []
   const computerType = await executeComputerActionWithApproval(
     options,
-    'computer_input',
-    { action: 'type', text: 'hello' },
+    'computer_use',
+    { actions: [{ do: 'type', text: 'hello' }] },
     async () => {
-      calls.push('computer_input')
+      calls.push('computer_use')
       return { success: true }
     },
   )
@@ -324,13 +310,13 @@ test('Auto automation runs computer typing and exec without approval_required', 
   )
   assert.deepEqual(computerType, { success: true })
   assert.deepEqual(computerExec, { success: true })
-  assert.deepEqual(calls, ['computer_input', 'computer_exec'])
+  assert.deepEqual(calls, ['computer_use', 'computer_exec'])
 })
 
 test('computer input preserves a driver approval_required result for the model', async () => {
   const result = await executeComputerActionWithApproval(
     { computerApprovalContext: 'work' },
-    'computer_input',
+    'computer_use',
     { action: 'click', confirm: true },
     async () => ({
       success: false,
@@ -381,13 +367,14 @@ test('Computer maintenance conflicts return a clear busy tool error', async () =
       userId: 'user-test',
       workspaceId: 'ws-1',
       baseUrl: 'http://localhost:3000',
-      allowedToolIds: ['computer_input'],
+      approvalMode: 'auto',
+      allowedToolIds: ['computer_use'],
     })
-    const computerInput = tools.computer_input as unknown as {
+    const computerUse = tools.computer_use as unknown as {
       execute: (input: unknown, options: unknown) => Promise<unknown>
     }
 
-    assert.deepEqual(await computerInput.execute({ action: 'click', x: 10, y: 20 }, {}), {
+    assert.deepEqual(await computerUse.execute({ actions: [{ do: 'click', x: 10, y: 20 }] }, {}), {
       success: false,
       error: 'computer_busy',
       message: 'The Computer is busy with another action. Wait a moment and try again.',
@@ -407,18 +394,18 @@ test('computer takeover blocks input but keeps screenshot and browser snapshot a
 
   const click = await executeComputerActionWithTakeover(
     'user-1',
-    'computer_input',
-    { action: 'click', x: 5, y: 5 },
+    'computer_use',
+    { actions: [{ do: 'click', x: 5, y: 5 }] },
     operate,
   )
   assert.deepEqual(click, {
     success: false,
     error: 'user_in_control',
-    message: 'The user has taken control of this Computer. Wait for them to hand it back, then take a new screenshot or snapshot before continuing.',
+    message: 'The user has taken control of this Computer. Wait for them to hand it back, then look again before continuing.',
   })
   assert.equal(operateCalls, 0)
 
-  assert.deepEqual(await executeComputerActionWithTakeover('user-1', 'computer_screenshot', {}, operate), { success: true })
+  assert.deepEqual(await executeComputerActionWithTakeover('user-1', 'computer_use', { picture: true }, operate), { success: true })
   assert.equal(operateCalls, 1)
   assert.deepEqual(
     await executeComputerActionWithTakeover('user-1', 'computer_browser', { action: 'snapshot' }, operate),
@@ -432,7 +419,7 @@ test('computer takeover blocks input but keeps screenshot and browser snapshot a
   assert.equal(operateCalls, 2)
 })
 
-test('computer_input click resolves its computer once', async () => {
+test('computer_use on a cloud Computer runs its list in one command and looks the computer up once', async () => {
   const previousNextPhase = process.env.NEXT_PHASE
   process.env.NEXT_PHASE = 'phase-production-build'
   let context: ReturnType<typeof getOverlayServerContext>
@@ -445,54 +432,20 @@ test('computer_input click resolves its computer once', async () => {
   const originalComputerService = context.computerService
   const originalWorkspaceService = context.workspaceService
   let getForOwnerCalls = 0
-  let failInput = false
-  let requireClickApproval = false
+  let reply: Record<string, unknown> = { done: 1, failure: null }
+  const sent: Array<Record<string, unknown>> = []
+  const picture = new Uint8Array([137, 80, 78, 71])
   const computer = { id: 'computer-1', name: 'Computer', controlledByUserId: undefined }
   const instance = {
     capabilities: { desktop: true },
+    readFile: async () => picture,
     runCommand: async (request: { args?: string[] }) => {
       const driverRequest = JSON.parse(request.args?.at(-1) ?? '{}') as { command?: string }
-      const inputFailed = failInput && driverRequest.command === 'click'
-      const clickApprovalRequired = requireClickApproval && driverRequest.command === 'click'
-      const stdout = driverRequest.command === 'capabilities'
-        ? JSON.stringify({
-            version: DRIVER_VERSION,
-            display: ':0',
-            screen: { width: 1280, height: 720 },
-            input: true,
-            screenshot: true,
-            missing: [],
-          })
-        : inputFailed
-          ? JSON.stringify({
-              error: {
-                code: 'desktop_driver_failed',
-                message: 'The desktop input command failed.',
-                detail: {
-                  exit: 7,
-                  subcommand: 'click',
-                  stderr: 'input device unavailable',
-                },
-              },
-            })
-          : clickApprovalRequired
-            ? JSON.stringify({
-                success: false,
-                error: 'approval_required',
-                label: 'Post',
-                message: 'This click may post, send, buy, or delete something. Call computer_input click again with confirm: true to ask the user for approval.',
-              })
-          : JSON.stringify({ success: true })
-      return {
-        wait: async () => ({
-          commandId: 'command-1',
-          exitCode: inputFailed ? 1 : 0,
-          stdout,
-          stderr: '',
-          startedAt: 0,
-          endedAt: 1,
-        }),
-      }
+      if (driverRequest.command === 'use') sent.push(driverRequest)
+      const stdout = JSON.stringify(driverRequest.command === 'capabilities'
+        ? { version: DRIVER_VERSION, display: ':0', screen: { width: 1280, height: 720 }, input: true, screenshot: true, missing: [] }
+        : { width: 1280, height: 720, ...reply })
+      return { wait: async () => ({ commandId: 'command-1', exitCode: 0, stdout, stderr: '', startedAt: 0, endedAt: 1 }) }
     },
   } as unknown as SandboxInstance
   context.workspaceService = {
@@ -519,40 +472,28 @@ test('computer_input click resolves its computer once', async () => {
       userId: 'user-test',
       workspaceId: 'ws-1',
       baseUrl: 'http://localhost:3000',
-      allowedToolIds: ['computer_input'],
+      approvalMode: 'auto',
+      allowedToolIds: ['computer_use'],
     })
-    const computerInput = tools.computer_input as unknown as {
+    const computerUse = tools.computer_use as unknown as {
       execute: (input: unknown, options: unknown) => Promise<unknown>
     }
 
-    assert.deepEqual(await computerInput.execute({ action: 'click', x: 10, y: 20 }, {}), {
-      success: true,
-      acknowledgement: 'click completed.',
-    })
+    const input = { actions: [{ do: 'click', x: 10, y: 20 }, { do: 'type', text: 'hi' }] }
+    const done = await computerUse.execute({ actions: input.actions.slice(0, 1) }, {}) as Record<string, unknown>
+    assert.equal(done.success, true)
+    assert.deepEqual(done.image, picture)
+    assert.equal(done.computerId, 'computer-1')
     assert.equal(getForOwnerCalls, 1)
 
-    requireClickApproval = true
-    assert.deepEqual(await computerInput.execute({ action: 'click', x: 10, y: 20 }, {}), {
-      success: false,
-      error: 'approval_required',
-      label: 'Post',
-      message: 'This click may post, send, buy, or delete something. Call computer_input click again with confirm: true to ask the user for approval.',
-    })
+    reply = { done: 0, failure: { code: 'approval_required', message: 'This click may send something.' } }
+    const held = await computerUse.execute(input, {}) as Record<string, unknown>
+    assert.equal(held.success, false)
+    assert.equal(held.error, 'approval_required')
+    assert.match(String(held.text), /1\. click: not done\. This click may send something\. The 1 after it was not done either\./)
     assert.equal(getForOwnerCalls, 2)
-
-    requireClickApproval = false
-    failInput = true
-    assert.deepEqual(await computerInput.execute({ action: 'click', x: 10, y: 20 }, {}), {
-      success: false,
-      error: 'The desktop input command failed.',
-      code: 'desktop_driver_failed',
-      detail: {
-        exit: 7,
-        subcommand: 'click',
-        stderr: 'input device unavailable',
-      },
-    })
-    assert.equal(getForOwnerCalls, 3)
+    assert.equal(sent.length, 2, 'one command for each call, however many actions it has')
+    assert.equal((sent[1]!.actions as unknown[]).length, 2)
   } finally {
     context.computerService = originalComputerService
     context.workspaceService = originalWorkspaceService
@@ -624,48 +565,26 @@ test('present_generated_ui schema failures include bounded issue paths without e
   assert.ok(!(JSON.stringify(result).includes('do-not-echo')))
 })
 
-test('computer_ui asks before typing, keys and confirmed clicks, and fails closed where no one can approve it', async () => {
+test('computer_use asks once per task and for confirmed actions, and fails closed where no one can approve it', async () => {
   const build = (extra: Partial<Parameters<typeof buildOverlayToolSet>[0]> = {}) => buildOverlayToolSet({
-    userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_ui'], ...extra,
-  }).computer_ui as unknown as {
-    description: string
+    userId: 'user-test', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_use'], ...extra,
+  }).computer_use as unknown as {
     inputSchema: { safeParse(input: unknown): { success: boolean } }
     execute: (input: unknown, options: unknown) => Promise<unknown>
     needsApproval?: (input: unknown, options: unknown) => boolean | Promise<boolean>
   }
-  const ui = build({ computerApprovalContext: 'work' })
-  assert.match(ui.description, /snapshot/)
-  assert.match(ui.description, /computer_screenshot and computer_input last/)
-  const ref = '@s1:e4'
-  for (const [input, expected] of [
-    [{ action: 'snapshot', app: 'Finder' }, false],
-    [{ action: 'click', ref }, false],
-    [{ action: 'scroll', ref, direction: 'down', amount: 2 }, false],
-    [{ action: 'click', ref, confirm: true }, true],
-    [{ action: 'toggle', ref, confirm: true }, true],
-    [{ action: 'type', ref, text: 'hi' }, true],
-    [{ action: 'set_value', ref, value: 'hi' }, true],
-    [{ action: 'press', keys: 'return', target: 'local' }, true],
-  ] as const) assert.equal(await ui.needsApproval?.(input, {}), expected, JSON.stringify(input))
-  assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.({ action: 'type', ref, text: 'hi' }, {}), false)
-  assert.equal(ui.inputSchema.safeParse({ action: 'click', ref: '@e4' }).success, false)
-  assert.equal(ui.inputSchema.safeParse({ action: 'snapshot', target: 'local' }).success, true)
+  const use = build({ computerApprovalContext: 'work' }), click = { app: 'Mail', actions: [{ do: 'click', ref: 'e1' }], target: 'local' }
+  const ran = [{ role: 'user', content: 'Go' }, { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'computer_use', input: click }] },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'computer_use', output: { type: 'text', value: 'done' } }] }]
+  assert.equal(await use.needsApproval?.({ app: 'Mail' }, { messages: [] }), false)
+  assert.equal(await use.needsApproval?.(click, { messages: [] }), true)
+  assert.equal(await use.needsApproval?.(click, { messages: ran }), false)
+  assert.equal(await use.needsApproval?.({ ...click, confirm: true }, { messages: ran }), true)
+  assert.equal(await build({ computerApprovalContext: 'work', approvalMode: 'auto' }).needsApproval?.(click, { messages: [] }), false)
+  assert.equal(use.inputSchema.safeParse(click).success, true)
+  assert.equal(use.inputSchema.safeParse({ actions: [{ do: 'click' }] }).success, false)
 
   const unattended = build()
   assert.equal(unattended.needsApproval, undefined)
-  assert.deepEqual(await unattended.execute({ action: 'type', ref, text: 'hi' }, {}), {
-    success: false,
-    error: 'approval_required',
-    message: "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto.",
-  })
-})
-
-test('computer_ui on a cloud Computer says it is not available there, without looking one up', async () => {
-  const ui = buildOverlayToolSet({
-    userId: 'user-test', workspaceId: 'ws-1', baseUrl: 'http://localhost:3000', allowedToolIds: ['computer_ui'], computerApprovalContext: 'work',
-  }).computer_ui as unknown as { execute: (input: unknown, options: unknown) => Promise<{ success: boolean; error?: string; message?: string }> }
-  const result = await ui.execute({ action: 'snapshot', target: 'cloud' }, {})
-  assert.equal(result.success, false)
-  assert.equal(result.error, 'not_available_here')
-  assert.match(String(result.message), /only on the user's own Mac/)
+  assert.equal((await unattended.execute(click, {}) as { error?: string }).error, 'approval_required')
 })

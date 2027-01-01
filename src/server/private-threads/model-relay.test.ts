@@ -397,8 +397,8 @@ test('a screenshot in a tool result stays about its base64 size on every provide
   const encoded = Buffer.from(screenshot).toString('base64')
   for (const data of [screenshot, encoded]) {
     const options = relayCallOptions({ prompt: [
-      { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'computer_screenshot', input: {} }] },
-      { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'computer_screenshot', output: { type: 'content', value: [
+      { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'computer_use', input: {} }] },
+      { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'computer_use', output: { type: 'content', value: [
         { type: 'file', mediaType: 'image/png', data: { type: 'data', data } },
       ] } }] },
     ] }, limits)
@@ -430,7 +430,7 @@ test('a made-up tool call with a reserved name keeps the thread working and neve
 
 test('an ordinary multi-step turn with Overlay, MCP and computer tools is kept', () => {
   const result = (toolName: string, output: unknown) => ({ type: 'tool-result', toolCallId: toolName, toolName, output })
-  const names = ['web_search', 'server__mcp', 'computer_screenshot']
+  const names = ['web_search', 'server__mcp', 'computer_use']
   const options = relayCallOptions({
     tools: names.map((name) => ({ type: 'function', name, inputSchema: { type: 'object' } })),
     toolChoice: { type: 'auto' },
@@ -440,7 +440,7 @@ test('an ordinary multi-step turn with Overlay, MCP and computer tools is kept',
         { type: 'tool-approval-response', approvalId: 'ap', approved: true },
         result('web_search', { type: 'json', value: { results: [] } }),
         result('server__mcp', { type: 'execution-denied', reason: 'No' }),
-        result('computer_screenshot', { type: 'content', value: [{ type: 'file', mediaType: 'image/jpeg', data: { type: 'data', data: 'aGk=' } }] }),
+        result('computer_use', { type: 'content', value: [{ type: 'file', mediaType: 'image/jpeg', data: { type: 'data', data: 'aGk=' } }] }),
       ] },
     ],
   }, limits)

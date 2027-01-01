@@ -5,9 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Agents can picture, click, scroll, drag and type inside one app window in the background, even behind other windows, on another desktop or in apps that ignore background input, for apps whose controls can't be read. This needs the next Agent Host.
-- Updated agent-desktop to 1.4.1, which also reads windows on other desktops.
-- Leftover Overlay cursor processes are cleaned up.
+- Agents use your apps much faster: they do a list of steps at once, in the background, while you keep working. You see the agent's cursor and a small status with the app, what it is doing and a Stop button.
+- When an app only works with your real pointer and keyboard, Overlay asks first, shows a border while it has them, and stops when you press Esc. Moving your mouse pauses it.
+- Overlay's own helper replaces agent-desktop.
 
 ## [0.16.1] - 2026-12-30
 

@@ -46,7 +46,7 @@ const SAMPLES: Array<[id: string, title: string, messages: Message[]]> = [
   ])]],
   ['private_many0001', 'Several actions', [...intro, ...exchange('Run every checkout test, then file an issue with the results.', [
     waiting('m1', 'computer_exec', { command: LONG_COMMAND, timeoutMs: 300_000 }),
-    waiting('m2', 'computer_input', { action: 'type', text: 'Checkout tests are slow' }),
+    waiting('m2', 'computer_use', { app: 'Notes', actions: [{ do: 'type', text: 'Checkout tests are slow' }] }),
     waiting('m3', 'linear__create_issue', { title: 'Checkout tests are slow', teamId: 'WEB', labels: ['tests', 'checkout'], priority: 2 }),
   ])]],
   ['private_new00001', 'Send a message', intro],

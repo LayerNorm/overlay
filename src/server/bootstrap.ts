@@ -71,6 +71,7 @@ import { stopComputerBrowserDebug } from '@/server/computers/ComputerDesktopDriv
 import { ComputerService, type ComputerLimits } from '@/server/computers/ComputerService'
 import { BrowserService } from '@/server/computers/local/BrowserService'
 import { ConvexLocalToolCallRepository, LocalComputerService } from '@/server/computers/local/LocalComputerService'
+import { ConvexLocalCallSignals } from '@/server/computers/local/local-call-signals'
 import { ComputerBilling } from '@/server/computers/ComputerBilling'
 import { ComputerLifecycleService } from '@/server/computers/ComputerLifecycleService'
 import { computerRuntimeForProvider } from '@/server/computers/computer-runtimes'
@@ -296,6 +297,7 @@ export function createOverlayServerContext(
     stopBrowserDebug: stopComputerBrowserDebug,
   })
   const localComputerService = new LocalComputerService({
+    signals: new ConvexLocalCallSignals(),
     repository: new ConvexLocalToolCallRepository(),
     listEnvironments: (input) => appData.repositories.connectedAgents.listEnvironments(input),
   })

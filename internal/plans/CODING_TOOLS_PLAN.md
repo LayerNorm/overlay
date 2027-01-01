@@ -118,12 +118,12 @@ Each computer then provides one "replace this file if it hasn't changed" operati
 - Start with a 512 KB limit everywhere, which the current local read supports. Never send a partial image. If it's
   too large, tell the agent to make a smaller copy. Set a pixel limit as well, since a small file can decode into a
   huge image.
-- Send the image through `toModelOutput`, as `computer_screenshot` does. Don't put base64 in text, logs or rows. Keep
+- Send the image through `toModelOutput`, as `computer_use` does. Don't put base64 in text, logs or rows. Keep
   the normal limits and access checks for saved tool results.
 - In synced threads, reuse `image-rejection-retry.ts`. It runs only in the server harness, so private threads need
   the same recovery. If a model can't take images, say so plainly and don't claim it saw one.
 - In private threads, show the image during that turn, then remove its bytes from the saved transcript. Today's
-  cleanup only handles `tool-computer_screenshot`, so extend it and its message.
+  cleanup only handles `tool-computer_use`, so extend it and its message.
 - Use the same read permissions as `computer_read_file`, with a shared lock on the file. Repeat Phase 1's grant,
   outside-app, label, row and mobile work.
 - For synced threads, existing hosts can use `read_file`, so this needs only the server. Private threads run their

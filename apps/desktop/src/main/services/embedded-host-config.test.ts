@@ -19,12 +19,6 @@ describe('embedded-host-config', () => {
     expect(bundledHost.integrity).toMatch(/^sha512-/)
   })
 
-  it('ships the agent-desktop release the host package pins', () => {
-    const bundle = JSON.parse(readFileSync(join(process.cwd(), 'agent-host-bundle/package.json'), 'utf8'))
-    const host = JSON.parse(readFileSync(join(process.cwd(), '../../packages/overlay-agent-host/package.json'), 'utf8'))
-    expect(bundle.dependencies['agent-desktop']).toBe(host.dependencies['agent-desktop'])
-  })
-
   it('accepts https origins and http loopback only', () => {
     expect(isValidServerOrigin('https://www.getoverlay.io')).toBe(true)
     expect(isValidServerOrigin('http://localhost:3000')).toBe(true)
