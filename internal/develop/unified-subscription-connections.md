@@ -252,12 +252,14 @@ upstream inference stream has connected.
 
 The OpenAI SDK that builds these requests drops the `reasoning` settings of any model
 name it doesn't know, which silently lost the chosen effort and the thinking of every
-Claude subscription. `claude-reasoning.ts` therefore marks a Claude model as a reasoning
-model and asks for a readable summary, but only when the connection's stored catalog lists
-levels for it: the bridge turns a level for an unlisted model into a fixed thinking budget,
-which current Claude models reject. `none` is never sent, because most of them can't turn
-thinking off. Grok, Kimi, Meta and Devin names are dropped by the SDK the same way and are
-not covered yet.
+subscription except Codex. `subscription-reasoning.ts` therefore marks those models as
+reasoning models and asks for readable thinking, but only when the connection's stored
+catalog lists levels for the model: the bridge turns a level for an unlisted Claude model
+into a fixed thinking budget, which current ones reject. `none` is sent only when the
+catalog lists it, because most models can't turn thinking off. The bridge maps a level a
+model lacks to the nearest one it has, and for Devin the level picks the model variant
+(`swe-2-medium`). Meta and other open models can stream thinking as `reasoning_text`, which
+the SDK ignores, so `boundedStream` renames it to the summary event the SDK reads.
 
 A `response.incomplete` that stopped at the output cap (`max_output_tokens`, which
 the Claude translator sends for `max_tokens`) or for a refusal (`content_filter`)

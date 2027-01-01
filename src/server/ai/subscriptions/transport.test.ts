@@ -178,25 +178,26 @@ test('supported OpenAI reasoning effort reaches the subscription bridge request'
   assert.equal(reasoning?.effort, 'high')
 })
 
-async function claudeRequest(reasoning: 'medium' | 'none' | undefined, reasoningLevels?: string[]) {
+async function subscriptionRequest(
+  reasoning: 'medium' | 'none' | undefined, reasoningLevels?: string[], providerId = 'claude', modelId = 'claude-opus-5-5',
+) {
   let request: Record<string, unknown> | undefined
-  const modelId = 'claude-opus-5-5'
   const model = modelWithFetch(async (_input, init) => {
     request = (JSON.parse(String(init?.body)) as { request: Record<string, unknown> }).request
     return new Response(
       'data: {"type":"response.completed","response":' + JSON.stringify({ ...responseBody, model: modelId }) + '}\n\n',
       { headers: { 'content-type': 'text/event-stream' } },
     )
-  }, modelId, 'claude', 'claude', reasoningLevels)
+  }, modelId, providerId, providerId, reasoningLevels)
   await generateText({ model, system: 'be brief', prompt: 'think', maxRetries: 0, maxOutputTokens: 8192, reasoning })
   return request!
 }
 
 test('a Claude subscription gets the chosen reasoning level and a request for readable thinking', async () => {
-  const request = await claudeRequest('medium', ['low', 'medium', 'high'])
+  const request = await subscriptionRequest('medium', ['low', 'medium', 'high'])
   assert.deepEqual(request.reasoning, { effort: 'medium', summary: 'detailed' })
   assert.equal((request.input as Array<{ role: string }>)[0]?.role, 'system')
-  assert.deepEqual((await claudeRequest(undefined, ['low', 'medium', 'high'])).reasoning, { summary: 'detailed' })
+  assert.deepEqual((await subscriptionRequest(undefined, ['low', 'medium', 'high'])).reasoning, { summary: 'detailed' })
 })
 
 test('thinking from a Claude subscription reaches the caller before the answer', async () => {
@@ -228,8 +229,46 @@ test('thinking from a Claude subscription reaches the caller before the answer',
 })
 
 test('a Claude subscription gets no reasoning settings it would reject', async () => {
-  assert.equal((await claudeRequest('none', ['low', 'medium', 'high'])).reasoning, undefined)
-  assert.equal((await claudeRequest('medium')).reasoning, undefined)
+  assert.equal((await subscriptionRequest('none', ['low', 'medium', 'high'])).reasoning, undefined)
+  assert.equal((await subscriptionRequest('medium')).reasoning, undefined)
+})
+
+for (const [providerId, modelId] of [
+  ['xai', 'grok-4.7'], ['kimi', 'kimi-k2.8'], ['meta', 'muse-spark-1.3'], ['devin', 'devin/swe-2'],
+] as const) {
+  test(`a ${providerId} subscription gets the chosen level, and thinking off only when it offers that`, async () => {
+    const levels = ['low', 'medium', 'high']
+    const send = async (reasoning: 'medium' | 'none' | undefined, offered?: string[]) =>
+      (await subscriptionRequest(reasoning, offered, providerId, modelId)).reasoning
+    assert.deepEqual(await send('medium', levels), { effort: 'medium', summary: 'detailed' })
+    assert.deepEqual(await send(undefined, levels), { summary: 'detailed' })
+    assert.equal(await send('none', levels), undefined)
+    assert.equal((await send('none', ['none', ...levels]) as { effort?: string }).effort, 'none')
+    assert.equal(await send('medium'), undefined)
+  })
+}
+
+test('open thinking text reaches the caller, and a summary of the same thinking is not repeated', async () => {
+  const modelId = 'muse-spark-1.3'
+  const reasoning = { item_id: 'rs-1', output_index: 0 }
+  const events = [
+    { type: 'response.created', response: { id: 'resp-1', created_at: 1, model: modelId } },
+    { type: 'response.output_item.added', output_index: 0, item: { type: 'reasoning', id: 'rs-1', summary: [] } },
+    { ...reasoning, type: 'response.reasoning_text.delta', content_index: 0, delta: 'Goat ' },
+    { ...reasoning, type: 'response.reasoning_text.delta', content_index: 0, delta: 'first.' },
+    { ...reasoning, type: 'response.reasoning_summary_text.delta', summary_index: 0, delta: 'Goat first.' },
+    { type: 'response.output_item.done', output_index: 0, item: { type: 'reasoning', id: 'rs-1', summary: [] } },
+    { type: 'response.completed', response: { ...responseBody, model: modelId } },
+  ]
+  const model = modelWithFetch(async () => new Response(
+    events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''),
+    { headers: { 'content-type': 'text/event-stream' } },
+  ), modelId, 'meta', 'meta', ['low', 'medium', 'high'])
+  let thinking = ''
+  for await (const part of streamText({ model, prompt: 'think', maxRetries: 0, reasoning: 'medium' }).fullStream) {
+    if (part.type === 'reasoning-delta') thinking += part.text
+  }
+  assert.equal(thinking, 'Goat first.')
 })
 
 test('AI SDK tool continuation sends complete history rather than stored item references', { timeout: 5_000 }, async () => {

@@ -204,50 +204,44 @@ function AgentToolGroup({ items, theme }: { items: ToolGroupItem[]; theme: Theme
   )
 }
 
-export function AgentFold({
-  title,
-  children,
-  theme,
-}: {
-  title: string
-  children: React.ReactNode
-  theme: Theme
-}) {
-  const [open, setOpen] = useState(false)
+/**
+ * An agent's thinking: open while it thinks, following the newest line, then a closed "Thought" row that opens it again.
+ * `shut` means the work around it is closing, so it keeps its look until it is out of sight.
+ */
+function Thinking({ text, live, shut, theme }: { text: string; live: boolean; shut: boolean; theme: Theme }) {
+  const [showLive, setShowLive] = useState(live)
+  const [opened, setOpened] = useState(false)
+  const scroll = useRef<ScrollView>(null)
+  if (!shut && showLive !== live) setShowLive(live)
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={title}
-        onPress={() => setOpen(!open)}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          paddingVertical: 6,
-          alignSelf: 'flex-start',
-        }}
-      >
-        <T style={{ color: theme.muted, fontSize: 14 }}>{title}</T>
-        {open ? (
-          <ChevronDown size={14} color={theme.muted} />
-        ) : (
-          <ChevronRight size={14} color={theme.muted} />
-        )}
-      </Pressable>
-      {open ? (
-        <View
-          style={{
-            padding: 12,
-            backgroundColor: theme.surfaceSubtle,
-            borderRadius: 14,
-            borderCurve: 'continuous',
+      {showLive ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: opened }}
+          accessibilityLabel="Thought"
+          onPress={() => {
+            hapticSelect()
+            setOpened(!opened)
           }}
+          hitSlop={4}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, alignSelf: 'flex-start' }}
         >
-          {children}
-        </View>
-      ) : null}
+          <T style={{ fontSize: 14, color: theme.muted }}>Thought</T>
+          {opened ? <ChevronDown size={14} color={theme.mutedLight} /> : <ChevronRight size={14} color={theme.mutedLight} />}
+        </Pressable>
+      )}
+      <Fold open={showLive || opened}>
+        <ScrollView
+          ref={scroll}
+          nestedScrollEnabled
+          style={{ maxHeight: 240 }}
+          showsVerticalScrollIndicator={!showLive}
+          onContentSizeChange={() => { if (showLive) scroll.current?.scrollToEnd({ animated: false }) }}
+        >
+          <WorkMarkdown text={text} theme={theme} />
+        </ScrollView>
+      </Fold>
     </View>
   )
 }
@@ -274,7 +268,11 @@ function AgentQuestion({
 }
 
 /** One piece of an agent reply, in the order the agent produced it. */
-const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, hold }: {
+const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, hold, live = false, shut = false }: {
+  /** The agent is thinking this right now. */
+  live?: boolean
+  /** The work it belongs to is folded away. */
+  shut?: boolean
   agent: AgentIdentity
   segment: AssistantVisualSegment
   theme: Theme
@@ -292,11 +290,7 @@ const AgentSegment = memo(function AgentSegment({ segment, agent, theme, dark, h
   if (segment.kind === 'question') return <AnsweredQuestions items={segment.block.items} theme={theme} mine={agentBubbleColors(agent, dark)} />
   if (segment.kind === 'tools') return <AgentToolGroup items={segment.items} theme={theme} />
   if (segment.kind === 'reasoning') {
-    return segment.block.text.trim() ? (
-      <AgentFold theme={theme} title="Reasoning">
-        <WorkMarkdown text={segment.block.text} theme={theme} />
-      </AgentFold>
-    ) : null
+    return segment.block.text.trim() ? <Thinking text={segment.block.text} live={live} shut={shut} theme={theme} /> : null
   }
   return null
 })
@@ -349,9 +343,12 @@ export const AgentReply = memo(function AgentReply({
     !projection.remoteRequest
   const guest = author && author.id !== agent.id ? author : undefined
   const writer = guest ?? agent
+  const last = segments.at(-1)
+  // Thinking shows as it happens, even while other work is folded away.
+  const thinking = working && last?.kind === 'reasoning' && last.block.text.trim() ? segments.length - 1 : -1
   const hidden = (segment: AssistantVisualSegment, index: number) =>
-    !workOpen && (settled ? collapsed.has(index) : foldWork && isWork(segment))
-  const steps = segments.some(isWork)
+    !workOpen && index !== thinking && (settled ? collapsed.has(index) : foldWork && isWork(segment))
+  const steps = segments.some((segment, index) => isWork(segment) && index !== thinking)
   const created = useMemo(() => settled ? collectCreatedFileIds(projection.blocks) : [], [projection.blocks, settled])
   const saves = useMemo(() => readFolderSaves(message.parts?.find((part) => part.type === FOLDER_SAVES_PART)?.data), [message.parts])
   const hold = useMemo(() => settled ? holdFor?.(message) : undefined, [message, holdFor, settled])
@@ -373,7 +370,7 @@ export const AgentReply = memo(function AgentReply({
         const shut = hidden(segment, index)
         // Work folds open and shut. Words hidden with it have no fold of their own.
         if (shut && !isWork(segment)) return null
-        const piece = <AgentSegment segment={segment} agent={agent} theme={theme} dark={dark} hold={hold} />
+        const piece = <AgentSegment segment={segment} agent={agent} theme={theme} dark={dark} hold={hold} live={index === thinking} shut={shut} />
         const key = `${segment.kind}:${segment.originIndex}`
         return isWork(segment)
           ? <WorkSteps key={key} open={!shut} theme={theme}>{piece}</WorkSteps>

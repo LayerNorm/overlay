@@ -3,7 +3,7 @@ import 'server-only'
 import { createOpenAI } from '@ai-sdk/openai'
 import { wrapLanguageModel } from 'ai'
 import type { LanguageModel } from '@/server/ai/provider-types'
-import { claudeReasoningOptions } from './claude-reasoning'
+import { readableThinkingEvents, subscriptionReasoningOptions } from './subscription-reasoning'
 import { SubscriptionBridgeClient, SubscriptionBridgeError } from './bridge-client'
 import { createSubscriptionService, type SubscriptionService } from './service'
 import { subscriptionUnavailableError } from './service-helpers'
@@ -225,6 +225,7 @@ export function boundedStream(stream: ReadableStream<Uint8Array>): ReadableStrea
   let pending = ''
   let completed = false
   const encoder = new TextEncoder()
+  const readable = readableThinkingEvents()
   return new ReadableStream({
     async pull(controller) {
       try {
@@ -269,7 +270,8 @@ export function boundedStream(stream: ReadableStream<Uint8Array>): ReadableStrea
               controller.close()
               return
             }
-            output.push(encodeSseEvent(event))
+            const shown = readable(event as Record<string, unknown>)
+            if (shown) output.push(encodeSseEvent(shown))
           }
           if (output.length) {
             controller.enqueue(concatBytes(output))
@@ -457,7 +459,7 @@ export function createSubscriptionLanguageModel(args: {
           providerOptions: {
             ...params.providerOptions,
             openai: {
-              ...claudeReasoningOptions(args.providerId, args.reasoningLevels, params.reasoning),
+              ...subscriptionReasoningOptions(args.providerId, args.reasoningLevels, params.reasoning),
               ...openaiOptions, ...(constrain ? { allowedTools: { toolNames, mode } } : {}), store: false,
             },
           },
