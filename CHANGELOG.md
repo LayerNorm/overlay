@@ -6,8 +6,16 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 - Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
 - Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
+- The YAML reader some build and background tools use is updated past a newly reported weakness that could make it use too much computer time.
+- Opening a new automation on your computer no longer sometimes says "Couldn't open its thread", and its message shows while it runs instead of a blank page. A "Checking workspace access" warning that stayed on screen is gone.
+- Free in the desktop app now uses an AI you had already connected. Agents, chats and automations kept asking you to connect one, and a chat with a model you picked was refused when you sent it.
+- Free now works on your computer: in the desktop app, agents, chats and automations run there with your own AI, with nothing to subscribe to first. Opening an agent no longer fails with "Couldn't start a thread on this computer".
+- Automations can run on your computer instead of the cloud. They run while it is awake and Overlay is open, and a run you missed happens once when you're back.
+- When a plan, budget or AI is missing, agents, chats and automations now show the same message with the same buttons. Each page used to word it differently.
+- Free no longer stops at 500 memories. Keeping and searching them costs next to nothing, and imports the limit had paused now finish by themselves.
 - A message an agent can't take, because the workspace has no plan or is out of budget, is no longer sent. The message box says why and how to fix it, instead of posting the message and failing the reply.
 - When a model thinks before it answers, you now see its thinking as it happens on the web, and in private threads from the next desktop release. Replies used to look stuck until the first word.
+- Claude through a connected subscription now shows its thinking too, and uses the effort you choose. Both settings were being dropped before they reached Claude, so every reply ran at its default effort.
 - Holding an agent on the iPhone now offers "Archive thread" instead of "Archive", because it puts away the latest thread and keeps the agent.
 - The workflow guide now says what to do when a production build runs out of memory after a dependency change: redeploy the same commit without the build cache.
 - Usage now records which agent or automation each model charge came from, so the breakdown by agent and automation fills in from today.

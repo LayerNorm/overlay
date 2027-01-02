@@ -86,7 +86,6 @@ export function memoryImportStatus(row: ImportProgress, now: number): { title: s
     const minutes = Math.max(1, Math.ceil(((row.resumeAt ?? now) - now) / 60_000))
     return { title: soFar, detail: `That’s a lot at once. The rest continues by itself in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.` }
   }
-  if (row.state === 'full') return { title: row.added ? `Added ${memoryCount(row.added)}` : 'Your memory is full', detail: 'Free holds 500 memories. Upgrade and I’ll add the rest.' }
   if (row.state !== 'done') return { title: soFar, detail: 'You can leave this page. It keeps going.' }
   return {
     title: row.added ? `Added ${memoryCount(row.added)}` : row.skipped ? 'You already had all of it' : 'There was nothing to remember in that',

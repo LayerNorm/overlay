@@ -3,14 +3,14 @@
 import { patchAutomation } from '../lib/patch-automation'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bot, CalendarClock, Check, CirclePlay, Globe, Power, Sparkles, Trash2 } from 'lucide-react'
+import { Bot, CalendarClock, Check, CirclePlay, Cloud, Globe, Laptop, Plus, Power, Sparkles, Trash2 } from 'lucide-react'
 import type { AutomationDetail, AutomationRunSummary } from '@overlay/app-core'
 import { getAutomationDisplayName, supportedTimeZoneOptions } from '@overlay/app-core/automations'
 import type { ChatModel } from '@overlay/chat-core'
 import { ChatModelPicker } from '@overlay/chat-react'
 import { Button, Command, CommandInput, CommandItem, CommandList, toast } from '@overlay/ui/primitives'
 import { GroupedPanel, PanelHero } from '@/components/layout/GroupedPanel'
-import { SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
+import { SettingsChoice, SettingsGroup, SettingsRow, SettingsSwitch } from '@/components/layout/SettingsList'
 import { MODEL_RECOMMENDATIONS } from '@/shared/ai/gateway/model-data'
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
 import { dispatchChatDeleted } from '@/shared/chat/chat-title'
@@ -21,10 +21,16 @@ import {
 } from '@/shared/automations/schedule-draft'
 import { AutomationAvatar, ScheduleFields, useAutomationAgents } from './AutomationComposerPickers'
 import { InlineName, RunRow } from './AutomationDetailsPanel.parts'
+import type { AutomationPlace } from './useAutomationPlace'
+import { openConnectAi } from '@/components/desktop/connect-ai'
 
 export const AUTOMATION_PANEL_WIDTH = 380
 
+/** What the AI the person connected can run on this computer. */
+export type OwnModels = { models: readonly { id: string; name: string; included: boolean }[]; nameOf(modelId: string): string; runs(modelId: string): string }
+
 export type AutomationModelField = {
+  own: OwnModels
   models: ChatModel[]
   modelId: string
   modelLabel: string
@@ -39,11 +45,59 @@ const NO_RUNS: AutomationRunSummary[] = []
 const RECENT_RUN_COUNT = 5
 
 /** A setting with a page of its own. */
-type AutomationPage = 'schedule' | 'timezone'
-const PAGE_TITLES: Record<AutomationPage, string> = { schedule: 'Schedule', timezone: 'Time zone' }
+type AutomationPage = 'schedule' | 'timezone' | 'place' | 'model'
+const PAGE_TITLES: Record<AutomationPage, string> = { schedule: 'Schedule', timezone: 'Time zone', place: 'Runs on', model: 'Model' }
 
-function AutomationDetails({ automation, model, page, onOpenPage }: {
+/** The models the person's own AI gives an automation on this computer. */
+function OwnModelPage({ automation, own: { models, runs }, onDone }: { automation: AutomationDetail; own: OwnModels; onDone: () => void }) {
+  const save = (modelId: string) => void patchAutomation({ automationId: automation._id, modelId }, 'Could not save the model.')
+  return (
+    <>
+      {models.length ? (
+        <SettingsGroup>
+          {models.map(({ id, name, included }) => (
+            <SettingsChoice key={id} label={name} hint={included ? 'Included' : 'Your key'} selected={id === (automation.modelId && runs(automation.modelId))}
+              onClick={() => { save(id); onDone() }} />
+          ))}
+        </SettingsGroup>
+      ) : null}
+      <SettingsGroup>
+        <SettingsRow icon={Plus} label={models.length ? 'Connect another AI' : 'Connect your AI'} onClick={() => openConnectAi({ onModel: save })} />
+      </SettingsGroup>
+    </>
+  )
+}
+
+function OwnModelRow({ automation, own, onClick }: { automation: AutomationDetail; own: OwnModels; onClick?: () => void }) {
+  // An agent automation runs on the agent's own model.
+  if (automation.agentId) return null
+  return <SettingsRow icon={Sparkles} label="Model" value={automation.modelId ? own.nameOf(automation.modelId) : 'Overlay’s model'} chevron={Boolean(onClick)} onClick={onClick} />
+}
+
+function PlacePage({ local, place }: { local: boolean; place: AutomationPlace }) {
+  return (
+    <SettingsGroup note={local ? 'Runs while your computer is awake and Overlay is open. If it misses a run, it does it once when you’re back.'
+      : 'Cloud runs work even when your computer is off. They need a paid plan.'}>
+      {local || place.moveHere ? (
+        <SettingsChoice icon={Laptop} label={local ? place.name : 'This computer'} hint="Free, with your own AI" selected={local} disabled={place.busy}
+          onClick={() => { if (!local) place.moveHere?.() }} />
+      ) : null}
+      <SettingsChoice icon={Cloud} label="Cloud" hint={place.cloudNeedsPlan ? 'Needs a paid plan' : undefined} selected={!local} disabled={place.busy}
+        onClick={() => { if (local) place.moveToCloud() }} />
+    </SettingsGroup>
+  )
+}
+
+function PlaceRow({ local, place, onOpen }: { local: boolean; place: AutomationPlace; onOpen(): void }) {
+  const canChange = local || Boolean(place.moveHere)
+  return (
+    <SettingsRow icon={local ? Laptop : Cloud} label="Runs on" value={local ? place.name : 'Cloud'} chevron={canChange} onClick={canChange ? onOpen : undefined} />
+  )
+}
+
+function AutomationDetails({ automation, model, place, page, onOpenPage }: {
   automation: AutomationDetail
+  place: AutomationPlace
   model: AutomationModelField
   page: AutomationPage | null
   onOpenPage: (page: AutomationPage | null) => void
@@ -58,6 +112,7 @@ function AutomationDetails({ automation, model, page, onOpenPage }: {
   const schedule = scheduleDraftFromSchedule(automation.schedule, timeZone)
   const enabled = automation.enabled !== false
   const agent = automation.agentId ? agents.find((entry) => entry.id === automation.agentId) : null
+  const local = Boolean(automation.localEnvironmentId)
 
   const saveSchedule = (next: ScheduleDraft, nextTimeZone = timeZone) => patchAutomation({
     automationId: automation._id,
@@ -75,6 +130,7 @@ function AutomationDetails({ automation, model, page, onOpenPage }: {
     setBusy('run')
     try {
       await overlayAppClient.automations.runDurable(automation._id)
+      if (local && !place.here) toast.success(`It runs when Overlay is open on ${place.name}.`)
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : 'Could not start a run.')
     } finally {
@@ -88,6 +144,7 @@ function AutomationDetails({ automation, model, page, onOpenPage }: {
       const response = await overlayAppClient.automations.deleteResponse({ automationId: automation._id })
       if (!response.ok) throw new Error('Could not delete the automation.')
       const payload = await overlayAppClient.automations.parseDeleteResponse(response).catch(() => ({ linkedConversationIds: [] }))
+      if (local) await place.forgetThread()
       for (const chatId of payload.linkedConversationIds ?? []) dispatchChatDeleted({ chatId })
       router.push('/app/automations')
     } catch (error) {
@@ -103,6 +160,8 @@ function AutomationDetails({ automation, model, page, onOpenPage }: {
       </SettingsGroup>
     )
   }
+  if (page === 'place') return <PlacePage local={local} place={place} />
+  if (page === 'model') return <OwnModelPage automation={automation} own={model.own} onDone={() => onOpenPage(null)} />
   if (page === 'timezone') {
     return (
       <SettingsGroup>
@@ -130,13 +189,15 @@ function AutomationDetails({ automation, model, page, onOpenPage }: {
         <SettingsRow icon={CirclePlay} label="Run now" disabled={busy === 'run'} onClick={() => void runNow()} />
       </SettingsGroup>
       <SettingsGroup>
+        <PlaceRow local={local} place={place} onOpen={() => onOpenPage('place')} />
         <SettingsRow icon={CalendarClock} label="Schedule" value={scheduleLabel(schedule)} chevron onClick={() => onOpenPage('schedule')} />
         <SettingsRow icon={Globe} label="Time zone" value={timeZoneLabel(timeZone)} chevron onClick={() => onOpenPage('timezone')} />
         <SettingsRow icon={Bot} label="Agent" value={<><AutomationAvatar agent={agent} size={18} /><span className="truncate">{agent?.name ?? (automation.agentId ? 'Agent' : 'No agent')}</span></>} />
         {/* An agent automation runs on the agent's own model; only a chat automation has a model of its own. */}
         {automation.agentId ? <SettingsRow icon={Sparkles} label="Model" value="The agent’s model" /> : null}
+        {local ? <OwnModelRow automation={automation} own={model.own} onClick={place.here ? () => onOpenPage('model') : undefined} /> : null}
       </SettingsGroup>
-      {automation.agentId ? null : (
+      {automation.agentId || local ? null : (
         <SettingsGroup title="Model">
           <div className="p-2">
             <ChatModelPicker
@@ -190,8 +251,9 @@ function AutomationDetails({ automation, model, page, onOpenPage }: {
 }
 
 /** An automation's thread docks this panel where agent threads dock theirs. Live through every edit and run. */
-export function AutomationDetailsPanel({ automation: initial, model, onClose }: {
+export function AutomationDetailsPanel({ automation: initial, model, place, onClose }: {
   automation: AutomationDetail
+  place: AutomationPlace
   model: AutomationModelField
   onClose: () => void
 }) {
@@ -225,7 +287,7 @@ export function AutomationDetailsPanel({ automation: initial, model, onClose }: 
           subtitle={scheduleLabel(scheduleDraftFromSchedule(automation.schedule, timeZone))}
         />
       )}
-      <AutomationDetails automation={automation} model={model} page={page} onOpenPage={setPage} />
+      <AutomationDetails automation={automation} model={model} place={place} page={page} onOpenPage={setPage} />
     </GroupedPanel>
   )
 }

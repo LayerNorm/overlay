@@ -98,20 +98,30 @@ export function useLocalThreadList(workspaceId: string | null | undefined): Loca
 
 const NO_THREADS: LocalThreadList = { threads: null, running: [] }
 
-/** Which model providers have a key in this computer's keychain. */
+/** The models each key here can use, listed once. A replaced key is listed again. */
+export const keyModelLists = new Map<keyof LocalModelKeys, Promise<{ id: string; name: string }[]>>()
+
+const keyListeners = new Set<(keys: LocalModelKeys) => void>()
+
+/** Which model providers have a key in this computer's keychain. A key saved anywhere in the page shows everywhere in it. */
 export function useLocalModelKeys() {
   const bridge = useLocalThreadsBridge()
   const [keys, setKeys] = useState<LocalModelKeys | null>(null)
   useEffect(() => {
     if (!bridge) return
     let live = true
+    keyListeners.add(setKeys)
     void bridge.call('localThreads.keys', undefined).then((value) => { if (live) setKeys(value) }).catch(() => undefined)
-    return () => { live = false }
+    return () => {
+      live = false
+      keyListeners.delete(setKeys)
+    }
   }, [bridge])
   const setKey = useCallback(async (provider: keyof LocalModelKeys, apiKey: string | null) => {
     if (!bridge) throw new Error('Open Overlay on this computer to add keys.')
     const next = await bridge.call('localThreads.setKey', { provider, apiKey })
-    setKeys(next)
+    keyModelLists.delete(provider)
+    for (const listener of keyListeners) listener(next)
     return next
   }, [bridge])
   return { available: Boolean(bridge), keys, setKey }

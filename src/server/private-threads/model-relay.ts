@@ -85,8 +85,8 @@ export type PrivateModelRelayDependencies = {
   /** The person may have left the workspace since the desktop asked for the token. */
   isMember(userId: string, workspaceId: string): Promise<boolean>
   /**
-   * The agent's own saved model: an Overlay chat model, or a provider connection this person may use. Null for
-   * anything else.
+   * A model `agentConnectionScope` allows: an Overlay chat model, or a provider connection this person may use. Null
+   * for anything else.
    */
   resolveModel(claims: PrivateModelClaims, modelId: string): Promise<{ model: LanguageModelV4; limits: RelayModelLimits } | null>
   /**
@@ -109,17 +109,25 @@ export type PrivateModelRelayDependencies = {
 const CALL_TIMEOUT_MS = 780_000
 
 /**
- * A token may call only its agent's own saved model, never another model or connection the person can use. Returns
- * null when the agent is gone or uses another model; otherwise whether only the workspace's connections are allowed.
+ * Which models a token may call, or null for none; `admit` still checks plan, permission and budget on every call.
+ *
+ * - The agent's own saved model.
+ * - With one person in the workspace, any provider connection of theirs: on Free it stands in for an Overlay model.
+ * - For the Overlay agent, any model the person may use. It also runs their chats and automations, which have a model
+ *   of their own, with the same reach as their chats in the cloud.
+ *
+ * `workspaceOnly` keeps an agent others can use on the workspace's own connections.
  */
 export function agentConnectionScope(
-  agent: { modelId: string; visibility?: 'workspace' | 'creator' } | null,
+  agent: { modelId: string; visibility?: 'workspace' | 'creator'; isDefault?: boolean } | null,
   modelId: string,
   soleHuman = false,
 ): { workspaceOnly: boolean } | null {
   // A workspace agent keeps to workspace connections only where someone else could read. With one person in the
   // workspace (every Free or Personal workspace), it may use that person's own connection.
-  return agent && agent.modelId === modelId ? { workspaceOnly: agent.visibility !== 'creator' && !soleHuman } : null
+  if (!agent) return null
+  if (agent.modelId === modelId) return { workspaceOnly: agent.visibility !== 'creator' && !soleHuman }
+  return agent.isDefault || (soleHuman && isByokModelId(modelId)) ? { workspaceOnly: false } : null
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' }

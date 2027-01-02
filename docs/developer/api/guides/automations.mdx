@@ -16,6 +16,8 @@ POST /api/v1/automations/test
 
 `POST /api/v1/automations/{id}/run` runs a saved automation once now. `POST /api/v1/automations/test` does the same for `{ "automationId": "..." }`. Both return the durable run (`runId`, `workflowRunId`) right away and do not wait for the reply. The run's progress and result appear in the automation's own thread and its run history. Scheduled runs use the same execution path. `POST /api/v1/automations/run` is an internal callback for the scheduler, not a public route.
 
+An automation with `localEnvironmentId` runs on that computer instead of the cloud, with the owner's own AI, while Overlay is open there. It needs no paid plan. Running one returns `{ "runId", "onComputer": true }` and the run waits for the computer. Send `localEnvironmentId: null` in a `PATCH` to move it to the cloud.
+
 An automation that belongs to an agent runs as that agent: it uses the agent's instructions, tools, approval mode, memory and computer.
 
 When automations are disabled by runtime capabilities, UI should hide automation surfaces and server routes should return a deterministic disabled-capability response.

@@ -4,7 +4,6 @@ import { api, internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import schema from './schema'
 import { cutText, MEMORY_IMPORT_PART_CHARS } from '../src/shared/knowledge/memory-import'
-import { FREE_PLAN_MEMORY_LIMIT } from '../src/shared/billing/billing-pricing'
 
 const mocks = vi.hoisted(() => ({ generate: vi.fn() }))
 vi.mock('./lib/billedGeneration', () => ({ memoryModelId: () => 'fixture/model', generateBilledObject: mocks.generate }))
@@ -123,20 +122,18 @@ test('an import whose run died is picked up again', async () => {
   expect(await live()).toHaveLength(3)
 })
 
-test('Free fills up to its limit, keeps the rest, and adds it once there is room', async () => {
+test('Free adds everything, and an import the old limit stopped goes on', async () => {
   const { t, alice, settle, live, latest } = await fixture({ billing: true })
-  await alice.mutation(api.knowledge.memoryImports.add, { workspaceId, requestId: 'r1', text: facts(FREE_PLAN_MEMORY_LIMIT + 60) })
+  await alice.mutation(api.knowledge.memoryImports.add, { workspaceId, requestId: 'r1', text: facts(560) })
+  const { importId } = (await latest())!
+  await t.run(ctx => ctx.db.patch(importId, { state: 'full' }))
   await settle()
-  expect(await latest()).toMatchObject({ state: 'full', added: FREE_PLAN_MEMORY_LIMIT })
-  await t.mutation(internal.knowledge.memoryImports.sweep, {})
-  expect((await latest())!.state).toBe('full')
-
-  const ids = (await live()).slice(0, 100).map(memory => memory._id)
-  expect(await alice.mutation(api.knowledge.memoryEdits.removeMany, { workspaceId, memoryIds: ids })).toHaveLength(100)
+  expect(await live()).toHaveLength(0)
   vi.setSystemTime(Date.now() + 300_000)
   await t.mutation(internal.knowledge.memoryImports.sweep, {})
   await settle()
-  expect(await latest()).toMatchObject({ state: 'done', added: FREE_PLAN_MEMORY_LIMIT + 60 })
+  expect(await latest()).toMatchObject({ state: 'done', added: 560 })
+  expect(await live()).toHaveLength(560)
 })
 
 test('undo deletes everything the import added and nothing else; only its owner can', async () => {

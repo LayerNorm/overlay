@@ -47,6 +47,7 @@ import type * as authorization_defaults from "../authorization/defaults.js";
 import type * as automations_automationRunner from "../automations/automationRunner.js";
 import type * as automations_automations from "../automations/automations.js";
 import type * as automations_browse from "../automations/browse.js";
+import type * as automations_local from "../automations/local.js";
 import type * as automations_eventReceiver from "../automations/eventReceiver.js";
 import type * as automations_eventThread from "../automations/eventThread.js";
 import type * as automations_events from "../automations/events.js";
@@ -305,6 +306,7 @@ declare const fullApi: ApiFromModules<{
   "automations/automationRunner": typeof automations_automationRunner;
   "automations/automations": typeof automations_automations;
   "automations/browse": typeof automations_browse;
+  "automations/local": typeof automations_local;
   "automations/eventReceiver": typeof automations_eventReceiver;
   "automations/eventThread": typeof automations_eventThread;
   "automations/events": typeof automations_events;

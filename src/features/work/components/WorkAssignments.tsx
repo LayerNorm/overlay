@@ -1,8 +1,8 @@
 'use client'
 import { unstyledButton } from '@overlay/ui/control-reset'
 
-import { useState, type ReactNode, useEffect } from 'react'
-import { Bot, CircleAlert, CornerDownRight, MessageSquare, RotateCcw } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Archive, ArchiveRestore, Bot, CircleAlert, CornerDownRight, MessageSquare, RotateCcw } from 'lucide-react'
 import { Button } from '@overlay/ui/primitives'
 import { Fold } from '@/components/layout/Fold'
 import { GroupedPanel, PANEL_TITLE, PANEL_TITLE_LEAVES_AT, PANEL_TITLE_PAGE } from '@/components/layout/GroupedPanel'
@@ -35,7 +35,9 @@ export function useAssignmentThreadHref() {
 }
 
 /** One agent assignment in the list, drawn like a task row: glyph, title, tag, where it came from, and the agent. */
-export function WorkAssignmentRow({ item, selected, onOpen }: { item: AssignmentExecution; selected: boolean; onOpen: (id: string) => void }) {
+type ArchiveControls = { archived?: boolean; busy?: boolean; onArchive?: (id: string | null) => void }
+
+export function WorkAssignmentRow({ item, selected, onOpen, archived, busy, onArchive }: ArchiveControls & { item: AssignmentExecution; selected: boolean; onOpen: (id: string) => void }) {
   const state = assignmentWorkState(item)
   return (
     <div
@@ -52,13 +54,19 @@ export function WorkAssignmentRow({ item, selected, onOpen }: { item: Assignment
         {state.tag ? <Tag tone={state.tag.tone}>{state.tag.text}</Tag> : null}
         <span className="hidden max-w-36 truncate md:inline" title={item.parent.title}>{item.parent.title}</span>
         <Avatar person={agentPerson(item)} title={`${item.agentName} (agent)`} />
+        {onArchive ? (
+          <Button variant="ghost" size="sm" disabled={busy} aria-label={`${archived ? 'Restore' : 'Archive'} ${item.title}`}
+            title={archived ? 'Restore assignment' : 'Archive assignment'} onClick={event => { event.stopPropagation(); onArchive(item.assignmentId) }}>
+            {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+          </Button>
+        ) : null}
       </div>
     </div>
   )
 }
 
-/** The Agent assignments group under the task groups. Read-only: the rows are agent runs, not tasks. */
-export function WorkAssignmentGroup({ items, selectedId, onOpen, canLoadMore, onLoadMore }: {
+/** Archiving changes visibility only, never the underlying run. */
+export function WorkAssignmentGroup({ items, selectedId, onOpen, canLoadMore, onLoadMore, ...controls }: ArchiveControls & {
   items: AssignmentExecution[]
   selectedId: string | null
   onOpen: (id: string) => void
@@ -66,23 +74,18 @@ export function WorkAssignmentGroup({ items, selectedId, onOpen, canLoadMore, on
   onLoadMore: () => void
 }) {
   const [collapsed, setCollapsed] = useState(false)
-  // A page can hold only assignments this member cannot see (they are filtered after paging). Keep loading until a
-  // visible one arrives or there is nothing more, instead of hiding the group and its "Show more" for good.
-  useEffect(() => {
-    if (items.length === 0 && canLoadMore) onLoadMore()
-  }, [canLoadMore, items.length, onLoadMore])
   if (items.length === 0) return null
   return (
     <section role="rowgroup" aria-label="Agent assignments" className="mt-3.5" data-testid="work-group-assignments">
       <WorkGroupTitle open={!collapsed} travelKey="head:assignments" onToggle={() => setCollapsed((current) => !current)}>
         <Bot size={17} strokeWidth={1.7} className="text-(--muted)" aria-hidden />
-        <span>Agent assignments</span>
+        <span>{controls.archived ? 'Archived assignments' : 'Agent assignments'}</span>
         <span className="font-normal text-(--muted) tabular-nums">{items.length}</span>
       </WorkGroupTitle>
       <Fold open={!collapsed}>
         <WorkGroupRows travelKey="assignments">
           {items.map((item) => (
-            <WorkAssignmentRow key={item.assignmentId} item={item} selected={item.assignmentId === selectedId} onOpen={onOpen} />
+            <WorkAssignmentRow {...controls} key={item.assignmentId} item={item} selected={item.assignmentId === selectedId} onOpen={onOpen} />
           ))}
         </WorkGroupRows>
         {canLoadMore ? (

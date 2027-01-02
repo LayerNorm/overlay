@@ -186,6 +186,12 @@ export function parseDiscoveredModels(json: string | undefined): DiscoveredModel
   }
 }
 
+/** The reasoning levels a connection's stored model list gives for one model, or none when it lists none. */
+export function discoveredReasoningLevels(json: string | undefined, rawModelId: string): string[] {
+  return parseReasoningLevels(parseDiscoveredModels(json).find(model => model.id === rawModelId)?.reasoningLevels)
+    .map(level => level.value)
+}
+
 function formatByokModelToken(token: string): string {
   const normalized = token.toLowerCase()
   const mapped = MODEL_TOKEN_LABELS[normalized]

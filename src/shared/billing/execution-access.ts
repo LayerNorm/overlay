@@ -83,7 +83,7 @@ export function workspaceExecutionAccess(input: {
 }
 
 export const EXECUTION_ACCESS_MESSAGES: Record<WorkspaceExecutionState, string> = {
-  subscription_required: 'Subscribe to this workspace before starting work.',
+  subscription_required: 'Working in the cloud needs a paid plan.',
   payment_pending: 'Your payment has not been confirmed yet. Your draft is saved.',
   ready: 'Your task is ready when you are.',
   budget_exhausted: 'Your workspace has less than 2% of its budget left. Add usage before starting more work.',

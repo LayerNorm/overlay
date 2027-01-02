@@ -57,7 +57,7 @@ import { ThreadPartActionsProvider } from './thread-work/ThreadPartActions'
 import { RoomTranscriptProvider } from '@/components/providers/RoomTranscriptProvider'
 import { recordRender } from '@overlay/chat-react/lib/perf-debug'
 import { useForwardedHandlers } from './chat-composer-memo'
-import { useBillingBlock } from './useBillingBlock'
+import { useThreadBillingBlock } from './useBillingBlock'
 
 const NO_RENDER_FUNCTIONS = new Set<string>()
 
@@ -291,7 +291,6 @@ export function DirectMessageExperience({
     onOpenAttachmentPreview: panels.openAttachmentPreview,
   })
   const { vm, roster, collab, thread, transcript, composer, roomActions, messageCtx } = room
-  const blocked = useBillingBlock({ vm, guided: Boolean(guided), workspace: activeWorkspace, otherwise: agentPanel?.blocked })
   useSlashFocusesComposer(composer.composerRef)
   useFocusComposerOnOpen(composer.composerRef, conversationId)
   const pathname = usePathname()
@@ -323,6 +322,7 @@ export function DirectMessageExperience({
     [agentId, conversationId, privateAvailable, switchToPrivate],
   )
   const moveToComputer = useMoveToComputer({ agentId, conversationId, title: vm.title, threadWork, privateSwitch })
+  const blocked = useThreadBillingBlock({ otherwise: agentPanel?.blocked, vm, guided: Boolean(guided), workspace: activeWorkspace, threadWork, started: moves.started, switching: privateSwitch.switching, makePrivate, moveToComputer })
   const threadWorkFooter = useMemo(
     () => threadWorkEnabled
       ? <ThreadWorkFooter controls={threadWorkControls} onMakePrivate={makePrivate}

@@ -9,7 +9,8 @@ export type EmptyChatSuggestionId = 'image' | 'write' | 'lookup'
 
 type ChatEmptyStateProps = {
   visible: boolean
-  mode: 'chat' | 'automate'
+  /** Off for a new automation (an image isn't a scheduled run) and for a chat that can't make images. */
+  canCreateImage: boolean
   onEmptySuggestion?: (id: EmptyChatSuggestionId) => void
 }
 
@@ -19,8 +20,7 @@ const CHAT_SUGGESTIONS: Array<{ id: EmptyChatSuggestionId; label: string; Icon: 
   { id: 'lookup', label: 'Look something up', Icon: Globe2 },
 ]
 
-// A new automation is written as an ordinary chat message; creating an image is not a scheduled run.
-const AUTOMATE_SUGGESTIONS = CHAT_SUGGESTIONS.filter((suggestion) => suggestion.id !== 'image')
+const TEXT_SUGGESTIONS = CHAT_SUGGESTIONS.filter((suggestion) => suggestion.id !== 'image')
 
 export function ChatEmptyHero({
   visible,
@@ -55,10 +55,10 @@ export function ChatEmptyHero({
 
 export function ChatEmptyState({
   visible,
-  mode,
+  canCreateImage,
   onEmptySuggestion,
 }: ChatEmptyStateProps) {
-  const suggestions = mode === 'automate' ? AUTOMATE_SUGGESTIONS : CHAT_SUGGESTIONS
+  const suggestions = canCreateImage ? CHAT_SUGGESTIONS : TEXT_SUGGESTIONS
 
   return (
     <LazyMotion features={domAnimation} strict>

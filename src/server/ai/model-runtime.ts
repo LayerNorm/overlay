@@ -17,6 +17,7 @@ import { createByokProviderFetch } from '@/server/ai/gateway/byok-provider-fetch
 import {
   isByokModelId,
   parseByokModelId,
+  discoveredReasoningLevels,
   parseDiscoveredModels,
 } from '@/shared/ai/gateway/byok-model-conversion'
 import {
@@ -111,6 +112,7 @@ export async function getLanguageModel(
         connectionId: connection._id,
         providerId: connection.subscriptionProvider,
         modelId: rawModelId,
+        reasoningLevels: discoveredReasoningLevels(connection.discoveredModelsJson, rawModelId),
         workspaceId: options?.workspaceId,
       })
     }

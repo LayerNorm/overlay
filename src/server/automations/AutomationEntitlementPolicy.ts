@@ -15,6 +15,8 @@ export interface AutomationEntitlementPolicy {
     userId: string
     /** The workspace the automation is enabled in; its plan decides. */
     workspaceId?: string
+    /** It runs on the person's computer with their own AI, which Free includes. */
+    local?: boolean
   }): Promise<void>
 }
 
@@ -54,8 +56,8 @@ export class ConfiguredAutomationEntitlementPolicy implements AutomationEntitlem
     this.paid = new PaidPlanAutomationEntitlementPolicy(deps.getPlanKind)
   }
 
-  async assertCanEnable(args: { enabledCount: number; userId: string; workspaceId?: string }): Promise<void> {
-    const policy = this.deps.billingDisabled() ? this.unlimited : this.paid
+  async assertCanEnable(args: { enabledCount: number; userId: string; workspaceId?: string; local?: boolean }): Promise<void> {
+    const policy = args.local || this.deps.billingDisabled() ? this.unlimited : this.paid
     await policy.assertCanEnable(args)
   }
 }

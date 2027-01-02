@@ -2,7 +2,8 @@
 
 import { unstyledButton } from '@overlay/ui/control-reset'
 import { Bot, Settings } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import type { useRouter } from 'next/navigation'
 import type { WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { Button } from '@overlay/ui/primitives'
 import { AppScreenBody, AppScreenHeader, AppScreenShell } from '@overlay/modules-react/shell'
@@ -10,9 +11,28 @@ import { AgentEditorPage, type useAgentEditorController } from './AgentEditorPag
 import { usesOverlayMark } from '@/shared/agents/chief-identity'
 import { agentModeForViewer, agentsForMode } from '@/shared/agents/last-agent-by-workspace'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
+import type { useWorkspaceHref } from '@/hooks/use-workspace-href'
 
 export function requestedAgentScope(agent: WorkspaceAgentDirectoryItem | null, viewerPrincipalId: string | null) {
   return agent ? agentModeForViewer(agent, viewerPrincipalId) : null
+}
+
+export function useRequestedAgentScopeRedirect(args: {
+  agentId: string | null
+  requestedAgent: WorkspaceAgentDirectoryItem | null
+  scope: PanelScope
+  requestedScope: PanelScope | null
+  pathname: string
+  search: string
+  buildHref: ReturnType<typeof useWorkspaceHref>
+  router: ReturnType<typeof useRouter>
+}) {
+  const { agentId, requestedAgent, scope, requestedScope, pathname, search, buildHref, router } = args
+  useEffect(() => {
+    if (!agentId || !requestedAgent || !requestedScope || requestedAgent.archivedAt || requestedScope === scope) return
+    const current = `${pathname}${search ? `?${search}` : ''}${window.location.hash}`
+    router.replace(buildHref(null, current, requestedScope))
+  }, [agentId, buildHref, pathname, requestedAgent, requestedScope, router, scope, search])
 }
 
 /** The agent as its thread's header shows it, following a name or avatar while it is edited, before it saves. */

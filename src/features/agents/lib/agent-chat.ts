@@ -1,6 +1,7 @@
 'use client'
 
 import { overlayAppClient } from '@/shared/app/overlay-app-client'
+import { isPrivateThreadId } from '@/shared/agents/private-threads'
 import { dispatchChatCreated } from '@/shared/chat/chat-title'
 import { buildWorkspaceHref } from '@/shared/workspaces/routing'
 import type { PanelScope } from '@/shared/workspaces/panel-scope'
@@ -32,7 +33,8 @@ export async function startAgentChat(args: {
     ?? (await overlayAppClient.conversations.createWorkspaceDirectMessage(args.workspaceId, {
       principalIds: [args.agentPrincipalId],
     })).directMessage.conversationId
-  dispatchChatCreated({
+  // A thread on this computer is listed from the computer itself.
+  if (!isPrivateThreadId(conversationId)) dispatchChatCreated({
     chat: {
       _id: conversationId,
       title: thread?.title ?? 'Agent thread',

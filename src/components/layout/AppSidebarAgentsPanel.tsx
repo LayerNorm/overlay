@@ -1,6 +1,6 @@
 'use client'
 
-import { useNewAgentThread } from '@/components/desktop/useNewAgentThread'
+import { useLocalThreadsOnly, useNewAgentThread } from '@/components/desktop/useNewAgentThread'
 import { useIsSoloWorkspace } from '@/hooks/use-solo-workspace'
 import { useWorkspaceHref } from '@/hooks/use-workspace-href'
 import { readWorkspacePathScope } from '@/shared/workspaces/routing'
@@ -13,7 +13,8 @@ import {
   Pin,
 } from 'lucide-react'
 import { Plus } from '@overlay/ui/icons'
-import { isPrivateThreadId } from '@/shared/agents/private-threads'
+import { isLocalAgentThreadId, isPrivateThreadId } from '@/shared/agents/private-threads'
+import { agentAllowsLocalComputer } from '@/shared/agents/tool-groups'
 import type { WorkspaceAgentBundle, WorkspaceAgentDirectoryItem } from '@overlay/workspace-contracts'
 import { SidebarMenu, SidebarMenuAction, SidebarMenuButton, SidebarMenuItem, Button, ItemContextMenu, type MenuGroups, TooltipProvider, toast } from '@overlay/ui/primitives'
 import { announceArchived } from '@/shared/app/archive-toast'
@@ -88,7 +89,9 @@ function bundleThreadTitle(bundle: AgentBundleMap[string] | undefined, conversat
 /** Live thread lists for the agents whose rows are open. Each is its own Convex subscription. */
 function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]) {
   // Private threads come from the desktop app, never from Convex (internal/develop/private-threads.md).
-  const { threads, active: localThreads, copiesUnavailable, setPinned, setUnread } = useLocalThreadDirectory(workspaceId)
+  const { threads, active, copiesUnavailable, setPinned, setUnread } = useLocalThreadDirectory(workspaceId)
+  // Chats and automations on this computer are listed on their own pages.
+  const localThreads = useMemo(() => ({ ...active, threads: active.threads?.filter(({ id }) => isLocalAgentThreadId(id)) ?? null }), [active])
   const agentIdsKey = JSON.stringify(agentIds)
   const queries = useMemo(() => {
     const ids: string[] = JSON.parse(agentIdsKey)
@@ -121,7 +124,7 @@ function useAgentBundles(workspaceId: string | null, agentIds: readonly string[]
       ...thread,
       title: mergeChatTitle(titleOverrides[thread.conversationId] ?? thread.title, thread.title),
     }))
-    const local = threads.filter(thread => thread.agentId === agentId && !thread.archivedAt)
+    const local = threads.filter(thread => thread.agentId === agentId && !thread.archivedAt && isLocalAgentThreadId(thread.conversationId))
     return [agentId, {
       ...result,
       threads: local.length ? [...synced, ...local].sort((a, b) => b.lastModified - a.lastModified) : synced,
@@ -185,6 +188,7 @@ function useAgentActions({
 }) {
   const router = useRouter()
   const createAgentThread = useNewAgentThread(workspaceId)
+  const localOnly = useLocalThreadsOnly(workspaceId)
   const { setArchived: setLocalArchived } = useLocalThreadArchive(workspaceId)
   const setAgentThreadArchived = useMutation(api.agents.threads.setArchived)
   const [openError, setOpenError] = useState<string | null>(null)
@@ -202,13 +206,14 @@ function useAgentActions({
   ) => {
       if (!workspaceId) return
       // The destination already resolves its main thread and owns cancellation/retry.
-      const live = bundles[agent.id]
+      // On Free an agent opens on this computer, and its page finds or starts the thread here.
+      const live = localOnly && agentAllowsLocalComputer(agent) ? undefined : bundles[agent.id]
       const thread = (live && typeof live === 'object'
         ? live.threads.find((row) => !row.archivedAt && row.conversationId !== skipConversationId)
         : undefined)
       rememberAgentOpened(workspaceId, agent.id)
       setOpenError(null)
-      if (thread) dispatchChatCreated({
+      if (thread && !isPrivateThreadId(thread.conversationId)) dispatchChatCreated({
         chat: {
           _id: thread.conversationId,
           title: thread.title,
@@ -223,7 +228,7 @@ function useAgentActions({
       if (navigation === 'replace') router.replace(href)
       else router.push(href)
       if (navigation === 'push') onNavigate?.()
-  }, [baseHref, bundles, onNavigate, router, view, workspaceId])
+  }, [baseHref, bundles, localOnly, onNavigate, router, view, workspaceId])
 
   const openThread = useCallback((
     agent: WorkspaceAgentDirectoryItem,

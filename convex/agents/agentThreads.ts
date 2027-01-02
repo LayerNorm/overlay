@@ -583,7 +583,11 @@ export async function renameAgentThread(ctx: MutationCtx, args: { conversationId
   if (title !== conversation.title) await ctx.db.patch(conversation._id, { title, updatedAt: Date.now() })
 }
 
-export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId: Id<'conversations'>; agentId: string; userId: string }) {
+export async function deleteAgentThread(ctx: MutationCtx, args: {
+  conversationId: Id<'conversations'>; agentId: string; userId: string
+  /** A thread on the person's computer takes its place, so it may be the agent's only one here. */
+  replaced?: boolean
+}) {
   const conversation = await ctx.db.get(args.conversationId)
   if (!conversation
     || !conversation.agentId
@@ -616,7 +620,7 @@ export async function deleteAgentThread(ctx: MutationCtx, args: { conversationId
   // A thread already in the Archived page can always be deleted, even if it is the agent's only one: the agent
   // stays as it is, and opening it starts a fresh thread. Only an active thread is protected as the last one.
   const alreadyArchived = Boolean(participant?.archivedAt)
-  if (!alreadyArchived && conversation.userId === args.userId) {
+  if (!args.replaced && !alreadyArchived && conversation.userId === args.userId) {
     const siblings = await listThreadDocs(ctx, {
       workspaceId,
       agentId: conversation.agentId,

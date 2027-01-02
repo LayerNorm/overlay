@@ -94,6 +94,8 @@ export type ChatExperienceProps = {
   belowEmptyComposer?: React.ReactNode
   /** Replaces the composer (and any thread-safety notice) for a chat that cannot be written to, such as an archived one. */
   readOnlyFooter?: React.ReactNode
+  /** In the desktop app: starts the new chat on this computer instead. */
+  onThisComputer?: () => void
 }
 
 export function useChatExperienceController({
@@ -1248,6 +1250,7 @@ export function useChatExperienceController({
     isTextModelLocked: isPickerTextModelLocked,
     upgradeModel,
     setUpgradeModel,
+    refreshSelectedAutomation,
     saveAutomationHeaderModel,
     headerModelProps,
     selectedAutomation,

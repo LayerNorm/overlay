@@ -321,6 +321,7 @@ open in a new tab there.
 | Share the current tab's title and address with an agent | No | No | Yes (after the person agrees; chip in the message box; own chats and one-to-one agent threads) |
 | Agents use this browser | Their runs can use the person's connected Chrome | Their runs can use the person's connected Chrome | Yes, once they agree in the side panel (off switch in Settings → Browser), including the tab the person is on, screenshots, drag and drop and uploads; no downloads, console or network yet |
 | This computer, private threads, Desktop's first-run setup | Desktop only | No | Start and resume private threads with Desktop connected. Setup stays in Desktop. |
+| Chats and automations on this computer, with your own AI | Desktop only. A browser shows such an automation's settings and runs | No | No |
 | Agents use Mac apps through the accessibility tree (`computer_ui`) | Runs started anywhere can use a connected Mac; Desktop holds the permissions and ships agent-desktop | Runs started here can use a connected Mac | Runs started here can use a connected Mac |
 | Local (command) MCP servers in private threads; importing other AI tools' settings and coding chats | Desktop only | No | No |
 | Connections: Slack, GitHub, other AI apps, outside agents, model accounts and keys | Yes | Yes (`components/connections/`). Slack and GitHub open a browser and come back through `/auth/native/connected` | Yes |

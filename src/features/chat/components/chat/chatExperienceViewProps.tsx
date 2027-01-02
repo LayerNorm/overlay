@@ -13,7 +13,7 @@ import {
 import { Button } from '@overlay/ui/primitives'
 import { DelayedTooltip } from '../DelayedTooltip'
 import { PersonalMentionConversionPrompt } from '../PersonalMentionConversionPrompt'
-import { shouldShowPaidModelReplacement } from './chat-composer-blocking'
+import { CHECKING_ACCESS_NOTICE, shouldShowPaidModelReplacement } from './chat-composer-blocking'
 import type { useChatExperienceController } from './useChatExperienceController'
 import type { useChatShellPanels } from './useChatShellPanels'
 import type { AttachmentPreview } from './useChatPanels'
@@ -33,6 +33,8 @@ export function buildChatExperienceViewProps(
   renderExportMenu: () => React.ReactNode,
   renderAttachmentViewer: (args: { preview: AttachmentPreview; headerRight: React.ReactNode }) => React.ReactNode,
   shell: ShellPanels,
+  /** In place of the message box while the workspace's plan can't run it. */
+  planNotice: React.ReactNode,
 ) {
   // An automation link whose automation is gone or unreadable has no thread to show.
   const automationNotFound = c.hasAutomationContext && !c.selectedAutomationLoading && !c.selectedAutomation
@@ -232,7 +234,7 @@ export function buildChatExperienceViewProps(
             },
             runtime: {
               followUp: personalFollowUp(c),
-              composerNotice: c.billingAccessNotice ?? c.composerNotice,
+              composerNotice: (c.billingAccessNotice === CHECKING_ACCESS_NOTICE ? null : c.billingAccessNotice) ?? c.composerNotice,
               beforeComposerContent: c.personalMentionConfirmationOpen && c.activeWorkspaceId ? (
                 <PersonalMentionConversionPrompt
                   draft={c.inputRef.current ?? c.input}
@@ -251,7 +253,7 @@ export function buildChatExperienceViewProps(
                 isBudgetExhaustedPaid: c.isBudgetExhaustedPaid,
                 premiumModelBlocked: c.premiumModelBlocked,
               }) ? (
-                <UsageExhaustedNotice />
+                planNotice ?? <UsageExhaustedNotice />
               ) : null,
             },
             inputState: {

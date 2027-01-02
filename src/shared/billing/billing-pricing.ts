@@ -37,11 +37,10 @@ export function isValidPlanAmountForTier(amountCents: number, tier: PaidPlanTier
 
 /** Free is Overlay Desktop with the person's own models, plus these cloud limits. */
 export const FREE_PLAN_STORAGE_BYTES = 1024 * 1024 * 1024
-export const FREE_PLAN_MEMORY_LIMIT = 500
 export const FREE_PLAN_SYNCED_THREAD_LIMIT = 100
 /** Per person per calendar month (UTC), in threads on their own computer. */
 export const FREE_PLAN_WEB_SEARCHES_PER_MONTH = 50
-export const FREE_PLAN_LIMIT_LABELS = { storage: '1 GB', memories: '500', syncedThreads: '100', webSearches: '50' } as const
+export const FREE_PLAN_LIMIT_LABELS = { storage: '1 GB', syncedThreads: '100', webSearches: '50' } as const
 export const PAID_STORAGE_BASE_PLAN_AMOUNT_CENTS = 800
 /** Paid storage: this much for every $8 of plan. */
 export const PAID_STORAGE_BASE_BYTES = 10 * 1024 * 1024 * 1024

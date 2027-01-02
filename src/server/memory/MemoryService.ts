@@ -2,7 +2,6 @@ import 'server-only'
 
 import { randomUUID } from 'node:crypto'
 import { isAgentMemoryOwnerId } from '@/shared/agents/agent-memory'
-import { FREE_MEMORY_LIMIT, FREE_PLAN_LIMIT_MESSAGES, freePlanLimitCode } from '@/shared/billing/free-plan-limit-errors'
 import type {
   MemoryActor,
   MemoryRecord,
@@ -63,12 +62,6 @@ export class MemoryService {
     }
     const memory = await this.repository.create({
       ...args, clientId: args.clientId?.trim() || undefined, content: validateRouteContent(args.content), source,
-    }).catch((error: unknown) => {
-      // Free holds a limited number of memories; say so plainly instead of failing.
-      if (freePlanLimitCode(error) === FREE_MEMORY_LIMIT) {
-        throw new MemoryServiceError(FREE_PLAN_LIMIT_MESSAGES[FREE_MEMORY_LIMIT], 402, FREE_MEMORY_LIMIT)
-      }
-      throw error
     })
     return { count: 1, ids: [memory._id], memory }
   }

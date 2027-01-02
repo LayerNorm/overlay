@@ -41,7 +41,7 @@ test('an unfunded workspace requires subscription without offering free-model fa
     connectionUnavailable: false,
     isBudgetExhaustedPaid: false,
     premiumModelBlocked: true,
-  }), 'Subscribe to this workspace before starting work.')
+  }), 'Working in the cloud needs a paid plan.')
 })
 
 test('unresolved workspace access keeps the composer without allowing sends or claiming a billing denial', () => {

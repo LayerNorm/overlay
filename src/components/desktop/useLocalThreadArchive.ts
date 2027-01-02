@@ -31,11 +31,11 @@ export function useLocalThreadDirectory(workspaceId: string | null) {
     return [
       ...here.map(thread => ({
         agentId: thread.agentId, conversationId: thread.id, title: thread.title, lastModified: thread.updatedAt,
-        createdAt: thread.createdAt, isMain: false, synced: copies && synced.has(thread.id), archivedAt: archived[thread.id], pinnedAt: pinned[thread.id],
+        createdAt: thread.createdAt, started: Boolean(thread.model || thread.continues), isMain: false, synced: copies && synced.has(thread.id), archivedAt: archived[thread.id], pinnedAt: pinned[thread.id],
       })),
       ...(copies ?? []).filter(copy => !hereIds.has(copy.localThreadId)).map(copy => ({
         agentId: copy.agentId, conversationId: copy.localThreadId, title: copy.title, lastModified: copy.updatedAt,
-        createdAt: copy.updatedAt, isMain: false, synced: true, archivedAt: archived[copy.localThreadId], pinnedAt: pinned[copy.localThreadId],
+        createdAt: copy.updatedAt, started: true, isMain: false, synced: true, archivedAt: archived[copy.localThreadId], pinnedAt: pinned[copy.localThreadId],
       })),
     ]
   }, [archived, localThreads.threads, pinned, result])

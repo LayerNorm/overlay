@@ -133,7 +133,7 @@ const ChatComposerView = memo(function ChatComposerView({ viewProps }: { viewPro
         </ChatEmptyHero>
         <ChatEmptyState
           visible={viewProps.showCenteredEmptyChat}
-          mode={viewProps.mode}
+          canCreateImage={viewProps.mode === 'chat' && !viewProps.hideGenerationModes}
           onEmptySuggestion={viewProps.onEmptySuggestion}
         />
         <div

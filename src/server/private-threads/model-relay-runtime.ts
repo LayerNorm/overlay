@@ -36,12 +36,13 @@ const subject = (agentId: string) => `agent:${agentId}`
  */
 export async function privateModelAccess(
   claims: Pick<PrivateModelClaims, 'userId' | 'workspaceId'>,
-  modelId: string,
+  /** The model is a provider connection, not one of Overlay's. */
+  connection: boolean,
 ): Promise<PrivateModelAccess> {
   const { access } = await (await workspaceExecutionPolicy()).inspect({ userId: claims.userId, workspaceId: claims.workspaceId, checkBudget: false })
   return await privateModelAccessDecision({
     access,
-    connection: isByokModelId(modelId),
+    connection,
     humanMemberCount: async () => (await getOverlayServerContext().workspaceService.countMemberKinds({
       actorUserId: claims.userId, workspaceId: claims.workspaceId,
     })).humanMemberCount,
@@ -105,7 +106,7 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
     const agent = await getOverlayServerContext().workspaceAgentService.get({
       actorUserId: claims.userId, workspaceId: claims.workspaceId, agentId: claims.agentId,
     })
-    const soleHuman = isByokModelId(modelId) && agent?.visibility !== 'creator' && (await getOverlayServerContext().workspaceService
+    const soleHuman = isByokModelId(modelId) && (await getOverlayServerContext().workspaceService
       .countMemberKinds({ actorUserId: claims.userId, workspaceId: claims.workspaceId })).humanMemberCount === 1
     const scope = agentConnectionScope(agent, modelId, soleHuman)
     if (!scope) return null
@@ -127,7 +128,7 @@ export const privateModelRelayDependencies: PrivateModelRelayDependencies = {
 
   async admit(claims, modelId) {
     // Paid workspaces, or Free with only this person on their own connection. Free never uses Overlay's models.
-    const access = await privateModelAccess(claims, modelId)
+    const access = await privateModelAccess(claims, isByokModelId(modelId))
     if (!access.ok) return access
     if (!await mayUseModel(claims.userId, modelId)) return NO_PERMISSION
     const programmaticSubjectId = subject(claims.agentId)

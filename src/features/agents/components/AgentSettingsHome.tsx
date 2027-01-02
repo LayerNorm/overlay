@@ -7,7 +7,9 @@ import {
 } from 'lucide-react'
 import type { WorkspaceThreadPullRequest } from '@overlay/workspace-contracts'
 import { ConfirmDialog } from '@overlay/ui/overlays'
+import { useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
 import { useOptionalWorkspace } from '@/contexts/WorkspaceContext'
+import { useOwnModels } from '@/components/desktop/usePrivateModel'
 import { useConversationFiles } from '@/hooks/use-file-tree'
 import { useMemories } from '@/hooks/use-memories'
 import type { ThreadPanelKind } from '@/shared/agents/agent-right-sidebar-preferences'
@@ -97,6 +99,10 @@ function EditableSettings({ editor, onOpen }: { editor: Editor; onOpen: OpenPage
   const setMode = (mode: 'ask' | 'auto') => { form.setPermissionMode(mode); form.markDirty() }
   const auto = form.permissionMode === 'auto'
   const name = form.name.trim() || agent?.name || 'this agent'
+  // On Free in the desktop app, one of the person's own models may run instead of the saved one.
+  const bridge = useLocalThreadsBridge()
+  const own = useOwnModels(bridge, workspaceId ?? '')
+  const modelName = bridge && own.runs(form.modelId) !== form.modelId ? own.nameOf(form.modelId) : modelField.modelPickerLabel
   const effort = chosenEffort(modelField.selectableTextModels.find((model) => model.id === form.modelId), form.reasoning)
   return (
     <>
@@ -105,7 +111,7 @@ function EditableSettings({ editor, onOpen }: { editor: Editor; onOpen: OpenPage
           <SettingsRow icon={Cpu} label="Model" chevron onClick={() => openAgentModelChoice(agent.id)}
             value={<><span aria-hidden className="size-[7px] rounded-full bg-amber-500" />Choose a model</>} />
         ) : (
-          <SettingsRow icon={Cpu} label="Model" value={<span className="truncate">{modelField.modelPickerLabel}{effort ? `, ${effort}` : ''}</span>} chevron onClick={() => onOpen('model')} />
+          <SettingsRow icon={Cpu} label="Model" value={<span className="truncate">{modelName}{effort ? `, ${effort}` : ''}</span>} chevron onClick={() => onOpen('model')} />
         )}
         <SettingsRow icon={ScrollText} label="Instructions" chevron onClick={() => onOpen('instructions')}
           value={<span className="truncate">{form.instructions.trim().split('\n')[0] || 'None'}</span>} />

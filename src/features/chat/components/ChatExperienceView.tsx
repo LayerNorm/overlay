@@ -128,7 +128,7 @@ export function ChatExperienceView({
               <ChatComposer
                 {...composerProps}
                 surface={modelControlsInComposer
-                  ? { ...composerProps.surface, modelControl: <ChatModelControls {...modelControlProps} renderExportMenu={renderNoExportMenu} placement="composer" /> }
+                  ? { modelControl: <ChatModelControls {...modelControlProps} renderExportMenu={renderNoExportMenu} placement="composer" />, ...composerProps.surface }
                   : composerProps.surface}
               />
               )

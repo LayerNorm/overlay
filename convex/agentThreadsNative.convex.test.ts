@@ -212,6 +212,15 @@ test('the This computer switch discards only a thread nobody has written in', as
   expect(ids).not.toContain(empty.conversationId)
 })
 
+test('the This computer switch may discard an agent’s only thread, as in a new workspace', async () => {
+  const { as } = await fixture()
+  const main = await as('alice').mutation(resolveMain, shared) as { conversationId: string }
+  expect(await as('alice').mutation(discardEmpty, { ...shared, conversationId: main.conversationId })).toBe(true)
+  expect((await as('alice').query(bundle, shared) as Bundle)!.threads).toHaveLength(0)
+  const next = await as('alice').mutation(resolveMain, shared) as { conversationId: string }
+  expect(next.conversationId).not.toBe(main.conversationId)
+})
+
 test('deleting a thread stops the turn still running in it', async () => {
   vi.stubEnv('INTERNAL_API_SECRET', 'test-secret')
   const { t, as } = await fixture()

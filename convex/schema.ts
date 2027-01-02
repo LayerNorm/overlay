@@ -1199,6 +1199,12 @@ export default defineSchema({
     })),
     timezone: v.optional(v.string()),
     nextRunAt: v.optional(v.number()),
+    /**
+     * Runs on this computer of its owner instead of the cloud (convex/automations/local.ts). Its next run is kept apart
+     * from `nextRunAt`, so the cloud scheduler never sees it, however long the computer sleeps.
+     */
+    localEnvironmentId: v.optional(v.string()),
+    localNextRunAt: v.optional(v.number()),
     lastRunAt: v.optional(v.number()),
     lastError: v.optional(v.string()),
     modelId: v.optional(v.string()),
@@ -1277,6 +1283,8 @@ export default defineSchema({
       v.literal('dead_letter'),
     ),
     scheduledFor: v.number(),
+    /** The computer a run belongs to. The cloud scheduler never starts or settles it. */
+    localEnvironmentId: v.optional(v.string()),
     startedAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),
     conversationId: v.optional(v.id('conversations')),
@@ -1689,6 +1697,13 @@ export default defineSchema({
     .index('by_runner_status_leaseExpiresAt', ['runner', 'status', 'leaseExpiresAt'])
     .index('by_assistantMessageId', ['assistantMessageId'])
     .index('by_turn_variant', ['conversationId', 'turnId', 'variantIndex']),
+
+  // Work visibility only. Never changes chat membership or an assignment's execution state.
+  workAssignmentArchives: defineTable({
+    assignment: v.id('agentAssignments'),
+    userId: v.string(),
+    archivedAt: v.number(),
+  }).index('by_assignment_user', ['assignment', 'userId']),
 
   agentAssignments: defineTable({
     workspaceId: v.string(),

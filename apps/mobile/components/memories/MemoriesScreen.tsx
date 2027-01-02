@@ -16,7 +16,6 @@ import { hapticSelect } from '../../lib/haptics'
 import { askToShare, forgetMemories } from '../../lib/memoryActions'
 import { api } from '../../services/convexClient'
 import { dismissImport, undoImport, type MemoryImport, type MemoryItem } from '../../services/memoryService'
-import { useOpenPlans } from '../billing/AppStorePlans'
 import { CreatureEmpty } from '../creatures/CreatureEmpty'
 import { PillButton } from '../creatures/PillButton'
 import { showToast } from '../motion/Toast'
@@ -60,7 +59,6 @@ export function MemoriesScreen({ agent }: { agent?: { principalId: string; name:
 function Memories({ workspaceId, inWorkspace, agent }: { workspaceId: string; inWorkspace: boolean; agent?: React.ComponentProps<typeof MemoriesScreen>['agent'] }) {
   const { theme } = useTheme()
   const router = useRouter()
-  const openPlans = useOpenPlans()
   const params = useLocalSearchParams<{ owner?: string }>()
   const { activeWorkspace } = useWorkspace()
   const workspaceName = activeWorkspace?.name ?? 'the workspace'
@@ -82,7 +80,7 @@ function Memories({ workspaceId, inWorkspace, agent }: { workspaceId: string; in
   useEffect(() => { if (status === 'CanLoadMore' && !results.length) loadMore(PAGE) }, [loadMore, results.length, status])
   useEffect(() => {
     for (const row of imports ?? []) {
-      if ((row.state !== 'done' && row.state !== 'full') || !waitingFor.delete(row.requestId) || !isSmallImport(row)) continue
+      if (row.state !== 'done' || !waitingFor.delete(row.requestId) || !isSmallImport(row)) continue
       showToast({ text: smallImportMessage(row), ...(row.added ? { undo: () => void undoImport(row.importId).catch(problem('Not undone')) } : {}) })
     }
   }, [imports])
@@ -143,7 +141,7 @@ function Memories({ workspaceId, inWorkspace, agent }: { workspaceId: string; in
         ListHeaderComponent={(
           <View style={{ gap: 14 }}>
             {cards.map(row => (
-              <MemoryImportCard key={row.importId} row={row} viewing={viewing === row.importId} onUpgrade={() => openPlans(workspaceId, activeWorkspace?.name)}
+              <MemoryImportCard key={row.importId} row={row} viewing={viewing === row.importId}
                 onView={() => setViewing(viewing === row.importId ? null : row.importId)}
                 onUndo={() => { setViewing(null); void undoImport(row.importId).catch(problem('Not undone')) }}
                 onDismiss={() => { setViewing(null); void dismissImport(row.importId).catch(problem('Still there')) }} />

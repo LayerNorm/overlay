@@ -2,9 +2,9 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { convexTest } from 'convex-test'
 import { makeFunctionReference } from 'convex/server'
 import schema from './schema'
-import { FREE_PLAN_MEMORY_LIMIT, FREE_PLAN_SYNCED_THREAD_LIMIT } from '../src/shared/billing/billing-pricing'
+import { FREE_PLAN_SYNCED_THREAD_LIMIT } from '../src/shared/billing/billing-pricing'
 
-/** Free's memory and synced-thread limits (internal/plans/PRICING_TIERS_PLAN.md). */
+/** Free's synced-thread limit, and no limit on memories (internal/plans/PRICING_TIERS_PLAN.md). */
 
 const modules = import.meta.glob('./**/*.ts')
 const secret = 'free-limits-secret'
@@ -48,47 +48,16 @@ async function seed(options: { paid?: boolean } = {}) {
 
 type Convex = Awaited<ReturnType<typeof seed>>
 
-/** `count` live memories in the workspace, split between the person and a workspace agent. */
-async function fillMemories(convex: Convex, count: number) {
+test('Free has no memory limit', async () => {
+  const convex = await seed()
   await convex.run(async (ctx) => {
-    for (let index = 0; index < count; index += 1) {
-      await ctx.db.insert('memories', {
-        userId: index % 2 ? 'agent-memory:atlas' : 'alice', workspaceId, content: `fact ${index}`, contentKey: `fact ${index}`, source: 'manual', createdAt: now, updatedAt: now,
-      })
+    for (let index = 0; index < 501; index += 1) {
+      await ctx.db.insert('memories', { userId: 'alice', workspaceId, content: `fact ${index}`, contentKey: `fact ${index}`, source: 'manual', createdAt: now, updatedAt: now })
     }
-    // Deleted and replaced memories don't count.
-    await ctx.db.insert('memories', { userId: 'alice', workspaceId, content: 'gone', source: 'manual', deletedAt: now, createdAt: now, updatedAt: now })
-    await ctx.db.insert('memories', { userId: 'alice', workspaceId, content: 'old', source: 'manual', supersededAt: now, createdAt: now, updatedAt: now })
   })
-}
-
-const addMemory = (convex: Convex, content: string, userId = 'alice') => convex.mutation(m('knowledge/memories:add'), {
-  serverSecret: secret, userId, workspaceId, content, source: 'manual',
-})
-
-describe('Free memory limit', () => {
-  test(`Free refuses a new memory at ${FREE_PLAN_MEMORY_LIMIT}, counting the workspace agent's too`, async () => {
-    const convex = await seed()
-    await fillMemories(convex, FREE_PLAN_MEMORY_LIMIT - 1)
-    await expect(addMemory(convex, 'the last one')).resolves.toBeTruthy()
-    await expect(addMemory(convex, 'one too many')).rejects.toThrow('FREE_MEMORY_LIMIT')
-    await expect(addMemory(convex, 'the agent too', 'agent-memory:atlas')).rejects.toThrow('FREE_MEMORY_LIMIT')
-    // A memory that already exists is not a new one.
-    await expect(addMemory(convex, 'fact 0')).resolves.toBeTruthy()
-
-    // Deleting one makes room.
-    await convex.run(async (ctx) => {
-      const one = await ctx.db.query('memories').withIndex('by_workspaceId_userId', (q) => q.eq('workspaceId', workspaceId).eq('userId', 'alice')).first()
-      await ctx.db.patch(one!._id, { deletedAt: now })
-    })
-    await expect(addMemory(convex, 'room again')).resolves.toBeTruthy()
-  })
-
-  test('a paid plan has no memory limit', async () => {
-    const convex = await seed({ paid: true })
-    await fillMemories(convex, FREE_PLAN_MEMORY_LIMIT)
-    await expect(addMemory(convex, 'one more')).resolves.toBeTruthy()
-  })
+  for (const userId of ['alice', 'agent-memory:atlas']) {
+    await expect(convex.mutation(m('knowledge/memories:add'), { serverSecret: secret, userId, workspaceId, content: 'one more', source: 'manual' })).resolves.toBeTruthy()
+  }
 })
 
 const start = (convex: Convex, localThreadId: string) => convex.withIdentity({ subject: 'alice' }).mutation(m('agents/localThreadCopies:start'), {

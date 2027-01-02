@@ -121,7 +121,7 @@ export function useAgentMenus({
     [
       { id: 'new', label: 'New thread', icon: Plus, onSelect: () => createThread(agent) },
       { id: 'settings', label: 'Agent settings', icon: Settings, onSelect: () => {
-        agentSettingsRequest.ask(agent.id)
+        agentSettingsRequest.ask({ agentId: agent.id })
         if (activeAgentId !== agent.id) void openAgent(agent)
       } },
       { id: 'link', label: 'Copy link', icon: Link2, immediate: true, onSelect: () => void copyLink(agentHref(baseHref, agent.id, view)) },

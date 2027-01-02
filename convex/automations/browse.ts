@@ -3,7 +3,8 @@ import { query, type QueryCtx } from '../_generated/server'
 import { requireNativeWorkspace } from '../lib/nativeViewer'
 import { requireNativeCapability } from '../lib/nativeCapabilities'
 import { getReadableRow } from '../lib/resourceScope'
-import { listWorkspaceAutomations } from './automations'
+import { listWorkspaceAutomations, withNextRun } from './automations'
+import { currentEnvironment, isRemoved } from '../lib/connectedComputers'
 import { isWaitingForOwner } from '../lib/automationThreadRuns'
 
 const RUN_HISTORY_LIMIT = 50
@@ -49,6 +50,11 @@ export const get = query({
     if (!row || row.deletedAt) return null
     // A thread deleted from its agent's list leaves the automation without one. The page then opens the automation
     // with no thread, instead of a thread nobody can read; the next run or message starts a fresh one.
+    if (row.localEnvironmentId) {
+      const computer = await currentEnvironment(ctx, row.localEnvironmentId)
+      return { ...withNextRun(row), conversationId: undefined,
+        computer: computer && !isRemoved(computer) ? { environmentId: computer.environmentId, name: computer.name } : null }
+    }
     const thread = row.conversationId ? await ctx.db.get(row.conversationId) : null
     return thread && !thread.deletedAt ? row : { ...row, conversationId: undefined }
   },

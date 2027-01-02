@@ -61,8 +61,7 @@ function useMemoryActions(workspaceId: string | null | undefined, workspaceName:
     if (!gone.length) return
     toast(`${memoryCount(gone.length)} deleted.`, { action: { label: 'Undo', onClick: () => {
       void Promise.all(memoryBatches(gone).map(memoryIds => restoreMany({ workspaceId: workspaceId, memoryIds })))
-        .then(back => { if (back.reduce((sum, count) => sum + count, 0) < gone.length) toast.error('Free holds 500 memories, so not all of them came back.') },
-          () => { toast.error('Couldn’t bring them back. Try again.') })
+        .catch(() => { toast.error('Couldn’t bring them back. Try again.') })
     } } })
   }
   const confirmShare = async () => {
@@ -113,8 +112,7 @@ export default function MemoriesView() {
             <MemoryImportCard key={item.importId} row={item} viewing={viewing === item.importId}
               onView={() => setViewing(current => current === item.importId ? null : item.importId)}
               onUndo={() => { setViewing(null); void undo(item.importId) }}
-              onDismiss={() => { setViewing(null); dismiss(item.importId) }}
-              onUpgrade={() => navigate('/app/settings?section=workspace&workspace_tab=billing&upgrade=1')} />
+              onDismiss={() => { setViewing(null); dismiss(item.importId) }} />
           ))}
         </div>
       ) : null}

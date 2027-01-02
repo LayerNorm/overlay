@@ -2,7 +2,7 @@
 
 import { RoomConnectorActions } from './chat/ConnectorActionsProvider'
 import { RunPlanContext } from './chat/run-plan-context';
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { DelayedTooltip } from '@overlay/ui/overlays'
 import { Button } from '@overlay/ui/primitives'
@@ -17,6 +17,15 @@ import { LinkOpenInterceptor } from '@/components/LinkOpenInterceptor'
 import { RightSidebarToggle } from '@overlay/modules-react/shell'
 import { DirectMessageExperience } from './DirectMessageExperience'
 import { useNewAutomationComposer } from '@/features/automations/components/AutomationComposerPickers'
+import { useAutomationPlace } from '@/features/automations/components/useAutomationPlace'
+import { LocalAutomation } from './private-threads/LocalAutomation'
+import { useNewAutomationBox, useNewAutomationPlace } from './private-threads/useNewAutomationPlace'
+import { useOwnModels } from '@/components/desktop/usePrivateModel'
+import { useLocalThreadsBridge } from '@/components/desktop/useLocalThreads'
+import { NewWorkPlaceMenu } from './NewWorkPlaceMenu'
+import { useLiveAutomation } from '@/hooks/use-live-automations'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
+import { useBillingBlock } from './useBillingBlock'
 import {
   AUTOMATION_PANEL_WIDTH,
   AutomationDetailsPanel,
@@ -59,16 +68,64 @@ const ExportMenu = dynamic(
 
 const turnRow = (turnId: string) => document.querySelector(`[data-exchange-turn="${CSS.escape(turnId)}"]`)
 
+type ChatController = ReturnType<typeof useChatExperienceController>
+type ComposerProps = NonNullable<ChatExperienceViewProps['composerProps']>
+
+/** The automation on screen as it is now, where it runs, and what its plan can't run. */
+function useChatPlace(c: ChatController, signedIn: boolean, onThisComputer: (() => void) | undefined) {
+  const { activeWorkspace } = useWorkspace()
+  const { selectedAutomation, refreshSelectedAutomation } = c
+  const live = useLiveAutomation(selectedAutomation?._id ?? null)
+  const automation = selectedAutomation ? live ?? selectedAutomation : null
+  const automationPlace = useAutomationPlace(automation)
+  // Moving it to the cloud gives it a thread there, which this page then opens.
+  const movedToCloud = Boolean(selectedAutomation?.localEnvironmentId && live && !live.localEnvironmentId)
+  useEffect(() => { if (movedToCloud) void refreshSelectedAutomation({ showLoading: false }) }, [movedToCloud, refreshSelectedAutomation])
+  const planNotice = useBillingBlock({
+    enabled: signedIn, workspace: activeWorkspace, onThisComputer: automation ? automationPlace.moveHere : onThisComputer,
+  })
+  return { automation, automationPlace, planNotice }
+}
+
+function newAutomationComposer(
+  composer: ComposerProps,
+  automation: NonNullable<ReturnType<typeof useNewAutomationComposer>>,
+  { placeMenu, local }: ReturnType<typeof useNewAutomationBox>,
+): ComposerProps {
+  const { surface, runtime, actions } = composer
+  return {
+    ...composer,
+    surface: { ...surface, placeholder: automation.placeholder, composerControls: automation.composerControls, currentTabScope: undefined,
+      ...(local ? { modelControl: local.modelControl } : {}) },
+    runtime: { ...runtime, afterComposerContent: placeMenu,
+      // The workspace's plan and balance don't matter on the person's own computer.
+      ...(local ? { blockedComposerContent: local.blocked, isSendBlocked: local.isSendBlocked, composerNotice: null, billingPromptContent: null } : {}) },
+    actions: { ...actions, onSend: automation.onSend },
+  }
+}
+
+/** A new chat in the cloud can still start on this computer. */
+function blankChatComposer(composer: ComposerProps, c: ChatController, onThisComputer: (() => void) | undefined): ComposerProps {
+  const blank = c.mode === 'chat' && !c.activeChatId && !c.isTemporaryChat && !c.hasHistory
+  if (!blank || !onThisComputer) return composer
+  return { ...composer, runtime: { ...composer.runtime, afterComposerContent: <NewWorkPlaceMenu place="cloud" onPlace={onThisComputer} /> } }
+}
+
 export default function ChatExperience(props: ChatExperienceProps) {
   const c = useChatExperienceController(props)
+  const newAutomationPlace = useNewAutomationPlace(c.headerModelProps.selectedActModel)
   const newAutomation = useNewAutomationComposer({
+    computer: newAutomationPlace.computer,
     enabled: c.mode === 'automate' && !c.hasAutomationContext && !c.isTemporaryChat,
     modelId: c.headerModelProps.selectedActModel,
     textareaRef: c.textareaRef,
     onInputChange: c.handleComposerInputChange,
     attachmentCount: c.attachedImages.length + c.pendingChatDocuments.length,
   })
+  const newAutomationBox = useNewAutomationBox(newAutomationPlace, newAutomation?.agent ?? null)
   const [automationPanelOpen, setAutomationPanelOpen] = useAutomationPanelOpen()
+  const ownModels = useOwnModels(useLocalThreadsBridge(), useWorkspace().activeWorkspaceId ?? '')
+  const { automation, automationPlace, planNotice } = useChatPlace(c, Boolean(props.userId), newAutomation ? newAutomationBox.onThisComputer : props.onThisComputer)
 
   const [searchOpen, setSearchOpen] = useState(false)
   const { readWholeChat } = c
@@ -179,14 +236,17 @@ export default function ChatExperience(props: ChatExperienceProps) {
       shellRightPanelResize,
       shellRightPanelWidth,
     },
+    planNotice,
   )
   const closeAutomationPanel = () => setAutomationPanelOpen(false)
   const automationModelId = c.automationHeaderModelId
-  const automationPanel = c.selectedAutomation && automationPanelOpen ? (
+  const automationPanel = automation && automationPanelOpen ? (
     <AutomationDetailsPanel
-      automation={c.selectedAutomation}
+      automation={automation}
+      place={automationPlace}
       onClose={closeAutomationPanel}
       model={{
+        own: ownModels,
         models: c.pickerTextModels,
         modelId: automationModelId,
         modelLabel: c.headerModelProps.getChatModelDisplayName(automationModelId),
@@ -198,6 +258,18 @@ export default function ChatExperience(props: ChatExperienceProps) {
       }}
     />
   ) : null
+  if (automation?.localEnvironmentId) {
+    return (
+      <LocalAutomation
+        key={automation._id}
+        automation={automation}
+        place={automationPlace}
+        onModel={automationPlace.saveModel}
+        headerActions={renderExportMenu()}
+        panel={automationPanel ? { rightPanel: automationPanel, rightPanelWidth: AUTOMATION_PANEL_WIDTH, onRightPanelClose: closeAutomationPanel } : undefined}
+      />
+    )
+  }
   // An agent automation's thread is that agent's thread, so it opens in the agent thread view.
   const agentThreadId = c.selectedAutomation?.agentId ? c.selectedAutomation.conversationId : undefined
   if (agentThreadId) {
@@ -224,12 +296,9 @@ export default function ChatExperience(props: ChatExperienceProps) {
     }
   }
   if (newAutomation && viewProps.composerProps) {
-    const composerProps = viewProps.composerProps
-    viewProps.composerProps = {
-      ...composerProps,
-      surface: { ...composerProps.surface, placeholder: newAutomation.placeholder, composerControls: newAutomation.composerControls, currentTabScope: undefined },
-      actions: { ...composerProps.actions, onSend: newAutomation.onSend },
-    }
+    viewProps.composerProps = newAutomationComposer(viewProps.composerProps, newAutomation, newAutomationBox)
+  } else if (viewProps.composerProps) {
+    viewProps.composerProps = blankChatComposer(viewProps.composerProps, c, props.onThisComputer)
   }
 
   return (

@@ -55,17 +55,23 @@ export function usePrivateThreadSwitch(workspaceId: string | null | undefined, d
     busy.current = true
     setSwitching(true)
     const open = start(args.conversationId)
+    const threadId = newPrivateThreadId()
+    const undo = () => void bridge.call('localThreads.delete', { owner, threadId }).catch(() => undefined)
+    let created = false
     try {
+      // Here first, so a computer that can't start one leaves the cloud thread alone.
+      await bridge.call('localThreads.create', { owner, threadId, agentId: args.agentId, folder: args.folder })
+      created = true
       // The server discards the cloud thread only if nothing was said in it, so an existing thread whose messages
       // haven't loaded yet stays where it is instead of being deleted.
       const discarded = await discardSynced({ workspaceId, agentId: args.agentId, conversationId: args.conversationId as Id<'conversations'> })
-      if (!discarded) return open()
-      const threadId = newPrivateThreadId()
-      await bridge.call('localThreads.create', { owner, threadId, agentId: args.agentId, folder: args.folder })
-      open(threadId)
+      if (!discarded) undo()
+      open(discarded ? threadId : undefined)
     } catch (error) {
       open()
-      toast.error(threadWorkErrorText(error, 'Couldn’t start a thread on this computer.'))
+      if (created) undo()
+      // Before the thread exists, the desktop app says what went wrong, such as an app that needs reinstalling.
+      toast.error(threadWorkErrorText(error, (!created && error instanceof Error && error.message) || 'Couldn’t start a thread on this computer.'))
     } finally {
       busy.current = false
       setSwitching(false)

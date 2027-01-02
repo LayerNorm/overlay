@@ -27,8 +27,8 @@ Decisions:
 - **The model runs on the workspace's budget**, checked before and charged after each call (`convex/lib/billedGeneration.ts`,
   shared with chat memory extraction). Without budget, as on Free, or without a usable answer after reading the text again in
   halves, each line becomes a memory and its topic is guessed from its words. Nothing the person gave is dropped.
-- **Free holds 500 memories.** An import fills it, says so, and keeps the rest for 30 days. It goes on by itself after an
-  upgrade or when memories are deleted.
+- **No plan limits how many memories there are.** Free had a limit of 500 until January 2027. `sweep` goes on with imports it
+  left in the `full` state; nothing sets that state any more.
 - **The same memory** means the same words, ignoring capitals and punctuation (`sameMemory`). `contentKey` is its index. It is
   checked for every new memory, from any source.
 - **Imported memories are private** to the person, even in a team workspace. `importId` makes Undo and View possible.

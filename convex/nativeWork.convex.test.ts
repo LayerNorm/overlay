@@ -80,8 +80,59 @@ async function assignmentFixture() {
   const read = (userId = 'alice', view: 'personal' | 'workspace' = 'workspace') => data.as(userId).query(makeFunctionReference<'query'>('work/browse:assignments'), {
     workspaceId: 'ws', view, paginationOpts: { numItems: 25, cursor: null },
   }) as Promise<{ page: Array<{ assignmentId: string; title: string; origin?: { channelName?: string }; status: string }> }>
-  return { ...data, ...assignment, read }
+  const change = (target: { cursor: string | null } | { assignmentId: string; archived: boolean }, user = 'alice', view = 'workspace') =>
+    data.as(user).mutation(makeFunctionReference<'mutation'>('work/browse:setAssignmentArchive'), { workspaceId: 'ws', view, target })
+  return { ...data, ...assignment, read, change }
 }
+
+test('assignment archive is reversible and private, without changing the run or chat', async () => {
+  const data = await assignmentFixture()
+  await data.t.run(async ctx => {
+    for (const conversationId of [data.parent, data.child]) await ctx.db.insert('conversationParticipants', {
+      conversationId, workspaceId: 'ws', principalId: 'p-bob', principalType: 'human', role: 'member', status: 'active', notificationLevel: 'all', joinedAt: 1, updatedAt: 1,
+    })
+  })
+  const archived = () => data.as('alice').query(makeFunctionReference<'query'>('work/browse:assignments'), {
+    workspaceId: 'ws', archived: true, paginationOpts: { numItems: 25, cursor: null },
+  })
+  await data.change({ assignmentId: 'assignment', archived: true })
+  expect((await data.read()).page).toEqual([])
+  expect((await data.read('bob')).page).toHaveLength(1)
+  expect(await archived()).toMatchObject({ page: [{ assignmentId: 'assignment', status: 'queued' }] })
+  await data.change({ assignmentId: 'assignment', archived: false })
+  expect(await archived()).toMatchObject({ page: [] })
+  expect((await data.read()).page).toHaveLength(1)
+})
+
+test('archive enforces scope and conversation access', async () => {
+  const data = await assignmentFixture()
+  const target = { assignmentId: 'assignment', archived: true }
+  await expect(data.change(target, 'bob')).rejects.toThrow()
+  await expect(data.change(target, 'carol')).rejects.toThrow()
+  await expect(data.change(target, 'alice', 'personal')).rejects.toThrow()
+  expect(await data.change({ cursor: null }, 'bob')).toMatchObject({ changed: 0 })
+  expect(await data.change({ cursor: null }, 'alice', 'personal')).toMatchObject({ changed: 0 })
+  expect((await data.read()).page).toHaveLength(1)
+})
+
+test('bulk archive continues past 25 and leaves no active rows', async () => {
+  const data = await assignmentFixture()
+  await data.t.run(async ctx => {
+    const row = (await ctx.db.query('agentAssignments').first())!
+    for (let n = 2; n <= 27; n++) {
+      const conversationId = await ctx.db.insert('conversations', { userId: 'alice', workspaceId: 'ws', conversationType: 'personal', title: `Result ${n}`, lastModified: n, createdAt: n, lastMode: 'act', askModelIds: [], actModelId: 'openrouter/free' })
+      await ctx.db.insert('agentAssignments', { workspaceId: 'ws', assignmentId: `a${n}`, idempotencyKey: `k${n}`, parentConversationId: data.parent,
+        parentRunId: 'parent', rootRunId: 'parent', callerAgentId: row.callerAgentId, assignedAgentId: row.assignedAgentId, requesterUserId: 'alice', conversationId,
+        brief: 'Do work', questionTurnId: `q${n}`, createdAt: n })
+    }
+  })
+  const first = await data.change({ cursor: null })
+  expect(first.changed).toBe(25)
+  expect(first.cursor).toBeTruthy()
+  expect(await data.change({ cursor: first.cursor })).toEqual({ changed: 2, cursor: null })
+  expect(await data.t.run(ctx => ctx.db.query('workAssignmentArchives').collect())).toHaveLength(27)
+  expect((await data.read()).page).toEqual([])
+})
 
 test('Work projects assignment executions without creating tasks and requires both conversation ACLs', async () => {
   const data = await assignmentFixture()
