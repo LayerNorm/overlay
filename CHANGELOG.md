@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Cut web agent avatars' eyes out of the body instead of painting them in the theme color, so every creature's eyes show the surface behind it in either theme. The mobile app still paints its avatars' eyes with the shared eye-color helper.
+- Show failed responses as a short red "I ran into an error!" line instead of the whole raw error. Agent threads printed messages such as "The selected model can no longer run this task... Diagnostic ID: hd_..." in full red text, and chats showed them in a bordered box; both now show the short line with a chevron that expands to the original error and diagnostic ID. Running out of usage still shows its own notice.
 - The YAML reader some build and background tools use is updated past a newly reported weakness that could make it use too much computer time.
 - Opening a new automation on your computer no longer sometimes says "Couldn't open its thread", and its message shows while it runs instead of a blank page. A "Checking workspace access" warning that stayed on screen is gone.
 - Free in the desktop app now uses an AI you had already connected. Agents, chats and automations kept asking you to connect one, and a chat with a model you picked was refused when you sent it.
