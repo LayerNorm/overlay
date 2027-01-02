@@ -7,6 +7,8 @@ import {
   computerUseAsks,
   computerUseSchema,
   computerUseText,
+  harnessNote,
+  harnessStateMessage,
   localToolRequestSchema,
   localToolsCapabilitySchema,
 } from './index.js'
@@ -46,6 +48,22 @@ test('using an app asks; looking, scrolling and waiting do not', () => {
   assert.equal(asks({ actions: [{ do: 'wait', ms: 5 }, { do: 'key', keys: 'return' }] }), true)
   assert.equal(asks({ confirm: true }), true)
   assert.equal(computerUseAsks({ actions: [{ do: 'click', ref: 'e1' }] }, []), true)
+})
+
+test('one yes covers the rest of the task, past what the harness adds, until the person writes again', () => {
+  const click = { actions: [{ do: 'click', ref: 'e1' }] }
+  const person = { role: 'user', content: 'Add three' }
+  const ran = (input: unknown, output: unknown = { type: 'text', value: 'done.' }) => [
+    { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'a', toolName: 'computer_use', input }] },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'a', toolName: 'computer_use', output }] },
+  ]
+  const added = [harnessStateMessage('state'), harnessNote('Continue with the task.')]
+  assert.equal(computerUseAsks(click, [person, ...ran(click)]), false)
+  assert.equal(computerUseAsks(click, [person, ...ran(click), ...added]), false)
+  assert.equal(computerUseAsks({ ...click, confirm: true }, [person, ...ran(click), ...added]), true)
+  assert.equal(computerUseAsks(click, [person, ...ran(click), person, ...added]), true)
+  assert.equal(computerUseAsks(click, [person, ...ran({ app: 'Notes' }), ...added]), true)
+  assert.equal(computerUseAsks(click, [person, ...ran(click, { type: 'execution-denied' }), ...added]), true)
 })
 
 test('control names that send, buy or delete count as risky', () => {

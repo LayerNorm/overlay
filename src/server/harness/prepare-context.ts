@@ -2,7 +2,7 @@ import { latestUserMessageMatchesGoal } from './goal-in-prompt'
 import type { HarnessSnapshot } from '@overlay/agent-runtime/harness-state'
 import { compactHarnessPrompt, estimateContextTokens, newestHarnessHistory } from '@/server/chat/context-compaction-core'
 import { buildHarnessStepInstructions, buildHarnessStepStateMessage } from './context'
-import { harnessStateMessage, withoutHarnessStateMessages } from './prompt-cache'
+import { harnessNote, harnessStateMessage, withoutHarnessStateMessages } from './prompt-cache'
 import { estimateHarnessPromptTokens } from './artifact-context'
 import type { HarnessExecutionPorts } from './ports'
 import { DEFAULT_MAX_OUTPUT_TOKENS } from './model-port-types'
@@ -100,10 +100,7 @@ export async function prepareHarnessContext(
     // stopping to ask the person to continue.
     const newest = state.modelReservation || fitsFullHistory ? null : newestHarnessHistory(
       fallbackMessages, fallbackBudget, estimateHarnessPromptTokens,
-      dropped => ({
-        role: 'user' as const,
-        content: [{ type: 'text' as const, text: `[${dropped} earlier messages of this reply were left out to fit the context window. The working summary and stored tool results cover them; re-read a stored result if you need its detail.]` }],
-      }) as (typeof fallbackMessages)[number],
+      dropped => harnessNote(`[${dropped} earlier messages of this reply were left out to fit the context window. The working summary and stored tool results cover them; re-read a stored result if you need its detail.]`) as (typeof fallbackMessages)[number],
     )
     if (state.modelReservation || (!fitsFullHistory && !newest)) {
       if (state.status === 'running') {

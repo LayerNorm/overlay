@@ -1,3 +1,4 @@
+import { isPersonMessage } from './harness-prompt-cache.js'
 import { z } from 'zod/v3'
 
 /**
@@ -302,8 +303,9 @@ export function computerUseAsks(input: unknown, messages: readonly unknown[]): b
 function computerUseAllowed(messages: readonly unknown[]): boolean {
   const ran = new Set<unknown>()
   for (let index = messages.length - 1; index >= 0; index--) {
-    const { role, content } = (messages[index] ?? {}) as { role?: unknown; content?: unknown }
-    if (role === 'user') return false
+    const message = (messages[index] ?? {}) as { role?: unknown; content?: unknown; providerOptions?: unknown }
+    if (isPersonMessage(message)) return false
+    const { content } = message
     for (const part of Array.isArray(content) ? content as Array<Record<string, unknown>> : []) {
       if (part.type === 'tool-result' && part.toolName === 'computer_use'
         && (part.output as { type?: unknown } | undefined)?.type !== 'execution-denied') ran.add(part.toolCallId)

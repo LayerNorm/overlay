@@ -7,6 +7,7 @@ import type { LanguageModelV4CallOptions, LanguageModelV4Prompt, LanguageModelV4
 // Measured in scripts/experiments/prompt-caching.mts.
 
 const STATE_FLAG = 'harnessWorkingState'
+const NOTE_FLAG = 'harnessNote'
 
 type ProviderOptions = Record<string, Record<string, unknown>>
 type PromptEntry = { role: string; content: unknown; providerOptions?: ProviderOptions }
@@ -24,6 +25,19 @@ export function harnessStateMessage(text: string): {
 export function isHarnessStateMessage(message: { role: string; providerOptions?: unknown }): boolean {
   const overlay = (message.providerOptions as ProviderOptions | undefined)?.overlay
   return message.role === 'user' && overlay?.[STATE_FLAG] === true
+}
+
+/** Something the harness tells the model as a `user` message, marked so it is never taken for the person's words. */
+export function harnessNote(text: string): {
+  role: 'user'; content: Array<{ type: 'text'; text: string }>; providerOptions: { overlay: { [NOTE_FLAG]: true } }
+} {
+  return { role: 'user', content: [{ type: 'text', text }], providerOptions: { overlay: { [NOTE_FLAG]: true } } }
+}
+
+/** Whether a message is the person's own, rather than the harness's state or one of its notes. */
+export function isPersonMessage(message: { role?: unknown; providerOptions?: unknown }): boolean {
+  const overlay = (message.providerOptions as ProviderOptions | undefined)?.overlay
+  return message.role === 'user' && overlay?.[STATE_FLAG] !== true && overlay?.[NOTE_FLAG] !== true
 }
 
 /** AI SDK carries prepareStep messages forward; drop earlier state messages before reuse or persistence. */

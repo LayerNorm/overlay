@@ -1,7 +1,7 @@
 import type { StepResult, ToolSet } from 'ai'
 
 export {
-  applyHarnessPromptCache, harnessStateMessage, isHarnessStateMessage, usesExplicitPromptCache, withoutHarnessStateMessages,
+  applyHarnessPromptCache, harnessNote, harnessStateMessage, isHarnessStateMessage, usesExplicitPromptCache, withoutHarnessStateMessages,
 } from '@layernorm/overlay-agent-bridge-protocol'
 
 /**
