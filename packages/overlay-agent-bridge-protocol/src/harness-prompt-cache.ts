@@ -34,12 +34,6 @@ export function harnessNote(text: string): {
   return { role: 'user', content: [{ type: 'text', text }], providerOptions: { overlay: { [NOTE_FLAG]: true } } }
 }
 
-/** Whether a message is the person's own, rather than the harness's state or one of its notes. */
-export function isPersonMessage(message: { role?: unknown; providerOptions?: unknown }): boolean {
-  const overlay = (message.providerOptions as ProviderOptions | undefined)?.overlay
-  return message.role === 'user' && overlay?.[STATE_FLAG] !== true && overlay?.[NOTE_FLAG] !== true
-}
-
 /** AI SDK carries prepareStep messages forward; drop earlier state messages before reuse or persistence. */
 export function withoutHarnessStateMessages<T extends { role: string; providerOptions?: unknown }>(messages: T[]): T[] {
   return messages.some(isHarnessStateMessage) ? messages.filter(message => !isHarnessStateMessage(message)) : messages
