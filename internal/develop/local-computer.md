@@ -64,7 +64,7 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
   refuses larger files, so part of a file is never treated as all of it.
 - **Host features.** Edits need `file_replace`, typed input needs
   `terminal_input` and choosing how much output to return needs `exec_output`, browser
-  debugging needs `browser_debug`, `computer_ui` needs `desktop_ui` and its `screenshot`, `click_at`, `scroll_at`, `drag_at`, `type_in` and `press_in` need `desktop_ui_window`; the server checks before sending anything. The server
+  debugging needs `browser_debug`, `computer_use` needs `computer_use`; the server checks before sending anything. The server
   rejects all of a host's local tools if it reports an unknown feature. New
   names must be live on production web before a host reports them, and must
   stay accepted, including after a rollback.
@@ -95,55 +95,34 @@ revoked; if that isn't enough, the request fails with `environment_limit_reached
 - **Host executor** (`packages/overlay-agent-host/src/local-tools*.ts`). Shell
   commands run in the user's login shell inside approved folders; paths are
   resolved through symlinks before the folder check. Terminal sessions mirror
-  the cloud driver (ids, eight-session limit, output limits). macOS screen
-  control uses only built-in tools (`screencapture`, `sips`, JavaScript for
-  Automation) and needs the Screen Recording and Accessibility permissions of
-  the app that started the host. Typing pastes through the clipboard and
-  restores plain-text clipboard content. The browser is a dedicated Overlay
+  the cloud driver (ids, eight-session limit, output limits). The browser is a dedicated Overlay
   Chrome profile on loopback DevTools, never the user's everyday profile.
-- **Apps through the accessibility tree** (`computer_ui`, `local-tools-desktop-ui.ts`). The host runs
-  [agent-desktop](https://github.com/vercel-labs/agent-desktop) (Apache-2.0, an exact pin of the host package) once per
-  action, one action at a time. It reads one app or window as a tree of controls with refs and acts on a ref through
-  accessibility actions, so the pointer doesn't move and the app stays in the background. It runs as a child of the
-  host, so macOS checks the Accessibility permission of Overlay Desktop, which keeps holding it. The binary gets only
-  `PATH`, `HOME`, `TMPDIR` and its own settings, never the host's environment. Typed text and values go on stdin, not in
-  arguments. agent-desktop keeps its snapshots (which resolve refs) in a private 0700 folder in the host's state
-  folder, and nothing is logged. Quit shortcuts are refused (no `--force`). Actions run in one agent-desktop session per host, started with
-  `--no-trace` and its cursor overlay on (label "Overlay"): a second, presentation-only pointer moves to each control
-  with a ripple, and the person's own pointer never moves. A session that can't start only loses the cursor, and is
-  retried after 10 minutes; the host ends it when it stops. agent-desktop starts its cursor renderer only when its executable is named
-  `agent-desktop` (vercel-labs/agent-desktop#385): Desktop ships it under that name, and an npm install runs it through a
-  link with that name in the host's agent-desktop folder. `launch` doesn't bring the app forward; only `focus` does. Before a click, choice or switch without
-  `confirm: true`, the host reads the control's name and holds it when it looks like sending or deleting. Overlay
-  Desktop ships the Apple silicon binary and its helper beside the bundled host, signed and notarized with the app
-  (`apps/desktop/native-artifacts.json`); an npm install finds them in the `agent-desktop` package. A host advertises
-  `desktop_ui` only on a Mac where it found the binary. Since agent-desktop 1.4.1, snapshots and refs also
-  reach windows on another desktop (Space).
-  Checked on a real Mac (2026-12-02): System Settings toggles and Finder snapshots work by name. Older hosts get `desktop_ui_unsupported` before anything is sent.
-- **Windows that only draw a picture** (`computer_ui` `screenshot` and the `_at` and `_in` actions; feature `desktop_ui_window`). Games,
-  canvases and mirrored or remote screens have no controls to read. `screenshot` captures one window, even behind others.
-  `click_at` takes a point in that picture, and agent-desktop sends the click to the app without moving the pointer or
-  raising the window. The host remembers each window's latest picture and refuses a click if the window changed size. A
-  point on a control named like sending or deleting is held as usual; a pure picture has no names, so the agent must pass
-  `confirm: true` itself. A window on another desktop (Space) works too: `screencapture`
-  refuses it, so the host pictures it with the private call window switchers use (`windowImage`). Only a minimized window or
-  one Stage Manager set aside does not: the agent gets `window_hidden` and asks the person once. agent-desktop presses the control under
-  a point through accessibility, even in a covered window. Where there is none it refuses if a menu or dialog might open
-  or if any window is on top, and it counts the Dock's clear full-display window (vercel-labs/agent-desktop#1076). After
-  such a refusal, which sends nothing, the host posts the click to the window's app itself (`macWindowInput`), so covered
-  windows work too. Around the click it tells that app alone that it is active and the window is its key one, because
-  some apps ignore clicks otherwise; the front app and the keyboard don't change. A control that may open a menu or dialog is left alone: the agent gets `would_interrupt`.
-  `scroll_at`, `drag_at`, `type_in` and `press_in` always go through `macWindowInput`, to that app alone.
-  Keys are sent as US key presses plus the character, because a mirrored screen reads the key and most apps read the
-  character. Typing and keys ask for approval like `type` and `press`, a drag from or onto a control named like deleting
-  is held, and shortcuts with Cmd+Q are refused. Every event sets its own modifier keys, so ones the person holds don't
-  leak in. Requests go to `osascript` on stdin, never in arguments.
-  Checked on a real Mac (2026-12-30): all of them in a test window that only draws. In iPhone Mirroring on a hidden desktop,
-  with another app in full screen: pictures, `click_at`, `type_in`, `press_in` and swiping pages with `scroll_at`. A swipe
-  sometimes leaves the phone between two pages until the next scroll. `drag_at` does nothing there, and scrolling a list
-  up and down is unproven.
-- **One agent-desktop session per host.** Private turns share it (`SharedDesktopUi`), so refs survive an approval, which
-  continues in a new turn. A new host ends sessions a killed one left open; each keeps a cursor process running.
+- **Apps on a Mac** (`computer_use`, feature `computer_use`). Overlay's own helper, a small Swift program
+  (`packages/overlay-agent-host/native`), runs for as long as the host does and answers JSON lines. It reads controls,
+  takes pictures, sends input and draws the cursor. `computer-use.ts` decides what to do with it. It replaced
+  agent-desktop and the screenshot, input and accessibility tools, which each worked differently.
+  - **Lists of actions.** A call does up to 20 actions in order, stops at the first that fails, and answers with what
+    the window shows, so agents don't spend turns looking. Later answers hold only what changed. Refs last as long as
+    the control does. A name waits for a control that is about to appear, including in a window that is only opening.
+  - **Background first.** Controls are used through accessibility; where that isn't enough, input goes to that one app,
+    which is told it is active for that moment. The person's pointer and front app don't change. It works for covered
+    windows, windows on other desktops and pages in Chromium.
+  - **Full control.** If an app ignores two inputs in a row, Overlay asks the person once per task for the real pointer
+    and keyboard, and remembers the app in `local-tools/computer-use.json`. The whole screen (`app: "screen"`) always
+    needs it. When the person moves the mouse or types, the agent pauses and looks again.
+  - **What the person sees.** A cursor with what the agent is doing, for the whole task; a pill with the app and mode and
+    a Stop button; and a border in full control, where Esc stops too. Stop ends the private thread's run.
+  - **Asking.** With permissions on Ask, the first call of a task that acts asks, and covers the task. `confirm: true`
+    always asks. A control named like sending, buying or deleting is held until the agent confirms.
+  - **Permissions.** macOS checks Overlay Desktop for Accessibility and Screen Recording, because the helper is its child.
+  - **Where it is.** Overlay Desktop compiles the helper from the host's source and signs it with the app. The host from
+    npm alone has none and doesn't advertise the feature. Older hosts get "update Overlay Desktop" before anything is sent.
+  - **Chromium's dropdowns** stay open after a choice and ignore a request to close, so the helper sends Escape to them.
+  Checked on a real Mac (2027-01-01) in a test app and a Chrome page: lists by name, dropdowns, menus, a second window,
+  sheets, drawing on a canvas, and full control with Esc and pausing for the person. Games, iPhone Mirroring and Electron apps are unproven.
+- **Fast relay.** Convex tells the waiting server at once when a call arrives or is answered
+  (`local-call-signals.ts`), over one connection per server. Each wait also checks every second, or as often as before
+  (150 and 250 ms) when that connection fails.
 - **Folders.** The person who connected a Mac, or a workspace owner or admin,
   can change its approved folders (`PATCH roots`); the host applies the change
   when it next renews its credential, within 15 minutes. `POST mirror-to-files`

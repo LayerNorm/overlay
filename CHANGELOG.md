@@ -4,6 +4,8 @@ User-visible and operational changes that reach `main`. Add one or two plain sen
 
 ## Unreleased
 
+- Agents now use apps through one tool, `computer_use`, that does a whole list of steps per call and reports what changed, instead of looking again after every click. On a Mac it works in the background with its own cursor, a status pill and a Stop button, and asks before taking the real pointer. Macs get it with the next desktop release.
+- Threads that use your computer from the web no longer wait on repeated checks for each step: the request and its answer are passed on the moment they arrive.
 - The YAML reader some build and background tools use is updated past a newly reported weakness that could make it use too much computer time.
 - Opening a new automation on your computer no longer sometimes says "Couldn't open its thread", and its message shows while it runs instead of a blank page. A "Checking workspace access" warning that stayed on screen is gone.
 - Free in the desktop app now uses an AI you had already connected. Agents, chats and automations kept asking you to connect one, and a chat with a model you picked was refused when you sent it.

@@ -21,7 +21,7 @@ describe('native agent approval projection', () => {
     const liveParts = [
       { type: 'text', text: 'Before the action.' },
       { type: 'tool-invocation', toolInvocation: {
-        toolCallId: 'live-tool', toolName: 'computer_input', state: 'output-available', toolOutput: { ok: true },
+        toolCallId: 'live-tool', toolName: 'computer_use', state: 'output-available', toolOutput: { ok: true },
       } },
       { type: 'text', text: 'After the action.' },
     ]
@@ -126,7 +126,7 @@ describe('native agent approval projection', () => {
       })
       const assistantParts = [
         { type: 'text', text: 'I am checking the button.' },
-        { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-1', toolName: 'computer_input', state: 'input-available' } },
+        { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-1', toolName: 'computer_use', state: 'input-available' } },
       ]
       const assistantMessageA = await ctx.db.insert('conversationMessages', {
         conversationId,
@@ -155,7 +155,7 @@ describe('native agent approval projection', () => {
         contentType: 'text',
         parts: [
           { type: 'text', text: 'Second agent.' },
-          { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-2', toolName: 'computer_input', state: 'input-available' } },
+          { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-2', toolName: 'computer_use', state: 'input-available' } },
         ],
         status: 'generating',
         createdAt: now,
@@ -234,7 +234,7 @@ describe('native agent approval projection', () => {
         token: 'approval-token-a',
         requestedAt: Date.now(),
         title: 'Approval required',
-        requests: [{ approvalId: 'run-a:tool-1', toolCallId: 'tool-1', toolName: 'computer_input', input: { action: 'type' } }],
+        requests: [{ approvalId: 'run-a:tool-1', toolCallId: 'tool-1', toolName: 'computer_use', input: { action: 'type' } }],
       },
       runId: seeded.runA,
       serverSecret,
@@ -245,7 +245,7 @@ describe('native agent approval projection', () => {
       approval: {
         token: 'approval-token-b',
         requestedAt: Date.now(),
-        requests: [{ approvalId: 'run-b:tool-2', toolCallId: 'tool-2', toolName: 'computer_input', input: { action: 'type' } }],
+        requests: [{ approvalId: 'run-b:tool-2', toolCallId: 'tool-2', toolName: 'computer_use', input: { action: 'type' } }],
       },
       runId: seeded.runB,
       serverSecret,
@@ -361,7 +361,7 @@ describe('native agent approval projection', () => {
       approval: {
         token: 'approval-token-complete',
         requestedAt: Date.now(),
-        requests: [{ approvalId: 'complete:tool-1', toolCallId: 'tool-1', toolName: 'computer_input', input: { action: 'type' } }],
+        requests: [{ approvalId: 'complete:tool-1', toolCallId: 'tool-1', toolName: 'computer_use', input: { action: 'type' } }],
       },
       userId: initiatorUserId,
     })
@@ -375,7 +375,7 @@ describe('native agent approval projection', () => {
       content: 'Complete while keeping tool history.',
       parts: [
         { type: 'text', text: 'Complete while keeping tool history.' },
-        { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-1', toolName: 'computer_input', state: 'output-available', toolOutput: { ok: true } } },
+        { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-1', toolName: 'computer_use', state: 'output-available', toolOutput: { ok: true } } },
         { type: 'data-native-agent-approval', data: { runId: seeded.runA, conversationId: seeded.conversationId, userId: initiatorUserId, token: 'approval-token-complete', requestedAt: Date.now(), requests: [] } },
       ],
       runId: seeded.runA,
@@ -405,7 +405,7 @@ describe('native agent approval projection', () => {
       messageId: seeded.assistantMessageB,
       parts: [
         { type: 'text', text: 'The first part.' },
-        { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-2', toolName: 'computer_input', state: 'output-error', toolOutput: { error: 'failed' } } },
+        { type: 'tool-invocation', toolInvocation: { toolCallId: 'tool-2', toolName: 'computer_use', state: 'output-error', toolOutput: { error: 'failed' } } },
         { type: 'text', text: 'The last part.' },
         { type: 'data-native-agent-approval', data: { runId: seeded.runB, conversationId: seeded.conversationId, userId: initiatorUserId, token: 'approval-token-b', requestedAt: Date.now(), requests: [] } },
       ],
@@ -476,7 +476,7 @@ describe('native agent approval projection', () => {
       approval: {
         token: 'approval-token-cancel',
         requestedAt: Date.now(),
-        requests: [{ approvalId: 'cancel:tool-3', toolCallId: 'tool-3', toolName: 'computer_input', input: { action: 'type' } }],
+        requests: [{ approvalId: 'cancel:tool-3', toolCallId: 'tool-3', toolName: 'computer_use', input: { action: 'type' } }],
       },
       userId: initiatorUserId,
     })

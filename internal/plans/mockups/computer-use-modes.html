@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer use modes</title>
+<style>
+  :root {
+    --background: #fafafa; --foreground: #0a0a0a; --muted: #71717a; --border: #e4e4e7; --elevated: #ffffff;
+    --subtle: #f0f0f0; --secondary: #eaeaed; --secondary-hover: #dedee4; --primary: #dcdce1; --primary-hover: #ccccd3;
+    --desk-a: #cfd5dd; --desk-b: #e6e3de; --bar: rgba(255,255,255,.62); --shadow: 0 18px 50px rgba(20,24,32,.20);
+    --agent: #27272a; --agent-rim: #ffffff; --control: #3b82f6; --select: #dfe3ea;
+    --ease: cubic-bezier(.32,.72,0,1); --press: 140ms; --move: 280ms; --travel: 420ms;
+    color-scheme: light;
+  }
+  [data-theme=dark] {
+    --background: #09090b; --foreground: #f5f5f5; --muted: #a1a1aa; --border: #2e2e33; --elevated: #1c1c20;
+    --subtle: #252529; --secondary: #2b2b30; --secondary-hover: #36363c; --primary: #3b3b42; --primary-hover: #484850;
+    --desk-a: #23272e; --desk-b: #2f2d2b; --bar: rgba(24,24,27,.66); --shadow: 0 18px 50px rgba(0,0,0,.5);
+    --agent: #f4f4f5; --agent-rim: #27272a; --select: #35383f;
+    color-scheme: dark;
+  }
+  @media (prefers-reduced-motion: reduce) { :root { --press: 1ms; --move: 1ms; --travel: 1ms; } }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--background); color: var(--foreground);
+    font: 14px/1.45 Geist, ui-sans-serif, system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--control); outline-offset: 2px; }
+  svg { display: block; flex-shrink: 0; }
+  .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The preview controls are not part of the design. */
+  .preview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; }
+  .preview p { margin: 0; color: var(--muted); flex: 1 1 320px; }
+  .preview nav { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+  .preview nav button { padding: 6px 12px; border-radius: 99px; transition: background var(--press); }
+  .preview nav button:hover { background: var(--subtle); }
+  .preview nav button[aria-pressed=true] { background: var(--secondary); }
+  .preview nav button.round { padding: 8px; }
+
+  .stage { position: relative; flex: 1; min-height: 0; margin: 0 12px 12px; overflow: hidden; border-radius: 12px; }
+  .desk { position: absolute; left: 0; top: 0; width: 1280px; height: 760px; transform-origin: 0 0; overflow: hidden; border-radius: 12px;
+    background: linear-gradient(155deg, var(--desk-a), var(--desk-b)); user-select: none; }
+
+  .menubar { position: absolute; inset: 0 0 auto; height: 28px; z-index: 30; display: flex; align-items: center; gap: 18px; padding: 0 14px;
+    background: var(--bar); backdrop-filter: blur(20px); font-size: 13px; border-radius: 12px 12px 0 0; }
+  .menubar b { font-weight: 600; }
+  .menubar .gap { flex: 1; }
+
+  .win { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--elevated);
+    border: 1px solid var(--border); box-shadow: var(--shadow); transition: opacity var(--move) var(--ease), transform var(--travel) var(--ease), outline-color var(--move);
+    outline: 2px solid transparent; outline-offset: 1px; }
+  .win.used { outline-color: color-mix(in srgb, var(--foreground) 34%, transparent); }
+  .title { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 13px; font-size: 13px; font-weight: 500; flex-shrink: 0; }
+  .title i { width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--foreground) 18%, var(--elevated)); }
+  .title span { margin-left: 9px; }
+  #finder { left: 64px; top: 128px; width: 570px; height: 430px; z-index: 2; }
+  #notes { left: 606px; top: 216px; width: 560px; height: 390px; z-index: 4; }
+  #slides { left: 400px; top: 138px; width: 810px; height: 520px; z-index: 5; }
+  #slides.away { opacity: 0; transform: translateY(14px) scale(.985); pointer-events: none; }
+
+  .finder-body { display: flex; flex: 1; min-height: 0; }
+  .places { width: 126px; padding: 6px 8px; font-size: 13px; color: var(--muted); background: color-mix(in srgb, var(--foreground) 3%, transparent); }
+  .places div { padding: 5px 9px; border-radius: 7px; }
+  .places .here { background: var(--subtle); color: var(--foreground); }
+  .files { flex: 1; padding: 6px 8px; }
+  .file { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 9px; border-radius: 8px; font-size: 13px; transition: background var(--press); }
+  .file.on { background: var(--select); }
+  .file .thumb { width: 28px; height: 22px; border-radius: 4px; }
+  .file .name { padding: 1px 4px; border-radius: 4px; white-space: pre; }
+  .file.edit .name { background: var(--background); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--foreground) 45%, transparent); }
+  .t1 { background: linear-gradient(140deg, #8fa7bd, #d9c6ae); } .t2 { background: linear-gradient(140deg, #98ab93, #d7d8b8); }
+  .t3 { background: linear-gradient(140deg, #b49a9a, #dcc9c0); } .t4 { background: linear-gradient(140deg, #a3a3b5, #d0d0da); }
+
+  .note { padding: 8px 30px 24px; font-size: 15px; line-height: 1.65; }
+  .note h2 { margin: 0 0 8px; font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+  .note p { margin: 0; white-space: pre-wrap; }
+  .caret { display: inline-block; width: 1.5px; height: 1.15em; vertical-align: -.2em; background: var(--foreground); }
+
+  .slides-body { flex: 1; display: grid; place-items: center; background: color-mix(in srgb, var(--foreground) 5%, var(--elevated)); }
+  .slide { position: relative; width: 640px; height: 360px; border-radius: 4px; background: #fff; color: #18181b; box-shadow: 0 4px 18px rgba(0,0,0,.12); }
+  .slide h2 { position: absolute; left: 40px; top: 30px; margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+  .slide p { position: absolute; left: 40px; top: 74px; margin: 0; font-size: 15px; color: #71717a; }
+  .drop { position: absolute; left: 40px; top: 122px; width: 560px; height: 206px; border-radius: 8px; border: 1.5px dashed #d4d4d8; }
+  .placed { position: absolute; left: 40px; top: 122px; width: 250px; height: 150px; border-radius: 8px; }
+  .placed[hidden] { display: none; }
+  .placed::after { content: ''; position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 1.5px solid #71717a; }
+  .placed.final::after { display: none; }
+  .ghost { position: absolute; z-index: 21; width: 84px; height: 52px; border-radius: 6px; opacity: .88; pointer-events: none; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+  .ghost[hidden] { display: none; }
+
+  .dock { position: absolute; left: 50%; bottom: 10px; z-index: 12; transform: translateX(-50%); display: flex; gap: 8px; padding: 7px; border-radius: 18px; background: var(--bar); backdrop-filter: blur(20px); }
+  .dock span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: var(--elevated); color: var(--muted); }
+  .dock .icon { width: 20px; height: 20px; }
+  .dock .mine { color: var(--foreground); }
+
+  /* ---------- The design: cursor, pill, border ---------- */
+  .cursor { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; will-change: transform; }
+  .full .cursor { z-index: 22; }
+  .cursor .arrow { width: 25px; height: 25px; margin: -3px 0 0 -3px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.28)); transition: transform var(--press) var(--ease); transform-origin: 4px 4px; }
+  .cursor .arrow path { fill: var(--agent); stroke: var(--agent-rim); stroke-width: 1.8; stroke-linejoin: round; transition: fill var(--move); }
+  .full .cursor .arrow path { fill: var(--control); stroke: #fff; }
+  .cursor.down .arrow { transform: scale(.84); }
+  .tag { position: absolute; left: 25px; top: 2px; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 6px; border-radius: 99px;
+    white-space: nowrap; font-size: 12px; font-weight: 500; background: var(--elevated); color: var(--foreground); border: 1px solid var(--border); box-shadow: 0 4px 14px rgba(0,0,0,.14); }
+  .you { position: absolute; left: 0; top: 0; z-index: 20; width: 19px; height: 19px; pointer-events: none; transition: opacity var(--move); filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+  .full .you { opacity: 0; } .paused .you { opacity: 1; }
+
+  .pill { position: absolute; z-index: 40; top: 40px; left: 50%; transform: translateX(-50%) scale(var(--boost, 1)); transform-origin: 50% 0; width: max-content; max-width: 460px; overflow: hidden;
+    border-radius: 23px; background: var(--elevated); border: 1px solid var(--border); box-shadow: 0 10px 34px rgba(0,0,0,.18); }
+  .line { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 6px 0 12px; }
+  .line .what { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-weight: 500; white-space: nowrap; border-radius: 8px; }
+  .line .what .icon { width: 14px; height: 14px; color: var(--muted); transition: transform var(--move) var(--ease); }
+  .line .what[aria-expanded=true] .icon { transform: rotate(180deg); }
+  .line .more { color: var(--muted); white-space: nowrap; }
+  kbd { font: inherit; font-size: 12px; padding: 2px 7px; border-radius: 6px; background: var(--subtle); color: var(--foreground); }
+  .btn { height: 32px; padding: 0 14px; border-radius: 99px; font-weight: 500; background: var(--secondary); transition: background var(--press); white-space: nowrap; }
+  .btn:hover { background: var(--secondary-hover); }
+  .btn.main { background: var(--primary); } .btn.main:hover { background: var(--primary-hover); }
+  .steps { margin: 0; padding: 0 16px 14px 40px; list-style: none; color: var(--muted); font-size: 13px; min-width: 300px; }
+  .steps li { padding: 3px 0; } .steps li:last-child { color: var(--foreground); }
+  .ask { width: 400px; padding: 16px; }
+  .ask header { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .ask p { margin: 6px 0 14px 32px; color: var(--muted); }
+  .ask footer { display: flex; justify-content: flex-end; gap: 8px; }
+
+  .edge { position: absolute; inset: 0; z-index: 35; pointer-events: none; border-radius: 12px; opacity: 0; transition: opacity var(--travel) var(--ease), box-shadow var(--move);
+    box-shadow: inset 0 0 0 4px var(--control), inset 0 0 34px color-mix(in srgb, var(--control) 42%, transparent); }
+  .full .edge { opacity: 1; }
+  .paused .edge { box-shadow: inset 0 0 0 4px color-mix(in srgb, var(--control) 45%, transparent), inset 0 0 0 transparent; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .looking .eyes { animation: look 2.4s var(--ease) infinite; }
+    @keyframes look { 0%, 20%, 100% { transform: translateX(0); } 35%, 55% { transform: translateX(-52px); } 70%, 90% { transform: translateX(52px); } }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="note" viewBox="0 0 24 24"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></symbol>
+  <symbol id="present" viewBox="0 0 24 24"><path d="M2 3h20"/><path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3"/><path d="m7 21 5-5 5 5"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="replay" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></symbol>
+</defs></svg>
+
+<div class="preview">
+  <p id="caption"></p>
+  <nav aria-label="Preview">
+    <button data-go="background">Background</button>
+    <button data-go="ask">Asking</button>
+    <button data-go="full">Full control</button>
+    <button data-go="paused">Paused</button>
+    <button data-go="done">Done</button>
+    <button class="round" id="replay" aria-label="Replay from the start"><svg class="icon"><use href="#replay"/></svg></button>
+    <button class="round" id="theme" aria-label="Switch theme"><svg class="icon"><use href="#moon"/></svg></button>
+  </nav>
+</div>
+
+<main class="stage" id="stage"><div class="desk" id="desk">
+  <div class="menubar"><b id="front">Notes</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span class="gap"></span><span data-mark="15"></span><span>Fri 9:41 AM</span></div>
+
+  <section class="win" id="finder" aria-label="Finder">
+    <div class="title"><i></i><i></i><i></i><span>Launch photos</span></div>
+    <div class="finder-body"><div class="places"><div>Recents</div><div>Desktop</div><div class="here">Launch photos</div><div>Downloads</div></div><div class="files" id="files"></div></div>
+  </section>
+
+  <section class="win" id="notes" aria-label="Notes">
+    <div class="title"><i></i><i></i><i></i><span>Notes</span></div>
+    <div class="note"><h2>Launch day</h2><p><span id="typed"></span><span class="caret"></span></p></div>
+  </section>
+
+  <section class="win away" id="slides" aria-label="Slides">
+    <div class="title"><i></i><i></i><i></i><span>Launch deck</span></div>
+    <div class="slides-body"><div class="slide"><h2>Meet the new home</h2><p>Spring launch</p><div class="drop" id="drop"></div><div class="placed t1" id="placed" hidden></div></div></div>
+  </section>
+
+  <div class="ghost t1" id="ghost" hidden></div>
+  <div class="dock" aria-hidden="true"><span><svg class="icon"><use href="#folder"/></svg></span><span><svg class="icon"><use href="#note"/></svg></span><span><svg class="icon"><use href="#present"/></svg></span><span><svg class="icon"><use href="#globe"/></svg></span><span class="mine" data-mark="24"></span></div>
+
+  <svg class="you" id="you" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5v17l4.3-4 2.7 6.2 3-1.3-2.7-6.1h6Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>
+  <div class="cursor" id="cursor"><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 3.2c-.9-.35-1.75.5-1.4 1.4l6.1 15.9c.4 1 1.85.95 2.15-.1l1.8-6.1c.1-.35.4-.65.75-.75l6.1-1.8c1.05-.3 1.1-1.75.1-2.15Z"/></svg><div class="tag"><span data-mark="15"></span><span id="intent"></span></div></div>
+
+  <div class="edge"></div>
+  <div class="pill" id="pill"></div>
+</div></main>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const MARK = (size) => `<svg width="${size}" height="${size}" viewBox="4.2 -43.55 937.6 937.6" fill="currentColor" aria-hidden="true"><g transform="translate(473 840) scale(1.05) translate(-473 -840)"><path d="M473.0 50Q561.0 50 636.5 80.5Q712.0 111 768.5 165.5Q825.0 220 857.0 293.0Q889.0 366 889.0 451Q889.0 532 857.0 603.0Q825.0 674 768.0 727.0Q711.0 780 635.5 810.0Q560.0 840 473.0 840Q386.0 840 310.5 810.0Q235.0 780 178.0 727.0Q121.0 674 89.0 603.0Q57.0 532 57.0 451Q57.0 366 89.0 293.0Q121.0 220 177.5 165.5Q234.0 111 309.5 80.5Q385.0 50 473.0 50ZM473.0 785Q561.0 785 625.0 744.5Q689.0 704 724.0 629.5Q759.0 555 759.0 454Q759.0 347 724.0 268.5Q689.0 190 625.0 147.5Q561.0 105 473.0 105Q385.0 105 321.0 147.5Q257.0 190 222.0 268.5Q187.0 347 187.0 454Q187.0 555 222.0 629.5Q257.0 704 321.0 744.5Q385.0 785 473.0 785Z"/><g class="eyes"><path transform="translate(0 830)" d="M347.0 -447.0A46.0 46.0 0 0 1 439.0 -447.0L439.0 -363.0A46.0 46.0 0 0 1 347.0 -363.0ZM507.0 -447.0A46.0 46.0 0 0 1 599.0 -447.0L599.0 -363.0A46.0 46.0 0 0 1 507.0 -363.0Z"/></g></g></svg>`
+document.querySelectorAll('[data-mark]').forEach((el) => { el.innerHTML = MARK(el.dataset.mark) })
+
+const CAPTIONS = {
+  background: 'You keep writing in Notes. Overlay works in Finder behind it, with its own cursor.',
+  ask: 'Slides ignores background input, so Overlay asks once for this task.',
+  full: 'Overlay has your pointer and keyboard. Move your mouse over the desktop to pause it, or press Esc.',
+  paused: 'Your mouse wins. Overlay waits, looks again, then carries on.',
+  done: 'The cursor and border leave. The result stays until you close it.',
+  stopped: 'Stopped at once. Your pointer and keyboard are yours.',
+}
+const FILES = [['IMG_2041.png', 'Hero.png', 't1'], ['IMG_2042.png', 'Kitchen.png', 't2'], ['IMG_2043.png', 'Garden.png', 't3'], ['Floor plan.png', null, 't4']]
+const NOTE = 'Doors open at ten. Maya gives the welcome, then we show the new home page.\n\nAsk Sam to bring the printed plans, and check the projector before guests arrive.'
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+
+let boost = 1, run = 0, mode = '', held = false, open = false, at = { x: 700, y: 620 }, steps = [], resumeTimer = 0, scale = 1, armedAt = 0, partial = false
+
+/* Time that stops while the person is using the Mac, and ends when another state is opened. */
+class Ended extends Error {}
+function play(ms, draw = () => {}) {
+  const mine = run
+  return new Promise((resolve, reject) => {
+    let spent = 0, last = performance.now()
+    const frame = (now) => {
+      if (mine !== run) return reject(new Ended())
+      if (!held) spent += Math.min(now - last, 60)
+      last = now
+      draw(Math.min(1, spent / ms))
+      if (spent >= ms) resolve(); else requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  })
+}
+const ease = (t) => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+
+function place(x, y) { at = { x, y }; $('cursor').style.transform = `translate(${x}px, ${y}px)` }
+function spot(el, fx = .5, fy = .5) {
+  const a = el.getBoundingClientRect(), d = $('desk').getBoundingClientRect()
+  return { x: (a.left - d.left + a.width * fx) / scale, y: (a.top - d.top + a.height * fy) / scale }
+}
+async function moveTo(to, carry = () => {}) {
+  const from = { ...at }, distance = Math.hypot(to.x - from.x, to.y - from.y), bow = Math.min(36, distance * .1)
+  await play(reduced.matches ? 1 : 260 + distance * .9, (t) => {
+    const e = ease(t); place(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * bow); carry()
+  })
+}
+async function press() { $('cursor').classList.add('down'); await play(110); $('cursor').classList.remove('down'); await play(90) }
+function intent(text, thinking = false) { $('intent').textContent = text; $('cursor').classList.toggle('looking', thinking) }
+function step(text) { steps.push(text); if (open) pill() }
+
+function drawFiles(renamed = 0) {
+  $('files').innerHTML = FILES.map(([old, name, tone], i) => `<div class="file"><span class="thumb ${tone}"></span><span class="name">${i < renamed && name ? name : old}</span></div>`).join('')
+}
+
+function pill() {
+  const line = (text, more, buttons, looking = true) => `<div class="line ${looking ? 'looking' : ''}">${MARK(20)}<button class="what" data-do="toggle" aria-expanded="${open}">${text}<svg class="icon"><use href="#down"/></svg></button>${more ? `<span class="more">${more}</span>` : ''}${buttons}</div>`
+    + (open ? `<ul class="steps">${steps.slice(-5).map((s) => `<li>${s}</li>`).join('')}</ul>` : '')
+  const stop = '<button class="btn" data-do="stop">Stop</button>'
+  const html = {
+    background: () => line('Using Finder in the background', '', stop),
+    ask: () => `<div class="ask" role="dialog" aria-label="Full control"><header>${MARK(22)}Let Overlay use your Mac?</header><p>Slides only works with your pointer and keyboard. Overlay pauses when you use them.</p><footer><button class="btn" data-do="deny">Not now</button><button class="btn main" data-do="allow">Allow for this task</button></footer></div>`,
+    full: () => line('Using your Mac', '<kbd>Esc</kbd> to stop', stop),
+    paused: () => line('Paused while you use your Mac', '', '<button class="btn main" data-do="resume">Continue</button>' + stop, false),
+    done: () => line(partial ? 'Renamed 3 photos' : 'Photos renamed and slide ready', '', '<button class="btn" data-do="close">Close</button>', false),
+    stopped: () => line('Stopped', '', '<button class="btn" data-do="close">Close</button>', false),
+  }[mode]
+  $('pill').innerHTML = html ? html() : ''
+  $('pill').hidden = !html
+}
+
+function show(next) {
+  const from = mode, before = $('pill').getBoundingClientRect()
+  mode = next
+  const controls = next === 'full' || next === 'paused'
+  $('desk').classList.toggle('full', controls)
+  $('desk').classList.toggle('paused', next === 'paused')
+  $('cursor').hidden = ['done', 'stopped', 'closed'].includes(next)
+  $('finder').classList.toggle('used', next === 'background')
+  $('front').textContent = $('slides').classList.contains('away') ? 'Notes' : 'Slides'
+  $('caption').textContent = CAPTIONS[next] ?? 'Nothing is running, so nothing is on screen.'
+  document.querySelectorAll('[data-go]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.go === next)))
+  if (next === 'ask') open = false
+  pill()
+  if (from && from !== next && !reduced.matches && !$('pill').hidden && before.width) {
+    const after = $('pill').getBoundingClientRect()
+    $('pill').animate([{ width: before.width / scale / boost + 'px', height: before.height / scale / boost + 'px' }, { width: after.width / scale / boost + 'px', height: after.height / scale / boost + 'px' }], { duration: 280, easing: 'cubic-bezier(.32,.72,0,1)' })
+  }
+}
+
+/* ---------- What the agent does ---------- */
+async function background() {
+  drawFiles(); steps = ['Opened Launch photos']; show('background'); intent('Looking at the photos', true)
+  place(330, 420); await play(1500)
+  for (let i = 0; i < 3; i++) {
+    const row = $('files').children[i], name = row.querySelector('.name'), [old, next] = FILES[i]
+    intent(`Renaming ${old}`)
+    await moveTo(spot(name, 1, .5)); await press(); row.classList.add('on'); await play(220)
+    row.classList.add('edit')
+    const stem = next.replace('.png', '')
+    await play(75 * stem.length, (t) => { name.textContent = stem.slice(0, Math.ceil(t * stem.length)) + '.png' })
+    await play(200); row.classList.remove('edit', 'on'); step(`Renamed ${old} to ${next}`)
+    intent(i < 2 ? 'Looking at the next one' : 'Checking the slide', true); await play(650)
+  }
+  await play(700); ask()
+}
+function ask() { show('ask'); intent('Waiting for you') }
+
+async function full() {
+  $('slides').classList.remove('away'); show('full'); armedAt = performance.now() + 1400
+  step('You allowed full control'); intent('Adding Hero.png to the slide'); await play(700)
+  await moveTo(spot($('files').children[0].querySelector('.thumb'))); $('cursor').classList.add('down')
+  $('files').children[0].classList.add('on'); await play(220)
+  const ghost = $('ghost'); ghost.hidden = false
+  const carry = () => { ghost.style.left = at.x - 30 + 'px'; ghost.style.top = at.y - 20 + 'px' }
+  carry(); await moveTo(spot($('drop'), .22, .36), carry)
+  ghost.hidden = true; $('cursor').classList.remove('down'); $('files').children[0].classList.remove('on')
+  const photo = $('placed'); photo.hidden = false; photo.classList.remove('final'); step('Placed Hero.png on the slide')
+  intent('Making it fill the space', true); await play(900)
+  await moveTo(spot(photo, 1, 1)); $('cursor').classList.add('down'); await play(120)
+  const grow = (t) => { const e = ease(t); photo.style.width = 250 + 310 * e + 'px'; photo.style.height = 150 + 56 * e + 'px'; const p = spot(photo, 1, 1); place(p.x, p.y) }
+  await play(reduced.matches ? 1 : 1200, grow)
+  $('cursor').classList.remove('down'); step('Resized it to fit')
+  intent('Checking the slide', true); await play(1500)
+  photo.classList.add('final'); $('drop').style.visibility = 'hidden'; partial = false; show('done')
+}
+
+function pause(auto) {
+  if (mode !== 'full') return
+  held = true; show('paused'); intent('Waiting for you')
+  clearTimeout(resumeTimer); if (auto) resumeTimer = setTimeout(resume, 2600)
+}
+function resume() {
+  clearTimeout(resumeTimer); if (mode !== 'paused') return
+  show('full'); intent('Looking again', true); armedAt = performance.now() + 1400
+  const mine = run; setTimeout(() => { if (mine === run && mode === 'full') { held = false; intent('Working on the slide') } }, 900)
+}
+function stop() { run++; held = false; clearTimeout(resumeTimer); $('ghost').hidden = true; $('cursor').classList.remove('down'); document.querySelectorAll('.file').forEach((f) => f.classList.remove('on', 'edit')); show('stopped') }
+
+function reset() {
+  run++; held = false; clearTimeout(resumeTimer); open = false; partial = false
+  $('cursor').className = 'cursor'; $('ghost').hidden = true; $('slides').classList.add('away')
+  const photo = $('placed'); photo.hidden = true; photo.classList.remove('final'); photo.style.width = photo.style.height = ''; $('drop').style.visibility = ''
+  steps = ['Opened Launch photos', 'Renamed IMG_2041.png to Hero.png', 'Renamed IMG_2042.png to Kitchen.png', 'Renamed IMG_2043.png to Garden.png']
+}
+const quiet = (work) => work.catch((error) => { if (!(error instanceof Ended)) throw error })
+function go(state) {
+  reset()
+  if (state === 'background') return quiet(background())
+  drawFiles(3); const rest = spot($('files').children[2].querySelector('.name'), 1, .5); place(rest.x, rest.y)
+  if (state === 'ask') return ask()
+  if (state === 'full') return quiet(full())
+  if (state === 'paused') { const work = quiet(full()); pause(false); return work }
+  const photo = $('placed'); $('slides').classList.remove('away'); photo.hidden = false; photo.classList.add('final'); photo.style.width = '560px'; photo.style.height = '206px'; $('drop').style.visibility = 'hidden'
+  steps.push('Placed Hero.png on the slide', 'Resized it to fit'); show('done')
+}
+
+/* ---------- The person, writing in Notes ---------- */
+;(function person(start = performance.now()) {
+  let shown = 64, last = start
+  const frame = (now) => {
+    const writing = mode === 'background'
+    if (writing && now - last > 95) { last = now; shown = shown >= NOTE.length + 30 ? 64 : shown + 1; $('typed').textContent = NOTE.slice(0, shown) }
+    const drift = reduced.matches ? 0 : now / 2600
+    $('you').style.transform = `translate(${920 + Math.sin(drift) * 16}px, ${486 + Math.cos(drift * .8) * 9}px)`
+    requestAnimationFrame(frame)
+  }
+  $('typed').textContent = NOTE.slice(0, shown); requestAnimationFrame(frame)
+})()
+
+/* ---------- Input ---------- */
+$('pill').addEventListener('click', (event) => {
+  const action = event.target.closest('[data-do]')?.dataset.do
+  if (action === 'toggle') { open = !open; pill() }
+  if (action === 'stop') stop()
+  if (action === 'allow') quiet(full())
+  if (action === 'deny') { partial = true; run++; show('done') }
+  if (action === 'resume') resume()
+  if (action === 'close') show('closed')
+})
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)))
+$('replay').addEventListener('click', () => go('background'))
+$('theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'))
+function setTheme(theme) { document.documentElement.dataset.theme = theme; $('theme').innerHTML = `<svg class="icon"><use href="#${theme === 'dark' ? 'sun' : 'moon'}"/></svg>` }
+addEventListener('keydown', (event) => { if (event.key === 'Escape' && ['background', 'full', 'paused'].includes(mode)) stop() })
+let moved = 0, movedAt = 0
+$('stage').addEventListener('pointermove', (event) => {
+  const now = performance.now()
+  moved = now - movedAt > 400 ? 0 : moved + Math.hypot(event.movementX, event.movementY); movedAt = now
+  if (mode === 'full' && !held && now > armedAt && moved > 24) pause(true)
+  else if (mode === 'paused' && resumeTimer) { clearTimeout(resumeTimer); resumeTimer = setTimeout(resume, 2600) }
+})
+
+function fit() {
+  const stage = $('stage').getBoundingClientRect(); scale = Math.min(stage.width / 1280, stage.height / 760)
+  boost = Math.max(1, .82 / scale); $('pill').style.setProperty('--boost', boost) // Keep the pill readable when the whole desktop is shrunk to fit.
+  $('desk').style.transform = `translate(${(stage.width - 1280 * scale) / 2}px, ${Math.max(0, Math.min(40, (stage.height - 760 * scale) / 2))}px) scale(${scale})`
+}
+addEventListener('resize', fit)
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+fit(); go('background')
+</script>
+</body>
+</html>

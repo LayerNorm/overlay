@@ -3,7 +3,7 @@ import { COMPUTER_FILE_DRIVER_SOURCE } from './file-driver'
 import { COMPUTER_TERMINAL_DRIVER_SOURCE } from './terminal-driver'
 import { COMPUTER_RECORDING_DRIVER_SOURCE } from './recording-driver'
 
-export const DRIVER_VERSION = '18'
+export const DRIVER_VERSION = '19'
 
 export const COMPUTER_DRIVER_SOURCE = String.raw`#!/usr/bin/env python3
 import base64
@@ -339,62 +339,81 @@ def run_input(request):
         width, height = read_display_geometry(required=True)
         max_width = max_width_for(request)
         action = request.get("command")
-
-        if action == "click":
-            x, y = map_point(request.get("x"), request.get("y"), width, height, max_width)
-            if request.get("confirm") is not True:
-                approval = coordinate_click_approval(x, y)
-                if approval is not None:
-                    return approval
-            count = required_integer(request.get("count", 1), "count", 1, 25)
-            button = button_number(request.get("button"))
-            run_xdotool(xdotool, "mousemove", "--sync", x, y)
-            run_xdotool(xdotool, "click", "--repeat", count, "--delay", 80, button)
-        elif action == "move":
-            x, y = map_point(request.get("x"), request.get("y"), width, height, max_width)
-            run_xdotool(xdotool, "mousemove", "--sync", x, y)
-        elif action == "drag":
-            start = request.get("from")
-            end = request.get("to")
-            if not isinstance(start, dict) or not isinstance(end, dict):
-                raise DriverError("invalid_input", "drag requires from and to points.")
-            start_x, start_y = map_point(start.get("x"), start.get("y"), width, height, max_width)
-            end_x, end_y = map_point(end.get("x"), end.get("y"), width, height, max_width)
-            button = button_number(request.get("button"))
-            run_xdotool(xdotool, "mousemove", "--sync", start_x, start_y)
-            run_xdotool(xdotool, "mousedown", button)
+        holding = request.get("holding")
+        if holding is not None:
+            if not isinstance(holding, str) or not holding or len(holding) > 40:
+                raise DriverError("invalid_input", "holding must name the keys to hold.")
+            run_xdotool(xdotool, "keydown", "--", holding)
             try:
-                run_xdotool(xdotool, "mousemove", "--sync", end_x, end_y)
+                return run_input_action(request, xdotool, width, height, max_width, action)
             finally:
-                run_xdotool(xdotool, "mouseup", button)
-        elif action == "type":
-            text = request.get("text")
-            if not isinstance(text, str) or len(text) > 10000:
-                raise DriverError("invalid_input", "text must contain at most 10000 characters.")
-            run_xdotool(xdotool, "type", "--clearmodifiers", "--delay", 1, "--", text)
-        elif action == "key":
-            keys = request.get("keys")
-            if not isinstance(keys, str) or not keys.strip() or len(keys) > 100:
-                raise DriverError("invalid_input", "keys must be a non-empty xdotool key sequence.")
-            run_xdotool(xdotool, "key", "--clearmodifiers", "--", keys)
-        elif action == "scroll":
-            direction = request.get("direction")
-            buttons = {"up": 4, "down": 5, "left": 6, "right": 7}
-            if direction not in buttons:
-                raise DriverError("invalid_input", "direction must be up, down, left, or right.")
-            amount = required_integer(request.get("amount"), "amount", 1, 25)
-            x = request.get("x")
-            y = request.get("y")
-            if x is not None or y is not None:
-                current_x, current_y = current_mouse_position(xdotool)
-                scale = scale_for(width, max_width)
-                screenshot_x = int(round(current_x * scale)) if x is None else x
-                screenshot_y = int(round(current_y * scale)) if y is None else y
-                target_x, target_y = map_point(screenshot_x, screenshot_y, width, height, max_width)
-                run_xdotool(xdotool, "mousemove", "--sync", target_x, target_y)
-            run_xdotool(xdotool, "click", "--repeat", amount, "--delay", 80, buttons[direction])
+                run_xdotool(xdotool, "keyup", "--", holding)
+        return run_input_action(request, xdotool, width, height, max_width, action)
+
+
+def run_input_action(request, xdotool, width, height, max_width, action):
+    if action == "click":
+        x, y = map_point(request.get("x"), request.get("y"), width, height, max_width)
+        if request.get("confirm") is not True:
+            approval = coordinate_click_approval(x, y)
+            if approval is not None:
+                return approval
+        count = required_integer(request.get("count", 1), "count", 1, 25)
+        button = button_number(request.get("button"))
+        run_xdotool(xdotool, "mousemove", "--sync", x, y)
+        run_xdotool(xdotool, "click", "--repeat", count, "--delay", 80, button)
+    elif action == "move":
+        x, y = map_point(request.get("x"), request.get("y"), width, height, max_width)
+        run_xdotool(xdotool, "mousemove", "--sync", x, y)
+    elif action == "drag":
+        path = request.get("path")
+        if not isinstance(path, list) or not 2 <= len(path) <= 200 or not all(isinstance(point, dict) for point in path):
+            raise DriverError("invalid_input", "drag requires a path of 2 to 200 points.")
+        points = [map_point(point.get("x"), point.get("y"), width, height, max_width) for point in path]
+        button = button_number(request.get("button"))
+        run_xdotool(xdotool, "mousemove", "--sync", *points[0])
+        run_xdotool(xdotool, "mousedown", button)
+        try:
+            for point in points[1:]:
+                run_xdotool(xdotool, "mousemove", "--sync", *point)
+        finally:
+            run_xdotool(xdotool, "mouseup", button)
+    elif action == "type":
+        text = request.get("text")
+        if not isinstance(text, str) or len(text) > 10000:
+            raise DriverError("invalid_input", "text must contain at most 10000 characters.")
+        run_xdotool(xdotool, "type", "--clearmodifiers", "--delay", 1, "--", text)
+    elif action == "key":
+        keys = request.get("keys")
+        if not isinstance(keys, str) or not keys.strip() or len(keys) > 100:
+            raise DriverError("invalid_input", "keys must be a non-empty xdotool key sequence.")
+        hold = required_integer(request.get("ms", 0), "ms", 0, 10000)
+        if hold:
+            run_xdotool(xdotool, "keydown", "--clearmodifiers", "--", keys)
+            try:
+                time.sleep(hold / 1000)
+            finally:
+                run_xdotool(xdotool, "keyup", "--", keys)
         else:
-            raise DriverError("invalid_input", "Unsupported desktop input command.")
+            run_xdotool(xdotool, "key", "--clearmodifiers", "--", keys)
+    elif action == "scroll":
+        direction = request.get("direction")
+        buttons = {"up": 4, "down": 5, "left": 6, "right": 7}
+        if direction not in buttons:
+            raise DriverError("invalid_input", "direction must be up, down, left, or right.")
+        amount = required_integer(request.get("amount"), "amount", 1, 50)
+        x = request.get("x")
+        y = request.get("y")
+        if x is not None or y is not None:
+            current_x, current_y = current_mouse_position(xdotool)
+            scale = scale_for(width, max_width)
+            screenshot_x = int(round(current_x * scale)) if x is None else x
+            screenshot_y = int(round(current_y * scale)) if y is None else y
+            target_x, target_y = map_point(screenshot_x, screenshot_y, width, height, max_width)
+            run_xdotool(xdotool, "mousemove", "--sync", target_x, target_y)
+        run_xdotool(xdotool, "click", "--repeat", amount, "--delay", 80, buttons[direction])
+    else:
+        raise DriverError("invalid_input", "Unsupported desktop input command.")
     return {"success": True}
 
 
@@ -443,9 +462,36 @@ def dispatch(request):
         return browser_debug_stop(request)
     if command == "browser_debug_serve":
         return browser_debug_serve()
+    if command == "use":
+        return run_use(request)
     if command in ("click", "move", "drag", "type", "key", "scroll"):
         return run_input(request)
     raise DriverError("invalid_input", "Unsupported desktop command.")
+
+
+def run_use(request):
+    """Several actions in order, then a picture. The first that fails ends the list; the picture still comes back."""
+    actions = request.get("actions", [])
+    if not isinstance(actions, list) or len(actions) > 400:
+        raise DriverError("invalid_input", "actions must be a list.")
+    done = 0
+    failure = None
+    for action in actions:
+        try:
+            if not isinstance(action, dict) or action.get("command") not in ("click", "move", "drag", "type", "key", "scroll", "wait"):
+                raise DriverError("invalid_input", "Unsupported desktop command.")
+            result = dispatch({**action, "confirm": request.get("confirm") is True})
+        except DriverError as error:
+            failure = {"code": error.code, "message": error.message}
+            break
+        if result.get("success") is False:
+            failure = {"code": result.get("error"), "message": result.get("message")}
+            break
+        done += 1
+        time.sleep(0.08)
+    if actions:
+        time.sleep(0.35)
+    return {**capture_screenshot(max_width_for(request)), "done": done, "failure": failure}
 
 
 def emit_error(error):

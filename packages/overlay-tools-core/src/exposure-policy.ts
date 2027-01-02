@@ -52,7 +52,7 @@ const VIDEO_TOOL_IDS = [
   'apply_motion_control',
   'edit_video',
 ] as const
-const BROWSER_TOOL_IDS = ['computer_browser', 'computer_open_url', 'computer_screenshot'] as const
+const BROWSER_TOOL_IDS = ['computer_browser', 'computer_open_url', 'computer_use'] as const
 const APP_MUTATION_TOOL_IDS = ['save_app', 'update_app'] as const
 const SKILL_DRAFT_TOOL_IDS = ['draft_skill_from_chat'] as const
 const AUTOMATION_TOOL_IDS = [

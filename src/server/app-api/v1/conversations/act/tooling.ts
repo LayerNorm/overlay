@@ -506,7 +506,7 @@ export function withRequestedOverlayToolIds(
     if (toolId === 'browser') {
       allowed.add('computer_browser')
       allowed.add('computer_open_url')
-      allowed.add('computer_screenshot')
+      allowed.add('computer_use')
     }
     if (toolId === 'media') MEDIA_TOOL_IDS.forEach((id) => allowed.add(id))
   }

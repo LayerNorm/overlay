@@ -443,7 +443,7 @@ test('browser driver inspects risky click refs and requires confirmation', async
     success: false,
     error: 'approval_required',
     label: 'Post',
-    message: 'This click may post, send, buy, or delete something. Call computer_input click again with confirm: true to ask the user for approval.',
+    message: 'This click may post, send, buy, or delete something. Call computer_use again with this action and confirm: true to ask the user for approval.',
   })
   const physicalClickCount = () => readFileSync(xdotoolLog, 'utf8')
     .split(/\r?\n/)
@@ -492,7 +492,7 @@ test('browser driver inspects risky click refs and requires confirmation', async
     success: false,
     error: 'approval_required',
     label: 'Submit',
-    message: 'This click may post, send, buy, or delete something. Call computer_input click again with confirm: true to ask the user for approval.',
+    message: 'This click may post, send, buy, or delete something. Call computer_use again with this action and confirm: true to ask the user for approval.',
   })
   assert.equal(physicalClickCount(), 4)
 
@@ -502,7 +502,7 @@ test('browser driver inspects risky click refs and requires confirmation', async
     success: false,
     error: 'approval_required',
     label: 'iframe',
-    message: 'This click may post, send, buy, or delete something. Call computer_input click again with confirm: true to ask the user for approval.',
+    message: 'This click may post, send, buy, or delete something. Call computer_use again with this action and confirm: true to ask the user for approval.',
   })
   assert.equal(physicalClickCount(), 4)
 
@@ -526,7 +526,7 @@ test('browser driver inspects risky click refs and requires confirmation', async
     success: false,
     error: 'approval_required',
     label: 'Unknown browser control',
-    message: 'This click may post, send, buy, or delete something. Call computer_input click again with confirm: true to ask the user for approval.',
+    message: 'This click may post, send, buy, or delete something. Call computer_use again with this action and confirm: true to ask the user for approval.',
     reason: 'desktop_driver_failed',
   })
   assert.equal(physicalClickCount(), 6)

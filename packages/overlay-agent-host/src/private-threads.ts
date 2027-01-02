@@ -14,7 +14,7 @@ import {
   type UIMessageChunk,
 } from 'ai'
 import { localProjectInstructions } from './local-project-instructions.js'
-import { SharedDesktopUi } from './local-tools-desktop-ui.js'
+import { sharedComputerUse, type ComputerUse } from './computer-use.js'
 import { LocalToolExecutor } from './local-tools.js'
 import { deleteThreadOutput, keepCommandLogsPruned, threadOutputDirectory } from './local-tools-output.js'
 import { LocalTerminals, localTerminalsRoot } from './local-tools-terminal.js'
@@ -63,6 +63,8 @@ export type PrivateThreadServiceOptions = {
   store: PrivateThreadStore
   /** Holds terminal sessions and the browser profile of private runs. */
   stateDirectory: string
+  /** Tests replace what `computer_use` runs on. */
+  computerUse?: ComputerUse | null
   emit: (event: PrivateEvent) => void
   /** Tests replace the model; production builds it from the person's key or Overlay's relay. */
   createModel?: (model: PrivateTurnModel, fetch?: typeof globalThis.fetch) => LanguageModel
@@ -96,8 +98,8 @@ export class PrivateThreadService {
   /** Earlier parts of replies that are still going, whose images are dropped when the reply ends. */
   private readonly openReplies = new Map<string, string[]>()
   private readonly localMcp: LocalMcpServers
-  /** One for every turn: an approval continues in a new turn, which must still know the refs the last one read. */
-  private readonly desktopUi: SharedDesktopUi
+  /** Stop on the pill or Esc ends the whole turn, not only the action. */
+  private readonly computerUse: ComputerUse | null
   /** Threads whose text is being indexed, one batch at a time. */
   private readonly indexing = new Map<string, Promise<void>>()
   /** Deletions that were cut off when the host last quit. */
@@ -107,7 +109,8 @@ export class PrivateThreadService {
 
   constructor(private readonly options: PrivateThreadServiceOptions) {
     this.localMcp = options.localMcp ?? new LocalMcpServers({ log: options.log })
-    this.desktopUi = new SharedDesktopUi(options.stateDirectory)
+    this.computerUse = options.computerUse === undefined ? sharedComputerUse(options.stateDirectory) : options.computerUse
+    this.computerUse?.onStop(threadId => this.runs.get(threadId)?.controller.abort())
     this.stopPruning = keepCommandLogsPruned(options.stateDirectory)
     this.resumedDeletes = Promise.all(options.store.deleting().map(threadId => this.finishDelete(threadId)))
   }
@@ -308,7 +311,7 @@ export class PrivateThreadService {
       outputDirectory: threadOutputDirectory(this.options.stateDirectory, threadId),
       grant: () => ({ mode: 'selected_roots', roots: request.roots }),
       searchTools: this.options.searchTools === true,
-      desktopUi: this.desktopUi,
+      computerUse: this.computerUse,
     })
     let failure: string | undefined
     // Losing access to Overlay ends the turn like Stop does, but says why.
@@ -344,7 +347,7 @@ export class PrivateThreadService {
       ])
       const model = withImageRecovery((this.options.createModel ?? createModel)(request.model, modelAccess?.fetch))
       const computerTools = privateTurnTools({
-        executor, approvalMode: request.approvalMode, abortSignal: signal, model, folders: request.roots,
+        executor, task: threadId, approvalMode: request.approvalMode, abortSignal: signal, model, folders: request.roots,
         onTerminalStarted: (id) => this.rememberTerminal(threadId, id),
         checkpoint: new TurnCheckpoint(this.options.stateDirectory, threadId, turnId),
       })
@@ -374,7 +377,10 @@ export class PrivateThreadService {
       localMcp?.release()
       // An approval or question ends this turn and continues in the next one, which may type into a session started here.
       const waiting = !signal.aborted && !failure && waitsForPerson(store.latest(threadId))
-      await Promise.all([waiting ? undefined : this.stopTerminals(threadId), overlay?.close()])
+      await Promise.all([
+        waiting ? undefined : this.stopTerminals(threadId), overlay?.close(),
+        waiting ? undefined : this.computerUse?.end(threadId, failure || signal.aborted ? {} : { result: 'Done' }),
+      ])
       try {
         if (!waiting) this.closeReply(threadId)
         // This turn's messages, so a later search doesn't wait. Anything left is indexed then.
@@ -600,7 +606,7 @@ export class PrivateThreadService {
     await Promise.allSettled([...this.runs.values()].map(run => run.done))
     await Promise.all([...this.titles.keys()].map(threadId => this.stopTitle(threadId)))
     await Promise.all([...this.terminals.keys()].map(threadId => this.stopTerminals(threadId)))
-    await Promise.all([this.localMcp.shutdown(), this.desktopUi.stop()])
+    await Promise.all([this.localMcp.shutdown(), this.computerUse?.stop()])
   }
 }
 

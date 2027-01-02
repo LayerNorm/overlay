@@ -14,36 +14,6 @@
       "upstreamBuildHomes": [
         "admin/build/ws/"
       ]
-    },
-    {
-      "path": "agent-host-bundle/runtime/agent-desktop",
-      "sha256": "be27bc095b059e6214b17eb81f0caac1547ff6a523a805dd6c98117b273696ca",
-      "architecture": "arm64",
-      "source": "https://registry.npmjs.org/agent-desktop/-/agent-desktop-1.4.1.tgz",
-      "sourceRevision": "sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw==",
-      "upstreamRevision": "e00ed7ab4b53e5dbbe2a01600783b33ca97fbd29",
-      "sourceLicense": "Apache-2.0",
-      "licenseFile": "third_party/licenses/agent-desktop-LICENSE",
-      "buildScript": "scripts/build-agent-host-bundle.mjs",
-      "fetched": true,
-      "upstreamBuildHomes": [
-        "runner/"
-      ]
-    },
-    {
-      "path": "agent-host-bundle/runtime/agent-desktop-macos-helper",
-      "sha256": "e140f59473406a56dda02a81921171df4b8b7cd49bb1b983f38e95eeae32d30d",
-      "architecture": "arm64",
-      "source": "https://registry.npmjs.org/agent-desktop/-/agent-desktop-1.4.1.tgz",
-      "sourceRevision": "sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw==",
-      "upstreamRevision": "e00ed7ab4b53e5dbbe2a01600783b33ca97fbd29",
-      "sourceLicense": "Apache-2.0",
-      "licenseFile": "third_party/licenses/agent-desktop-LICENSE",
-      "buildScript": "scripts/build-agent-host-bundle.mjs",
-      "fetched": true,
-      "upstreamBuildHomes": [
-        "runner/"
-      ]
     }
   ]
 }

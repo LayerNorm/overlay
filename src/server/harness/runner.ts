@@ -19,7 +19,7 @@ import {
 } from './context'
 import { buildHarnessCheckpoint } from './continuity'
 import type { HarnessApprovalRequest, HarnessExecutionPorts, HarnessModelSettings, HarnessRunnerCheckpoint } from './ports'
-import { stickyGatewayUpstream, withoutHarnessStateMessages } from './prompt-cache'
+import { harnessNote, stickyGatewayUpstream, withoutHarnessStateMessages } from './prompt-cache'
 import { HarnessLanguageModel, type HarnessModelReference } from './secure-model'
 import type { HarnessToolApprovals } from './tool-approvals'
 import { assertNoControlToolReplacement, prepareToolDefinitions } from './tool-definitions'
@@ -281,7 +281,7 @@ export function withRecoveryNotes(messages: ModelMessage[], interruptionNote: st
     ...(interruptionNote ? [interruptionNote] : []),
     ...(consecutiveFailures >= 2 ? [REPEATED_FAILURE_NOTE] : []),
   ]
-  return notes.length ? [...messages, { role: 'user', content: notes.join('\n\n') }] : messages
+  return notes.length ? [...messages, harnessNote(notes.join('\n\n'))] : messages
 }
 
 export const HARNESS_CUT_OFF_CONTINUATION_MESSAGE = 'Your previous message stopped at the output limit. Continue it from the exact character where it stopped, even mid-word or mid-sentence. If it stopped after a complete word, begin with the space or punctuation that comes next. Output only the continuation: no preamble, acknowledgement or restart, and do not repeat anything already written.'
@@ -792,7 +792,7 @@ export async function executeHarness(
       finalAnswerRequired = false
       truncatedResponse = false
       if (messages.at(-1)?.role === 'assistant') {
-        messages = [...messages, { role: 'user', content: 'Continue with the task now that the progress update is posted. Only work shown in tool results has been done; do not repeat it.' }]
+        messages = [...messages, harnessNote('Continue with the task now that the progress update is posted. Only work shown in tool results has been done; do not repeat it.')]
       }
       continue
     }
@@ -812,7 +812,7 @@ export async function executeHarness(
       publicProgressDue = false
       completionCheckDone = true
       preCheckAnswer = continuation.answer
-      messages = [...messages, { role: 'user', content: HARNESS_COMPLETION_CHECK_MESSAGE }]
+      messages = [...messages, harnessNote(HARNESS_COMPLETION_CHECK_MESSAGE)]
       continue
     }
     if (continuation.kind === 'finished') {
@@ -823,9 +823,9 @@ export async function executeHarness(
     // A continuation is a new turn, not an assistant prefill. Some providers
     // reject assistant-tailed prompts, including after verification feedback.
     if (messages.at(-1)?.role === 'assistant') {
-      messages = [...messages, { role: 'user', content: truncatedResponse
+      messages = [...messages, harnessNote(truncatedResponse
         ? HARNESS_CUT_OFF_CONTINUATION_MESSAGE
-        : 'Continue the existing task from its current state. Do not repeat completed actions or text you already wrote.' }]
+        : 'Continue the existing task from its current state. Do not repeat completed actions or text you already wrote.')]
     }
   }
 }

@@ -190,8 +190,8 @@ function computerCapabilityNote(availableTools: ReadonlySet<string>, surface: Ag
     availableTools.has('computer_browser')
       ? `Use computer_browser to drive the browser inside ${computer} for UI interaction, authenticated browsing, and screenshots. Use available web_search, deep_search, or web_fetch tools for information lookup that does not require browser interaction.`
       : '',
-    availableTools.has('computer_ui')
-      ? 'For apps on the user’s own Mac, use computer_ui: take a snapshot, act on its refs, and snapshot again to check. When its tree is empty or unclear, use its screenshot on that window, then click_at, scroll_at, drag_at, type_in or press_in. Use computer_screenshot and computer_input last, because they take over the user’s pointer and keyboard.'
+    availableTools.has('computer_use')
+      ? `Use computer_use for every other app on ${computer}. Put each step you are already sure of into one call, and read the state it returns instead of looking again.`
       : '',
     'Use only explicitly available file tools or computer_exec for Computer filesystem operations. Never claim to read or change a file without a confirming tool result.',
   ].filter(Boolean).join('\n')

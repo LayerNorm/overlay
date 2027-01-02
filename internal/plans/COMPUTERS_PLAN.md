@@ -176,7 +176,7 @@ ticket never enters tool output — the user watches via Open desktop).
 
 - `computer_desktop` — GUI automation via the in-box driver. Not yet tractable:
   the runtime's desktop surface is stream-ticket issuance only.
-- `computer_screenshot` — same dependency on an in-box driver.
+- `computer_use` — same dependency on an in-box driver.
 
 ## Self-host parity
 

@@ -7,7 +7,7 @@ import { ToolApproval } from './tool-approval'
 ;(globalThis as typeof globalThis & { React: typeof React }).React = React
 
 const exec = { id: 'a', toolName: 'computer_exec', input: { command: 'npm test' } }
-const type = { id: 'b', toolName: 'computer_input', input: { action: 'type', text: 'hello' } }
+const type = { id: 'b', toolName: 'computer_browser', input: { action: 'type', text: 'hello' } }
 const render = (props: Partial<Parameters<typeof ToolApproval>[0]>) =>
   renderToStaticMarkup(<ToolApproval requests={[exec]} onDecideAll={() => {}} {...props} />)
 

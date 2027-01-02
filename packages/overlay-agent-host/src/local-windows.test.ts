@@ -105,7 +105,7 @@ test('Windows offers a browser and no typed terminal input, and explains the she
     const { os, features } = await f.executor.capability()
     assert.equal(os, 'win32')
     assert.ok(features.includes('browser'), 'Edge comes with Windows')
-    assert.ok(!features.includes('terminal_input') && !features.includes('screenshot'))
+    assert.ok(!features.includes('terminal_input') && !features.includes('computer_use'))
   } finally { await f.cleanup() }
 })
 

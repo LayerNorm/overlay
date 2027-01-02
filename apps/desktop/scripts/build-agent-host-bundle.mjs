@@ -5,12 +5,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { build } from 'esbuild'
 
-// Assembles agent-host-bundle/runtime (`node`, `overlay-agent-host.mjs`, `agent-desktop` and
-// `agent-desktop-macos-helper`): the Node.js runtime and the Agent Host that the app starts for threads on this
-// computer, so nobody has to install Node.js, and agent-desktop, which the host runs to use apps through the
-// accessibility tree. All are pinned: Node.js by the checksum of its official archive and of the extracted binary
-// (native-artifacts.json), the host and agent-desktop by agent-host-bundle/package-lock.json, and agent-desktop's
-// binaries again by their checksums. electron-builder signs and notarizes every binary here with the app.
+// Assembles agent-host-bundle/runtime (`node`, `overlay-agent-host.mjs` and, on a Mac, `overlay-computer-helper`): the
+// Node.js runtime and the Agent Host that the app starts for threads on this computer, so nobody has to install
+// Node.js, and the helper the host uses to work in apps. Node.js is pinned by the checksum of its official archive and
+// of the extracted binary (native-artifacts.json), and the host by agent-host-bundle/package-lock.json. The helper is
+// compiled from the host's own source. electron-builder signs and notarizes every binary here with the app.
 const NODE_VERSION = '24.22.3'
 // The bundle is built on the system it is for: it runs the result before finishing. The Mac binary's own checksum is in
 // native-artifacts.json with the other Mac binaries, which are signed with the app.
@@ -47,16 +46,8 @@ const runtime = path.join(bundle, 'runtime')
 const nodeBinary = path.join(runtime, nodeBuild.name)
 const hostCli = path.join(runtime, 'overlay-agent-host.mjs')
 const stamp = path.join(runtime, '.bundle-stamp')
-// agent-desktop (vercel-labs/agent-desktop, Apache-2.0): the npm package ships prebuilt binaries for every platform;
-// only the Apple silicon CLI and its helper are copied. Its install script is never run. 1.4.1 was released from
-// commit e00ed7ab4b53e5dbbe2a01600783b33ca97fbd29.
-const AGENT_DESKTOP_VERSION = '1.4.1'
-const AGENT_DESKTOP_INTEGRITY = 'sha512-LgqsrBxJlaSb7cFoBL1O5zKJLeCCUJ9h7geFGKCAAAlSKINBwvHy41aZGlTLJiKB2D9igg1T3PbbKt/TPa7Yaw=='
-// agent-desktop is used on macOS only.
-const AGENT_DESKTOP_FILES = !mac ? [] : [
-  ['agent-desktop-darwin-arm64', 'agent-desktop'],
-  ['agent-desktop-macos-helper-darwin-arm64', 'agent-desktop-macos-helper']
-]
+// The Mac helper for `computer_use` is built here from the host package's Swift source (`native/`).
+const macHelper = path.join(runtime, 'overlay-computer-helper')
 
 /** Node's Windows archive has the same license text with Windows line endings. */
 const licenseText = (file) => fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n')
@@ -66,17 +57,6 @@ const macNode = JSON.parse(fs.readFileSync(path.join(root, 'native-artifacts.jso
 )
 if (!macNode) throw new Error('native-artifacts.json does not pin agent-host-bundle/runtime/node')
 const pinnedNode = mac ? macNode : { sha256: nodeBuild.sha256, licenseFile: macNode.licenseFile }
-const pinnedAgentDesktop = AGENT_DESKTOP_FILES.map(([, name]) => {
-  const pin = JSON.parse(fs.readFileSync(path.join(root, 'native-artifacts.json'), 'utf8')).artifacts.find(
-    (artifact) => artifact.path === `agent-host-bundle/runtime/${name}`
-  )
-  if (!pin) throw new Error(`native-artifacts.json does not pin agent-host-bundle/runtime/${name}`)
-  return pin
-})
-const lockedAgentDesktop = JSON.parse(fs.readFileSync(path.join(bundle, 'package-lock.json'), 'utf8')).packages['node_modules/agent-desktop']
-if (lockedAgentDesktop?.version !== AGENT_DESKTOP_VERSION || lockedAgentDesktop?.integrity !== AGENT_DESKTOP_INTEGRITY) {
-  throw new Error(`agent-host-bundle/package-lock.json must pin agent-desktop ${AGENT_DESKTOP_VERSION} with ${AGENT_DESKTOP_INTEGRITY}`)
-}
 const wanted = `${NODE_ARCHIVE_SHA256}:${sha256(path.join(bundle, 'package-lock.json'))}`
 
 if (
@@ -85,7 +65,7 @@ if (
   fs.readFileSync(stamp, 'utf8') === wanted &&
   fs.existsSync(hostCli) &&
   sha256(nodeBinary) === pinnedNode.sha256 &&
-  pinnedAgentDesktop.every((pin) => fs.existsSync(path.join(root, pin.path)) && sha256(path.join(root, pin.path)) === pin.sha256)
+  (!mac || fs.existsSync(macHelper))
 ) {
   console.log('Agent host bundle is up to date.')
   process.exit(0)
@@ -136,13 +116,11 @@ try {
     logLevel: 'warning'
   })
 
-  for (const [index, [packaged, name]] of AGENT_DESKTOP_FILES.entries()) {
-    const destination = path.join(runtime, name)
-    fs.copyFileSync(path.join(stage, 'node_modules/agent-desktop/bin', packaged), destination)
-    fs.chmodSync(destination, 0o755)
-    if (sha256(destination) !== pinnedAgentDesktop[index].sha256) {
-      throw new Error(`${name} is ${sha256(destination)}, native-artifacts.json pins ${pinnedAgentDesktop[index].sha256}`)
-    }
+  if (mac) {
+    const helperBuild = path.join(fromSource ? path.join(repository, 'packages/overlay-agent-host') : path.join(stage, 'node_modules/@layernorm/overlay-agent-host'), 'native/build.sh')
+    if (fs.existsSync(helperBuild)) execFileSync('/bin/sh', [helperBuild, macHelper], { stdio: 'inherit' })
+    // Hosts before computer_use have none. The release check refuses an app without it.
+    else console.warn('This Agent Host has no Mac helper, so computer_use will not be available in this build.')
   }
 
   // The bundled runtime must start the bundled host with nothing else on PATH.

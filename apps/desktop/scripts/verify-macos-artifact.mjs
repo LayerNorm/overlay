@@ -112,15 +112,16 @@ if (appBundle) {
     fs.readFileSync(path.join(root, 'native-artifacts.json'), 'utf8')
   )
   const packagedNativePaths = new Map([
-    ['agent-host-bundle/runtime/node', 'agent-host/node'],
-    ['agent-host-bundle/runtime/agent-desktop', 'agent-host/agent-desktop'],
-    ['agent-host-bundle/runtime/agent-desktop-macos-helper', 'agent-host/agent-desktop-macos-helper']
+    ['agent-host-bundle/runtime/node', 'agent-host/node']
   ])
   const hostCli = 'agent-host/overlay-agent-host.mjs'
   if (!fs.existsSync(path.join(appBundle, 'Contents', 'Resources', hostCli))) {
     failures.push(`packaged agent host is missing: ${hostCli}`)
   }
-  for (const artifact of nativeManifest.artifacts ?? []) {
+  // Compiled from our own source on each build, so there is no checksum to pin.
+  const helper = { path: 'agent-host-bundle/runtime/overlay-computer-helper', architecture: 'arm64' }
+  packagedNativePaths.set(helper.path, 'agent-host/overlay-computer-helper')
+  for (const artifact of [...(nativeManifest.artifacts ?? []), helper]) {
     const packagedRelative = packagedNativePaths.get(artifact.path)
     if (!packagedRelative) {
       failures.push(`native artifact has no packaged-path policy: ${artifact.path}`)
@@ -136,7 +137,7 @@ if (appBundle) {
     if (artifact.fetched && !fs.existsSync(sourcePath)) {
       failures.push(`fetched native artifact was not built: ${artifact.path}`)
     }
-    if (fs.existsSync(sourcePath)) {
+    if (artifact.sha256 && fs.existsSync(sourcePath)) {
       const sourceDigest = createHash('sha256').update(fs.readFileSync(sourcePath)).digest('hex')
       if (sourceDigest !== artifact.sha256) {
         failures.push(

@@ -302,8 +302,8 @@ def coordinate_click_approval_result(label, reason=None):
         "error": "approval_required",
         "label": str(label or "")[:80],
         "message": (
-            "This click may post, send, buy, or delete something. Call computer_input click again "
-            "with confirm: true to ask the user for approval."
+            "This click may post, send, buy, or delete something. Call computer_use again with "
+            "this action and confirm: true to ask the user for approval."
         ),
     }
     if reason is not None:

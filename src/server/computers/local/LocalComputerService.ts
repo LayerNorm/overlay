@@ -56,6 +56,27 @@ export interface LocalToolCallRepository {
   expire(input: { workspaceId: string; callId: string; now: number }): Promise<{ status: string; outcome?: LocalToolOutcome } | null>
 }
 
+export type LocalCallState = { status: string; outcome?: LocalToolOutcome }
+
+/** Tells a waiting request at once that something changed, or that it can't (`lost`). Both return a stop. */
+export interface LocalCallSignals {
+  watchCall(input: { workspaceId: string; callId: string }, heard: (state: LocalCallState | null) => void, lost: () => void): () => void
+  watchPending(input: { workspaceId: string; environmentId: string }, heard: () => void, lost: () => void): () => void
+}
+
+/** Sleeps until rung. Ringing while nobody waits ends the next wait at once. */
+class Bell {
+  private rung = false
+  private wake: (() => void) | null = null
+  ring() { this.rung = true; this.wake?.() }
+  async wait(sleep: Promise<void>): Promise<boolean> {
+    if (!this.rung) await Promise.race([sleep, new Promise<void>((resolve) => { this.wake = resolve })])
+    const rung = this.rung
+    this.rung = false
+    return rung
+  }
+}
+
 const PREFIX = 'agents/localToolCalls'
 const call = <T>(kind: 'query' | 'mutation', name: string, args: Record<string, unknown>) =>
   convex[kind]<T>(`${PREFIX}:${name}`, { ...args, serverSecret: getInternalApiSecret() }, { throwOnError: true }) as Promise<T>
@@ -68,8 +89,10 @@ export class ConvexLocalToolCallRepository implements LocalToolCallRepository {
   expire(input: Parameters<LocalToolCallRepository['expire']>[0]) { return call<{ status: string; outcome?: LocalToolOutcome } | null>('mutation', 'expireByServer', input) }
 }
 
+/** How often a wait checks by itself. With signals that is only a safety net. */
 const WAIT_INTERVAL_MS = 150
 const HOST_POLL_INTERVAL_MS = 250
+const SIGNALLED_INTERVAL_MS = 1_000
 /** Time for the request to reach the Mac and the answer to come back, on top of the action itself. */
 const DELIVERY_ALLOWANCE_MS = 25_000
 
@@ -89,6 +112,7 @@ export class LocalComputerService {
 
   constructor(private readonly dependencies: {
     repository: LocalToolCallRepository
+    signals?: LocalCallSignals
     listEnvironments: (input: { workspaceId: string }) => Promise<AgentEnvironment[]>
     now?: () => number
     sleep?: (ms: number) => Promise<void>
@@ -191,12 +215,18 @@ export class LocalComputerService {
       requestedByUserId: input.userId, ...(input.agentId ? { agentId: input.agentId } : {}),
       toolName: input.toolName, request, deadlineAt, now,
     })
-    let state: { status: string; outcome?: LocalToolOutcome } | null = null
-    while (this.now() < deadlineAt) {
-      await this.sleep(WAIT_INTERVAL_MS)
-      state = await this.dependencies.repository.get({ workspaceId: input.computer.workspaceId, callId })
-      if (state?.status === 'completed' || state?.status === 'expired') break
-    }
+    const reference = { workspaceId: input.computer.workspaceId, callId }, { signals } = this.dependencies, bell = new Bell()
+    let every = signals ? SIGNALLED_INTERVAL_MS : WAIT_INTERVAL_MS
+    let state: LocalCallState | null = null
+    const finished = () => state?.status === 'completed' || state?.status === 'expired'
+    const stopWatching = signals?.watchCall(reference, (heard) => { state = heard; if (finished()) bell.ring() }, () => { every = WAIT_INTERVAL_MS })
+    try {
+      while (this.now() < deadlineAt && !finished()) {
+        const rung = await bell.wait(this.sleep(every))
+        if (!rung) state = await this.dependencies.repository.get(reference)
+      }
+    } finally { stopWatching?.() }
+    state = state as LocalCallState | null
     if (state?.status !== 'completed') {
       state = await this.dependencies.repository.expire({ workspaceId: input.computer.workspaceId, callId, now: this.now() })
     }
@@ -214,6 +244,17 @@ export class LocalComputerService {
   /** Host long-poll: waits up to `waitMs` for calls addressed to this machine. */
   async pollForHost(input: { workspaceId: string; environmentId: string; waitMs: number; signal?: AbortSignal }): Promise<LocalToolCall[]> {
     const until = this.now() + Math.min(Math.max(input.waitMs, 0), LOCAL_TOOL_POLL_WAIT_MAX_MS)
+    const { signals } = this.dependencies, bell = new Bell()
+    let every = signals ? SIGNALLED_INTERVAL_MS : HOST_POLL_INTERVAL_MS
+    const stopWatching = signals?.watchPending({ workspaceId: input.workspaceId, environmentId: input.environmentId }, () => bell.ring(), () => { every = HOST_POLL_INTERVAL_MS })
+    try {
+      return await this.claimWhenReady(input, until, () => bell.wait(this.sleep(every)))
+    } finally { stopWatching?.() }
+  }
+
+  private async claimWhenReady(
+    input: { workspaceId: string; environmentId: string; signal?: AbortSignal }, until: number, wait: () => Promise<unknown>,
+  ): Promise<LocalToolCall[]> {
     for (;;) {
       const claimed = await this.dependencies.repository.claim({
         workspaceId: input.workspaceId, environmentId: input.environmentId, limit: MAX_LOCAL_TOOL_CALLS_PER_POLL, now: this.now(),
@@ -221,7 +262,7 @@ export class LocalComputerService {
       if (claimed.length > 0 || this.now() >= until || input.signal?.aborted) {
         return claimed.map((item) => ({ ...item, protocolVersion: OVERLAY_AGENT_PROTOCOL_VERSION }))
       }
-      await this.sleep(HOST_POLL_INTERVAL_MS)
+      await wait()
     }
   }
 

@@ -14,7 +14,6 @@ import {
   type LocalToolResult,
 } from '@layernorm/overlay-agent-bridge-protocol'
 import { LocalToolExecutor, LocalToolLoop, type LocalToolClient } from './local-tools'
-import { jpegSize } from './local-tools-macos'
 import { resolveLocalToolPath } from './local-tools-paths'
 import { processIdentity } from './process-identity'
 
@@ -333,10 +332,10 @@ test('terminal sessions start, stream output, list and cancel like the cloud dri
   } finally { await f.executor.shutdown(); await f.cleanup() }
 })
 
-test('screen control reports unsupported off macOS instead of guessing', async () => {
+test('using apps reports unsupported off macOS instead of guessing', async () => {
   const f = await fixture()
   try {
-    const shot = await f.executor.execute(call({ kind: 'driver', command: 'screenshot', args: {} }))
+    const shot = await f.executor.execute(call({ kind: 'driver', command: 'use', args: { app: 'Notes' } }))
     assert.equal(shot.ok ? '' : shot.error.code, 'desktop_unsupported')
     const capability = await f.executor.capability()
     assert.deepEqual(capability.features.filter((feature) => !feature.startsWith('browser')), ['exec', 'files', 'terminal', 'file_replace', 'exec_output', 'terminal_input'])
@@ -373,11 +372,6 @@ test('the loop runs each call once, reports expired calls without running them a
     assert.deepEqual(byId.get('late'), { ok: false, error: { code: 'expired', message: 'The tool call expired before this computer received it.' } })
     assert.equal(await readFile(marker, 'utf8'), 'ran\n')
   } finally { await f.cleanup() }
-})
-
-test('JPEG frame size is read from the header', () => {
-  const header = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x03, 0x3f, 0x05, 0x00, 0x03])
-  assert.deepEqual(jpegSize(header), { width: 1280, height: 831 })
 })
 
 test('a folder approved a moment ago works on the next call, without waiting for the grant to renew', { skip: posixShellOnly }, async () => {

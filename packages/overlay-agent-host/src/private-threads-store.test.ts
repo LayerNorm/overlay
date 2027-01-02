@@ -316,7 +316,7 @@ test('a page of edited files continues, and one oversized call is still returned
   assert.deepEqual([first.edits.length, second.edits.length, third.edits.length, third.next], [100, 100, 5, null])
   store.saveMessage('p1', { id: 'a2', role: 'assistant', parts: [
     write('before', '/b', 'x\n'), write('large', '/large', 'y'.repeat(MESSAGE_PAGE_BYTES * 2)),
-    { type: 'tool-computer_screenshot', toolCallId: 'shot', state: 'output-available', input: {}, output: { width: 1, imageBase64: 'SECRETIMAGE' } } as never,
+    { type: 'tool-computer_use', toolCallId: 'shot', state: 'output-available', input: {}, output: { width: 1, imageBase64: 'SECRETIMAGE' } } as never,
   ] })
   const newest = store.activity('p1')
   assert.deepEqual(newest.calls.map(call => call.toolCallId), ['shot'])

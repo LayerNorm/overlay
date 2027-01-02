@@ -332,7 +332,7 @@ export async function runComputerDriverCommand(
     response = responseFromResult(result)
   }
 
-  if (command === 'screenshot') {
+  if (command === 'screenshot' || command === 'use') {
     let image: Uint8Array | null
     try {
       image = await instance.readFile(SCREENSHOT_PATH)
@@ -380,16 +380,12 @@ async function runLocalDriverCommand(
   command: string,
   args: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  let response: Record<string, unknown>
   try {
-    response = await instance.driver(command as LocalDriverCommand, args)
+    const { imageBase64, ...response } = await instance.driver(command as LocalDriverCommand, args)
+    return { ...response, ...(typeof imageBase64 === 'string' ? { image: new Uint8Array(Buffer.from(imageBase64, 'base64')) } : {}) }
   } catch (error) {
     throw localDriverError(error)
   }
-  if (command !== 'screenshot') return response
-  const { imageBase64, ...rest } = response
-  if (typeof imageBase64 !== 'string') throw new ComputerDesktopDriverError('desktop_driver_failed', 'The screenshot could not be read.')
-  return { ...rest, image: new Uint8Array(Buffer.from(imageBase64, 'base64')) }
 }
 
 export async function run(

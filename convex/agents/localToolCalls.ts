@@ -128,6 +128,19 @@ export const getByServer = query({
   },
 })
 
+/** The oldest call waiting for a computer. Its host's open request watches this, so a new call reaches the computer at once. */
+export const nextPendingByServer = query({
+  args: { serverSecret: v.string(), workspaceId: v.string(), environmentId: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    requireServerSecret(args.serverSecret)
+    const call = await ctx.db.query('agentLocalToolCalls')
+      .withIndex('by_environmentId_status_createdAt', q => q.eq('environmentId', args.environmentId).eq('status', 'pending'))
+      .order('asc').first()
+    return call && call.workspaceId === args.workspaceId ? call.callId : null
+  },
+})
+
 /** Called by the waiting server when it gives up; a call the host already answered keeps its answer. */
 export const expireByServer = mutation({
   args: { serverSecret: v.string(), workspaceId: v.string(), callId: v.string(), now: v.number() },

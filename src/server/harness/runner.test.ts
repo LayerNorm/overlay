@@ -18,6 +18,7 @@ import { harnessToolResultEvidence } from './tool-evidence'
 import type { HarnessToolExecutionOptions } from './tool-approvals'
 import { buildPersonalHarnessDelivery } from './personal-delivery'
 import { harnessModelResponseFailure } from './model-usage'
+import { harnessNote } from './prompt-cache'
 import { HarnessWaitRollover } from './waits'
 import { harnessRetryPauseMs } from './observed-usage'
 import { joinStepTranscripts } from '@/shared/chat/step-text-join'
@@ -355,7 +356,7 @@ test('a replayed step tells the model which interrupted tools may have run, and 
   expect(note).toContain('write_file, computer_exec')
   const replay = withRecoveryNotes(base, note, 2)
   expect(replay).toHaveLength(2)
-  expect(replay[1]).toEqual({ role: 'user', content: `${note}\n\n${REPEATED_FAILURE_NOTE}` })
+  expect(replay[1]).toEqual(harnessNote(`${note}\n\n${REPEATED_FAILURE_NOTE}`))
 })
 
 test('a tool that starts running is reported, and one refused before running is not', async () => {

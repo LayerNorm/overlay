@@ -12,18 +12,16 @@ import {
 
 import type { SandboxInstance } from '@overlay/sandbox-runtime'
 import {
-  computerInputDriverCommand,
-  computerUiText,
   computerTerminalDriverArgs,
   editComputerTextFile,
   lineChanges,
   readComputerTextFile,
   viewComputerImageFile,
   type ComputerBrowserAction,
+  type ComputerUseInput,
+  computerUseText,
   type ComputerFileAccess,
   type ComputerFileEdit,
-  type ComputerInputAction,
-  type ComputerUiAction,
   type ComputerTerminalAction,
   computerTerminalDriverCommand,
   computerTerminalStatus,
@@ -40,9 +38,9 @@ import {
   openUrl as openComputerUrl,
   runBrowserAction as runComputerBrowserAction,
   runComputerDriverCommand,
-  run as runComputerDesktopCommand,
   saveCloudComputerFile,
 } from '@/server/computers/ComputerDesktopDriver'
+import { runCloudComputerUse } from '@/server/computers/cloud-computer-use'
 import {
   ComputerServiceError,
   type ComputerActor,
@@ -1710,45 +1708,7 @@ export async function executeComputerOpenUrl(
   }
 }
 
-export async function executeComputerScreenshot(options: OverlayToolsOptions, input: { target?: ComputerTarget } = {}) {
-  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_screenshot' })
-  if (!resolved.ok) return { success: false as const, error: resolved.error }
-  try {
-    const result = await executeComputerActionWithTakeover(
-      resolved.computer.controlledByUserId,
-      'computer_screenshot',
-      {},
-      () => resolved.operate(
-        (instance) => runComputerDesktopCommand(instance, 'screenshot'),
-        120_000,
-      ),
-    )
-    if (isComputerUserInControlResult(result)) return result
-    if (
-      typeof result.width !== 'number'
-      || typeof result.height !== 'number'
-      || !(result.image instanceof Uint8Array)
-    ) {
-      throw new ComputerDesktopDriverError('desktop_driver_failed', 'The screenshot was incomplete.')
-    }
-    return {
-      success: true as const,
-      width: result.width,
-      height: result.height,
-      image: result.image,
-      mediaType: result.mediaType === 'image/jpeg' ? 'image/jpeg' as const : 'image/png' as const,
-      computerId: resolved.computer.id,
-    }
-  } catch (err) {
-    return computerErrorResult(err, 'Failed to capture the computer screenshot')
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export type { ComputerBrowserAction, ComputerInputAction, ComputerTerminalAction, ComputerUiAction }
+export type { ComputerBrowserAction, ComputerTerminalAction }
 
 const COMPUTER_ACTION_APPROVAL_MESSAGE =
   "This action needs approval. Review it in personal chat with a connected Computer, or set this agent's Permissions to Auto."
@@ -1756,16 +1716,19 @@ const COMPUTER_ACTION_APPROVAL_MESSAGE =
 const COMPUTER_USER_IN_CONTROL_RESULT = {
   success: false as const,
   error: 'user_in_control' as const,
-  message: 'The user has taken control of this Computer. Wait for them to hand it back, then take a new screenshot or snapshot before continuing.',
+  message: 'The user has taken control of this Computer. Wait for them to hand it back, then look again before continuing.',
 }
 
-type ComputerControlTool = 'computer_input' | 'computer_browser' | 'computer_open_url' | 'computer_screenshot'
+type ComputerControlTool = 'computer_use' | 'computer_browser' | 'computer_open_url'
 
 function computerActionBlockedByTakeover(toolName: ComputerControlTool, input: unknown): boolean {
   if (toolName === 'computer_open_url') return true
   if (!input || typeof input !== 'object' || Array.isArray(input)) return false
   const action = (input as { action?: unknown }).action
-  if (toolName === 'computer_input') return action !== 'wait'
+  if (toolName === 'computer_use') {
+    const { actions } = input as { actions?: unknown }
+    return Array.isArray(actions) && actions.some((entry: { do?: unknown } | null) => entry?.do !== 'wait')
+  }
   if (toolName === 'computer_browser') return action !== 'snapshot' && action !== 'tabs'
   return false
 }
@@ -1790,7 +1753,7 @@ function isComputerUserInControlResult(
 
 export async function executeComputerActionWithApproval<T>(
   options: Pick<OverlayToolsOptions, 'approvalMode' | 'computerApprovalContext'>,
-  toolName: 'computer_input' | 'computer_browser' | 'computer_ui' | 'computer_exec' | 'computer_terminal' | 'computer_recording' | 'chrome_browser',
+  toolName: 'computer_use' | 'computer_browser' | 'computer_exec' | 'computer_terminal' | 'computer_recording' | 'chrome_browser',
   input: unknown,
   operate: () => Promise<T>,
 ): Promise<T | { success: false; error: 'approval_required'; message: string }> {
@@ -1844,74 +1807,31 @@ export async function executeComputerBrowser(
   }
 }
 
-export async function executeComputerInput(
-  options: OverlayToolsOptions,
-  input: ComputerInputAction & { target?: ComputerTarget },
-) {
-  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_input' })
-  if (!resolved.ok) return { success: false as const, error: resolved.error }
-  const { target: _target, ...action } = input
-  void _target
-  const { command, args } = computerInputDriverCommand(action as ComputerInputAction)
-  try {
-    const result = await executeComputerActionWithTakeover(
-      resolved.computer.controlledByUserId,
-      'computer_input',
-      input,
-      () => resolved.operate(
-        (instance, current) => executeComputerActionWithTakeover(
-          current.controlledByUserId,
-          'computer_input',
-          input,
-          () => runComputerDesktopCommand(instance, command, args),
-        ),
-        120_000,
-      ),
-    )
-    if (isComputerUserInControlResult(result)) return result
-    if (isRecord(result) && result.success === false) return result
-    if (isRecord(result) && isRecord(result.result) && result.result.success === false) {
-      return result.result
-    }
-    return { success: true as const, acknowledgement: `${input.action.replace('_', ' ')} completed.` }
-  } catch (err) {
-    return computerErrorResult(err, 'Computer input failed')
-  }
-}
-
-const COMPUTER_UI_LOCAL_ONLY =
-  'computer_ui works only on the user\'s own Mac (target "local"), not on a cloud Computer. On the cloud Computer, use '
-  + 'computer_browser for websites and computer_screenshot with computer_input for other apps.'
-
 /**
- * Apps on the user's Mac through the accessibility tree (agent-desktop in the Agent Host). Without a target it goes to
- * the Mac, since a cloud Computer has no such driver. The host holds a click on a control named like sending or deleting
- * until the agent passes confirm: true, which the approval rules then send to the person.
+ * Any app on the user's Mac, through the Agent Host's helper, or the screen of a cloud Computer. The person's Stop and
+ * their yes to using the real pointer last for one turn.
  */
-export async function executeComputerUi(
+export async function executeComputerUse(
   options: OverlayToolsOptions,
-  input: ComputerUiAction & { target?: ComputerTarget },
+  input: ComputerUseInput & { target?: ComputerTarget },
 ) {
-  const { target: requested, ...action } = input
-  const target = requested ?? options.computerTarget ?? 'local'
-  if (target === 'cloud') return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
-  const resolved = await computerInstanceFor(options, { target, toolName: 'computer_ui' })
+  const resolved = await computerInstanceFor(options, { target: input.target, toolName: 'computer_use' })
   if (!resolved.ok) return { success: false as const, error: resolved.error }
+  const { target: _target, ...request } = input
+  void _target
+  const ask = options.approvalMode !== 'auto'
   try {
-    const result = await resolved.operate(
-      async (instance) => isLocalHostSandboxInstance(instance)
-        ? await runComputerDriverCommand(instance, 'ui', action as Record<string, unknown>)
-        : null,
-      120_000,
-    )
-    if (!result) return { success: false as const, error: 'not_available_here', message: COMPUTER_UI_LOCAL_ONLY }
-    if (result.success === false) return result
-    return {
-      success: true as const, action: action.action, text: computerUiText(action.action, result), computerId: resolved.computer.id,
-      ...(typeof result.imageBase64 === 'string' ? { image: new Uint8Array(Buffer.from(result.imageBase64, 'base64')) } : {}),
-    }
+    const result = await executeComputerActionWithTakeover(resolved.computer.controlledByUserId, 'computer_use', request, () => resolved.operate(
+      (instance, current) => executeComputerActionWithTakeover<Record<string, unknown>>(current.controlledByUserId, 'computer_use', request, async () =>
+        isLocalHostSandboxInstance(instance)
+          ? await runComputerDriverCommand(instance, 'use', { ...request, ask, ...(options.turnId ? { task: options.turnId } : {}) })
+          : await runCloudComputerUse(request, { ask, run: (command, args) => runComputerDriverCommand(instance, command, args, { timeoutMs: 110_000 }) })),
+      140_000,
+    ))
+    if (isComputerUserInControlResult(result)) return result
+    return { ...result, success: result.success === true, text: computerUseText(result), computerId: resolved.computer.id }
   } catch (err) {
-    return computerErrorResult(err, 'The app action failed')
+    return computerErrorResult(err, 'The app could not be used')
   }
 }
 

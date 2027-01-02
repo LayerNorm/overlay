@@ -6,9 +6,9 @@ const image = { type: 'file', mediaType: 'image/png', data: { type: 'data', data
 const prompt = [
   { role: 'system', content: 'You are an agent.' },
   { role: 'user', content: [{ type: 'text', text: 'Look at the page.' }, image] },
-  { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'c1', toolName: 'computer_screenshot', input: {} }] },
+  { role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'c1', toolName: 'computer_use', input: {} }] },
   { role: 'tool', content: [
-    { type: 'tool-result', toolCallId: 'c1', toolName: 'computer_screenshot',
+    { type: 'tool-result', toolCallId: 'c1', toolName: 'computer_use',
       output: { type: 'content', value: [{ type: 'text', text: 'Screenshot captured.' }, image] } },
     { type: 'tool-result', toolCallId: 'c2', toolName: 'read', output: { type: 'text', value: 'plain' } },
   ] },

@@ -17,8 +17,8 @@ test('a command is shown whole and unredacted, with everything else it receives'
 })
 
 test('titles say the action, and only what they say is left out', () => {
-  assert.deepEqual(describeToolApproval('computer_input', { action: 'type', text: 'hello' }),
-    { title: 'Type on the computer', details: [{ label: 'Text', value: 'hello' }] })
+  assert.deepEqual(describeToolApproval('computer_browser', { action: 'type', text: 'hello' }),
+    { title: 'Type in the agent’s browser', details: [{ label: 'Text', value: 'hello' }] })
   assert.deepEqual(describeToolApproval('chrome_browser', { action: 'click', ref: 'e1', confirm: true }),
     { title: 'Click in your Chrome', details: [{ label: 'Ref', value: 'e1' }] })
   const upload = describeToolApproval('chrome_browser', { action: 'upload_file', ref: 'e1', fileId: 'f1', fileName: 'Taxes.pdf' })
@@ -26,8 +26,8 @@ test('titles say the action, and only what they say is left out', () => {
   assert.ok(upload.details.some((detail) => detail.value === 'Taxes.pdf'))
   assert.equal(describeToolApproval('computer_terminal', { action: 'start', command: 'npm run dev' }).code, 'npm run dev')
   assert.equal(describeToolApproval('computer_recording', { action: 'stop', public: true }).title, 'Make the screen recording public')
-  assert.deepEqual(describeToolApproval('computer_input', { action: 'unknown', x: 1 }),
-    { title: 'Use computer_input', details: [{ label: 'Action', value: 'unknown' }, { label: 'X', value: '1' }] })
+  assert.deepEqual(describeToolApproval('computer_browser', { action: 'unknown', x: 1 }),
+    { title: 'Use computer_browser', details: [{ label: 'Action', value: 'unknown' }, { label: 'X', value: '1' }] })
 })
 
 test('text typed into a terminal says when it presses Enter, and shows every new line', () => {
@@ -63,18 +63,16 @@ test('characters that could disguise an action are shown as codes', () => {
   assert.equal(describeToolApproval('computer_exec', { command: `ls${rightToLeft}` }).code, 'ls\\u{202e}')
 })
 
-test('an approval for an app on the Mac says what it does', () => {
-  assert.equal(describeToolApproval('computer_ui', { action: 'click', ref: '@s1:e2', confirm: true }).title, 'Click in an app on your Mac')
-  assert.equal(describeToolApproval('computer_ui', { action: 'set_value', ref: '@s1:e2', value: 'x' }).title, 'Change a value in an app on your Mac')
-})
-
-test('Mac approvals describe the action and keep the app inspectable', () => {
-  const open = describeToolApproval('computer_ui', { action: 'launch', app: 'Calendar' })
-  assert.equal(open.title, 'Open Calendar on your Mac')
-  assert.ok(open.details.some(detail => detail.value === 'Calendar'))
-  assert.equal(describeToolApproval('computer_ui', { action: 'focus', app: 'Notes' }).title, 'Switch to Notes on your Mac')
-  assert.equal(describeToolApproval('computer_ui', { action: 'launch', app: 'A\u202e' }).title, 'Open A\\u{202e} on your Mac')
-  assert.equal(describeToolApproval('computer_ui', { action: 'unknown' }).title, 'Interact with an app on your Mac')
+test('an approval for using apps says it covers the task, and shows every step', () => {
+  const actions = [{ do: 'click', name: 'New message' }, { do: 'type', text: 'Hi\n' }, { do: 'key', keys: 'cmd+s' }]
+  assert.deepEqual(describeToolApproval('computer_use', { app: 'Mail', intent: 'Writing a reply', actions }), {
+    title: 'Use apps on the computer for this task, starting with Mail',
+    details: [{ label: 'Intent', value: 'Writing a reply' }, { label: 'Steps', value: '1. click: name "New message"\n2. type: text "Hi\\n"\n3. key: keys "cmd+s"' }],
+  })
+  assert.equal(describeToolApproval('computer_use', { app: 'Mail', confirm: true, actions }).title, 'Do this in Mail')
+  assert.equal(describeToolApproval('computer_use', { actions }).title, 'Use apps on the computer for this task')
+  assert.equal(describeToolApproval('computer_use', { app: 'screen', actions }).title, 'Use apps on the computer for this task, starting with the screen')
+  assert.match(describeToolApproval('computer_use', { app: 'A\u202e', actions }).title, /starting with A\\u\{202e\}$/)
 })
 
 test('public program approval discloses internet access and the whole program', () => {
